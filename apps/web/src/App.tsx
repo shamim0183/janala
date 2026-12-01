@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { BottomNav, SideNav } from './components/Nav';
 import { init } from './lib/engine';
@@ -22,13 +22,16 @@ function Shell() {
   const onboarded = useSyncExternalStore(settings.subscribe, () => settings.get().onboarded);
   const fullscreen = loc.pathname.startsWith('/play');
 
+  const navRef = useRef(nav);
+  navRef.current = nav;
   useEffect(() => {
     init();
-    onBack(() => {
+    // registered once for the app's lifetime (re-registering on every page made Back jump several pages)
+    return onBack(() => {
       if (location.hash === '#/' || location.hash === '') exitApp();
-      else nav(-1);
+      else navRef.current(-1);
     });
-  }, [nav]);
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = settings.get().lang;

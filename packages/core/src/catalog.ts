@@ -129,12 +129,12 @@ export function buildRows(catalog: Title[], opts: { trending?: Set<string>; perR
   const per = opts.perRow ?? 40;
   const byFresh = [...catalog].filter((t) => !t.tags.includes('CAM')).sort((a, b) => freshness(b) - freshness(a));
   const rows: Row[] = [];
-  const add = (id: string, title: string, titleBn: string, items: Title[]) => {
-    if (items.length >= 3) rows.push({ id, title, titleBn, items: items.slice(0, per) });
+  const add = (id: string, title: string, titleBn: string, items: Title[], min = 3) => {
+    if (items.length >= min) rows.push({ id, title, titleBn, items: items.slice(0, per) });
   };
   if (opts.continueKeys?.length) {
     const byKey = new Map(catalog.map((t) => [t.key, t]));
-    add('continue', 'Continue watching', 'আবার দেখুন', opts.continueKeys.map((k) => byKey.get(k)).filter(Boolean) as Title[]);
+    add('continue', 'Continue watching', 'আবার দেখুন', opts.continueKeys.map((k) => byKey.get(k)).filter(Boolean) as Title[], 1);
   }
   const trending = opts.trending?.size
     ? catalog.filter((t) => opts.trending!.has(t.meta?.tmdbId ? `tmdb:${t.meta.tmdbId}` : t.key))

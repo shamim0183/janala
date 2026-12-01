@@ -102,7 +102,11 @@ function Pair({ onResult, onClose }: { onResult: (v: string) => void; onClose: (
     let alive = true;
     let timer: number;
     directory.newPair().then(async (p) => {
-      if (!p || !alive) return toast('Internet?', 'err');
+      if (!alive) return;
+      if (!p?.code || !/^\d{6}$/.test(p.code)) {
+        toast(t('pairFailed'), 'err');
+        return onClose();
+      }
       setCode(p.code);
       setImg(await QRCode.toDataURL(directory.pairUrl(p.code), { margin: 1, width: 320 }));
       const poll = async () => {

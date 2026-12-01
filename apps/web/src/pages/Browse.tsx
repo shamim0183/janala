@@ -1,5 +1,5 @@
 import { byCategory, freshness } from '@janala/core';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { TitleCard } from '../components/TitleCard';
 import { Chip, Zone } from '../components/ui';
@@ -31,6 +31,12 @@ export function Browse() {
   const [limit, setLimit] = useState(PAGE);
   const type = id === 'movies' ? 'movie' : id === 'series' ? 'series' : undefined;
   const row = rows.find((r) => r.id === id);
+  // a filter chosen on "Movies" must not stick when you open "Series"
+  useEffect(() => {
+    setCat('all');
+    setLimit(PAGE);
+    window.scrollTo(0, 0);
+  }, [id]);
 
   const list = useMemo(() => {
     if (type) return byCategory(catalog, cat, type);

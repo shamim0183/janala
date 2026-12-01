@@ -2,6 +2,7 @@ import type { Episode, MediaFile } from '@janala/core';
 import { ArrowLeft, ExternalLink, Play, Server, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { norm } from '@janala/core';
 import { Poster } from '../components/TitleCard';
 import { Button, Chip, Empty, F, Spinner, Zone } from '../components/ui';
 import { ensureMeta, resolveTitle, type SourceOption } from '../lib/engine';
@@ -69,7 +70,7 @@ export function TitlePage() {
         </Button>
         <div className="mt-6 flex flex-col gap-6 md:flex-row md:gap-10">
           <Poster title={title} className="aspect-[2/3] w-40 shrink-0 rounded-2xl shadow-2xl md:w-64" />
-          <div className="max-w-3xl animate-fadeUp">
+          <div className="min-w-0 max-w-3xl flex-1 animate-fadeUp">
             <h1 className="text-3xl font-black leading-tight md:text-5xl">{m?.title ?? title.title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-white/75">
               {title.year && <span>{title.year}</span>}
@@ -166,7 +167,10 @@ export function TitlePage() {
                           className="relative flex items-center gap-3 overflow-hidden rounded-xl bg-white/5 px-4 py-3 text-left hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black"
                         >
                           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-black/40 text-sm font-bold">{e.episode}</span>
-                          <span className="flex-1 truncate text-sm">{e.title}</span>
+                          <span className="flex-1 truncate text-sm">
+                            {t('episode')} {e.episode}
+                            {e.title && norm(e.title) !== norm(title.title) && !/^(episode|ep)\s*\d+$/i.test(e.title) ? <span className="opacity-60"> · {e.title}</span> : null}
+                          </span>
                           {p && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-brand" style={{ width: `${(p.pos / p.dur) * 100}%` }} />}
                         </F>
                       );

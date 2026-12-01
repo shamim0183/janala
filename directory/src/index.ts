@@ -85,6 +85,24 @@ function timingSafeEqual(a: string, b: string) {
   return r === 0;
 }
 
+// Tables are created automatically on first use: no manual database setup needed.
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS servers ( id          TEXT PRIMARY KEY, url         TEXT NOT NULL UNIQUE, kind        TEXT NOT NULL, name        TEXT NOT NULL, roots       TEXT, status      TEXT NOT NULL DEFAULT 'pending', created_at  INTEGER NOT NULL, verified_at INTEGER, submitter   TEXT, reports     INTEGER NOT NULL DEFAULT 0 )`,
+  `CREATE INDEX IF NOT EXISTS servers_status ON servers(status)`,
+  `CREATE TABLE IF NOT EXISTS reach ( server_id TEXT NOT NULL, asn       INTEGER NOT NULL, isp       TEXT, ok        INTEGER NOT NULL DEFAULT 0, fail      INTEGER NOT NULL DEFAULT 0, last_ok   INTEGER, PRIMARY KEY (server_id, asn) )`,
+  `CREATE TABLE IF NOT EXISTS witness ( server_id TEXT NOT NULL, ip_hash   TEXT NOT NULL, PRIMARY KEY (server_id, ip_hash) )`,
+  `CREATE TABLE IF NOT EXISTS rate ( key   TEXT PRIMARY KEY, count INTEGER NOT NULL, reset INTEGER NOT NULL )`,
+  `CREATE TABLE IF NOT EXISTS pairs ( code    TEXT PRIMARY KEY, url     TEXT, created INTEGER NOT NULL )`,
+];
+let schemaReady: Promise<unknown> | null = null;
+function ensureSchema(env: Env) {
+  schemaReady ??= env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q))).catch((e) => {
+    schemaReady = null;
+    throw e;
+  });
+  return schemaReady;
+}
+
 // ── handlers ─────────────────────────────────────────────────────────────────
 
 async function listServers(env: Env) {
@@ -323,26 +341,28 @@ export default {
     const url = new URL(req.url);
     const p = url.pathname.replace(/\/+$/, '') || '/';
     try {
-      if (p === '/' ) return json({ name: 'Janala directory', docs: 'https://github.com/janala/janala' });
+      await ensureSchema(env);
+      if (p === '/' ) return json({ name: 'Janala directory', docs: 'https://github.com/shamim0183/janala' });
       if (p === '/v1/whoami' && req.method === 'GET') return json(cf(req), 200, { 'Cache-Control': 'private, max-age=600' });
-      if (p === '/v1/servers' && req.method === 'GET') return listServers(env);
-      if (p === '/v1/servers' && req.method === 'POST') return addServer(req, env);
-      if (p === '/v1/reach' && req.method === 'POST') return reportReach(req, env);
-      if (p === '/v1/report' && req.method === 'POST') return report(req, env);
-      if (p === '/v1/meta' && req.method === 'GET') return meta(req, env);
-      if (p === '/v1/trending' && req.method === 'GET') return trending(env);
-      if (p === '/v1/pair' && req.method === 'POST') return newPair(req, env);
+      if (p === '/v1/servers' && req.method === 'GET') return await listServers(env);
+      if (p === '/v1/servers' && req.method === 'POST') return await addServer(req, env);
+      if (p === '/v1/reach' && req.method === 'POST') return await reportReach(req, env);
+      if (p === '/v1/report' && req.method === 'POST') return await report(req, env);
+      if (p === '/v1/meta' && req.method === 'GET') return await meta(req, env);
+      if (p === '/v1/trending' && req.method === 'GET') return await trending(env);
+      if (p === '/v1/pair' && req.method === 'POST') return await newPair(req, env);
       const pm = p.match(/^\/(v1\/)?pair\/(\d{6})$/);
-      if (pm && pm[1] && req.method === 'GET') return getPair(env, pm[2]);
+      if (pm && pm[1] && req.method === 'GET') return await getPair(env, pm[2]);
       if (pm && !pm[1] && req.method === 'GET') return pairPage(pm[2]);
-      if (pm && !pm[1] && req.method === 'POST') return setPair(req, env, pm[2]);
-      if (p.startsWith('/v1/admin/')) return admin(req, env, p);
+      if (pm && !pm[1] && req.method === 'POST') return await setPair(req, env, pm[2]);
+      if (p.startsWith('/v1/admin/')) return await admin(req, env, p);
       return err(404, 'Not found');
     } catch (e) {
       return err(400, e instanceof Error ? e.message : 'Bad request');
     }
   },
   async scheduled(_e: ScheduledEvent, env: Env) {
+    await ensureSchema(env);
     const now = Date.now();
     await env.DB.batch([
       env.DB.prepare('DELETE FROM rate WHERE reset < ?').bind(Math.floor(now / 1000)),

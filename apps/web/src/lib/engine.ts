@@ -193,7 +193,10 @@ export async function refresh(force = false) {
   }
 }
 
+let initialised = false;
 export async function init() {
+  if (initialised) return; // must only ever run once per app start
+  initialised = true;
   const servers = (await db.get<ServerEntry[]>('servers')) ?? [];
   useStore.setState({ servers });
   const [m, prog] = await Promise.all([db.get<[string, Meta][]>('metas'), db.get<Record<string, Progress>>('progress')]);
@@ -305,11 +308,14 @@ export async function freshChannelUrl(c: Channel): Promise<string> {
 }
 
 let progressTimer: ReturnType<typeof setTimeout> | null = null;
-export function saveProgress(key: string, p: Progress) {
+export function saveProgress(key: string, p: Progress, flush = false) {
   useStore.setState((s) => ({ progress: { ...s.progress, [key]: p } }));
   if (progressTimer) clearTimeout(progressTimer);
-  progressTimer = setTimeout(() => {
+  const write = () => {
+    progressTimer = null;
     db.set('progress', useStore.getState().progress);
     scheduleRebuild(100);
-  }, 2000);
+  };
+  if (flush) write();
+  else progressTimer = setTimeout(write, 1500);
 }

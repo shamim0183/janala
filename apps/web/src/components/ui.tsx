@@ -7,7 +7,10 @@ import { Loader2 } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
 function scrollIntoViewSoft(el: HTMLElement | null) {
-  el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  if (!el || el.closest('nav')) return; // the side menu is fixed, never scroll the page for it
+  // keep the focused row in the middle of the screen (Netflix-on-TV style); the card's
+  // focus zoom then never pushes it off the bottom edge
+  el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
 }
 
 export function F({
@@ -58,8 +61,27 @@ export function F({
 }
 
 /** Groups children so the remote remembers where you were inside a row. */
-export function Zone({ children, className = '', focusKey, as = 'div' }: { children: ReactNode; className?: string; focusKey?: string; as?: 'div' | 'section' | 'nav' }) {
-  const { ref, focusKey: key } = useFocusable({ focusKey, trackChildren: true, saveLastFocusedChild: true, isFocusBoundary: false });
+export function Zone({
+  children,
+  className = '',
+  focusKey,
+  as = 'div',
+  trapVertical = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  focusKey?: string;
+  as?: 'div' | 'section' | 'nav';
+  /** keep ↑/↓ inside this zone (side menu) */
+  trapVertical?: boolean;
+}) {
+  const { ref, focusKey: key } = useFocusable({
+    focusKey,
+    trackChildren: true,
+    saveLastFocusedChild: true,
+    isFocusBoundary: trapVertical,
+    focusBoundaryDirections: trapVertical ? ['up', 'down'] : undefined,
+  });
   const Tag = as as 'div';
   return (
     <FocusContext.Provider value={key}>

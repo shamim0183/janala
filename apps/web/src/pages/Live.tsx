@@ -22,6 +22,8 @@ export function Live() {
   const [cat, setCat] = useState('all');
   const [cur, setCur] = useState<Channel | null>(null);
   const [src, setSrc] = useState('');
+  const [down, setDown] = useState(false);
+  const retried = useRef<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
   // same channel on several servers → show once (first server wins)
@@ -35,9 +37,19 @@ export function Live() {
   const cats = useMemo(() => ['all', ...new Set(channels.map((c) => c.category).filter(Boolean) as string[])], [channels]);
   const list = cat === 'all' ? channels : channels.filter((c) => c.category === cat);
 
-  const tune = async (c: Channel) => {
+  const tune = async (c: Channel, retry = false) => {
+    if (!retry) retried.current = null;
+    setDown(false);
     setCur(c);
     setSrc(await freshChannelUrl(c));
+  };
+  // a stream that fails gets ONE fresh-session retry, then we show "off air" (no endless loop)
+  const onStreamError = () => {
+    if (!cur) return;
+    if (retried.current !== cur.id) {
+      retried.current = cur.id;
+      tune(cur, true);
+    } else setDown(true);
   };
 
   useEffect(() => {
@@ -63,7 +75,15 @@ export function Live() {
     <div className="px-4 pb-10 pt-5 md:px-12 md:pt-8">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div ref={box} className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10">
-          {src && <Video key={src} src={src} hls className="h-full w-full object-contain" onError={() => cur && tune(cur)} />}
+          {src && !down && <Video key={src} src={src} hls className="h-full w-full object-contain" onError={onStreamError} />}
+          {down && (
+            <div className="absolute inset-0 grid place-items-center p-6 text-center text-white/70">
+              <div>
+                <Radio className="mx-auto mb-3 h-10 w-10 opacity-60" />
+                {t('offAir')}
+              </div>
+            </div>
+          )}
           {cur && (
             <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-sm font-semibold backdrop-blur">
               <span className="h-2 w-2 animate-pulse rounded-full bg-brand" /> LIVE · {cur.name}

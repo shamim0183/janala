@@ -1,6 +1,7 @@
 {
   "name": "@janala/hub",
   "private": true,
+  "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "description": "Janala Hub: run on one PC, watch on every TV/phone browser in the house",
   "main": "dist/hub.cjs",
@@ -9,7 +10,7 @@
     "build": "esbuild src/hub.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/hub.cjs && node scripts/copy-web.mjs",
     "start": "npm run build && node dist/hub.cjs",
     "dev": "NO_OPEN=1 node dist/hub.cjs",
-    "exe": "npm run build && pkg dist/hub.cjs --targets node20-win-x64,node20-linux-x64,node20-macos-x64 --assets \"dist/web/**/*\" --out-path release"
+    "exe": "npm run build && pkg . --targets node20-win-x64,node20-linux-x64,node20-macos-x64 --out-path release"
   },
   "pkg": { "assets": ["dist/web/**/*"] },
   "dependencies": {

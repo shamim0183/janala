@@ -45,6 +45,27 @@ export function Player() {
   const v = useRef<HTMLVideoElement | null>(null);
   const hideTimer = useRef<number>();
   const startAt = useRef(pb ? useStore.getState().progress[pb.progressKey]?.pos ?? 0 : 0);
+  const last = useRef<{ pos: number; dur: number } | null>(null);
+
+  // Remember where you stopped: every 5 s, when paused, and the moment you leave the player.
+  useEffect(() => {
+    if (!pb) return;
+    const save = (flush = false) => {
+      const l = last.current;
+      if (l && l.pos > 3) saveProgress(pb.progressKey, { pos: l.pos, dur: l.dur, at: Date.now(), label: pb.label }, flush);
+    };
+    const id = window.setInterval(save, 5000);
+    const onHide = () => save(true);
+    window.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      save(true);
+      clearInterval(id);
+      window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const poke = useCallback(() => {
     setUi(true);
@@ -53,7 +74,10 @@ export function Player() {
   }, []);
 
   useEffect(() => {
-    if (!pb) return nav('/', { replace: true });
+    if (!pb) {
+      nav('/', { replace: true });
+      return;
+    }
     if (settings.get().externalPlayer || pb.file.format === 'web') {
       openExternal(pb.file.url, pb.title).then(() => nav(-1));
     }
@@ -103,11 +127,14 @@ export function Player() {
         poster={pb.poster}
         className="h-full w-full bg-black object-contain"
         onError={failover}
-        onState={setPlaying}
+        onState={(p) => {
+          setPlaying(p);
+          if (!p && last.current && pb) saveProgress(pb.progressKey, { ...last.current, at: Date.now(), label: pb.label });
+        }}
         onTime={(p, d) => {
           setPos(p);
           setDur(d);
-          if (d && Math.floor(p) % 5 === 0) saveProgress(pb.progressKey, { pos: p, dur: d, at: Date.now(), label: pb.label });
+          if (d && p > 0) last.current = { pos: p, dur: d };
         }}
       />
 

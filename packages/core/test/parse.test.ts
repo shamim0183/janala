@@ -127,6 +127,11 @@ describe('catalog + search', () => {
     expect(newRow.items[0].title).toBe('Jailer 2');
     expect(rows.find((r) => r.id === 'hindi')!.items.map((t) => t.title)).toEqual(['Jailer 2', 'Dhurandhar The Revenge', 'Pathaan']);
   });
+  it('continue-watching row shows even with one title', () => {
+    const rows = buildRows(cat, { continueKeys: [cat.find((t) => t.title === 'Pathaan')!.key] });
+    expect(rows[0]).toMatchObject({ id: 'continue' });
+    expect(rows[0].items.map((t) => t.title)).toEqual(['Pathaan']);
+  });
   it('search: typos, Bangla speech, years', () => {
     expect(search(cat, 'avngers endgam')[0].title).toBe('Avengers: Endgame');
     expect(banglaToLatin('জেইলার')).toBe('jeilar');

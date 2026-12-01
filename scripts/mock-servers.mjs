@@ -5,6 +5,7 @@
  * being on a BDIX network:   npm run mock   → prints the URLs to add in the app.
  */
 import http from 'node:http';
+import { createReadStream, statSync } from 'node:fs';
 
 const now = Date.parse('2026-11-30T10:00:00Z');
 const day = 864e5;
@@ -104,6 +105,8 @@ function h5aiServer(req, res, body) {
     return send(res, 200, JSON.stringify({ items: out }), 'application/json');
   }
   if (path.endsWith('/a_AL_.jpg')) return send(res, 200, svgPoster(path.split('/').slice(-2)[0]), 'image/svg+xml');
+  // optional: MOCK_VIDEO=/path/to/sample.mp4 makes every .mp4 in the tree playable (range requests supported)
+  if (/\.mp4$/i.test(path) && process.env.MOCK_VIDEO && node(path) !== undefined) return sendVideo(req, res, process.env.MOCK_VIDEO);
   const n = node(path);
   if (n === undefined) return send(res, 404, 'not found');
   const links = Object.keys(n).map((k) => `<a href="${enc(path + k)}">${k}</a>`).join('\n');
@@ -218,6 +221,20 @@ function softinServer(vodPort) {
     if (u.pathname === '/player.php') return send(res, 200, `<source src="http://127.0.0.1:${vodPort}/iccftps13/Movies/Hindi/Gunmaaster%20G9%20(2026)%201080p%20CAMRip.mp4">`);
     send(res, 404, 'nf');
   };
+}
+
+function sendVideo(req, res, file) {
+  const size = statSync(file).size;
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+  const start = m && m[1] ? +m[1] : 0;
+  const end = m && m[2] ? +m[2] : size - 1;
+  res.writeHead(m ? 206 : 200, {
+    'Content-Type': 'video/mp4',
+    'Accept-Ranges': 'bytes',
+    'Content-Length': end - start + 1,
+    ...(m ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
+  });
+  createReadStream(file, { start, end }).pipe(res);
 }
 
 function send(res, status, body, type = 'text/html; charset=utf-8') {

@@ -79,17 +79,31 @@ export async function openExternal(url: string, title?: string): Promise<boolean
 }
 
 // ── Back button (Android hardware back, TV remotes) ─────────────────────────
-export function onBack(handler: () => void) {
-  if (isAndroid()) App.addListener('backButton', handler);
-  window.addEventListener('keydown', (e) => {
+/** Registers ONE back handler (Android back, TV remote RETURN/BACK, Esc). Returns an unsubscribe. */
+export function onBack(handler: () => void): () => void {
+  let last = 0;
+  const fire = () => {
+    // one press = one step back, even if the platform reports it twice
+    const now = Date.now();
+    if (now - last < 300) return;
+    last = now;
+    handler();
+  };
+  const sub = isAndroid() ? App.addListener('backButton', fire) : null;
+  const onKey = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
     const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
     // 10009 = Samsung Tizen RETURN, 461 = LG webOS BACK
     if (e.keyCode === 10009 || e.keyCode === 461 || e.key === 'GoBack' || e.key === 'BrowserBack' || (e.key === 'Escape' && !typing) || (e.key === 'Backspace' && !typing)) {
       e.preventDefault();
-      handler();
+      fire();
     }
-  });
+  };
+  window.addEventListener('keydown', onKey);
+  return () => {
+    window.removeEventListener('keydown', onKey);
+    sub?.then((h) => h.remove());
+  };
 }
 
 export function exitApp() {

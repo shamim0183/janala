@@ -9,3 +9,5 @@ Thanks for helping! 💚
 4. Keep the app **simple for non-technical users**: one obvious action per screen, Bangla first.
 
 Bangla translations live in `apps/web/src/lib/i18n.ts`.
+
+By contributing you agree that your contribution is licensed under the AGPL-3.0 (see [LICENSE](LICENSE)).
