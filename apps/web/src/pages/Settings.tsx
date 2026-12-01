@@ -1,0 +1,75 @@
+import { Github, Heart } from 'lucide-react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Button, Chip, F, Zone } from '../components/ui';
+import { t, useLang } from '../lib/i18n';
+import { settings } from '../lib/settings';
+
+function Toggle({ on, onPress, label, sub }: { on: boolean; onPress: () => void; label: string; sub?: string }) {
+  return (
+    <F onPress={onPress} className="flex w-full items-center gap-4 rounded-2xl bg-white/5 p-4 text-left hover:bg-white/10 [&.is-focused]:ring-2 [&.is-focused]:ring-white">
+      <div className="flex-1">
+        <div className="font-semibold">{label}</div>
+        {sub && <div className="mt-0.5 text-sm text-white/50">{sub}</div>}
+      </div>
+      <span className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? 'bg-bd-green' : 'bg-white/20'}`}>
+        <span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${on ? 'left-6' : 'left-1'}`} />
+      </span>
+    </F>
+  );
+}
+
+function Card({ children }: { children: ReactNode }) {
+  return <section className="space-y-3">{children}</section>;
+}
+
+export function SettingsPage() {
+  useLang();
+  const s = useSyncExternalStore(settings.subscribe, settings.get);
+  const [hub, setHub] = useState(s.hubUrl);
+  return (
+    <Zone className="mx-auto max-w-2xl space-y-8 px-4 pb-16 pt-6 md:pt-10">
+      <h1 className="text-3xl font-black md:text-4xl">{t('settings')}</h1>
+      <Card>
+        <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('language')}</h3>
+        <div className="flex gap-2">
+          <Chip active={s.lang === 'bn'} onPress={() => settings.set({ lang: 'bn' })}>
+            বাংলা
+          </Chip>
+          <Chip active={s.lang === 'en'} onPress={() => settings.set({ lang: 'en' })}>
+            English
+          </Chip>
+        </div>
+      </Card>
+      <Card>
+        <Toggle on={s.shareServers} onPress={() => settings.set({ shareServers: !s.shareServers })} label={t('share')} sub={t('shareSub')} />
+        <Toggle on={s.externalPlayer} onPress={() => settings.set({ externalPlayer: !s.externalPlayer })} label={t('extPlayer')} sub="VLC · MX Player · TV player" />
+      </Card>
+      <Card>
+        <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('hub')}</h3>
+        <div className="flex gap-2">
+          <input
+            value={hub}
+            onChange={(e) => setHub(e.target.value)}
+            placeholder="http://192.168.0.10:7777"
+            className="min-w-0 flex-1 rounded-2xl border border-white/10 bg-black/40 px-4 py-3 outline-none focus:border-white/50"
+          />
+          <Button variant="glass" onPress={() => settings.set({ hubUrl: hub.trim() })}>
+            OK
+          </Button>
+        </div>
+      </Card>
+      <Card>
+        <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('about')}</h3>
+        <div className="rounded-2xl bg-white/5 p-5 text-sm leading-relaxed text-white/70">
+          <p>
+            <b className="text-white">BDIX Flix</b> v0.1.0 — free & open source (MIT).
+          </p>
+          <p className="mt-2">{t('disclaimer')}</p>
+          <a href="https://github.com/shamim0183/bdixflix" target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 font-semibold text-black">
+            <Github className="h-4 w-4" /> Star on GitHub <Heart className="h-4 w-4 fill-brand text-brand" />
+          </a>
+        </div>
+      </Card>
+    </Zone>
+  );
+}

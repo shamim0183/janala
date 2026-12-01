@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">BDIX Flix</string>
+    <string name="title_activity_main">BDIX Flix</string>
+    <string name="package_name">net.bdixflix.app</string>
+    <string name="custom_url_scheme">net.bdixflix.app</string>
+</resources>

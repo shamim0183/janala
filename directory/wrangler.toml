@@ -1,0 +1,16 @@
+name = "bdixflix-directory"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bdixflix"
+database_id = "REPLACE_WITH_YOUR_D1_ID"   # npx wrangler d1 create bdixflix
+
+# Secrets (never commit them):
+#   npx wrangler secret put TMDB_KEY      (free key from themoviedb.org)
+#   npx wrangler secret put ADMIN_TOKEN   (long random string, for moderation)
+#   npx wrangler secret put SALT          (long random string, for hashing IPs)
+
+[triggers]
+crons = ["17 3 * * *"]   # daily cleanup of expired rate/pair rows

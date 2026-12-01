@@ -1,0 +1,73 @@
+import { CheckCircle2, CircleDashed, Wifi } from 'lucide-react';
+import { useState } from 'react';
+import { Logo } from '../components/Nav';
+import { Button, Spinner, Zone } from '../components/ui';
+import { t, useLang } from '../lib/i18n';
+import { settings } from '../lib/settings';
+import { useStore } from '../lib/store';
+import { AddServerBox } from './Servers';
+
+export function Onboarding() {
+  useLang();
+  const [step, setStep] = useState(0);
+  const allServers = useStore((s) => s.servers);
+  const servers = allServers.filter((x) => x.enabled !== false);
+  const isp = useStore((s) => s.isp);
+  const ok = servers.filter((s) => s.reachable);
+  const probing = servers.some((s) => s.reachable === undefined);
+
+  return (
+    <div className="relative grid min-h-screen place-items-center overflow-hidden px-5 py-10">
+      <div className="pointer-events-none absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-bd-green/25 blur-[120px]" />
+      <div className="pointer-events-none absolute -bottom-40 -right-40 h-[520px] w-[520px] rounded-full bg-brand/25 blur-[120px]" />
+      <Zone className="relative w-full max-w-xl animate-fadeUp">
+        <Logo />
+        {step === 0 ? (
+          <>
+            <h1 className="mt-10 text-4xl font-black leading-tight md:text-5xl">{t('welcome')}</h1>
+            <p className="mt-4 text-lg text-white/70">{t('welcomeSub')}</p>
+            <div className="mt-10 grid grid-cols-2 gap-3">
+              <Button autoFocus className="py-5 text-xl" onPress={() => (settings.set({ lang: 'bn' }), setStep(1))}>
+                বাংলা
+              </Button>
+              <Button variant="glass" className="py-5 text-xl" onPress={() => (settings.set({ lang: 'en' }), setStep(1))}>
+                English
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <h1 className="mt-10 flex items-center gap-3 text-2xl font-bold md:text-3xl">
+              <Wifi className="h-7 w-7 text-bd-green" /> {isp ?? 'BDIX'}
+            </h1>
+            <p className="mt-2 text-white/70">{t('findingServers')}</p>
+            <div className="no-scrollbar mt-6 max-h-[38vh] space-y-2 overflow-y-auto">
+              {servers.map((s) => (
+                <div key={s.id} className="flex items-center gap-3 rounded-xl bg-white/5 px-4 py-3 animate-fadeUp">
+                  {s.reachable === undefined ? <Spinner className="h-5 w-5" /> : s.reachable ? <CheckCircle2 className="h-5 w-5 text-bd-green" /> : <CircleDashed className="h-5 w-5 text-white/30" />}
+                  <span className={`flex-1 truncate ${s.reachable === false ? 'text-white/40' : ''}`}>{s.name}</span>
+                  {s.reachable && <span className="text-xs text-white/50">{s.latencyMs} ms</span>}
+                </div>
+              ))}
+              {!servers.length && (
+                <div className="flex items-center gap-3 rounded-xl bg-white/5 px-4 py-3 text-white/60">
+                  <Spinner className="h-5 w-5" /> {t('checking')}
+                </div>
+              )}
+            </div>
+            {!probing && !ok.length && (
+              <div className="mt-6">
+                <AddServerBox compact />
+              </div>
+            )}
+            <div className="mt-8 flex gap-3">
+              <Button autoFocus className="flex-1 py-4 text-lg" onPress={() => settings.set({ onboarded: true })}>
+                {ok.length ? `${t('start')} · ${ok.length} ${t('serversOnline')}` : t('start')}
+              </Button>
+            </div>
+          </>
+        )}
+      </Zone>
+    </div>
+  );
+}

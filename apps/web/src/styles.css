@@ -1,0 +1,40 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background: #07070a;
+}
+body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+:lang(bn),
+html[lang='bn'] body {
+  font-family: 'Hind Siliguri', 'Inter Variable', system-ui, sans-serif;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+/* rows far below the fold don't cost layout time on slow TVs */
+.row-section {
+  content-visibility: auto;
+  contain-intrinsic-size: 320px;
+}
+/* Big screens & TVs: the whole UI scales with the screen (see main.tsx) */
+html {
+  font-size: calc(16px * var(--ui-scale, 1));
+}
+html.tv .cursor-auto {
+  cursor: none;
+}
+img {
+  user-select: none;
+  -webkit-user-drag: none;
+}

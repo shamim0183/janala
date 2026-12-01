@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+/**
+ * Creates / updates the native Android project (phone + Android TV) from the web app.
+ *   npm run build -w apps/web && node scripts/android-setup.mjs
+ * Then: cd apps/web/android && ./gradlew assembleRelease   (or open in Android Studio)
+ */
+import { execSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const web = new URL('../apps/web/', import.meta.url).pathname;
+const android = join(web, 'android');
+const run = (cmd) => execSync(cmd, { cwd: web, stdio: 'inherit' });
+
+if (!existsSync(android)) run('npx cap add android');
+run('npx cap sync android');
+
+const pkgDir = join(android, 'app/src/main/java/net/bdixflix/app');
+mkdirSync(pkgDir, { recursive: true });
+copyFileSync(join(web, 'android-extras/ExternalPlayerPlugin.java'), join(pkgDir, 'ExternalPlayerPlugin.java'));
+mkdirSync(join(android, 'app/src/main/res/drawable'), { recursive: true });
+copyFileSync(join(web, 'android-extras/banner.xml'), join(android, 'app/src/main/res/drawable/banner.xml'));
+
+// register the plugin
+const main = join(pkgDir, 'MainActivity.java');
+let src = readFileSync(main, 'utf8');
+if (!src.includes('ExternalPlayerPlugin')) {
+  src = src
+    .replace('import com.getcapacitor.BridgeActivity;', 'import android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;')
+    .replace(/public class MainActivity extends BridgeActivity \{\s*\}/, `public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(ExternalPlayerPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}`);
+  writeFileSync(main, src);
+}
+
+// manifest: Android TV launcher, plain-http BDIX servers, microphone for voice search
+const mf = join(android, 'app/src/main/AndroidManifest.xml');
+let m = readFileSync(mf, 'utf8');
+const add = (needle, text) => {
+  if (!m.includes(text.trim().split('\n')[0].trim())) m = m.replace(needle, text + needle);
+};
+add('<application', `    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <queries><intent><action android:name="android.speech.RecognitionService" /></intent>
+      <intent><action android:name="android.intent.action.VIEW" /><data android:mimeType="video/*" /></intent></queries>
+`);
+if (!m.includes('usesCleartextTraffic')) m = m.replace('<application', '<application\n        android:usesCleartextTraffic="true"\n        android:banner="@drawable/banner"');
+if (!m.includes('LEANBACK_LAUNCHER'))
+  m = m.replace('<category android:name="android.intent.category.LAUNCHER" />', '<category android:name="android.intent.category.LAUNCHER" />\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />');
+writeFileSync(mf, m);
+console.log('✓ Android project ready (phone + Android TV) →', android);

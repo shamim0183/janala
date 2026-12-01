@@ -1,0 +1,103 @@
+import { search } from '@bdixflix/core';
+import { Mic, Radio, Search as SearchIcon, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { TitleCard } from '../components/TitleCard';
+import { F, Zone } from '../components/ui';
+import { banglaToLatin } from '@bdixflix/core';
+import { t, useLang } from '../lib/i18n';
+import { listen, voiceSupported } from '../lib/native';
+import { useStore } from '../lib/store';
+
+export function Search() {
+  useLang();
+  const nav = useNavigate();
+  const catalog = useStore((s) => s.catalog);
+  const channels = useStore((s) => s.channels);
+  const [q, setQ] = useState(() => sessionStorage.getItem('q') ?? '');
+  const [listening, setListening] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => sessionStorage.setItem('q', q), [q]);
+  const results = useMemo(() => search(catalog, q, 80), [catalog, q]);
+  const chans = useMemo(() => {
+    const n = banglaToLatin(q).toLowerCase().replace(/[^a-z0-9]/g, '');
+    return n.length < 2 ? [] : channels.filter((c) => c.name.toLowerCase().replace(/[^a-z0-9]/g, '').includes(n)).slice(0, 12);
+  }, [channels, q]);
+
+  const mic = async () => {
+    setListening(true);
+    try {
+      const said = await listen((partial) => setQ(partial));
+      if (said) setQ(said);
+    } catch {
+      /* denied / unsupported */
+    } finally {
+      setListening(false);
+    }
+  };
+
+  // TV remotes with a search / mic key
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'BrowserSearch' || e.key === 'Search' || e.keyCode === 84) {
+        e.preventDefault();
+        if (voiceSupported()) mic();
+        else input.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  return (
+    <div className="px-4 pb-10 pt-6 md:px-12 md:pt-10">
+      <Zone className="flex items-center gap-3">
+        <div className="relative flex-1">
+          <SearchIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/40" />
+          <input
+            ref={input}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={listening ? t('listening') : t('searchPh')}
+            autoFocus
+            enterKeyHint="search"
+            className="w-full rounded-2xl border border-white/10 bg-white/5 py-4 pl-12 pr-12 text-lg outline-none placeholder:text-white/35 focus:border-white/40 focus:bg-white/10 md:text-xl"
+          />
+          {q && (
+            <button onClick={() => setQ('')} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-white/50 hover:bg-white/10">
+              <X className="h-5 w-5" />
+            </button>
+          )}
+        </div>
+        {voiceSupported() && (
+          <F
+            onPress={mic}
+            title={t('speak')}
+            className={`grid h-14 w-14 shrink-0 place-items-center rounded-2xl ${listening ? 'animate-pulseRing bg-brand' : 'bg-white/10 hover:bg-white/20'} [&.is-focused]:bg-white [&.is-focused]:text-black`}
+          >
+            <Mic className="h-6 w-6" />
+          </F>
+        )}
+      </Zone>
+
+      {chans.length > 0 && (
+        <Zone className="no-scrollbar mt-6 flex gap-2 overflow-x-auto">
+          {chans.map((c) => (
+            <F key={c.serverId + c.id} onPress={() => nav('/live')} className="flex shrink-0 items-center gap-2 rounded-full bg-white/10 py-1.5 pl-1.5 pr-4 [&.is-focused]:bg-white [&.is-focused]:text-black">
+              <span className="grid h-8 w-8 place-items-center overflow-hidden rounded-full bg-white">{c.logo ? <img src={c.logo} alt="" className="h-6 w-6 object-contain" /> : <Radio className="h-4 w-4 text-black" />}</span>
+              <span className="text-sm font-semibold">{c.name}</span>
+            </F>
+          ))}
+        </Zone>
+      )}
+
+      {q && !results.length && !chans.length && <p className="mt-16 text-center text-white/50">{t('noResults')}</p>}
+      <Zone className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(7.4rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9.4rem,1fr))] md:gap-4">
+        {results.map((tt) => (
+          <TitleCard key={tt.key} title={tt} />
+        ))}
+      </Zone>
+    </div>
+  );
+}

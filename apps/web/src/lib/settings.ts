@@ -1,0 +1,48 @@
+/** Small synchronous settings store (localStorage, safe on every TV). */
+export interface Settings {
+  lang: 'bn' | 'en';
+  shareServers: boolean;
+  hubUrl: string;
+  externalPlayer: boolean;
+  onboarded: boolean;
+  directoryUrl: string;
+}
+
+const DEFAULTS: Settings = {
+  lang: 'bn',
+  shareServers: true,
+  hubUrl: '',
+  externalPlayer: false,
+  onboarded: false,
+  directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://bdixflix-directory.workers.dev',
+};
+
+let cache: Settings | null = null;
+const listeners = new Set<() => void>();
+
+function load(): Settings {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('bdixflix:settings') || '{}') };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+export const settings = {
+  get(): Settings {
+    return (cache ??= load());
+  },
+  set(patch: Partial<Settings>) {
+    cache = { ...settings.get(), ...patch };
+    try {
+      localStorage.setItem('bdixflix:settings', JSON.stringify(cache));
+    } catch {
+      /* private mode */
+    }
+    listeners.forEach((l) => l());
+  },
+  subscribe(l: () => void) {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  },
+};

@@ -1,0 +1,79 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build -w apps/web
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: apps/web/dist }
+
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - run: npm run build -w apps/web
+      - run: node scripts/android-setup.mjs
+      - run: npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#07070a' --splashBackgroundColor '#07070a'
+        working-directory: apps/web
+      - name: Build APK (phone + Android TV)
+        working-directory: apps/web/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk $GITHUB_WORKSPACE/BDIX-Flix-Android.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: BDIX-Flix-Android.apk }
+
+  hub:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm run build -w apps/web
+      - run: npm run exe -w apps/hub
+      - run: |
+          mkdir out
+          ls apps/hub/release
+          cp apps/hub/release/*win*.exe out/BDIX-Flix-Hub-Windows.exe
+          cp apps/hub/release/*linux* out/BDIX-Flix-Hub-Linux
+          cp apps/hub/release/*macos* out/BDIX-Flix-Hub-Mac
+      - run: node scripts/package-tv.mjs && cd build && zip -qr ../out/BDIX-Flix-Samsung-Tizen.zip tizen && zip -qr ../out/BDIX-Flix-LG-webOS.zip webos
+      - uses: actions/upload-artifact@v4
+        with: { name: desktop-tv, path: out }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, hub]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dl, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dl/*
+          generate_release_notes: true

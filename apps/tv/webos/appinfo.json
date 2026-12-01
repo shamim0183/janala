@@ -1,0 +1,14 @@
+{
+  "id": "net.bdixflix.app",
+  "version": "0.1.0",
+  "vendor": "BDIX Flix",
+  "type": "web",
+  "main": "index.html",
+  "title": "BDIX Flix",
+  "icon": "icon.png",
+  "largeIcon": "icon.png",
+  "bgColor": "#07070a",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "requiredPermissions": ["time.query"]
+}

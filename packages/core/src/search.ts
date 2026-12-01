@@ -1,0 +1,104 @@
+/**
+ * Forgiving search for people who type (or SAY) titles in Bangla or English:
+ *   "জেইলার" → matches "Jailer",  "avngers endgam" → "Avengers: Endgame"
+ * Works by comparing normalised text AND consonant skeletons, so spelling and
+ * Bangla→English transliteration differences don't matter much.
+ */
+import type { Title } from './catalog';
+
+const BN: Record<string, string> = {
+  অ: 'o', আ: 'a', ই: 'i', ঈ: 'i', উ: 'u', ঊ: 'u', ঋ: 'ri', এ: 'e', ঐ: 'oi', ও: 'o', ঔ: 'ou',
+  ক: 'k', খ: 'kh', গ: 'g', ঘ: 'gh', ঙ: 'ng', চ: 'ch', ছ: 'ch', জ: 'j', ঝ: 'jh', ঞ: 'n',
+  ট: 't', ঠ: 'th', ড: 'd', ঢ: 'dh', ণ: 'n', ত: 't', থ: 'th', দ: 'd', ধ: 'dh', ন: 'n',
+  প: 'p', ফ: 'f', ব: 'b', ভ: 'bh', ম: 'm', য: 'j', র: 'r', ল: 'l', শ: 'sh', ষ: 'sh', স: 's', হ: 'h',
+  ড়: 'r', ঢ়: 'rh', য়: 'y', ৎ: 't', 'ং': 'ng', 'ঃ': 'h', 'ঁ': 'n',
+  'া': 'a', 'ি': 'i', 'ী': 'i', 'ু': 'u', 'ূ': 'u', 'ৃ': 'ri', 'ে': 'e', 'ৈ': 'oi', 'ো': 'o', 'ৌ': 'ou', '্': '',
+  '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9',
+};
+
+export function banglaToLatin(s: string): string {
+  let out = '';
+  for (const ch of s) out += BN[ch] ?? ch;
+  return out;
+}
+
+export function norm(s: string): string {
+  return banglaToLatin(s)
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/** consonant skeleton: "jailer" → "jlr", "jeilar" → "jlr" */
+export function skeleton(s: string): string {
+  return norm(s)
+    .replace(/ph/g, 'f')
+    .replace(/(kh|gh)/g, (m) => m[0])
+    .replace(/(ch|sh|th|dh|bh|jh)/g, (m) => m[0])
+    .replace(/[aeiouyw\s]/g, '')
+    .replace(/(.)\1+/g, '$1');
+}
+
+function lev(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < best) best = cur[j];
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+export function scoreTitle(q: string, t: Title): number {
+  const nq = norm(q);
+  if (!nq) return 0;
+  const nt = norm(t.title);
+  const year = nq.match(/\b(19|20)\d{2}\b/)?.[0];
+  const qNoYear = year ? nq.replace(year, '').trim() : nq;
+  let s = 0;
+  if (nt === qNoYear) s = 100;
+  else if (nt.startsWith(qNoYear)) s = 80;
+  else if (nt.includes(qNoYear)) s = 60;
+  else {
+    const words = qNoYear.split(' ').filter((w) => w.length > 1);
+    const hit = words.filter((w) => nt.includes(w)).length;
+    if (words.length && hit === words.length) s = 55;
+    else if (hit) s = 20 + (25 * hit) / words.length;
+    const sq = skeleton(qNoYear);
+    const st = skeleton(t.title);
+    if (sq.length >= 2) {
+      if (st === sq) s = Math.max(s, 70);
+      else if (st.startsWith(sq)) s = Math.max(s, 50);
+      else {
+        const d = lev(sq, st.slice(0, sq.length + 1), 2);
+        if (d <= Math.max(1, Math.floor(sq.length / 4))) s = Math.max(s, 40 - d * 5);
+      }
+    }
+    if (qNoYear.length >= 4) {
+      const d = lev(qNoYear, nt.slice(0, qNoYear.length + 2), 3);
+      if (d <= 2) s = Math.max(s, 45 - d * 5);
+    }
+  }
+  if (s && year && t.year === +year) s += 15;
+  if (s) s += Math.min(5, t.sources.length);
+  return s;
+}
+
+export function search(catalog: Title[], q: string, limit = 60): Title[] {
+  if (!q.trim()) return [];
+  return catalog
+    .map((t) => [t, scoreTitle(q, t)] as const)
+    .filter(([, s]) => s >= 30)
+    .sort((a, b) => b[1] - a[1] || (b[0].year ?? 0) - (a[0].year ?? 0))
+    .slice(0, limit)
+    .map(([t]) => t);
+}
