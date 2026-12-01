@@ -72,10 +72,21 @@ export function titleOf(html: string): string {
 }
 
 /** Every http(s) URL in a text that points at playable media. */
-export function mediaUrls(text: string): string[] {
+export function mediaUrls(text: string, base?: string): string[] {
   const set = new Set<string>();
-  const re = /https?:\/\/[^\s"'<>`\\]+?\.(?:mp4|mkv|m4v|avi|webm|m3u8|mpd|ts)(?:\/index\.(?:m3u8|vtt|mpd))?(?:\?[^\s"'<>`\\]*)?(?=["'<>\s`\\]|$)/gi;
+  const re = /https?:\/\/[^\s"'<>`\\]+?\.(?:mp4|mkv|m4v|avi|webm|m3u8|mpd|ts)(?:\/(?:index|master)\.(?:m3u8|vtt|mpd))?(?:\?[^\s"'<>`\\]*)?(?=["'<>\s`\\]|$)/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) set.add(decodeEntities(m[0]));
+  if (base) {
+    // relative <source src="/hls/.../file.mp4/master.m3u8"> / <video src="..."> (CinePlex and friends)
+    const rel = /<(?:source|video)\b[^>]*?\bsrc\s*=\s*["']([^"'$`{}]+?\.(?:mp4|mkv|m4v|webm|m3u8|mpd)(?:\?[^"']*)?)["']/gi;
+    while ((m = rel.exec(text))) {
+      try {
+        set.add(new URL(decodeEntities(m[1]), base).toString());
+      } catch {
+        /* ignore bad url */
+      }
+    }
+  }
   return [...set];
 }

@@ -144,3 +144,13 @@ describe('catalog + search', () => {
     expect(search(cat, 'धुरंधर')[0].title).toBe('Dhurandhar The Revenge');
   });
 });
+
+import { mediaUrls } from '../src/html';
+describe('relative media sources (CinePlex 2026 layout)', () => {
+  it('resolves <source src="/hls/.../master.m3u8"> against the page', () => {
+    const html = `<video id="player"><source src="/hls/tr3/Pakistani%20Series/Meray%20Mohsin%20%282019%29/Season%201/Meray%20Mohsin-EP%2002.mp4/master.m3u8" type="application/x-mpegURL"/></video><img src="\${poster}">`;
+    expect(mediaUrls(html, 'http://cineplexbd.net/watch.php?id=35515&season=1&ep=2')).toEqual([
+      'http://cineplexbd.net/hls/tr3/Pakistani%20Series/Meray%20Mohsin%20%282019%29/Season%201/Meray%20Mohsin-EP%2002.mp4/master.m3u8',
+    ]);
+  });
+});

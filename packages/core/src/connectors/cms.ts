@@ -11,7 +11,7 @@ import { categorize, parseName } from '../parse';
 import type { Episode, MediaFile, RawItem, ServerEntry } from '../types';
 import { fileFormat, type Connector, type Resolved } from './base';
 
-const DETAIL = /\b(view|tview|details?|movie|series|show|watch)\.php\?(?:[^"'#]*&)?id=\d+/i;
+const DETAIL = /\b(view|tview|details?|movie|series|show|watch)\.php\?(?:[^"'#]*&)?(?:series_)?id=\d+/i;
 const CATEGORY = /\b(category|tcategory|tv|tvs|movies|series)\.php(\?category=[^"'#]*)?$/i;
 
 export interface Card {
@@ -152,33 +152,45 @@ export const cms: Connector = {
   async resolve(ctx, server, item): Promise<Resolved> {
     const view = await getText(ctx, item.ref);
     const base = view.url || item.ref;
+    const seenP = new Set<string>();
     const players = anchors(view.text, base)
+      .map((a) => ({ ...a, href: a.href.split('#')[0] }))
       .filter((a) => /player\.php|play\.php|watch|stream/i.test(a.href) && new URL(a.href).origin === new URL(base).origin)
-      .slice(0, 300);
+      .filter((a) => a.href !== base.split('#')[0] && !seenP.has(a.href) && (seenP.add(a.href), true))
+      .slice(0, 400);
+    // CinePlex: watch.php?id=N&season=S&ep=E
+    const epOf = (href: string) => {
+      const q = new URL(href).searchParams;
+      const ep = Number(q.get('ep') ?? q.get('episode'));
+      return ep ? { season: Number(q.get('season')) || 1, episode: ep } : null;
+    };
+    const isSeries = item.type === 'series' || players.filter((a) => epOf(a.href)).length > 1;
     const overview = stripTags(view.text.match(/<p[^>]*class="[^"]*(overview|desc|plot|story)[^"]*"[^>]*>([\s\S]*?)<\/p>/i)?.[2] ?? '') || undefined;
     const poster = firstImg(view.text.match(/<img[^>]+(poster|cover)[^>]*>/i)?.[0] ?? '', base).src;
 
-    const collect = (text: string): MediaFile[] =>
-      mediaUrls(text)
-        .flatMap((u) => (/\/index\.vtt/i.test(u) ? [u.replace(/\/index\.vtt.*$/i, '/index.m3u8'), u.replace(/\/index\.vtt.*$/i, '')] : [u]))
+    const collect = (text: string, at: string = base): MediaFile[] =>
+      mediaUrls(text, at)
+        .flatMap((u) => (/\/(index|master)\.vtt/i.test(u) ? [u.replace(/\/index\.vtt.*$/i, '/index.m3u8'), u.replace(/\/index\.vtt.*$/i, '')] : [u]))
         .filter((u) => !/\.vtt$/i.test(u))
         .map((u) => {
           const parts = u.split('?')[0].split('/').filter(Boolean);
           let name = parts.pop() ?? item.title;
-          if (/^index\.(m3u8|mpd)$/i.test(name)) name = (parts.pop() ?? item.title) + ' (stream)';
+          if (/^(index|master)\.(m3u8|mpd)$/i.test(name)) name = (parts.pop() ?? item.title) + ' (stream)';
           return { url: u, name: decodeURIComponent(name), format: fileFormat(u) };
         });
 
     const direct = collect(view.text);
     const episodes: Episode[] = [];
     const files: MediaFile[] = [...direct];
-    await pool(players, 4, async (a) => {
+    const eps = isSeries ? players.filter((a) => epOf(a.href) || item.type === 'series') : players;
+    await pool(eps, 6, async (a) => {
       const r = await getText(ctx, a.href);
-      const found = collect(r.text);
-      const label = a.text || decodeURIComponent(a.href);
+      const found = collect(r.text, r.url || a.href);
+      const label = (a.text || '').trim() || decodeURIComponent(a.href);
       const p = parseName(label);
-      if (item.type === 'series' && players.length > 1) {
-        episodes.push({ season: p.season ?? 1, episode: p.episode ?? episodes.length + 1, title: label, files: found.length ? found : [{ url: a.href, name: label, format: 'web' }] });
+      const n = epOf(a.href);
+      if (isSeries && eps.length > 1) {
+        episodes.push({ season: n?.season ?? p.season ?? 1, episode: n?.episode ?? p.episode ?? episodes.length + 1, title: label, files: found.length ? found : [{ url: a.href, name: label, format: 'web' }] });
       } else files.push(...found);
     });
     if (!files.length && !episodes.length && players[0]) files.push({ url: players[0].href, name: 'Play on website', format: 'web' });
