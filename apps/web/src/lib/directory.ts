@@ -1,6 +1,6 @@
 /** Client for the free community directory (Cloudflare Worker). Everything here is best-effort. */
-import type { Meta, ServerEntry, ServerKind } from '@bdixflix/core';
-import { stripSecrets } from '@bdixflix/core';
+import type { Meta, ServerEntry, ServerKind } from '@janala/core';
+import { stripSecrets } from '@janala/core';
 import { settings } from './settings';
 
 export interface DirServer {

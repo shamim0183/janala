@@ -1,4 +1,4 @@
--- BDIX Flix community directory (Cloudflare D1 / SQLite)
+-- Janala community directory (Cloudflare D1 / SQLite)
 CREATE TABLE IF NOT EXISTS servers (
   id          TEXT PRIMARY KEY,           -- same id the app computes (serverIdFor)
   url         TEXT NOT NULL UNIQUE,       -- secrets already stripped

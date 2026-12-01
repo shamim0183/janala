@@ -1,10 +1,10 @@
 {
-  "id": "net.bdixflix.app",
+  "id": "net.janala.app",
   "version": "0.1.0",
-  "vendor": "BDIX Flix",
+  "vendor": "Janala",
   "type": "web",
   "main": "index.html",
-  "title": "BDIX Flix",
+  "title": "Janala",
   "icon": "icon.png",
   "largeIcon": "icon.png",
   "bgColor": "#07070a",

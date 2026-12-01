@@ -1,4 +1,4 @@
-import type { MediaFile } from '@bdixflix/core';
+import type { MediaFile } from '@janala/core';
 import { AlertTriangle, ArrowLeft, ExternalLink, Pause, Play, RotateCcw, RotateCw, Shuffle } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';

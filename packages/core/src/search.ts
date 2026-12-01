@@ -16,11 +16,24 @@ const BN: Record<string, string> = {
   '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9',
 };
 
+/** Devanagari (Hindi voice search results) → rough Latin. */
+const HI: Record<string, string> = {
+  अ: 'a', आ: 'a', इ: 'i', ई: 'i', उ: 'u', ऊ: 'u', ऋ: 'ri', ए: 'e', ऐ: 'ai', ओ: 'o', औ: 'au',
+  क: 'k', ख: 'kh', ग: 'g', घ: 'gh', ङ: 'n', च: 'ch', छ: 'ch', ज: 'j', झ: 'jh', ञ: 'n',
+  ट: 't', ठ: 'th', ड: 'd', ढ: 'dh', ण: 'n', त: 't', थ: 'th', द: 'd', ध: 'dh', न: 'n',
+  प: 'p', फ: 'f', ब: 'b', भ: 'bh', म: 'm', य: 'y', र: 'r', ल: 'l', व: 'v', श: 'sh', ष: 'sh', स: 's', ह: 'h',
+  क़: 'k', ख़: 'kh', ग़: 'g', ज़: 'z', ड़: 'r', ढ़: 'rh', फ़: 'f', 'ं': 'n', 'ँ': 'n', 'ः': 'h',
+  'ा': 'a', 'ि': 'i', 'ी': 'i', 'ु': 'u', 'ू': 'u', 'ृ': 'ri', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', '्': '', '़': '',
+  '०': '0', '१': '1', '२': '2', '३': '3', '४': '4', '५': '5', '६': '6', '७': '7', '८': '8', '९': '9',
+};
+
+/** Bangla and Hindi script → rough Latin, so spoken titles match English file names. */
 export function banglaToLatin(s: string): string {
   let out = '';
-  for (const ch of s) out += BN[ch] ?? ch;
+  for (const ch of s.normalize('NFC')) out += BN[ch] ?? HI[ch] ?? ch;
   return out;
 }
+export const toLatin = banglaToLatin;
 
 export function norm(s: string): string {
   return banglaToLatin(s)

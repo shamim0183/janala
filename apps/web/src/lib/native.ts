@@ -12,9 +12,23 @@ export function voiceSupported(): boolean {
   return isAndroid() || !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 }
 
-/** Listen once; resolves with what was said (Bangla first, English understood too). */
-export async function listen(onPartial?: (s: string) => void): Promise<string> {
-  const lang = settings.get().lang === 'en' ? 'en-US' : 'bn-BD';
+export const VOICE_LANGS = [
+  { code: 'bn-BD', label: 'বাংলা' },
+  { code: 'en-US', label: 'English' },
+  { code: 'hi-IN', label: 'हिन्दी' },
+] as const;
+export type VoiceLang = (typeof VOICE_LANGS)[number]['code'];
+
+export function voiceLang(): VoiceLang {
+  const saved = localStorage.getItem('janala:voice') as VoiceLang | null;
+  return saved ?? (settings.get().lang === 'en' ? 'en-US' : 'bn-BD');
+}
+export function setVoiceLang(l: VoiceLang) {
+  localStorage.setItem('janala:voice', l);
+}
+
+/** Listen once in the chosen language (Bangla, English or Hindi); resolves with what was said. */
+export async function listen(onPartial?: (s: string) => void, lang: VoiceLang = voiceLang()): Promise<string> {
   if (isAndroid()) {
     const perm = await SpeechRecognition.checkPermissions();
     if (perm.speechRecognition !== 'granted') await SpeechRecognition.requestPermissions();

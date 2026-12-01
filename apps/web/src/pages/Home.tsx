@@ -1,4 +1,4 @@
-import type { Title } from '@bdixflix/core';
+import type { Title } from '@janala/core';
 import { Info, Laptop, Play, Plus } from 'lucide-react';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -97,7 +97,7 @@ export function Home() {
         title={t('needApp')}
         sub={t('needAppSub')}
         action={
-          <a className="mt-2 rounded-xl bg-white px-5 py-3 font-semibold text-black" href="https://github.com/shamim0183/bdixflix/releases/latest">
+          <a className="mt-2 rounded-xl bg-white px-5 py-3 font-semibold text-black" href="https://github.com/shamim0183/janala/releases/latest">
             Download
           </a>
         }

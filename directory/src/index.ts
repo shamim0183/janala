@@ -1,5 +1,5 @@
 /**
- * BDIX Flix community directory — a tiny, free Cloudflare Worker + D1 database.
+ * Janala community directory — a tiny, free Cloudflare Worker + D1 database.
  *
  * It only stores PUBLIC server addresses (never sessions/passwords) plus anonymous
  * "works on ISP X" statistics. The cloud can't reach BDIX servers itself, so every
@@ -279,7 +279,7 @@ async function setPair(req: Request, env: Env, code: string) {
 function pairPage(code: string, msg = '') {
   const ok = msg === 'ok';
   const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BDIX Flix — Add server to TV</title><style>
+<title>Janala — Add server to TV</title><style>
 body{margin:0;font-family:system-ui,'Hind Siliguri',sans-serif;background:#0b0b10;color:#f5f5f7;display:grid;place-items:center;min-height:100vh}
 main{width:min(92vw,420px);background:#16161d;border:1px solid #2a2a35;border-radius:20px;padding:28px}
 h1{font-size:22px;margin:0 0 6px}p{color:#a1a1aa;margin:0 0 18px;line-height:1.6}
@@ -323,7 +323,7 @@ export default {
     const url = new URL(req.url);
     const p = url.pathname.replace(/\/+$/, '') || '/';
     try {
-      if (p === '/' ) return json({ name: 'BDIX Flix directory', docs: 'https://github.com/bdixflix/bdixflix' });
+      if (p === '/' ) return json({ name: 'Janala directory', docs: 'https://github.com/janala/janala' });
       if (p === '/v1/whoami' && req.method === 'GET') return json(cf(req), 200, { 'Cache-Control': 'private, max-age=600' });
       if (p === '/v1/servers' && req.method === 'GET') return listServers(env);
       if (p === '/v1/servers' && req.method === 'POST') return addServer(req, env);

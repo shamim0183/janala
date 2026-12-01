@@ -1,4 +1,4 @@
-import type { Episode, MediaFile } from '@bdixflix/core';
+import type { Episode, MediaFile } from '@janala/core';
 import { ArrowLeft, ExternalLink, Play, Server, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';

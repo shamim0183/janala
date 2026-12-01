@@ -1,4 +1,4 @@
-package net.bdixflix.app;
+package net.janala.app;
 
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -18,7 +18,7 @@ public class ExternalPlayerPlugin extends Plugin {
     @PluginMethod
     public void open(PluginCall call) {
         String url = call.getString("url");
-        String title = call.getString("title", "BDIX Flix");
+        String title = call.getString("title", "Janala");
         if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
             call.reject("Invalid url");
             return;

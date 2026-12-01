@@ -1,11 +1,11 @@
-name = "bdixflix-directory"
+name = "janala-directory"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "bdixflix"
-database_id = "REPLACE_WITH_YOUR_D1_ID"   # npx wrangler d1 create bdixflix
+database_name = "janala"
+database_id = "REPLACE_WITH_YOUR_D1_ID"   # npx wrangler d1 create janala
 
 # Secrets (never commit them):
 #   npx wrangler secret put TMDB_KEY      (free key from themoviedb.org)

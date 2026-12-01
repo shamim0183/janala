@@ -22,7 +22,7 @@ import {
   type RawItem,
   type ServerEntry,
   type Title,
-} from '@bdixflix/core';
+} from '@janala/core';
 import { db } from './db';
 import { directory } from './directory';
 import { httpClient } from './http';

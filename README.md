@@ -1,22 +1,22 @@
 <div align="center">
 
-<img src="apps/web/public/icon.svg" width="96" alt="BDIX Flix logo" />
+<img src="docs/brand/logo-wordmark.png" width="420" alt="জানালা · Janala" />
 
-# BDIX Flix
+**সব BDIX মুভি, সিরিজ আর লাইভ টিভি — এক জানালায়।**
 
-**Netflix-style home for every BDIX FTP & Live TV server in Bangladesh.**
+**A Netflix-style home for every BDIX FTP & Live TV server in Bangladesh.**
 Movies, series, anime and live TV from *all* the servers your ISP can reach, in one app, on any screen.
 
-**বাংলাদেশের সব BDIX FTP আর লাইভ টিভি সার্ভার এক জায়গায়।** ফ্রি, ওপেন সোর্স, বিজ্ঞাপন নেই।
+ফ্রি · ওপেন সোর্স · বিজ্ঞাপন নেই · বাংলা, English ও हिन्दी ভয়েস সার্চ
 
-[![Build](https://github.com/shamim0183/bdixflix/actions/workflows/build.yml/badge.svg)](https://github.com/shamim0183/bdixflix/actions)
+[![Build](https://github.com/shamim0183/janala/actions/workflows/build.yml/badge.svg)](https://github.com/shamim0183/janala/actions)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e.svg)](LICENSE)
 ![Platforms](https://img.shields.io/badge/Android%20%7C%20Android%20TV%20%7C%20Samsung%20%7C%20LG%20%7C%20Windows%20%7C%20Web-e50914)
-[![Stars](https://img.shields.io/github/stars/shamim0183/bdixflix?style=social)](https://github.com/shamim0183/bdixflix/stargazers)
+[![Stars](https://img.shields.io/github/stars/shamim0183/janala?style=social)](https://github.com/shamim0183/janala/stargazers)
 
-### [⬇️ Download](https://github.com/shamim0183/bdixflix/releases/latest) · [📖 বাংলা গাইড](docs/INSTALL.md) · [🐞 Report a server](https://github.com/shamim0183/bdixflix/issues/new?template=server.md)
+### [⬇️ Download](https://github.com/shamim0183/janala/releases/latest) · [📖 বাংলা গাইড](docs/INSTALL.md) · [🐞 Report a server](https://github.com/shamim0183/janala/issues/new?template=server.md)
 
-<img src="docs/screenshots/desktop-home.png" width="860" alt="BDIX Flix on a laptop" />
+<img src="docs/screenshots/desktop-home.png" width="860" alt="Janala on a laptop" />
 
 </div>
 
@@ -30,7 +30,7 @@ Movies, series, anime and live TV from *all* the servers your ISP can reach, in 
 | 🌐 **Community powered** | Someone in Khulna adds a server? Everyone whose ISP can reach it gets it too, automatically. |
 | 🆕 **Latest first** | New uploads from every server merged into **Just added**, **Trending**, Bangla, Hindi, Hollywood, South, Korean, Anime… |
 | 🎬 **One title, many servers** | Same movie on 4 servers = 1 card. The fastest server plays; if it fails, the next one does. |
-| 🎙️ **Voice search in Bangla & English** | Say "জেইলার" or "avengers". Works with the TV remote's mic. Typos are fine too. |
+| 🎙️ **Voice search in Bangla, English & Hindi** | Say "জেইলার", "पठान" or "avengers". Works with the TV remote's mic. Typos are fine too. |
 | 📺 **Every screen** | Android phone, **Android TV / Google TV / Mi Box**, **Samsung (Tizen)**, **LG (webOS)**, Windows/Mac/Linux, and any browser through the Hub. |
 | 📡 **Live TV** | Bangla, sports, news channels from LiveTV/IPTV servers, with CH+/CH− on the remote. |
 | ▶️ **Plays everything** | Built-in player with HLS, plus a one-click **Open in VLC / MX Player** for HEVC/MKV/AC3 files. |
@@ -41,15 +41,15 @@ Movies, series, anime and live TV from *all* the servers your ISP can reach, in 
 <img src="docs/screenshots/phone-home.png" width="200" />
 <img src="docs/screenshots/phone-servers.png" width="200" />
 </p>
-<p align="center"><img src="docs/screenshots/tv-home.png" width="860" alt="BDIX Flix on a TV" /></p>
+<p align="center"><img src="docs/screenshots/tv-home.png" width="860" alt="Janala on a TV" /></p>
 
 ## 🚀 Get it
 
 | Device | How |
 |---|---|
-| Android phone / tablet | Download `BDIX-Flix-Android.apk` from [Releases](https://github.com/shamim0183/bdixflix/releases/latest) and install |
+| Android phone / tablet | Download `Janala-Android.apk` from [Releases](https://github.com/shamim0183/janala/releases/latest) and install |
 | Android TV / Google TV / Mi Box / Fire TV | Same APK. Install it with "Downloader" or a USB stick ([guide](docs/INSTALL.md#android-tv)) |
-| Windows / Mac / Linux | Run `BDIX-Flix-Hub`. It opens in your browser and prints a link for every TV & phone in the house |
+| Windows / Mac / Linux | Run `Janala-Hub`. It opens in your browser and prints a link for every TV & phone in the house |
 | Samsung / LG smart TV | Open the Hub link in the TV's browser, or install the TV package ([guide](docs/INSTALL.md#samsung--lg-tv)) |
 
 > **Why not just a website?** BDIX servers live on private addresses (`10.x`, `172.16.x`) and don't allow other websites to read them. So the app has to run *inside your network*: on your phone or TV, or on the Hub on your PC.
@@ -62,7 +62,7 @@ Movies, series, anime and live TV from *all* the servers your ISP can reach, in 
           └───────────────▲──────────────────────────────────────────┬────────────────┘
         reach reports     │                                          │ server list
                           │                                          ▼
-   ┌──────────────────────┴──── BDIX Flix app (your phone / TV / PC) ─────────────────────┐
+   ┌──────────────────────┴──── Janala app (your phone / TV / PC) ─────────────────────┐
    │  probe servers → scan newest-first → merge titles → rows → play (fastest server)      │
    └───────────────────────────────────────┬───────────────────────────────────────────────┘
                                            │ only inside your ISP
@@ -85,7 +85,7 @@ See [SECURITY.md](SECURITY.md).
 ## 🛠️ Develop
 
 ```bash
-git clone https://github.com/shamim0183/bdixflix && cd bdixflix
+git clone https://github.com/shamim0183/janala && cd janala
 npm install
 npm test                 # 25 tests against realistic mock servers
 npm run mock             # fake BDIX servers on 127.0.0.1:18080-18087
@@ -105,10 +105,10 @@ npm run build -w apps/web && BDIX_DEV=1 npm run hub   # app + hub on http://loca
 
 ## ⚖️ Disclaimer
 
-BDIX Flix is a **neutral media browser**, like VLC or Kodi. It hosts **no** videos and ships **no** server list. It only shows servers that users add and that your own ISP already provides. Respect the rules of your ISP and the rights of content owners. Server owners can ask for a server to be removed via an issue.
+Janala is a **neutral media browser**, like VLC or Kodi. It hosts **no** videos and ships **no** server list. It only shows servers that users add and that your own ISP already provides. Respect the rules of your ISP and the rights of content owners. Server owners can ask for a server to be removed via an issue.
 
 ## ⭐ Support
 
-If BDIX Flix makes your evenings better, **give it a star**. It helps other people in Bangladesh find it.
+If Janala makes your evenings better, **give it a star**. It helps other people in Bangladesh find it.
 
 <div align="center">Made with ❤️ in Bangladesh 🇧🇩</div>

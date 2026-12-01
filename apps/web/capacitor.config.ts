@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'net.bdixflix.app',
-  appName: 'BDIX Flix',
+  appId: 'net.janala.app',
+  appName: 'Janala',
   webDir: 'dist',
   android: {
     // BDIX servers are plain http:// on private IPs

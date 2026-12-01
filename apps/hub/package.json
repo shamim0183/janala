@@ -1,8 +1,8 @@
 {
-  "name": "@bdixflix/hub",
+  "name": "@janala/hub",
   "private": true,
   "version": "0.1.0",
-  "description": "BDIX Flix Hub: run on one PC, watch on every TV/phone browser in the house",
+  "description": "Janala Hub: run on one PC, watch on every TV/phone browser in the house",
   "main": "dist/hub.cjs",
   "bin": "dist/hub.cjs",
   "scripts": {

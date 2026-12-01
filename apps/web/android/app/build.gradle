@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace "net.bdixflix.app"
+    namespace "net.janala.app"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "net.bdixflix.app"
+        applicationId "net.janala.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

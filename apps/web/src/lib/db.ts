@@ -4,7 +4,7 @@ import { createStore, get, set, del } from 'idb-keyval';
 let store: ReturnType<typeof createStore> | null = null;
 const mem = new Map<string, unknown>();
 try {
-  store = createStore('bdixflix', 'kv');
+  store = createStore('janala', 'kv');
 } catch {
   store = null;
 }

@@ -1,6 +1,6 @@
 {
-  "name": "BDIX Flix",
-  "short_name": "BDIX Flix",
+  "name": "Janala",
+  "short_name": "Janala",
   "description": "All BDIX movies, series and live TV in one place",
   "start_url": "./",
   "display": "standalone",

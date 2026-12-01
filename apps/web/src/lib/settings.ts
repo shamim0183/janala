@@ -14,7 +14,7 @@ const DEFAULTS: Settings = {
   hubUrl: '',
   externalPlayer: false,
   onboarded: false,
-  directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://bdixflix-directory.workers.dev',
+  directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.workers.dev',
 };
 
 let cache: Settings | null = null;
@@ -22,7 +22,7 @@ const listeners = new Set<() => void>();
 
 function load(): Settings {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('bdixflix:settings') || '{}') };
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('janala:settings') || '{}') };
   } catch {
     return { ...DEFAULTS };
   }
@@ -35,7 +35,7 @@ export const settings = {
   set(patch: Partial<Settings>) {
     cache = { ...settings.get(), ...patch };
     try {
-      localStorage.setItem('bdixflix:settings', JSON.stringify(cache));
+      localStorage.setItem('janala:settings', JSON.stringify(cache));
     } catch {
       /* private mode */
     }

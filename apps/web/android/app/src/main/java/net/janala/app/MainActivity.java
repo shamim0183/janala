@@ -1,4 +1,4 @@
-package net.bdixflix.app;
+package net.janala.app;
 
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;

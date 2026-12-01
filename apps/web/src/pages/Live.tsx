@@ -1,4 +1,4 @@
-import type { Channel } from '@bdixflix/core';
+import type { Channel } from '@janala/core';
 import { Maximize2, Radio } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';

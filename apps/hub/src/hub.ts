@@ -1,5 +1,5 @@
 /**
- * BDIX Flix Hub — double-click on any PC, then open the printed address on any
+ * Janala Hub — double-click on any PC, then open the printed address on any
  * TV / phone / tablet browser in the same Wi-Fi. The Hub:
  *   • serves the app
  *   • fetches BDIX server listings for those browsers (they can't, because of CORS)
@@ -138,7 +138,7 @@ function send(res: ServerResponse, status: number, body: string, type = 'text/pl
 }
 
 const server = createServer(async (req, res) => {
-  if (!isLocalClient(req)) return send(res, 403, 'BDIX Flix Hub only serves your local network');
+  if (!isLocalClient(req)) return send(res, 403, 'Janala Hub only serves your local network');
   try {
     if (req.method === 'POST' && req.url === '/proxy') return await proxy(req, res);
     if (req.method === 'GET' && req.url === '/hub-info') return send(res, 200, JSON.stringify({ hub: true, lan: lanAddresses(), port: PORT }), 'application/json');
@@ -152,7 +152,7 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, '0.0.0.0', async () => {
   const urls = lanAddresses().map((ip) => `http://${ip}:${PORT}`);
   const line = '─'.repeat(52);
-  console.log(`\n  ${line}\n   🎬  BDIX Flix Hub is running\n  ${line}`);
+  console.log(`\n  ${line}\n   🎬  Janala Hub is running\n  ${line}`);
   console.log(`   This PC:            http://localhost:${PORT}`);
   for (const u of urls) console.log(`   TV / phone / tab:   ${u}`);
   console.log(`\n   Open the address above in any browser on the same Wi-Fi.`);

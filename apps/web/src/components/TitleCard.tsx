@@ -1,4 +1,4 @@
-import type { Title } from '@bdixflix/core';
+import type { Title } from '@janala/core';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { t } from '../lib/i18n';

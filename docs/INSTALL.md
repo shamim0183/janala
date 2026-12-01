@@ -1,11 +1,11 @@
-# BDIX Flix: সহজ ইনস্টল গাইড 🇧🇩
+# Janala: সহজ ইনস্টল গাইড 🇧🇩
 
 প্রযুক্তি না জানলেও চলবে। শুধু ধাপগুলো অনুসরণ করুন।
 
 ## 📱 Android ফোন / ট্যাবলেট
 
-1. ফোনে এই পেজ খুলুন: **https://github.com/shamim0183/bdixflix/releases/latest**
-2. **BDIX-Flix-Android.apk** চাপুন, ডাউনলোড হবে।
+1. ফোনে এই পেজ খুলুন: **https://github.com/shamim0183/janala/releases/latest**
+2. **Janala-Android.apk** চাপুন, ডাউনলোড হবে।
 3. ডাউনলোড শেষে ফাইলটা খুলুন, তারপর **Install** চাপুন।
    * "Unknown apps" বা "অজানা উৎস" জিজ্ঞেস করলে **Allow** দিন।
 4. অ্যাপ খুলে **বাংলা** চাপুন।
@@ -16,18 +16,18 @@
 
 **সহজ উপায় (Downloader অ্যাপ দিয়ে):**
 1. TV-র Play Store থেকে **Downloader** (by AFTVnews) ইনস্টল করুন।
-2. Downloader খুলে এই ঠিকানা লিখুন: `github.com/shamim0183/bdixflix/releases/latest`
-3. **BDIX-Flix-Android.apk** বেছে নিন, তারপর Install চাপুন।
-4. TV-র হোম স্ক্রিনে **BDIX Flix** আসবে। রিমোট দিয়ে চালান।
+2. Downloader খুলে এই ঠিকানা লিখুন: `github.com/shamim0183/janala/releases/latest`
+3. **Janala-Android.apk** বেছে নিন, তারপর Install চাপুন।
+4. TV-র হোম স্ক্রিনে **Janala** আসবে। রিমোট দিয়ে চালান।
    * রিমোটের 🎤 মাইক বাটন চেপে মুভির নাম বললেই সার্চ হবে।
 
 **USB দিয়ে:** কম্পিউটারে APK ডাউনলোড করে পেনড্রাইভে নিন, TV-তে "File Manager" দিয়ে খুলে Install করুন।
 
 ## 💻 কম্পিউটার (Windows) + বাসার সব TV/ফোন
 
-1. Releases পেজ থেকে **BDIX-Flix-Hub-Windows.exe** ডাউনলোড করুন।
+1. Releases পেজ থেকে **Janala-Hub-Windows.exe** ডাউনলোড করুন।
 2. ডাবল ক্লিক করুন। Windows সতর্ক করলে **More info → Run anyway** চাপুন।
-3. ব্রাউজারে BDIX Flix খুলে যাবে।
+3. ব্রাউজারে Janala খুলে যাবে।
 4. কালো উইন্ডোতে একটা ঠিকানা দেখাবে, যেমন `http://192.168.0.105:7777`, সাথে একটা **QR কোড**।
    * বাসার **যেকোনো TV-র ব্রাউজারে** এই ঠিকানা লিখুন, অথবা **ফোনে QR স্ক্যান করুন**।
    * কম্পিউটার চালু থাকা পর্যন্ত সবাই দেখতে পারবে।
@@ -37,8 +37,8 @@
 **সবচেয়ে সহজ:** কম্পিউটারে Hub চালান (উপরের ধাপ), তারপর TV-র **Internet / Web Browser** অ্যাপে Hub-এর ঠিকানা লিখুন। চাইলে বুকমার্ক করে রাখুন।
 
 **অ্যাপ হিসেবে ইনস্টল (একটু টেকনিক্যাল):**
-* Samsung: Releases থেকে `BDIX-Flix-Samsung-Tizen.zip` নিন। Tizen Studio দিয়ে certificate বানিয়ে TV-তে Developer Mode চালু করে install করুন।
-* LG: `BDIX-Flix-LG-webOS.zip` নিয়ে LG Developer Mode অ্যাপ আর `ares-install` দিয়ে install করুন।
+* Samsung: Releases থেকে `Janala-Samsung-Tizen.zip` নিন। Tizen Studio দিয়ে certificate বানিয়ে TV-তে Developer Mode চালু করে install করুন।
+* LG: `Janala-LG-webOS.zip` নিয়ে LG Developer Mode অ্যাপ আর `ares-install` দিয়ে install করুন।
 
 ## ➕ নতুন সার্ভার যোগ করা
 

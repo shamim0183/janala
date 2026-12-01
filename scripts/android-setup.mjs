@@ -15,11 +15,11 @@ const run = (cmd) => execSync(cmd, { cwd: web, stdio: 'inherit' });
 if (!existsSync(android)) run('npx cap add android');
 run('npx cap sync android');
 
-const pkgDir = join(android, 'app/src/main/java/net/bdixflix/app');
+const pkgDir = join(android, 'app/src/main/java/net/janala/app');
 mkdirSync(pkgDir, { recursive: true });
 copyFileSync(join(web, 'android-extras/ExternalPlayerPlugin.java'), join(pkgDir, 'ExternalPlayerPlugin.java'));
-mkdirSync(join(android, 'app/src/main/res/drawable'), { recursive: true });
-copyFileSync(join(web, 'android-extras/banner.xml'), join(android, 'app/src/main/res/drawable/banner.xml'));
+mkdirSync(join(android, 'app/src/main/res/drawable-xhdpi'), { recursive: true });
+copyFileSync(join(web, 'android-extras/banner.png'), join(android, 'app/src/main/res/drawable-xhdpi/banner.png'));
 
 // register the plugin
 const main = join(pkgDir, 'MainActivity.java');

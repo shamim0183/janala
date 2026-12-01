@@ -1,4 +1,4 @@
-import { byCategory, freshness } from '@bdixflix/core';
+import { byCategory, freshness } from '@janala/core';
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { TitleCard } from '../components/TitleCard';

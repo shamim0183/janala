@@ -133,5 +133,9 @@ describe('catalog + search', () => {
     expect(search(cat, 'জেইলার')[0].title).toBe('Jailer 2');
     expect(search(cat, 'পাঠান')[0].title).toBe('Pathaan');
     expect(search(cat, 'dhurandhar')[0].title).toBe('Dhurandhar The Revenge');
+    // Hindi voice search (Devanagari)
+    expect(search(cat, 'जेलर 2')[0].title).toBe('Jailer 2');
+    expect(search(cat, 'पठान')[0].title).toBe('Pathaan');
+    expect(search(cat, 'धुरंधर')[0].title).toBe('Dhurandhar The Revenge');
   });
 });

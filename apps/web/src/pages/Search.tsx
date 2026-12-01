@@ -1,12 +1,12 @@
-import { search } from '@bdixflix/core';
+import { search } from '@janala/core';
 import { Mic, Radio, Search as SearchIcon, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { TitleCard } from '../components/TitleCard';
 import { F, Zone } from '../components/ui';
-import { banglaToLatin } from '@bdixflix/core';
+import { banglaToLatin } from '@janala/core';
 import { t, useLang } from '../lib/i18n';
-import { listen, voiceSupported } from '../lib/native';
+import { listen, setVoiceLang, voiceLang, voiceSupported, VOICE_LANGS, type VoiceLang } from '../lib/native';
 import { useStore } from '../lib/store';
 
 export function Search() {
@@ -16,6 +16,7 @@ export function Search() {
   const channels = useStore((s) => s.channels);
   const [q, setQ] = useState(() => sessionStorage.getItem('q') ?? '');
   const [listening, setListening] = useState(false);
+  const [vlang, setVlang] = useState<VoiceLang>(voiceLang());
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => sessionStorage.setItem('q', q), [q]);
@@ -28,7 +29,7 @@ export function Search() {
   const mic = async () => {
     setListening(true);
     try {
-      const said = await listen((partial) => setQ(partial));
+      const said = await listen((partial) => setQ(partial), vlang);
       if (said) setQ(said);
     } catch {
       /* denied / unsupported */
@@ -80,6 +81,21 @@ export function Search() {
           </F>
         )}
       </Zone>
+
+      {voiceSupported() && (
+        <Zone className="mt-3 flex items-center gap-2 text-sm text-white/50">
+          <Mic className="h-4 w-4" />
+          {VOICE_LANGS.map((l) => (
+            <F
+              key={l.code}
+              onPress={() => (setVlang(l.code), setVoiceLang(l.code))}
+              className={`rounded-full px-3 py-1 ${vlang === l.code ? 'bg-white text-black' : 'bg-white/10 text-white/70 hover:bg-white/20'} [&.is-focused]:ring-2 [&.is-focused]:ring-white`}
+            >
+              {l.label}
+            </F>
+          ))}
+        </Zone>
+      )}
 
       {chans.length > 0 && (
         <Zone className="no-scrollbar mt-6 flex gap-2 overflow-x-auto">
