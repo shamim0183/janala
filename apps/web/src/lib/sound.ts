@@ -1,11 +1,15 @@
 /**
- * Janala's signature intro sound, synthesised live with the Web Audio API
- * (no audio files, no copyright): a soft "whoosh" as the shutters swing open,
- * then a warm two-note chime as the play button appears.
+ * Janala's signature intro sound ("cinematic"): a whoosh as the shutters open,
+ * a warm pad, a deep boom and a light sparkle as the play button appears.
+ * Original audio made by scripts/make-intro-sounds.py — no third-party samples.
+ * The file is ~40 KB, decoded once and played through Web Audio so the
+ * same tap-to-unlock rules apply on every platform.
  */
 import { settings } from './settings';
 
 let ctx: AudioContext | null = null;
+let buffer: Promise<AudioBuffer | null> | null = null;
+
 function audio(): AudioContext | null {
   try {
     const C = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -17,49 +21,22 @@ function audio(): AudioContext | null {
   }
 }
 
-function whoosh(a: AudioContext, at: number) {
-  const len = 0.7;
-  const buf = a.createBuffer(1, Math.floor(a.sampleRate * len), a.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-  const src = a.createBufferSource();
-  src.buffer = buf;
-  const bp = a.createBiquadFilter();
-  bp.type = 'bandpass';
-  bp.Q.value = 0.9;
-  bp.frequency.setValueAtTime(350, at);
-  bp.frequency.exponentialRampToValueAtTime(2600, at + len * 0.8);
-  const g = a.createGain();
-  g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(0.16, at + 0.18);
-  g.gain.exponentialRampToValueAtTime(0.0001, at + len);
-  src.connect(bp).connect(g).connect(a.destination);
-  src.start(at);
-  src.stop(at + len);
-}
-
-/** a bell-like note: a few slightly detuned partials with a soft attack and long decay */
-function bell(a: AudioContext, freq: number, at: number, vol: number, decay = 1.8) {
-  const master = a.createGain();
-  master.gain.setValueAtTime(0.0001, at);
-  master.gain.exponentialRampToValueAtTime(vol, at + 0.02);
-  master.gain.exponentialRampToValueAtTime(0.0001, at + decay);
-  master.connect(a.destination);
-  for (const [mult, amp, type] of [
-    [1, 1, 'sine'],
-    [2, 0.35, 'sine'],
-    [3.01, 0.12, 'sine'],
-    [0.5, 0.25, 'triangle'],
-  ] as const) {
-    const o = a.createOscillator();
-    o.type = type;
-    o.frequency.setValueAtTime(freq * mult, at);
-    const g = a.createGain();
-    g.gain.value = amp;
-    o.connect(g).connect(master);
-    o.start(at);
-    o.stop(at + decay);
-  }
+function load(a: AudioContext): Promise<AudioBuffer | null> {
+  buffer ??= fetch(`${import.meta.env.BASE_URL}intro.mp3`)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+    .then(
+      (data) =>
+        new Promise<AudioBuffer>((ok, fail) => {
+          // callback form also works on older Safari / TV webviews
+          const p = a.decodeAudioData(data, ok, fail);
+          if (p && typeof p.then === 'function') p.then(ok, fail);
+        }),
+    )
+    .catch(() => {
+      buffer = null; // allow a retry next time
+      return null;
+    });
+  return buffer;
 }
 
 /** Plays the intro. Safe to call anywhere: silently does nothing if sound is off or blocked. */
@@ -67,19 +44,26 @@ export function playIntroSound(delay = 0) {
   if (!settings.get().introSound) return;
   const a = audio();
   if (!a) return;
-  const go = () => {
-    const t = a.currentTime + delay;
-    whoosh(a, t + 0.12); // shutters swing open
-    bell(a, 523.25, t + 0.95, 0.22); // C5 — play button pops
-    bell(a, 783.99, t + 1.13, 0.18, 2.2); // G5 — warm, open fifth
-    bell(a, 1046.5, t + 1.13, 0.05, 2.4); // soft sparkle on top
-  };
-  if (a.state === 'suspended') a.resume().then(go).catch(() => {});
-  else go();
+  const start = performance.now();
+  Promise.all([load(a), a.state === 'suspended' ? a.resume().catch(() => {}) : null]).then(([buf]) => {
+    if (!buf || a.state !== 'running') return;
+    // keep in sync with the logo even if decoding took a moment; skip if far too late
+    const late = (performance.now() - start) / 1000 - delay;
+    if (late > 0.6) return;
+    const src = a.createBufferSource();
+    src.buffer = buf;
+    const g = a.createGain();
+    g.gain.value = 0.85;
+    src.connect(g).connect(a.destination);
+    if (late > 0) src.start(a.currentTime, late);
+    else src.start(a.currentTime - late);
+  });
 }
 
 /** Browsers only allow sound after a tap/click: call this from the first interaction. */
 export function unlockAudio() {
   const a = audio();
-  if (a && a.state === 'suspended') a.resume().catch(() => {});
+  if (!a) return;
+  if (a.state === 'suspended') a.resume().catch(() => {});
+  load(a);
 }
