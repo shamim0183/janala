@@ -65,8 +65,8 @@ export function Browse() {
         </Zone>
       )}
       <Zone className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(7.4rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9.4rem,1fr))] md:gap-4">
-        {list.slice(0, limit).map((tt) => (
-          <TitleCard key={tt.key} title={tt} />
+        {list.slice(0, limit).map((tt, i) => (
+          <TitleCard key={tt.key} title={tt} index={i} />
         ))}
       </Zone>
       {list.length > limit && (

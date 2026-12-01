@@ -4,7 +4,7 @@
  */
 import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { Loader2 } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import React, { useEffect, type ReactNode } from 'react';
 
 function scrollIntoViewSoft(el: HTMLElement | null) {
   if (!el || el.closest('nav')) return; // the side menu is fixed, never scroll the page for it
@@ -22,7 +22,9 @@ export function F({
   title,
   disabled,
   onFocused,
+  style,
 }: {
+  style?: React.CSSProperties;
   onPress?: () => void;
   children: ReactNode;
   className?: string;
@@ -52,6 +54,7 @@ export function F({
       aria-label={title}
       disabled={disabled}
       data-focused={focused || undefined}
+      style={style}
       onClick={() => onPress?.()}
       className={`outline-none transition duration-200 ${focused ? 'is-focused' : ''} ${className}`}
     >
@@ -151,7 +154,7 @@ export function Chip({ active, children, onPress }: { active?: boolean; children
 export function Empty({ icon, title, sub, action }: { icon: ReactNode; title: string; sub?: string; action?: ReactNode }) {
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-6 py-24 text-center animate-fadeUp">
-      <div className="grid h-16 w-16 place-items-center rounded-2xl bg-white/5 text-white/70">{icon}</div>
+      <div className="grid h-16 w-16 animate-float place-items-center rounded-2xl bg-white/5 text-white/70">{icon}</div>
       <h2 className="text-xl font-semibold">{title}</h2>
       {sub && <p className="text-white/60">{sub}</p>}
       {action}

@@ -1,4 +1,4 @@
-import Hls from 'hls.js';
+import type Hls from 'hls.js';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 
 export interface VideoProps {
@@ -23,16 +23,23 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     const v = ref.current;
     if (!v) return;
     let h: Hls | null = null;
+    let cancelled = false;
     let started = false;
     const isHls = hls || /\.m3u8(\?|$)/i.test(src);
-    if (isHls && !v.canPlayType('application/vnd.apple.mpegurl') && Hls.isSupported()) {
-      h = new Hls({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 30 });
-      h.loadSource(src);
-      h.attachMedia(v);
-      h.on(Hls.Events.ERROR, (_e, d) => {
-        if (!d.fatal) return;
-        if (d.type === Hls.ErrorTypes.MEDIA_ERROR) h?.recoverMediaError();
-        else onError?.(d.details);
+    if (isHls && !v.canPlayType('application/vnd.apple.mpegurl')) {
+      // hls.js (~400 KB) is downloaded only the first time someone plays a stream
+      import('hls.js').then(({ default: HlsCtor }) => {
+        if (cancelled) return;
+        if (!HlsCtor.isSupported()) return onError?.('HLS not supported');
+        h = new HlsCtor({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 30 });
+        h.loadSource(src);
+        h.attachMedia(v);
+        h.on(HlsCtor.Events.ERROR, (_e, d) => {
+          if (!d.fatal) return;
+          if (d.type === HlsCtor.ErrorTypes.MEDIA_ERROR) h?.recoverMediaError();
+          else onError?.(d.details);
+        });
+        if (autoPlay) v.play().catch(() => {});
       });
     } else {
       v.src = src;
@@ -50,6 +57,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     v.addEventListener('error', onErr);
     if (autoPlay) v.play().catch(() => {});
     return () => {
+      cancelled = true;
       clearTimeout(stall);
       v.removeEventListener('loadedmetadata', onMeta);
       v.removeEventListener('error', onErr);

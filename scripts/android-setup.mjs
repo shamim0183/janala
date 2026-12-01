@@ -24,14 +24,19 @@ copyFileSync(join(web, 'android-extras/banner.png'), join(android, 'app/src/main
 // register the plugin
 const main = join(pkgDir, 'MainActivity.java');
 let src = readFileSync(main, 'utf8');
+if (!src.includes('setMediaPlaybackRequiresUserGesture')) {
+  src = src.replace(/public class MainActivity extends BridgeActivity \{[\s\S]*\}\s*$/, 'public class MainActivity extends BridgeActivity {}\n');
+}
 if (!src.includes('ExternalPlayerPlugin')) {
   src = src
-    .replace('import com.getcapacitor.BridgeActivity;', 'import android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;')
+    .replace(/(import android\.os\.Bundle;\n)?import com\.getcapacitor\.BridgeActivity;/, 'import android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;')
     .replace(/public class MainActivity extends BridgeActivity \{\s*\}/, `public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ExternalPlayerPlugin.class);
         super.onCreate(savedInstanceState);
+        // intro sound + auto-play next video without an extra tap
+        this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
     }
 }`);
   writeFileSync(main, src);

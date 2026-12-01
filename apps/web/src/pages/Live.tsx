@@ -112,7 +112,7 @@ export function Live() {
           <F
             key={c.serverId + c.id}
             onPress={() => tune(c)}
-            className={`group flex flex-col items-center gap-2 rounded-2xl p-3 ${cur?.id === c.id ? 'bg-white/15 ring-2 ring-brand' : 'bg-white/5 hover:bg-white/10'} [&.is-focused]:scale-105 [&.is-focused]:bg-white [&.is-focused]:text-black`}
+            className={`group flex flex-col items-center gap-2 rounded-2xl p-3 transition-transform duration-200 hover:-translate-y-1 ${cur?.id === c.id ? 'bg-white/15 ring-2 ring-brand' : 'bg-white/5 hover:bg-white/10'} [&.is-focused]:scale-105 [&.is-focused]:bg-white [&.is-focused]:text-black`}
           >
             <div className="grid aspect-video w-full place-items-center overflow-hidden rounded-xl bg-white">
               <ChannelLogo c={c} />

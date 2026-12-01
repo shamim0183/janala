@@ -59,7 +59,11 @@ export function TitlePage() {
   return (
     <div className="relative min-h-screen pb-16">
       <div className="absolute inset-x-0 top-0 h-[75vh] overflow-hidden">
-        {m?.backdrop ? <img src={m.backdrop} alt="" className="h-full w-full object-cover opacity-60" /> : <Poster title={title} className="h-full w-full scale-110 opacity-40 blur-2xl" />}
+        {m?.backdrop ? (
+          <img src={m.backdrop} alt="" className="h-full w-full animate-kenburns object-cover opacity-60" />
+        ) : (
+          <Poster title={title} className="h-full w-full opacity-20" />
+        )}
         <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/70 to-ink-950/20" />
         <div className="absolute inset-0 bg-gradient-to-r from-ink-950/90 to-transparent" />
       </div>
@@ -69,7 +73,7 @@ export function TitlePage() {
           {t('back')}
         </Button>
         <div className="mt-6 flex flex-col gap-6 md:flex-row md:gap-10">
-          <Poster title={title} className="aspect-[2/3] w-40 shrink-0 rounded-2xl shadow-2xl md:w-64" />
+          <Poster title={title} className="aspect-[2/3] w-40 shrink-0 animate-cardIn rounded-2xl shadow-2xl ring-1 ring-white/10 md:w-64" />
           <div className="min-w-0 max-w-3xl flex-1 animate-fadeUp">
             <h1 className="text-3xl font-black leading-tight md:text-5xl">{m?.title ?? title.title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-white/75">

@@ -42,6 +42,7 @@ export function SettingsPage() {
       </Card>
       <Card>
         <Toggle on={s.shareServers} onPress={() => settings.set({ shareServers: !s.shareServers })} label={t('share')} sub={t('shareSub')} />
+        <Toggle on={s.introSound} onPress={() => settings.set({ introSound: !s.introSound })} label={t('introSound')} sub={t('introSoundSub')} />
         <Toggle on={s.externalPlayer} onPress={() => settings.set({ externalPlayer: !s.externalPlayer })} label={t('extPlayer')} sub="VLC · MX Player · TV player" />
       </Card>
       <Card>

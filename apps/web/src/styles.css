@@ -38,3 +38,70 @@ img {
   user-select: none;
   -webkit-user-drag: none;
 }
+
+/* ── Janala logo animation: shutters open, sun rises, play pops ───────────── */
+.jl-anim .jl-shutter-l,
+.jl-anim .jl-shutter-r {
+  transform-box: fill-box;
+  animation: jl-open 1.05s cubic-bezier(.34, 1.36, .5, 1) .15s both;
+}
+.jl-anim .jl-shutter-l { transform-origin: right center; }
+.jl-anim .jl-shutter-r { transform-origin: left center; }
+@keyframes jl-open {
+  from { transform: scaleX(-1); }
+  to { transform: scaleX(1); }
+}
+.jl-anim .jl-sun { animation: jl-rise .9s cubic-bezier(.2, .8, .2, 1) .45s both; }
+@keyframes jl-rise {
+  from { transform: translateY(70px); }
+  to { transform: none; }
+}
+.jl-anim .jl-play {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: popIn .4s ease-out 1s both;
+}
+.jl-anim .jl-glow { animation: fadeIn 1.2s ease-out .5s both, jl-breathe 3s ease-in-out 1.7s infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes jl-breathe { 50% { transform: scale(1.06); opacity: .85; } }
+.jl-anim .jl-rays {
+  transform-box: view-box;
+  transform-origin: 256px 270px;
+  animation: jl-rays-in 1.2s ease-out .55s both, jl-spin 40s linear 1.7s infinite;
+}
+@keyframes jl-rays-in { from { opacity: 0; transform: scale(.4) rotate(-20deg); } to { opacity: 1; transform: none; } }
+@keyframes jl-spin { to { transform: rotate(360deg); } }
+.jl-anim .jl-shutter-l, .jl-anim .jl-shutter-r, .jl-anim .jl-sun, .jl-anim .jl-play { will-change: transform; }
+.jl-word { animation: pageIn .5s ease-out .7s both; }
+@keyframes popIn {
+  0% { opacity: 0; transform: scale(.4); }
+  70% { opacity: 1; transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* posters fade in once loaded, over a soft shimmer */
+.poster-img { opacity: 0; transition: opacity .45s ease; }
+.poster-img.is-loaded { opacity: 1; }
+.poster-wrap {
+  background: linear-gradient(110deg, #16161f 8%, #20202c 18%, #16161f 33%);
+  background-size: 200% 100%;
+  animation: posterShimmer 1.4s linear infinite;
+}
+.poster-wrap.is-loaded { animation: none; background: #16161f; }
+@keyframes posterShimmer { to { background-position-x: -200%; } }
+
+/* buttons feel pressable */
+button:active:not(:disabled) { transform: scale(.97); }
+
+/* people who asked their device for less motion get (almost) none */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes fadeOut { to { opacity: 0; transform: scale(1.2); } }

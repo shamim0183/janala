@@ -11,6 +11,7 @@ const GRADS = ['from-rose-600 to-orange-500', 'from-violet-600 to-fuchsia-500', 
 export function Poster({ title, className = '' }: { title: Title; className?: string }) {
   const list = [title.meta?.poster, title.poster, ...title.posterCandidates].filter(Boolean) as string[];
   const [i, setI] = useState(0);
+  const [loaded, setLoaded] = useState(false);
   const src = list[i];
   if (!src)
     return (
@@ -19,17 +20,34 @@ export function Poster({ title, className = '' }: { title: Title; className?: st
         {title.year && <div className="text-xs text-white/80">{title.year}</div>}
       </div>
     );
-  return <img src={src} alt={title.title} loading="lazy" decoding="async" onError={() => setI(i + 1)} className={`object-cover ${className}`} />;
+  return (
+    <div className={`poster-wrap overflow-hidden ${loaded ? 'is-loaded' : ''} ${className}`}>
+      <img
+        key={src}
+        src={src}
+        alt={title.title}
+        loading="lazy"
+        decoding="async"
+        onLoad={() => setLoaded(true)}
+        onError={() => {
+          setLoaded(false);
+          setI(i + 1);
+        }}
+        className={`poster-img h-full w-full object-cover ${loaded ? 'is-loaded' : ''}`}
+      />
+    </div>
+  );
 }
 
-export function TitleCard({ title, wide = false }: { title: Title; wide?: boolean }) {
+export function TitleCard({ title, wide = false, index = 0 }: { title: Title; wide?: boolean; index?: number }) {
   const nav = useNavigate();
   const prog = useStore((s) => Object.entries(s.progress).find(([k]) => k.startsWith(title.key + '|'))?.[1]);
   const isNew = title.addedAt && Date.now() - title.addedAt < 7 * 864e5;
   return (
     <F
       onPress={() => nav('/title/' + encodeURIComponent(title.key))}
-      className={`group relative shrink-0 overflow-hidden rounded-xl bg-ink-800 shadow-card ${
+      style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
+      className={`group relative shrink-0 animate-cardIn overflow-hidden rounded-xl bg-ink-800 shadow-card transition-[transform,box-shadow] duration-300 ease-out ${
         wide ? 'w-[16.25rem] md:w-[18.75rem]' : 'w-[7.4rem] sm:w-[8.75rem] md:w-[10rem] lg:w-[11rem]'
       } [&.is-focused]:z-10 [&.is-focused]:scale-[1.08] [&.is-focused]:shadow-focus hover:scale-[1.04]`}
     >

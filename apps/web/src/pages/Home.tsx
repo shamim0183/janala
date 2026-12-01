@@ -1,6 +1,6 @@
 import type { Title } from '@janala/core';
 import { Info, Laptop, Play, Plus } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Nav';
 import { Row } from '../components/Row';
@@ -10,44 +10,65 @@ import { canBrowseServers } from '../lib/http';
 import { t, useLang } from '../lib/i18n';
 import { useStore } from '../lib/store';
 
-function Hero({ title }: { title: Title }) {
+function Hero({ titles }: { titles: Title[] }) {
   const nav = useNavigate();
+  const [i, setI] = useState(0);
+  const [hold, setHold] = useState(false);
+  const title = titles[i % titles.length];
+  // rotate every 9 s; pause while the remote/mouse is on the hero so "Play" never changes under you
+  useEffect(() => {
+    if (titles.length < 2 || hold) return;
+    const t = setInterval(() => document.visibilityState === 'visible' && setI((x) => (x + 1) % titles.length), 9000);
+    return () => clearInterval(t);
+  }, [titles.length, hold]);
+  if (!title) return null;
   const m = title.meta;
   const go = () => nav('/title/' + encodeURIComponent(title.key));
   return (
-    <Zone className="relative h-[64vh] min-h-[27.5rem] w-full overflow-hidden md:h-[82vh]">
-      {m?.backdrop ? (
-        <img src={m.backdrop} alt="" className="absolute inset-0 h-full w-full object-cover" />
-      ) : (
-        <>
-          <Poster title={title} className="absolute inset-0 h-full w-full scale-125 opacity-50 blur-3xl" />
-          <div className="absolute bottom-[24%] right-[8%] hidden aspect-[2/3] h-[62%] rotate-[4deg] overflow-hidden rounded-3xl shadow-2xl ring-1 ring-white/20 md:block">
-            <Poster title={title} className="h-full w-full" />
-          </div>
-        </>
-      )}
+    <div
+      className="relative h-[64vh] min-h-[27.5rem] w-full overflow-hidden md:h-[82vh]"
+      onMouseEnter={() => setHold(true)}
+      onMouseLeave={() => setHold(false)}
+      onFocusCapture={() => setHold(true)}
+      onBlurCapture={() => setHold(false)}
+    >
+      <div key={title.key} className="absolute inset-0 animate-fadeIn">
+        {m?.backdrop ? (
+          <img src={m.backdrop} alt="" className="absolute inset-0 h-full w-full animate-kenburns object-cover" />
+        ) : (
+          <>
+            <Poster title={title} className="absolute inset-0 h-full w-full opacity-25" />
+            <div className="absolute bottom-[24%] right-[8%] hidden aspect-[2/3] h-[62%] rotate-[4deg] animate-cardIn overflow-hidden rounded-3xl shadow-2xl ring-1 ring-white/20 md:block">
+              <Poster title={title} className="h-full w-full" />
+            </div>
+          </>
+        )}
+      </div>
       <div className="absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/60 to-transparent" />
       <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-transparent to-ink-950/40" />
       <div className="absolute left-4 top-4 md:hidden">
         <Logo />
       </div>
-      <div className="absolute bottom-[6%] left-4 right-4 md:bottom-[22%] max-w-2xl animate-fadeUp md:left-12">
-        <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.2em] text-white/70">
-          <span className="h-1.5 w-1.5 rounded-full bg-brand" /> {title.type === 'series' ? 'Series' : 'Film'}
-          {title.quality && <span className="rounded border border-white/30 px-1.5 py-0.5 tracking-normal">{title.quality}</span>}
+      <Zone className="absolute bottom-[6%] left-4 right-4 max-w-2xl md:bottom-[22%] md:left-12">
+        <div key={title.key} className="animate-pageIn">
+          <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.2em] text-white/70">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand" /> {title.type === 'series' ? 'Series' : 'Film'}
+            {title.quality && <span className="rounded border border-white/30 px-1.5 py-0.5 tracking-normal">{title.quality}</span>}
+            {title.addedAt && Date.now() - title.addedAt < 7 * 864e5 && <span className="rounded bg-brand px-1.5 py-0.5 tracking-normal text-white">{t('newBadge')}</span>}
+          </div>
+          <h1 className="text-4xl font-black leading-[1.05] drop-shadow-2xl md:text-6xl">{m?.title ?? title.title}</h1>
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-white/80">
+            {title.year && <span>{title.year}</span>}
+            {m?.rating && <span className="font-semibold text-amber-400">★ {m.rating}</span>}
+            {m?.genres?.slice(0, 3).map((g) => (
+              <span key={g} className="text-white/60">
+                {g}
+              </span>
+            ))}
+          </div>
+          {m?.overview && <p className="mt-4 line-clamp-3 max-w-xl text-[15px] leading-relaxed text-white/80 md:text-base">{m.overview}</p>}
         </div>
-        <h1 className="text-4xl font-black leading-[1.05] drop-shadow-2xl md:text-6xl">{m?.title ?? title.title}</h1>
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-white/80">
-          {title.year && <span>{title.year}</span>}
-          {m?.rating && <span className="font-semibold text-amber-400">★ {m.rating}</span>}
-          {m?.genres?.slice(0, 3).map((g) => (
-            <span key={g} className="text-white/60">
-              {g}
-            </span>
-          ))}
-        </div>
-        {m?.overview && <p className="mt-4 line-clamp-3 max-w-xl text-[15px] leading-relaxed text-white/80 md:text-base">{m.overview}</p>}
-        <div className="mt-6 flex gap-3">
+        <div className="mt-6 flex items-center gap-3">
           <Button autoFocus icon={<Play className="h-5 w-5 fill-current" />} onPress={go} className="px-7 text-base">
             {t('play')}
           </Button>
@@ -55,8 +76,22 @@ function Hero({ title }: { title: Title }) {
             {t('moreInfo')}
           </Button>
         </div>
-      </div>
-    </Zone>
+        {titles.length > 1 && (
+          <div className="mt-6 flex gap-1.5" aria-hidden>
+            {titles.map((x, j) => (
+              <button
+                key={x.key}
+                tabIndex={-1}
+                onClick={() => setI(j)}
+                className={`h-1.5 overflow-hidden rounded-full bg-white/25 transition-all duration-500 ${j === i % titles.length ? 'w-8' : 'w-1.5 hover:bg-white/50'}`}
+              >
+                {j === i % titles.length && !hold && <span className="block h-full origin-left bg-white" style={{ animation: 'progress 9s linear both' }} />}
+              </button>
+            ))}
+          </div>
+        )}
+      </Zone>
+    </div>
   );
 }
 
@@ -85,9 +120,11 @@ export function Home() {
   const rows = useStore((s) => s.rows);
   const ready = useStore((s) => s.ready);
   const scanning = useStore((s) => s.scan.active || s.servers.some((x) => x.enabled !== false && x.reachable === undefined));
-  const hero = useMemo(() => {
-    const pool = (rows.find((r) => r.id === 'trending')?.items ?? rows.find((r) => r.id === 'new')?.items ?? []).filter((x) => x.meta?.backdrop);
-    return pool[0] ?? rows[0]?.items[0];
+  // up to 6 featured titles: trending/new ones with artwork first
+  const heroes = useMemo(() => {
+    const pool = rows.find((r) => r.id === 'trending')?.items ?? rows.find((r) => r.id === 'new')?.items ?? [];
+    const withArt = pool.filter((x) => x.meta?.backdrop);
+    return (withArt.length >= 3 ? withArt : [...withArt, ...pool.filter((x) => !x.meta?.backdrop)]).filter((x) => !x.tags.includes('CAM')).slice(0, 6);
   }, [rows]);
 
   if (!canBrowseServers())
@@ -107,7 +144,7 @@ export function Home() {
 
   return (
     <div className="pb-10">
-      {hero && <Hero title={hero} />}
+      {heroes.length > 0 && <Hero titles={heroes} />}
       <div className="relative z-10 mt-2 md:-mt-32">
         {rows.map((r) => (
           <Row key={r.id} row={r} />

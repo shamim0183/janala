@@ -8,5 +8,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ExternalPlayerPlugin.class);
         super.onCreate(savedInstanceState);
+        // intro sound + auto-play next video without an extra tap
+        this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
     }
 }

@@ -1,5 +1,4 @@
 import { CheckCircle2, CircleDashed, Plus, QrCode, RefreshCw, ScanLine, Smartphone, Trash2, X } from 'lucide-react';
-import QRCode from 'qrcode';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, F, Spinner, Zone } from '../components/ui';
 import { directory } from '../lib/directory';
@@ -108,6 +107,7 @@ function Pair({ onResult, onClose }: { onResult: (v: string) => void; onClose: (
         return onClose();
       }
       setCode(p.code);
+      const QRCode = await import('qrcode');
       setImg(await QRCode.toDataURL(directory.pairUrl(p.code), { margin: 1, width: 320 }));
       const poll = async () => {
         const r = await directory.pollPair(p.code);

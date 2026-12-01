@@ -1,9 +1,11 @@
 import { CheckCircle2, CircleDashed, Wifi } from 'lucide-react';
 import { useState } from 'react';
+import { AnimatedLogo } from '../components/AnimatedLogo';
 import { Logo } from '../components/Nav';
 import { Button, Spinner, Zone } from '../components/ui';
 import { t, useLang } from '../lib/i18n';
 import { settings } from '../lib/settings';
+import { playIntroSound, unlockAudio } from '../lib/sound';
 import { useStore } from '../lib/store';
 import { AddServerBox } from './Servers';
 
@@ -18,19 +20,19 @@ export function Onboarding() {
 
   return (
     <div className="relative grid min-h-screen place-items-center overflow-hidden px-5 py-10">
-      <div className="pointer-events-none absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-bd-green/25 blur-[120px]" />
-      <div className="pointer-events-none absolute -bottom-40 -right-40 h-[520px] w-[520px] rounded-full bg-brand/25 blur-[120px]" />
+      <div className="pointer-events-none absolute -left-60 -top-60 h-[45rem] w-[45rem] bg-[radial-gradient(circle,rgba(0,168,107,.28),transparent_65%)]" />
+      <div className="pointer-events-none absolute -bottom-60 -right-60 h-[45rem] w-[45rem] bg-[radial-gradient(circle,rgba(229,9,20,.25),transparent_65%)]" />
       <Zone className="relative w-full max-w-xl animate-fadeUp">
-        <Logo />
+        {step === 0 ? <AnimatedLogo size={120} /> : <Logo />}
         {step === 0 ? (
           <>
             <h1 className="mt-10 text-4xl font-black leading-tight md:text-5xl">{t('welcome')}</h1>
             <p className="mt-4 text-lg text-white/70">{t('welcomeSub')}</p>
             <div className="mt-10 grid grid-cols-2 gap-3">
-              <Button autoFocus className="py-5 text-xl" onPress={() => (settings.set({ lang: 'bn' }), setStep(1))}>
+              <Button autoFocus className="py-5 text-xl" onPress={() => (unlockAudio(), playIntroSound(), settings.set({ lang: 'bn' }), setStep(1))}>
                 বাংলা
               </Button>
-              <Button variant="glass" className="py-5 text-xl" onPress={() => (settings.set({ lang: 'en' }), setStep(1))}>
+              <Button variant="glass" className="py-5 text-xl" onPress={() => (unlockAudio(), playIntroSound(), settings.set({ lang: 'en' }), setStep(1))}>
                 English
               </Button>
             </div>

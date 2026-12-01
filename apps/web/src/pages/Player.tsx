@@ -42,6 +42,7 @@ export function Player() {
   const [dur, setDur] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [ui, setUi] = useState(true);
+  const [flash, setFlash] = useState<{ id: number; playing: boolean } | null>(null);
   const v = useRef<HTMLVideoElement | null>(null);
   const hideTimer = useRef<number>();
   const startAt = useRef(pb ? useStore.getState().progress[pb.progressKey]?.pos ?? 0 : 0);
@@ -129,6 +130,7 @@ export function Player() {
         onError={failover}
         onState={(p) => {
           setPlaying(p);
+          setFlash({ id: Date.now(), playing: p });
           if (!p && last.current && pb) saveProgress(pb.progressKey, { ...last.current, at: Date.now(), label: pb.label });
         }}
         onTime={(p, d) => {
@@ -137,6 +139,14 @@ export function Player() {
           if (d && p > 0) last.current = { pos: p, dur: d };
         }}
       />
+
+      {flash && !error && (
+        <div key={flash.id} className="pointer-events-none absolute inset-0 grid place-items-center">
+          <div className="grid h-24 w-24 place-items-center rounded-full bg-black/50 backdrop-blur" style={{ animation: 'popIn .35s ease-out both, fadeOut .5s ease-in .45s forwards' }}>
+            {flash.playing ? <Play className="h-10 w-10 fill-white" /> : <Pause className="h-10 w-10 fill-white" />}
+          </div>
+        </div>
+      )}
 
       {error && (
         <Zone className="absolute inset-0 grid place-items-center bg-black/85 p-6 text-center">

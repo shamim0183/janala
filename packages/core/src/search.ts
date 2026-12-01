@@ -71,24 +71,49 @@ function lev(a: string, b: string, max: number): number {
   return prev[b.length];
 }
 
-export function scoreTitle(q: string, t: Title): number {
-  const nq = norm(q);
-  if (!nq) return 0;
-  const nt = norm(t.title);
+interface Prepared {
+  n: string;
+  sk: string;
+}
+// each title is normalised once, not on every keystroke
+const cache = new WeakMap<Title, Prepared>();
+function prep(t: Title): Prepared {
+  let c = cache.get(t);
+  if (!c) {
+    c = { n: norm(t.title), sk: skeleton(t.title) };
+    cache.set(t, c);
+  }
+  return c;
+}
+
+interface Query {
+  q: string; // normalised, without year
+  year?: number;
+  words: string[];
+  sk: string;
+}
+function prepareQuery(raw: string): Query | null {
+  const nq = norm(raw);
+  if (!nq) return null;
   const year = nq.match(/\b(19|20)\d{2}\b/)?.[0];
-  const qNoYear = year ? nq.replace(year, '').trim() : nq;
+  const q = year ? nq.replace(year, '').trim() : nq;
+  return { q, year: year ? +year : undefined, words: q.split(' ').filter((w) => w.length > 1), sk: skeleton(q) };
+}
+
+function scorePrepared(Q: Query, t: Title): number {
+  const { n: nt, sk: st } = prep(t);
+  const { q } = Q;
   let s = 0;
-  if (nt === qNoYear) s = 100;
-  else if (nt.startsWith(qNoYear)) s = 80;
-  else if (nt.includes(qNoYear)) s = 60;
+  if (nt === q) s = 100;
+  else if (nt.startsWith(q)) s = 80;
+  else if (q.length >= 2 && nt.includes(q)) s = 60;
   else {
-    const words = qNoYear.split(' ').filter((w) => w.length > 1);
-    const hit = words.filter((w) => nt.includes(w)).length;
-    if (words.length && hit === words.length) s = 55;
-    else if (hit) s = 20 + (25 * hit) / words.length;
-    const sq = skeleton(qNoYear);
-    const st = skeleton(t.title);
-    if (sq.length >= 2) {
+    const hit = Q.words.reduce((a, w) => a + (nt.includes(w) ? 1 : 0), 0);
+    if (Q.words.length && hit === Q.words.length) s = 55;
+    else if (hit) s = 20 + (25 * hit) / Q.words.length;
+    const sq = Q.sk;
+    // typo-tolerant matching is the expensive part: only for titles that start alike
+    if (sq.length >= 2 && st[0] === sq[0]) {
       if (st === sq) s = Math.max(s, 70);
       else if (st.startsWith(sq)) s = Math.max(s, 50);
       else {
@@ -96,21 +121,30 @@ export function scoreTitle(q: string, t: Title): number {
         if (d <= Math.max(1, Math.floor(sq.length / 4))) s = Math.max(s, 40 - d * 5);
       }
     }
-    if (qNoYear.length >= 4) {
-      const d = lev(qNoYear, nt.slice(0, qNoYear.length + 2), 3);
+    if (q.length >= 4 && nt[0] === q[0] && s < 45) {
+      const d = lev(q, nt.slice(0, q.length + 2), 3);
       if (d <= 2) s = Math.max(s, 45 - d * 5);
     }
   }
-  if (s && year && t.year === +year) s += 15;
+  if (s && Q.year && t.year === Q.year) s += 15;
   if (s) s += Math.min(5, t.sources.length);
   return s;
 }
 
+export function scoreTitle(q: string, t: Title): number {
+  const Q = prepareQuery(q);
+  return Q ? scorePrepared(Q, t) : 0;
+}
+
 export function search(catalog: Title[], q: string, limit = 60): Title[] {
-  if (!q.trim()) return [];
-  return catalog
-    .map((t) => [t, scoreTitle(q, t)] as const)
-    .filter(([, s]) => s >= 30)
+  const Q = prepareQuery(q);
+  if (!Q) return [];
+  const out: [Title, number][] = [];
+  for (const t of catalog) {
+    const s = scorePrepared(Q, t);
+    if (s >= 30) out.push([t, s]);
+  }
+  return out
     .sort((a, b) => b[1] - a[1] || (b[0].year ?? 0) - (a[0].year ?? 0))
     .slice(0, limit)
     .map(([t]) => t);

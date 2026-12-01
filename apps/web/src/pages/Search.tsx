@@ -110,8 +110,8 @@ export function Search() {
 
       {q && !results.length && !chans.length && <p className="mt-16 text-center text-white/50">{t('noResults')}</p>}
       <Zone className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(7.4rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9.4rem,1fr))] md:gap-4">
-        {results.map((tt) => (
-          <TitleCard key={tt.key} title={tt} />
+        {results.map((tt, i) => (
+          <TitleCard key={tt.key} title={tt} index={i} />
         ))}
       </Zone>
     </div>

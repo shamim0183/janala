@@ -6,6 +6,7 @@ export interface Settings {
   externalPlayer: boolean;
   onboarded: boolean;
   directoryUrl: string;
+  introSound: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -14,6 +15,7 @@ const DEFAULTS: Settings = {
   hubUrl: '',
   externalPlayer: false,
   onboarded: false,
+  introSound: true,
   directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.workers.dev',
 };
 
