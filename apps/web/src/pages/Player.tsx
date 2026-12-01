@@ -1,5 +1,5 @@
 import type { MediaFile } from '@janala/core';
-import { AlertTriangle, ArrowLeft, ExternalLink, Pause, Play, RotateCcw, RotateCw, Shuffle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Captions, ExternalLink, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Shuffle } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Zone } from '../components/ui';
@@ -32,6 +32,78 @@ function fmt(s: number) {
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
 }
 
+/** SRT → WebVTT so a subtitle file picked from the PC/phone can be shown. */
+function srtToVtt(srt: string) {
+  return 'WEBVTT\n\n' + srt.replace(/\r/g, '').replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, '$1.$2');
+}
+
+type Opt = { id: string; label: string; on: boolean };
+// audioTracks exists on Safari / TV webviews and Chromium with media features enabled
+type AT = { length: number; [i: number]: { label: string; language: string; enabled: boolean } };
+
+function TracksMenu({ video, onClose }: { video: HTMLVideoElement; onClose: () => void }) {
+  const [, force] = useState(0);
+  const audio = (video as unknown as { audioTracks?: AT }).audioTracks;
+  const audioOpts: Opt[] = [];
+  if (audio) for (let i = 0; i < audio.length; i++) audioOpts.push({ id: String(i), label: audio[i].label || audio[i].language || `${t('audio')} ${i + 1}`, on: audio[i].enabled });
+  const subs = Array.from(video.textTracks).filter((x) => x.kind === 'subtitles' || x.kind === 'captions');
+  const subOpts: Opt[] = [
+    { id: 'off', label: t('off'), on: subs.every((x) => x.mode !== 'showing') },
+    ...subs.map((x, i) => ({ id: String(i), label: x.label || x.language || `${t('subtitle')} ${i + 1}`, on: x.mode === 'showing' })),
+  ];
+  const pickSub = (id: string) => {
+    subs.forEach((x, i) => (x.mode = String(i) === id ? 'showing' : 'disabled'));
+    force((n) => n + 1);
+  };
+  const pickAudio = (id: string) => {
+    if (!audio) return;
+    for (let i = 0; i < audio.length; i++) audio[i].enabled = String(i) === id;
+    force((n) => n + 1);
+  };
+  const loadFile = () => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.srt,.vtt';
+    inp.onchange = async () => {
+      const f = inp.files?.[0];
+      if (!f) return;
+      let txt = await f.text();
+      if (!/^WEBVTT/.test(txt.trimStart())) txt = srtToVtt(txt);
+      const tr = document.createElement('track');
+      tr.kind = 'subtitles';
+      tr.label = f.name.replace(/\.(srt|vtt)$/i, '');
+      tr.src = URL.createObjectURL(new Blob([txt], { type: 'text/vtt' }));
+      video.appendChild(tr);
+      tr.addEventListener('load', () => force((n) => n + 1));
+      setTimeout(() => pickSub(String(Array.from(video.textTracks).filter((x) => x.kind === 'subtitles' || x.kind === 'captions').length - 1)), 50);
+    };
+    inp.click();
+  };
+  const Col = ({ title, opts, pick }: { title: string; opts: Opt[]; pick: (id: string) => void }) => (
+    <div className="min-w-[10rem]">
+      <div className="mb-2 text-xs font-bold uppercase tracking-wider text-white/50">{title}</div>
+      <div className="flex flex-col gap-1">
+        {opts.map((o) => (
+          <Button key={o.id} variant={o.on ? 'primary' : 'ghost'} className="justify-start text-sm" onPress={() => pick(o.id)}>
+            {o.label}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <Zone trapVertical className="absolute bottom-28 right-4 z-10 flex max-h-[60vh] gap-6 overflow-auto rounded-2xl bg-neutral-900/95 p-5 shadow-2xl backdrop-blur animate-popIn md:right-8">
+      <Col title={t('subtitle')} opts={subOpts} pick={pickSub} />
+      {audioOpts.length > 1 && <Col title={t('audio')} opts={audioOpts} pick={pickAudio} />}
+      <div className="flex flex-col justify-end gap-2">
+        <Button variant="glass" className="text-sm" onPress={loadFile}>{t('loadSubtitle')}</Button>
+        <p className="max-w-[12rem] text-xs text-white/50">{t('tracksHint')}</p>
+        <Button variant="ghost" className="text-sm" onPress={onClose}>{t('close')}</Button>
+      </div>
+    </Zone>
+  );
+}
+
 export function Player() {
   const nav = useNavigate();
   const pb = current;
@@ -42,6 +114,8 @@ export function Player() {
   const [dur, setDur] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [ui, setUi] = useState(true);
+  const [menu, setMenu] = useState(false);
+  const [full, setFull] = useState(false);
   const [flash, setFlash] = useState<{ id: number; playing: boolean } | null>(null);
   const v = useRef<HTMLVideoElement | null>(null);
   const hideTimer = useRef<number>();
@@ -86,6 +160,23 @@ export function Player() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const toggleFull = useCallback(() => {
+    const d = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
+    const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+    if (document.fullscreenElement || d.webkitFullscreenElement) (document.exitFullscreen?.() ?? d.webkitExitFullscreen?.());
+    else (root.requestFullscreen?.() ?? root.webkitRequestFullscreen?.())?.catch?.(() => {});
+  }, []);
+  useEffect(() => {
+    const on = () => setFull(!!(document.fullscreenElement || (document as Document & { webkitFullscreenElement?: Element }).webkitFullscreenElement));
+    document.addEventListener('fullscreenchange', on);
+    document.addEventListener('webkitfullscreenchange', on);
+    return () => {
+      document.removeEventListener('fullscreenchange', on);
+      document.removeEventListener('webkitfullscreenchange', on);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = v.current;
@@ -96,6 +187,7 @@ export function Player() {
       if (k === 'ArrowLeft' || c === 412) el.currentTime = Math.max(0, el.currentTime - 10);
       else if (k === 'ArrowRight' || c === 417) el.currentTime = Math.min(el.duration || 1e9, el.currentTime + 10);
       else if (k === ' ' || k === 'MediaPlayPause' || c === 10252 || c === 179) el.paused ? el.play() : el.pause();
+      else if ((k === 'f' || k === 'F') && !e.ctrlKey) toggleFull();
       else if (c === 415 || k === 'MediaPlay') el.play();
       else if (c === 19 || k === 'MediaPause') el.pause();
       else return;
@@ -104,7 +196,7 @@ export function Player() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [poke]);
+  }, [poke, toggleFull]);
 
   if (!pb || !file) return null;
 
@@ -118,7 +210,7 @@ export function Player() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black" onMouseMove={poke} onClick={poke}>
+    <div className="fixed inset-0 z-50 bg-black" onMouseMove={poke} onClick={poke} onDoubleClick={(e) => (e.target as HTMLElement).tagName === 'VIDEO' && toggleFull()}>
       <Video
         ref={v}
         key={file.url}
@@ -167,7 +259,7 @@ export function Player() {
       )}
 
       {!error && (
-        <div className={`absolute inset-0 flex flex-col justify-between transition-opacity duration-300 ${ui || !playing ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+        <div className={`absolute inset-0 flex flex-col justify-between transition-opacity duration-300 ${ui || !playing || menu ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
           <Zone className="flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent p-4 md:p-8">
             <Button variant="ghost" icon={<ArrowLeft className="h-6 w-6" />} onPress={() => nav(-1)} className="px-3" />
             <div className="min-w-0">
@@ -199,13 +291,18 @@ export function Player() {
                 {fmt(pos)} / {fmt(dur)}
               </span>
               <div className="ml-auto flex gap-2">
+                <Button variant="glass" icon={<Captions className="h-5 w-5" />} onPress={() => setMenu((m) => !m)} className="text-sm">
+                  <span className="hidden md:inline">{t('subAudio')}</span>
+                </Button>
                 {next && <Button variant="glass" icon={<Shuffle className="h-4 w-4" />} onPress={failover} className="hidden text-sm sm:inline-flex">{t('tryNext')}</Button>}
                 <Button variant="glass" icon={<ExternalLink className="h-4 w-4" />} onPress={() => openExternal(file.url, pb.title)} className="text-sm">
                   <span className="hidden sm:inline">VLC / MX</span>
                 </Button>
+                <Button variant="glass" className="px-3" icon={full ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />} onPress={toggleFull} />
               </div>
             </div>
           </Zone>
+          {menu && v.current && <TracksMenu video={v.current} onClose={() => setMenu(false)} />}
         </div>
       )}
     </div>
