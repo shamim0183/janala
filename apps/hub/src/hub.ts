@@ -188,6 +188,41 @@ const server = createServer(async (req, res) => {
   }
 });
 
+function openBrowser(url: string) {
+  if (process.env.NO_OPEN) return;
+  const cmd = process.platform === 'win32' ? `cmd /c start "" "${url}"` : process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`;
+  exec(cmd);
+}
+
+/** Windows closes the window instantly on a crash — keep it open so people can read why. */
+function fatal(msg: string) {
+  console.error(`\n  ✖ ${msg}\n`);
+  if (process.platform === 'win32' && process.stdin.isTTY) {
+    console.error('  Press Enter to close this window…');
+    process.stdin.once('data', () => process.exit(1));
+  } else process.exit(1);
+}
+process.on('uncaughtException', (e) => fatal('Janala Hub stopped: ' + (e instanceof Error ? e.message : String(e))));
+
+server.on('error', async (e: NodeJS.ErrnoException) => {
+  if (e.code === 'EADDRINUSE') {
+    // Already running (e.g. double-clicked twice) → just open it
+    try {
+      const r = await fetch(`http://127.0.0.1:${PORT}/hub-info`);
+      if (r.ok) {
+        console.log(`\n  Janala is already running → opening http://localhost:${PORT}\n`);
+        openBrowser(`http://localhost:${PORT}`);
+        setTimeout(() => process.exit(0), 1500);
+        return;
+      }
+    } catch {
+      /* another program uses the port */
+    }
+    return fatal(`Port ${PORT} is used by another program. Close it, or start Janala with a different port (set PORT=7788).`);
+  }
+  fatal(e.message);
+});
+
 server.listen(PORT, '0.0.0.0', async () => {
   const urls = lanAddresses().map((ip) => `http://${ip}:${PORT}`);
   const line = '─'.repeat(52);
@@ -202,8 +237,5 @@ server.listen(PORT, '0.0.0.0', async () => {
   } catch {
     /* qr optional */
   }
-  if (!process.env.NO_OPEN) {
-    const open = process.platform === 'win32' ? 'start ""' : process.platform === 'darwin' ? 'open' : 'xdg-open';
-    exec(`${open} http://localhost:${PORT}`);
-  }
+  openBrowser(`http://localhost:${PORT}`);
 });
