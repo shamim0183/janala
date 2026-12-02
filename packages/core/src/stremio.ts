@@ -96,7 +96,7 @@ export function toMeta(t: Title): StremioMeta {
 }
 
 /** parse "search=x&skip=100&genre=Bangla" */
-function parseExtra(s?: string): Record<string, string> {
+export function parseExtra(s?: string): Record<string, string> {
   const out: Record<string, string> = {};
   if (!s) return out;
   for (const part of s.split('&')) {
@@ -108,11 +108,11 @@ function parseExtra(s?: string): Record<string, string> {
 
 const human = (n?: number) => (!n ? '' : n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.round(n / 1e6) + ' MB');
 
-function toStreams(sources: StreamSource[], season?: number, episode?: number) {
+export function toStreams(sources: StreamSource[], season?: number, episode?: number) {
   const streams: Record<string, unknown>[] = [];
   for (const s of sources) {
     let files = s.files;
-    if (season !== undefined) files = s.episodes?.find((e) => e.season === season && e.episode === episode)?.files ?? [];
+    if (season !== undefined) files = s.episodes?.find((e) => e.season === season && e.episode === episode)?.files ?? (!s.episodes?.length && season === 1 && episode === 1 ? s.files : []);
     for (const f of files) {
       const line = [f.quality, human(f.size)].filter(Boolean).join(' · ');
       if (f.format === 'web') {
@@ -172,6 +172,7 @@ export async function handleStremio(path: string, backend: AddonBackend, man: Re
       meta.videos = [...seen.values()]
         .sort((a, b) => a.season - b.season || a.episode - b.episode)
         .map((e) => ({ id: `${stremioId(t.key)}:${e.season}:${e.episode}`, title: e.title && e.title !== t.title && !/^S\d+\s*E\d+$/i.test(e.title) ? e.title : `Episode ${e.episode}`, season: e.season, episode: e.episode, released: base.toISOString() }));
+      if (!meta.videos.length && sources.some((s) => s.files.length)) meta.videos = [{ id: `${stremioId(t.key)}:1:1`, title: t.title, season: 1, episode: 1, released: base.toISOString() }];
     }
     return { status: 200, body: { meta }, cache: 3600 };
   }

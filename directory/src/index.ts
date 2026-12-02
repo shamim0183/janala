@@ -7,8 +7,8 @@
  * people have confirmed it. This is how a server added in Khulna shows up automatically
  * for a user in Dhaka whose ISP also peers with it.
  */
-import { isAllowedServerUrl, isPrivateIPv4, normalizeUrl, serverIdFor, stripSecrets } from '../../packages/core/src/net';
-import { handleStremio, manifest } from '../../packages/core/src/stremio';
+import { isAllowedServerUrl, isPrivateIPv4, netPolicy, normalizeUrl, serverIdFor, stripSecrets } from '../../packages/core/src/net';
+import { manifest, parseExtra, parseId, stremioId, toMeta, toStreams } from '../../packages/core/src/stremio';
 import type { Title } from '../../packages/core/src/catalog';
 import type { StreamSource } from '../../packages/core/src/stremio';
 
@@ -98,7 +98,12 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS witness ( server_id TEXT NOT NULL, ip_hash   TEXT NOT NULL, PRIMARY KEY (server_id, ip_hash) )`,
   `CREATE TABLE IF NOT EXISTS rate ( key   TEXT PRIMARY KEY, count INTEGER NOT NULL, reset INTEGER NOT NULL )`,
   `CREATE TABLE IF NOT EXISTS pairs ( code    TEXT PRIMARY KEY, url     TEXT, created INTEGER NOT NULL )`,
-  `CREATE TABLE IF NOT EXISTS shelves ( asn INTEGER PRIMARY KEY, isp TEXT, data TEXT NOT NULL, count INTEGER NOT NULL, updated INTEGER NOT NULL )`,
+  `CREATE TABLE IF NOT EXISTS addon_titles ( key TEXT PRIMARY KEY, type TEXT NOT NULL, title TEXT NOT NULL, year INTEGER, poster TEXT, meta TEXT, cats TEXT NOT NULL DEFAULT '', quality TEXT, added INTEGER NOT NULL, hits INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL )`,
+  `CREATE INDEX IF NOT EXISTS addon_titles_new ON addon_titles(type, added DESC)`,
+  `CREATE INDEX IF NOT EXISTS addon_titles_hot ON addon_titles(type, hits DESC)`,
+  `CREATE TABLE IF NOT EXISTS addon_streams ( key TEXT NOT NULL, server_id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (key, server_id) )`,
+  `CREATE INDEX IF NOT EXISTS addon_streams_server ON addon_streams(server_id)`,
+  `DROP TABLE IF EXISTS shelves`,
 ];
 let schemaReady: Promise<unknown> | null = null;
 function ensureSchema(env: Env) {
@@ -341,19 +346,64 @@ async function admin(req: Request, env: Env, path: string) {
   return err(404, 'Not found');
 }
 
-// ── Online Stremio addon: one "shelf" per ISP (ASN), uploaded by Janala PC apps on that ISP ──
-interface ShelfTitle extends Omit<Title, 'sources' | 'posterCandidates'> {
-  streams: StreamSource[];
+// ── Nationwide Stremio addon ───────────────────────────────────────────────────────────────
+// A server's catalog is the same for everyone; only who can reach it differs. Janala PC apps
+// anywhere upload what each server has (newest titles + playable links). A Stremio user on any
+// ISP gets every server's titles, minus servers known not to work from their ISP (reach table).
+interface UpTitle {
+  key: string;
+  title: string;
+  year?: number;
+  type: 'movie' | 'series';
+  poster?: string;
+  addedAt?: number;
+  categories?: string[];
+  tags?: string[];
+  quality?: string;
+  hits?: number;
+  meta?: Record<string, unknown>;
+  streams: StreamSource;
 }
-const SHELF_MAX = 1_800_000;
 
-/** keep only playable links on BDIX servers people actually added (no random internet links) */
-function cleanStreams(list: unknown, hosts: Set<string>, loopback = false): StreamSource[] {
-  if (!Array.isArray(list)) return [];
+const cleanMeta = (m: Record<string, unknown> | undefined) => {
+  if (!m) return undefined;
+  const str = (v: unknown, n: number) => (typeof v === 'string' && v ? cleanText(v, n) : undefined);
+  const https = (v: unknown) => (typeof v === 'string' && v.startsWith('https://') ? v.slice(0, 500) : undefined);
+  const list = (v: unknown, n: number) => (Array.isArray(v) ? v.slice(0, n).map((x) => cleanText(x, 60)) : undefined);
+  return {
+    title: str(m.title, 200),
+    poster: https(m.poster),
+    backdrop: https(m.backdrop),
+    overview: str(m.overview, 600),
+    rating: Number(m.rating) || undefined,
+    genres: list(m.genres, 5),
+    imdbId: typeof m.imdbId === 'string' && /^tt\d+$/.test(m.imdbId) ? m.imdbId : undefined,
+    cast: list(m.cast, 5),
+    director: list(m.director, 2),
+    runtime: str(m.runtime, 20),
+  };
+};
+
+/** POST /v1/catalog  { server: {id,url,name,kind}, titles: UpTitle[] }  (≤ 200 titles per call) */
+async function putCatalog(req: Request, env: Env) {
+  const ip = clientIp(req);
+  if (await limited(env, 'cat:' + (await sha((env.SALT ?? '') + ip)), 120, 3600)) return err(429, 'Too many uploads');
+  const text = await req.text();
+  if (text.length > 4_000_000) return err(413, 'Too large');
+  const body = JSON.parse(text) as { server?: { id?: string; url?: string; name?: string; kind?: string }; titles?: UpTitle[] };
+  const sv = body.server ?? {};
+  const url = typeof sv.url === 'string' ? normalizeUrl(stripSecrets(sv.url)) : '';
+  if (!url || !isAllowedServerUrl(url) || !KINDS.has(String(sv.kind))) return err(400, 'Bad server');
+  const id = await serverIdFor(url);
+  const host = new URL(url).hostname.toLowerCase();
+  const name = cleanText(sv.name, 80) || host;
+  // the server joins the directory if nobody added it yet (still needs 2 people to be "verified")
+  await env.DB.prepare('INSERT OR IGNORE INTO servers (id, url, kind, name, status, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, url, sv.kind, name, 'pending', Date.now()).run();
+  // links must point at THIS server (or a private BDIX address) — nothing else gets in
   const okUrl = (u: unknown) => {
     try {
       const x = new URL(String(u));
-      return (x.protocol === 'http:' || x.protocol === 'https:') && (isPrivateIPv4(x.hostname) || hosts.has(x.hostname.toLowerCase()) || (loopback && x.hostname === '127.0.0.1'));
+      return (x.protocol === 'http:' || x.protocol === 'https:') && (x.hostname.toLowerCase() === host || isPrivateIPv4(x.hostname) || (env.DEV_LOOPBACK === '1' && x.hostname === '127.0.0.1'));
     } catch {
       return false;
     }
@@ -361,106 +411,150 @@ function cleanStreams(list: unknown, hosts: Set<string>, loopback = false): Stre
   const files = (fs: unknown) =>
     (Array.isArray(fs) ? fs : [])
       .filter((f) => f && okUrl(f.url))
-      .slice(0, 8)
-      .map((f) => ({ url: String(f.url), name: cleanText(f.name, 200), size: Number(f.size) || undefined, quality: f.quality ? cleanText(f.quality, 10) : undefined, format: ['hls', 'file', 'dash', 'web'].includes(f.format) ? f.format : undefined, subs: Array.isArray(f.subs) ? f.subs.filter((x: { url: unknown }) => okUrl(x?.url)).slice(0, 4).map((x: { url: string; label: unknown }) => ({ url: String(x.url), label: cleanText(x.label, 30) })) : undefined }));
-  return list.slice(0, 4).map((s) => ({
-    serverName: cleanText(s?.serverName, 60),
-    files: files(s?.files),
-    episodes: Array.isArray(s?.episodes) ? s.episodes.slice(0, 120).map((e: { season: unknown; episode: unknown; title: unknown; files: unknown }) => ({ season: Number(e.season) || 1, episode: Number(e.episode) || 1, title: cleanText(e.title, 120), files: files(e.files) })) : undefined,
-  }));
+      .slice(0, 6)
+      .map((f) => ({
+        url: String(f.url),
+        name: cleanText(f.name, 200),
+        size: Number(f.size) || undefined,
+        quality: f.quality ? cleanText(f.quality, 10) : undefined,
+        format: ['hls', 'file', 'dash', 'web'].includes(f.format) ? f.format : undefined,
+        subs: Array.isArray(f.subs) ? f.subs.filter((x: { url: unknown }) => okUrl(x?.url)).slice(0, 4).map((x: { url: string; label: unknown }) => ({ url: String(x.url), label: cleanText(x.label, 30) })) : undefined,
+      }));
+  const now = Date.now();
+  const stmts: D1PreparedStatement[] = [];
+  let n = 0;
+  for (const t of (body.titles ?? []).slice(0, 200)) {
+    const key = cleanText(t.key, 200);
+    if (!key || !t.title) continue;
+    const st = t.streams ?? ({} as StreamSource);
+    const stream: StreamSource = {
+      serverName: name,
+      files: files(st.files),
+      episodes: Array.isArray(st.episodes) ? st.episodes.slice(0, 150).map((e) => ({ season: Number(e.season) || 1, episode: Number(e.episode) || 1, title: cleanText(e.title, 120), files: files(e.files).slice(0, 2) })).filter((e) => e.files.length) : undefined,
+    };
+    if (!stream.files.length && !stream.episodes?.length) continue;
+    const type = t.type === 'series' ? 'series' : 'movie';
+    const cats = [...(t.categories ?? []), ...(t.tags ?? [])].slice(0, 14).map((c) => cleanText(c, 30));
+    const meta = cleanMeta(t.meta);
+    const poster = typeof t.poster === 'string' && /^https?:\/\//.test(t.poster) ? t.poster.slice(0, 500) : null;
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO addon_titles (key, type, title, year, poster, meta, cats, quality, added, hits, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET title = excluded.title, year = excluded.year, poster = COALESCE(addon_titles.poster, excluded.poster),
+           meta = COALESCE(excluded.meta, addon_titles.meta), cats = excluded.cats, quality = excluded.quality,
+           added = MAX(COALESCE(addon_titles.added, 0), COALESCE(excluded.added, 0)), hits = MAX(addon_titles.hits, excluded.hits), updated = excluded.updated`,
+      ).bind(key, type, cleanText(t.title, 200), Number(t.year) || null, poster, meta ? JSON.stringify(meta) : null, '|' + cats.join('|') + '|', t.quality ? cleanText(t.quality, 10) : null, Number(t.addedAt) || (Number(t.year) ? Date.UTC(Number(t.year), 0, 1) : 0), Number(t.hits) || 0, now),
+    );
+    stmts.push(env.DB.prepare('INSERT OR REPLACE INTO addon_streams (key, server_id, data, updated) VALUES (?, ?, ?, ?)').bind(key, id, JSON.stringify(stream), now));
+    n++;
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  return json({ ok: true, server: id, count: n });
 }
 
-async function putShelf(req: Request, env: Env) {
-  const who = cf(req);
-  if (!who.asn) return err(400, 'Unknown network');
-  if (await limited(env, 'shelf:' + who.asn + ':' + (await sha((env.SALT ?? '') + clientIp(req))), 6, 3600)) return err(429, 'Too many uploads');
-  const text = await req.text();
-  if (text.length > 6_000_000) return err(413, 'Too large');
-  const body = JSON.parse(text) as { titles?: ShelfTitle[] };
-  const rows = await env.DB.prepare('SELECT url FROM servers').all<{ url: string }>();
-  const hosts = new Set((rows.results ?? []).map((r) => { try { return new URL(r.url).hostname.toLowerCase(); } catch { return ''; } }));
-  const titles: ShelfTitle[] = [];
-  for (const t of (body.titles ?? []).slice(0, 1200)) {
-    const streams = cleanStreams(t.streams, hosts, env.DEV_LOOPBACK === '1');
-    if (!streams.some((s) => s.files.length || s.episodes?.some((e) => e.files.length))) continue;
-    titles.push({
-      key: cleanText(t.key, 200),
-      title: cleanText(t.title, 200),
-      year: Number(t.year) || undefined,
-      type: t.type === 'series' ? 'series' : 'movie',
-      poster: typeof t.poster === 'string' && /^https?:\/\//.test(t.poster) ? t.poster.slice(0, 500) : undefined,
-      addedAt: Number(t.addedAt) || undefined,
-      categories: (Array.isArray(t.categories) ? t.categories : []).slice(0, 8).map((c) => cleanText(c, 30)),
-      tags: (Array.isArray(t.tags) ? t.tags : []).slice(0, 8).map((c) => cleanText(c, 30)),
-      quality: t.quality ? cleanText(t.quality, 10) : undefined,
-      hits: Number(t.hits) || 0,
-      meta: t.meta
-        ? {
-            title: t.meta.title ? cleanText(t.meta.title, 200) : undefined,
-            poster: typeof t.meta.poster === 'string' && t.meta.poster.startsWith('https://') ? t.meta.poster.slice(0, 500) : undefined,
-            backdrop: typeof t.meta.backdrop === 'string' && t.meta.backdrop.startsWith('https://') ? t.meta.backdrop.slice(0, 500) : undefined,
-            overview: t.meta.overview ? cleanText(t.meta.overview, 600) : undefined,
-            rating: Number(t.meta.rating) || undefined,
-            genres: Array.isArray(t.meta.genres) ? t.meta.genres.slice(0, 5).map((g) => cleanText(g, 30)) : undefined,
-            imdbId: typeof t.meta.imdbId === 'string' && /^tt\d+$/.test(t.meta.imdbId) ? t.meta.imdbId : undefined,
-            cast: Array.isArray(t.meta.cast) ? t.meta.cast.slice(0, 5).map((g) => cleanText(g, 60)) : undefined,
-            director: Array.isArray(t.meta.director) ? t.meta.director.slice(0, 2).map((g) => cleanText(g, 60)) : undefined,
-            runtime: t.meta.runtime ? cleanText(t.meta.runtime, 20) : undefined,
-          }
-        : undefined,
-      streams,
-    });
-  }
-  if (!titles.length) return err(400, 'Nothing playable');
-  let data = JSON.stringify(titles);
-  while (data.length > SHELF_MAX && titles.length > 50) {
-    titles.splice(Math.floor(titles.length * 0.85));
-    data = JSON.stringify(titles);
-  }
-  // don't let a tiny upload wipe a big shelf another PC on the same ISP made recently
-  const prev = await env.DB.prepare('SELECT count, updated FROM shelves WHERE asn = ?').bind(who.asn).first<{ count: number; updated: number }>();
-  if (prev && titles.length < prev.count * 0.4 && Date.now() - prev.updated < 3 * 86400_000) return json({ ok: true, kept: prev.count });
-  await env.DB.prepare('INSERT OR REPLACE INTO shelves (asn, isp, data, count, updated) VALUES (?, ?, ?, ?, ?)').bind(who.asn, who.isp, data, titles.length, Date.now()).run();
-  shelfCache.delete(who.asn);
-  return json({ ok: true, count: titles.length, isp: who.isp });
+interface TitleRow {
+  key: string;
+  type: 'movie' | 'series';
+  title: string;
+  year: number | null;
+  poster: string | null;
+  meta: string | null;
+  cats: string;
+  quality: string | null;
+  added: number;
+  hits: number;
 }
+const rowToTitle = (r: TitleRow): Title => ({
+  key: r.key,
+  title: r.title,
+  year: r.year ?? undefined,
+  type: r.type,
+  poster: r.poster ?? undefined,
+  posterCandidates: [],
+  addedAt: r.added,
+  categories: r.cats.split('|').filter(Boolean),
+  tags: [],
+  quality: r.quality ?? undefined,
+  hits: r.hits,
+  sources: [],
+  meta: r.meta ? JSON.parse(r.meta) : undefined,
+});
 
-const shelfCache = new Map<number, { at: number; titles: Title[]; streams: Map<string, StreamSource[]>; isp: string }>();
-async function shelfFor(env: Env, asn: number) {
-  const c = shelfCache.get(asn);
-  if (c && Date.now() - c.at < 120_000) return c;
-  const row = await env.DB.prepare('SELECT isp, data FROM shelves WHERE asn = ?').bind(asn).first<{ isp: string; data: string }>();
-  const list: ShelfTitle[] = row ? JSON.parse(row.data) : [];
-  const streams = new Map<string, StreamSource[]>();
-  const titles: Title[] = list.map((t) => {
-    streams.set(t.key, t.streams);
-    const { streams: _s, ...rest } = t;
-    void _s;
-    return { ...rest, posterCandidates: [], sources: [], tags: rest.tags ?? [], categories: rest.categories ?? [], hits: rest.hits ?? 0 } as Title;
-  });
-  const v = { at: Date.now(), titles, streams, isp: row?.isp ?? '' };
-  shelfCache.set(asn, v);
-  return v;
-}
+// servers that are known NOT to work from this ISP (tried, never succeeded)
+const BLOCKED = `SELECT server_id FROM reach WHERE asn = ?1 AND ok = 0 AND fail > 0`;
 
 async function stremioOnline(req: Request, env: Env, path: string) {
-  const who = cf(req);
-  const shelf = await shelfFor(env, who.asn);
+  const { asn } = cf(req);
   const man = manifest({
     id: 'net.janala.bdix',
-    version: '1.0.0',
+    version: '1.1.0',
     name: 'জানালা · BDIX',
-    description: `আপনার ISP${shelf.isp ? ` (${shelf.isp})` : ''}-র BDIX FTP সার্ভারের নতুন মুভি ও সিরিজ — জানালা কমিউনিটি থেকে। Newest movies & series from the BDIX FTP servers on your ISP, shared by Janala users.`,
+    description: 'বাংলাদেশের BDIX FTP সার্ভারের নতুন মুভি ও সিরিজ — আপনার ISP-তে যেগুলো চলে। Movies & series from Bangladesh BDIX FTP servers that work on your ISP. Shared by Janala users.',
     logo: 'https://janala.janala-bd.workers.dev/icon.svg',
   });
-  const out = await handleStremio(path, { catalog: () => shelf.titles, resolve: async (t) => shelf.streams.get(t.key) ?? [] }, man);
-  // per-ISP answers: never let a shared cache give one ISP another's shelf
-  return json(out.body, out.status, { 'Cache-Control': `private, max-age=${Math.min(out.cache ?? 0, 600)}`, 'Access-Control-Allow-Origin': '*' });
+  const headers = { 'Cache-Control': 'private, max-age=300' };
+  if (path === '/manifest.json') return json(man, 200, { 'Cache-Control': 'public, max-age=3600' });
+  const m = /^\/(catalog|meta|stream)\/(movie|series)\/([^/]+?)(?:\/([^/]+))?\.json$/.exec(path);
+  if (!m) return err(404, 'Not found');
+  const [, resource, type, rawId, rawExtra] = m;
+  const id = decodeURIComponent(rawId);
+
+  if (resource === 'catalog') {
+    const extra = parseExtra(rawExtra);
+    const skip = Math.min(Math.max(0, Number(extra.skip) || 0), 2000);
+    const where = ['t.type = ?2', `EXISTS (SELECT 1 FROM addon_streams s WHERE s.key = t.key AND s.server_id NOT IN (${BLOCKED}))`];
+    const args: (string | number)[] = [asn, type];
+    if (extra.genre) {
+      args.push(`%|${extra.genre === '4K' ? '2160p' : extra.genre}|%`);
+      where.push(extra.genre === '4K' ? `(t.quality = '2160p' OR t.cats LIKE ?${args.length})` : `t.cats LIKE ?${args.length}`);
+    }
+    if (extra.search) {
+      args.push(`%${extra.search.trim().slice(0, 60)}%`);
+      where.push(`t.title LIKE ?${args.length}`);
+    }
+    const order = id === 'janala-trending' ? 't.hits DESC, t.added DESC' : 't.added DESC';
+    args.push(skip);
+    const rows = await env.DB.prepare(`SELECT t.* FROM addon_titles t WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT 100 OFFSET ?${args.length}`)
+      .bind(...args)
+      .all<TitleRow>();
+    return json({ metas: (rows.results ?? []).map((r) => toMeta(rowToTitle(r))) }, 200, headers);
+  }
+
+  const p = parseId(id);
+  if (!p) return json(resource === 'meta' ? { meta: null } : { streams: [] });
+  const row = await env.DB.prepare('SELECT * FROM addon_titles WHERE key = ?').bind(p.key).first<TitleRow>();
+  if (!row) return json(resource === 'meta' ? { meta: null } : { streams: [] });
+  // links from servers that work on this ISP first, unknown ones after, known-bad ones left out
+  const srows = await env.DB.prepare(
+    `SELECT s.data, COALESCE(r.ok, 0) AS ok FROM addon_streams s LEFT JOIN reach r ON r.server_id = s.server_id AND r.asn = ?2
+     WHERE s.key = ?1 AND s.server_id NOT IN (${BLOCKED.replace('?1', '?2')}) ORDER BY ok DESC, s.updated DESC LIMIT 8`,
+  )
+    .bind(p.key, asn)
+    .all<{ data: string }>();
+  const sources: StreamSource[] = (srows.results ?? []).map((x) => JSON.parse(x.data));
+  const t = rowToTitle(row);
+
+  if (resource === 'meta') {
+    const meta = toMeta(t);
+    if (t.type === 'series') {
+      const seen = new Map<string, { season: number; episode: number; title: string }>();
+      for (const s of sources) for (const e of s.episodes ?? []) if (!seen.has(`${e.season}:${e.episode}`)) seen.set(`${e.season}:${e.episode}`, e);
+      const released = new Date(t.addedAt || Date.now()).toISOString();
+      meta.videos = [...seen.values()]
+        .sort((a, b) => a.season - b.season || a.episode - b.episode)
+        .map((e) => ({ id: `${stremioId(t.key)}:${e.season}:${e.episode}`, title: e.title && e.title !== t.title && !/^S\d+\s*E\d+$/i.test(e.title) ? e.title : `Episode ${e.episode}`, season: e.season, episode: e.episode, released }));
+      // a "series" whose server lists plain files (no episode numbers): one playable entry
+      if (!meta.videos.length && sources.some((s) => s.files.length)) meta.videos = [{ id: `${stremioId(t.key)}:1:1`, title: t.title, season: 1, episode: 1, released }];
+    }
+    return json({ meta }, 200, headers);
+  }
+  return json({ streams: toStreams(sources, p.season, p.episode) }, 200, headers);
 }
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
+    netPolicy.allowLoopback = env.DEV_LOOPBACK === '1'; // local testing only
     const url = new URL(req.url);
     const p = url.pathname.replace(/\/+$/, '') || '/';
     try {
@@ -474,7 +568,7 @@ export default {
       if (p === '/v1/meta' && req.method === 'GET') return await meta(req, env);
       if (p === '/v1/trending' && req.method === 'GET') return await trending(env);
       if (p === '/v1/pair' && req.method === 'POST') return await newPair(req, env);
-      if (p === '/v1/shelf' && req.method === 'POST') return await putShelf(req, env);
+      if (p === '/v1/catalog' && req.method === 'POST') return await putCatalog(req, env);
       if (p.startsWith('/stremio/')) return await stremioOnline(req, env, url.pathname.slice(8));
       const pm = p.match(/^\/(v1\/)?pair\/(\d{6})$/);
       if (pm && pm[1] && req.method === 'GET') return await getPair(env, pm[2]);

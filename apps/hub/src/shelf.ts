@@ -1,36 +1,34 @@
 /**
- * Shares this ISP's newest titles (with playable links) to the online Janala Stremio addon,
- * so anyone on the same ISP can add one link to Stremio. Runs a few minutes after start and
- * every 6 hours. Only public server addresses/links are sent — never sessions or passwords.
- * Turn off with the app's "share servers" setting.
+ * Feeds the nationwide Janala Stremio addon. For every server in this PC's library, the newest
+ * titles are resolved to playable links and sent to the directory — per server, so anyone in
+ * Bangladesh who can reach that server gets them in Stremio, whatever their ISP.
+ * Only public addresses/links are sent (never sessions or passwords). Runs a few minutes after
+ * start and every 6 hours; only changes are uploaded. Off when the app's "share" setting is off.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { freshness, type HttpClient, type StreamSource, type Title } from '../../../packages/core/src/index';
-import { loadLibrary, resolveForAddon } from './library';
+import { connectorFor, titleKey, type HttpClient, type RawItem, type ServerEntry, type StreamSource, type Title } from '../../../packages/core/src/index';
+import { loadLibrary } from './library';
 
 const DIRECTORY = process.env.JANALA_DIRECTORY_URL || 'https://janala-directory.janala-bd.workers.dev';
-const KEEP = 3 * 86400_000;
+const PER_SERVER = 400;
+const RESOLVE_AGAIN = 4 * 86400_000;
+const UPLOAD_AGAIN = 7 * 86400_000;
 
-interface CacheEntry {
-  at: number;
-  streams: StreamSource[];
+interface Entry {
+  at: number; // resolved
+  hash: string; // of the uploaded data
+  sent: number; // uploaded
+  streams: StreamSource | null;
 }
 
-function pick(catalog: Title[]): Title[] {
-  const fresh = (type: string, n: number) => catalog.filter((t) => t.type === type && !t.tags.includes('CAM')).sort((a, b) => freshness(b) - freshness(a)).slice(0, n);
-  const hot = [...catalog].filter((t) => t.hits > 0).sort((a, b) => b.hits - a.hits).slice(0, 100);
-  const seen = new Set<string>();
-  return [...fresh('movie', 450), ...fresh('series', 220), ...hot].filter((t) => !seen.has(t.key) && (seen.add(t.key), true));
-}
-
-/** trim to what Stremio needs: a few files per title, one source's episode list */
-function slim(list: StreamSource[]): StreamSource[] {
-  return list.slice(0, 3).map((s, i) => ({
+function slim(s: StreamSource): StreamSource {
+  return {
     serverName: s.serverName,
     files: s.files.filter((f) => f.format !== 'web').slice(0, 4),
-    episodes: i === 0 ? s.episodes?.slice(0, 120).map((e) => ({ ...e, files: e.files.slice(0, 2) })) : undefined,
-  }));
+    episodes: s.episodes?.slice(0, 150).map((e) => ({ ...e, files: e.files.filter((f) => f.format !== 'web').slice(0, 2) })),
+  };
 }
 
 let busy = false;
@@ -43,55 +41,99 @@ export async function shareShelf(libDir: string, http: HttpClient, log: (s: stri
     /* no prefs yet → default on, like the app */
   }
   busy = true;
+  const cacheFile = join(libDir, 'shelf-cache.json');
+  let cache: Record<string, Entry> = {};
+  try {
+    cache = JSON.parse(readFileSync(cacheFile, 'utf8'));
+  } catch {
+    /* first run */
+  }
+  let total = 0;
   try {
     const lib = loadLibrary(libDir);
-    if (!lib.catalog.length) return;
-    const cacheFile = join(libDir, 'shelf-cache.json');
-    let cache: Record<string, CacheEntry> = {};
-    try {
-      cache = JSON.parse(readFileSync(cacheFile, 'utf8'));
-    } catch {
-      /* first run */
+    const byKey = new Map<string, Title>(lib.catalog.map((t) => [t.key, t]));
+    const items = (s: ServerEntry): RawItem[] => {
+      try {
+        return JSON.parse(readFileSync(join(libDir, ('items:' + s.id).replace(/:/g, '~') + '.json'), 'utf8'));
+      } catch {
+        return [];
+      }
+    };
+    for (const s of lib.servers) {
+      if (s.secret || !connectorFor(s.kind)) continue; // personal logins stay private
+      const newest = items(s)
+        .filter((it) => !it.tags?.includes('CAM'))
+        .sort((a, b) => (b.addedAt ?? (b.year ? Date.UTC(b.year, 0) : 0)) - (a.addedAt ?? (a.year ? Date.UTC(a.year, 0) : 0)))
+        .slice(0, PER_SERVER);
+      const todo: { t: Title; it: RawItem; ck: string }[] = [];
+      for (const it of newest) {
+        const t = byKey.get(titleKey(it.title, it.year, it.type));
+        if (t) todo.push({ t, it, ck: `${s.id}|${it.ref}` });
+      }
+      // resolve what's new or stale (4 at a time)
+      let i = 0;
+      await Promise.all(
+        Array.from({ length: 4 }, async () => {
+          while (i < todo.length) {
+            const { it, ck } = todo[i++];
+            const c = cache[ck];
+            if (c && Date.now() - c.at < RESOLVE_AGAIN) continue;
+            try {
+              const r = await connectorFor(s.kind)!.resolve({ http }, s, it);
+              cache[ck] = { at: Date.now(), hash: c?.hash ?? '', sent: c?.sent ?? 0, streams: slim({ serverName: s.name, files: r.files, episodes: r.episodes }) };
+            } catch {
+              cache[ck] = { at: Date.now(), hash: c?.hash ?? '', sent: c?.sent ?? 0, streams: null };
+            }
+          }
+        }),
+      );
+      // upload only what changed
+      const send = todo
+        .map(({ t, ck }) => {
+          const c = cache[ck];
+          if (!c?.streams || (!c.streams.files.length && !c.streams.episodes?.length)) return null;
+          const payload = {
+            key: t.key,
+            title: t.title,
+            year: t.year,
+            type: t.type,
+            poster: t.poster?.startsWith('http') ? t.poster : undefined,
+            addedAt: t.addedAt,
+            categories: t.categories,
+            tags: t.tags,
+            quality: t.quality,
+            hits: t.hits,
+            meta: t.meta,
+            streams: c.streams,
+          };
+          const hash = createHash('sha1').update(JSON.stringify(payload)).digest('hex');
+          if (c.hash === hash && Date.now() - c.sent < UPLOAD_AGAIN) return null;
+          return { ck, hash, payload };
+        })
+        .filter((x): x is NonNullable<typeof x> => !!x);
+      for (let k = 0; k < send.length; k += 150) {
+        const chunk = send.slice(k, k + 150);
+        const r = await fetch(`${DIRECTORY}/v1/catalog`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ server: { id: s.id, url: s.url, name: s.name, kind: s.kind }, titles: chunk.map((c) => c.payload) }),
+          signal: AbortSignal.timeout(60000),
+        });
+        if (!r.ok) break;
+        for (const c of chunk) Object.assign(cache[c.ck], { hash: c.hash, sent: Date.now() });
+        total += chunk.length;
+      }
+      writeFileSync(cacheFile, JSON.stringify(cache));
     }
-    const titles = pick(lib.catalog);
-    let i = 0;
-    await Promise.all(
-      Array.from({ length: 4 }, async () => {
-        while (i < titles.length) {
-          const t = titles[i++];
-          const c = cache[t.key];
-          if (c && Date.now() - c.at < KEEP) continue;
-          const streams = slim(await resolveForAddon(lib, t, http));
-          cache[t.key] = { at: Date.now(), streams };
-        }
-      }),
-    );
-    const keep = new Set(titles.map((t) => t.key));
-    for (const k of Object.keys(cache)) if (!keep.has(k)) delete cache[k];
-    writeFileSync(cacheFile, JSON.stringify(cache));
-
-    const body = titles
-      .filter((t) => cache[t.key]?.streams.some((s) => s.files.length || s.episodes?.length))
-      .map((t) => ({
-        key: t.key,
-        title: t.title,
-        year: t.year,
-        type: t.type,
-        poster: t.poster?.startsWith('http') ? t.poster : undefined,
-        addedAt: t.addedAt,
-        categories: t.categories,
-        tags: t.tags,
-        quality: t.quality,
-        hits: t.hits,
-        meta: t.meta,
-        streams: cache[t.key].streams,
-      }));
-    const r = await fetch(`${DIRECTORY}/v1/shelf`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ titles: body }), signal: AbortSignal.timeout(60000) });
-    const res = (await r.json().catch(() => ({}))) as { count?: number; isp?: string; error?: string };
-    log(r.ok ? `Shared ${res.count ?? body.length} titles with Janala Stremio users on ${res.isp ?? 'your ISP'}` : `Stremio share skipped: ${res.error ?? r.status}`);
+    if (total) log(`Shared ${total} titles with Janala Stremio users across Bangladesh`);
   } catch {
     /* offline — next time */
   } finally {
+    try {
+      writeFileSync(cacheFile, JSON.stringify(cache));
+    } catch {
+      /* ignore */
+    }
     busy = false;
   }
 }
