@@ -19,7 +19,7 @@ const DEFAULTS: Settings = {
   onboarded: false,
   introSound: true,
   nativePlayer: true,
-  directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.workers.dev',
+  directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.janala-bd.workers.dev',
 };
 
 let cache: Settings | null = null;
@@ -27,7 +27,10 @@ const listeners = new Set<() => void>();
 
 function load(): Settings {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('janala:settings') || '{}') };
+    const saved = JSON.parse(localStorage.getItem('janala:settings') || '{}') as Partial<Settings>;
+    // the old placeholder address never existed — move everyone to the live directory
+    if (saved.directoryUrl === 'https://janala-directory.workers.dev') delete saved.directoryUrl;
+    return { ...DEFAULTS, ...saved };
   } catch {
     return { ...DEFAULTS };
   }
