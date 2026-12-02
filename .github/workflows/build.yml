@@ -42,9 +42,9 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk $GITHUB_WORKSPACE/BDIX-Flix-Android.apk
+          cp app/build/outputs/apk/debug/app-debug.apk $GITHUB_WORKSPACE/Janala-Android.apk
       - uses: actions/upload-artifact@v4
-        with: { name: android, path: BDIX-Flix-Android.apk }
+        with: { name: android, path: Janala-Android.apk }
 
   hub:
     needs: test
@@ -59,10 +59,10 @@ jobs:
       - run: |
           mkdir out
           ls apps/hub/release
-          cp apps/hub/release/*win*.exe out/BDIX-Flix-Hub-Windows.exe
-          cp apps/hub/release/*linux* out/BDIX-Flix-Hub-Linux
-          cp apps/hub/release/*macos* out/BDIX-Flix-Hub-Mac
-      - run: node scripts/package-tv.mjs && cd build && zip -qr ../out/BDIX-Flix-Samsung-Tizen.zip tizen && zip -qr ../out/BDIX-Flix-LG-webOS.zip webos
+          cp apps/hub/release/*win*.exe out/Janala-Windows.exe
+          cp apps/hub/release/*linux* out/Janala-Linux
+          cp apps/hub/release/*macos* out/Janala-Mac
+      - run: node scripts/package-tv.mjs && cd build && zip -qr ../out/Janala-Samsung-Tizen.zip tizen && zip -qr ../out/Janala-LG-webOS.zip webos
       - uses: actions/upload-artifact@v4
         with: { name: desktop-tv, path: out }
 
