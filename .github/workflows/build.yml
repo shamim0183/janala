@@ -99,4 +99,4 @@ jobs:
             • Windows PC: **Janala-Windows.exe** নামিয়ে ডাবল-ক্লিক (Windows সতর্কবার্তা দিলে "More info → Run anyway")
             • Android ফোন / Android TV: **Janala-Android.apk** ইনস্টল
             • Samsung / LG TV: zip ফাইল (Developer mode লাগবে)
-          files: dl/*
+          files: dl/Janala-*
