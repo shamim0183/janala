@@ -29,7 +29,7 @@ import { settings } from './settings';
 import { knownServers, probeAll } from './discover';
 import { fetchMeta } from './meta';
 import { httpClient } from './http';
-import { shareFromPhone } from './shelf';
+import { shareChannels, shareFromPhone } from './shelf';
 import { useStore, toast, type Progress } from './store';
 import { t } from './i18n';
 
@@ -207,6 +207,7 @@ export async function refresh(force = false) {
     );
     // phones feed the online Stremio addon too (PCs do it from the hub)
     shareFromPhone((id) => items.get(id) ?? []);
+    shareChannels();
   } finally {
     refreshing = false;
     if (refreshAgain) {

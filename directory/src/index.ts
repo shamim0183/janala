@@ -104,6 +104,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS addon_titles_hot ON addon_titles(type, hits DESC)`,
   `CREATE TABLE IF NOT EXISTS addon_streams ( key TEXT NOT NULL, server_id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (key, server_id) )`,
   `CREATE INDEX IF NOT EXISTS addon_streams_server ON addon_streams(server_id)`,
+  `CREATE TABLE IF NOT EXISTS addon_channels ( server_id TEXT NOT NULL, slug TEXT NOT NULL, name TEXT NOT NULL, logo TEXT, grp TEXT, url TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (server_id, slug) )`,
+  `CREATE INDEX IF NOT EXISTS addon_channels_slug ON addon_channels(slug)`,
   `DROP TABLE IF EXISTS shelves`,
 ];
 let schemaReady: Promise<unknown> | null = null;
@@ -385,6 +387,51 @@ const cleanMeta = (m: Record<string, unknown> | undefined) => {
   };
 };
 
+/** POST /v1/channels  { server: {id,url,name,kind}, channels: {name,logo,category,url}[] }  — live TV for the addon */
+const chanSlug = (n: string) =>
+  n
+    .toLowerCase()
+    .replace(/\b(hd|sd|fhd|uhd|4k|live|tv)\b/g, (w) => (w === 'tv' ? 'tv' : ''))
+    .replace(/[^a-z0-9\u0980-\u09ff]+/g, '');
+async function putChannels(req: Request, env: Env) {
+  const ip = clientIp(req);
+  if (await limited(env, 'ch:' + (await sha((env.SALT ?? '') + ip)), 60, 3600)) return err(429, 'Too many uploads');
+  const text = await req.text();
+  if (text.length > 2_000_000) return err(413, 'Too large');
+  const body = JSON.parse(text) as { server?: { url?: string; name?: string; kind?: string }; channels?: { name?: unknown; logo?: unknown; category?: unknown; url?: unknown }[] };
+  const sv = body.server ?? {};
+  const url = typeof sv.url === 'string' ? normalizeUrl(stripSecrets(sv.url)) : '';
+  if (!url || !isAllowedServerUrl(url) || (sv.kind !== 'm3u' && sv.kind !== 'livetv')) return err(400, 'Bad server');
+  const id = await serverIdFor(url);
+  const name = cleanText(sv.name, 80) || new URL(url).hostname;
+  await env.DB.prepare('INSERT OR IGNORE INTO servers (id, url, kind, name, status, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, url, sv.kind, name, 'pending', Date.now()).run();
+  const now = Date.now();
+  const seen = new Set<string>();
+  const rows: D1PreparedStatement[] = [];
+  for (const c of (Array.isArray(body.channels) ? body.channels : []).slice(0, 800)) {
+    const cu = typeof c?.url === 'string' ? c.url : '';
+    let ok = false;
+    try {
+      const u = new URL(cu);
+      // panel links with session tokens expire within minutes, so only lasting links are shared
+      ok = (u.protocol === 'http:' || u.protocol === 'https:') && !u.username && cu.length < 600 && !(sv.kind === 'livetv' && /token|sess|auth|key|exp|sig/i.test(u.search));
+    } catch {
+      ok = false;
+    }
+    const cn = cleanText(c?.name, 80);
+    const slug = chanSlug(cn);
+    if (!ok || !cn || !slug || seen.has(slug)) continue;
+    seen.add(slug);
+    const logo = typeof c.logo === 'string' && /^https?:\/\//.test(c.logo) && c.logo.length < 400 ? c.logo : null;
+    rows.push(
+      env.DB.prepare('INSERT OR REPLACE INTO addon_channels (server_id, slug, name, logo, grp, url, updated) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, slug, cn, logo, cleanText(c.category, 40) || null, cu, now),
+    );
+  }
+  rows.push(env.DB.prepare('DELETE FROM addon_channels WHERE server_id = ? AND updated < ?').bind(id, now));
+  for (let i = 0; i < rows.length; i += 90) await env.DB.batch(rows.slice(i, i + 90));
+  return json({ ok: true, channels: seen.size });
+}
+
 /** POST /v1/catalog  { server: {id,url,name,kind}, titles: UpTitle[] }  (≤ 200 titles per call) */
 async function putCatalog(req: Request, env: Env) {
   const ip = clientIp(req);
@@ -523,27 +570,128 @@ async function imdbToKey(env: Env, id: string, type: string): Promise<{ key: str
   }
 }
 
+const TV_GROUPS = ['Bangla', 'News', 'Sports', 'Hindi', 'Movies', 'Kids', 'Music', 'English', 'Islamic', 'Documentary'];
+const TV_MATCH: Record<string, string[]> = {
+  Bangla: ['bangla', 'bangladesh', 'bengali', 'bd'],
+  News: ['news'],
+  Sports: ['sport', 'cricket', 'football'],
+  Hindi: ['hindi', 'india'],
+  Movies: ['movie', 'cinema', 'film'],
+  Kids: ['kid', 'cartoon', 'child'],
+  Music: ['music', 'song'],
+  English: ['english', 'usa', 'uk', 'international'],
+  Islamic: ['islam', 'religio', 'quran'],
+  Documentary: ['docu', 'discovery', 'geo', 'nature', 'infotainment'],
+};
+
+/** Live TV catalog/meta/stream: channels merged by name across servers; servers known to fail on the viewer's ISP left out */
+async function liveTv(env: Env, asn: number, resource: string, id: string, rawExtra: string | undefined, headers: Record<string, string>, origin: string) {
+  const ok = `c.server_id NOT IN (${BLOCKED})`;
+  const toMeta = (r: { slug: string; name: string; logo: string | null; grp: string | null }) => ({
+    id: 'janalatv:' + r.slug,
+    type: 'tv',
+    name: r.name,
+    poster: r.logo ?? `${origin}/v1/tvposter/${encodeURIComponent(r.name)}.svg`,
+    logo: r.logo ?? undefined,
+    background: `${origin}/v1/tvposter/${encodeURIComponent(r.name)}.svg`,
+    posterShape: 'square',
+    genres: r.grp ? [r.grp] : undefined,
+    description: 'BDIX live TV · জানালা',
+  });
+  if (resource === 'catalog') {
+    const extra = parseExtra(rawExtra);
+    const skip = Math.min(Math.max(0, Number(extra.skip) || 0), 3000);
+    const where = [ok];
+    const args: (string | number)[] = [asn];
+    if (extra.search) {
+      args.push(`%${extra.search.trim().slice(0, 40)}%`);
+      where.push(`c.name LIKE ?${args.length}`);
+    }
+    if (extra.genre && TV_MATCH[extra.genre]) {
+      const ors = TV_MATCH[extra.genre].map((w) => {
+        args.push(`%${w}%`);
+        return `lower(COALESCE(c.grp,'') || ' ' || c.name) LIKE ?${args.length}`;
+      });
+      where.push(`(${ors.join(' OR ')})`);
+    }
+    args.push(skip);
+    const rows = await env.DB.prepare(
+      `SELECT c.slug, MAX(c.name) AS name, MAX(c.logo) AS logo, MAX(c.grp) AS grp, COUNT(*) AS n FROM addon_channels c WHERE ${where.join(' AND ')}
+       GROUP BY c.slug ORDER BY (MAX(c.grp) LIKE '%bangla%' OR MAX(c.grp) LIKE '%bangladesh%') DESC, n DESC, name LIMIT 100 OFFSET ?${args.length}`,
+    )
+      .bind(...args)
+      .all<{ slug: string; name: string; logo: string | null; grp: string | null }>();
+    return json({ metas: (rows.results ?? []).map(toMeta) }, 200, headers);
+  }
+  const slug = id.startsWith('janalatv:') ? id.slice(9) : '';
+  if (!slug) return json(resource === 'meta' ? { meta: null } : { streams: [] });
+  const rows = await env.DB.prepare(
+    `SELECT c.slug, c.name, c.logo, c.grp, c.url, s.name AS server, COALESCE(r.ok, 0) AS rok FROM addon_channels c
+     JOIN servers s ON s.id = c.server_id LEFT JOIN reach r ON r.server_id = c.server_id AND r.asn = ?1
+     WHERE c.slug = ?2 AND ${ok} ORDER BY rok DESC, c.updated DESC LIMIT 6`,
+  )
+    .bind(asn, slug)
+    .all<{ slug: string; name: string; logo: string | null; grp: string | null; url: string; server: string }>();
+  const list = rows.results ?? [];
+  if (!list.length) return json(resource === 'meta' ? { meta: null } : { streams: [] });
+  if (resource === 'meta') return json({ meta: toMeta(list[0]) }, 200, headers);
+  return json({ streams: list.map((r) => ({ name: 'জানালা\nLIVE', title: `${r.server}\n${r.name}`, url: r.url, behaviorHints: { notWebReady: true } })) }, 200, headers);
+}
+
+/** A tidy square tile for channels without a logo: name on a colour picked from the name */
+function tvPoster(name: string) {
+  const n = name.slice(0, 40);
+  let h = 0;
+  for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const hue = h % 360;
+  const esc = n.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const words = esc.split(/\s+/);
+  const lines: string[] = [];
+  for (const w of words) {
+    const last = lines[lines.length - 1];
+    if (last && (last + ' ' + w).length <= 12) lines[lines.length - 1] = last + ' ' + w;
+    else lines.push(w);
+  }
+  const shown = lines.slice(0, 3);
+  const size = shown.some((l) => l.length > 9) ? 40 : 52;
+  const y0 = 256 - ((shown.length - 1) * size * 1.15) / 2;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},70%,32%)"/><stop offset="1" stop-color="hsl(${(hue + 40) % 360},70%,14%)"/></linearGradient></defs><rect width="512" height="512" rx="64" fill="url(#g)"/><circle cx="440" cy="72" r="14" fill="#e50914"/><text x="402" y="80" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#fff" text-anchor="end">LIVE</text>${shown
+    .map((l, i) => `<text x="256" y="${y0 + i * size * 1.15}" font-family="Arial,'Noto Sans Bengali',sans-serif" font-size="${size}" font-weight="800" fill="#fff" text-anchor="middle" dominant-baseline="middle">${l}</text>`)
+    .join('')}<text x="256" y="470" font-family="Arial,sans-serif" font-size="22" fill="rgba(255,255,255,.6)" text-anchor="middle">জানালা · BDIX</text></svg>`;
+  return new Response(svg, { headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=604800', 'Access-Control-Allow-Origin': '*' } });
+}
+
 async function stremioOnline(req: Request, env: Env, path: string) {
   const { asn } = cf(req);
   const man0 = manifest({
     id: 'net.janala.bdix',
-    version: '1.2.0',
+    version: '1.3.0',
     name: 'জানালা · BDIX',
-    description: 'বাংলাদেশের BDIX FTP সার্ভারের নতুন মুভি ও সিরিজ — আপনার ISP-তে যেগুলো চলে। Movies & series from Bangladesh BDIX FTP servers that work on your ISP. Shared by Janala users.',
+    description: 'বাংলাদেশের BDIX FTP সার্ভারের নতুন মুভি, সিরিজ ও লাইভ টিভি — আপনার ISP-তে যেগুলো চলে। Movies, series & live TV from Bangladesh BDIX servers that work on your ISP. Shared by Janala users.',
     logo: 'https://janala.janala-bd.workers.dev/icon.svg',
   });
   // streams also for IMDb ids (tt…): Janala links show up on any movie/series page in Stremio
   const man = {
     ...man0,
-    idPrefixes: ['janala:', 'tt'],
-    resources: ['catalog', { name: 'meta', types: ['movie', 'series'], idPrefixes: ['janala:'] }, { name: 'stream', types: ['movie', 'series'], idPrefixes: ['janala:', 'tt'] }],
+    types: ['movie', 'series', 'tv'],
+    idPrefixes: ['janala:', 'janalatv:', 'tt'],
+    resources: [
+      'catalog',
+      { name: 'meta', types: ['movie', 'series', 'tv'], idPrefixes: ['janala:', 'janalatv:'] },
+      { name: 'stream', types: ['movie', 'series', 'tv'], idPrefixes: ['janala:', 'janalatv:', 'tt'] },
+    ],
+    catalogs: [
+      { type: 'tv', id: 'janala-tv', name: 'জানালা · লাইভ টিভি', extra: [{ name: 'search', isRequired: false }, { name: 'genre', isRequired: false, options: TV_GROUPS }, { name: 'skip', isRequired: false }] },
+      ...man0.catalogs,
+    ],
   };
   const headers = { 'Cache-Control': 'private, max-age=300' };
   if (path === '/manifest.json') return json(man, 200, { 'Cache-Control': 'public, max-age=300' });
-  const m = /^\/(catalog|meta|stream)\/(movie|series)\/([^/]+?)(?:\/([^/]+))?\.json$/.exec(path);
+  const m = /^\/(catalog|meta|stream)\/(movie|series|tv)\/([^/]+?)(?:\/([^/]+))?\.json$/.exec(path);
   if (!m) return err(404, 'Not found');
   const [, resource, type, rawId, rawExtra] = m;
   const id = decodeURIComponent(rawId);
+  if (type === 'tv') return liveTv(env, asn, resource, id, rawExtra, headers, new URL(req.url).origin);
 
   if (resource === 'catalog') {
     const extra = parseExtra(rawExtra);
@@ -615,6 +763,8 @@ export default {
       if (p === '/v1/trending' && req.method === 'GET') return await trending(env);
       if (p === '/v1/pair' && req.method === 'POST') return await newPair(req, env);
       if (p === '/v1/catalog' && req.method === 'POST') return await putCatalog(req, env);
+      if (p === '/v1/channels' && req.method === 'POST') return await putChannels(req, env);
+      if (p.startsWith('/v1/tvposter/')) return tvPoster(decodeURIComponent(p.slice(13).replace(/\.svg$/, '')));
       if (p.startsWith('/stremio/')) return await stremioOnline(req, env, url.pathname.slice(8));
       const pm = p.match(/^\/(v1\/)?pair\/(\d{6})$/);
       if (pm && pm[1] && req.method === 'GET') return await getPair(env, pm[2]);

@@ -125,6 +125,26 @@ export async function shareShelf(libDir: string, http: HttpClient, log: (s: stri
       }
       writeFileSync(cacheFile, JSON.stringify(cache));
     }
+    // live TV channels for the addon's "লাইভ টিভি" catalog
+    let chTotal = 0;
+    for (const s of lib.servers) {
+      if (s.secret || (s.kind !== 'm3u' && s.kind !== 'livetv') || s.enabled === false || s.reachable === false) continue;
+      let list: { name: string; logo?: string; category?: string; url: string }[] = [];
+      try {
+        list = JSON.parse(readFileSync(join(libDir, ('channels:' + s.id).replace(/:/g, '~') + '.json'), 'utf8'));
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(list) || !list.length) continue;
+      const r = await fetch(`${DIRECTORY}/v1/channels`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ server: { url: s.url, name: s.name, kind: s.kind }, channels: list.slice(0, 800).map((c) => ({ name: c.name, logo: c.logo, category: c.category, url: c.url })) }),
+        signal: AbortSignal.timeout(60000),
+      }).catch(() => null);
+      if (r?.ok) chTotal += list.length;
+    }
+    if (chTotal) log(`Shared ${chTotal} live TV channels with Janala Stremio users`);
     if (total) log(`Shared ${total} titles with Janala Stremio users across Bangladesh`);
   } catch {
     /* offline — next time */

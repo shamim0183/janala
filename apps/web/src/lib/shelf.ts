@@ -114,3 +114,29 @@ export async function shareFromPhone(itemsOf: (id: string) => RawItem[]) {
     busy = false;
   }
 }
+
+/** Live TV channels for the addon's "লাইভ টিভি" catalog — from phones and PCs alike (no resolving needed). */
+let chBusy = false;
+export async function shareChannels() {
+  if (chBusy || settings.get().shareServers === false) return;
+  if (Date.now() - Number(localStorage.getItem('janala:channels-at') || 0) < EVERY) return;
+  chBusy = true;
+  const base = settings.get().directoryUrl.replace(/\/+$/, '');
+  try {
+    const chans = useStore.getState().channels;
+    let sent = 0;
+    for (const s of useStore.getState().servers.filter((x) => (x.kind === 'm3u' || x.kind === 'livetv') && x.reachable && !x.secret && x.enabled !== false)) {
+      const list = chans.filter((c) => c.serverId === s.id).map((c) => ({ name: c.name, logo: c.logo, category: c.category, url: c.url }));
+      if (!list.length) continue;
+      const r = await fetch(`${base}/v1/channels`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ server: { url: s.url, name: s.name, kind: s.kind }, channels: list.slice(0, 800) }),
+      }).catch(() => null);
+      if (r?.ok) sent++;
+    }
+    if (sent) localStorage.setItem('janala:channels-at', String(Date.now()));
+  } finally {
+    chBusy = false;
+  }
+}
