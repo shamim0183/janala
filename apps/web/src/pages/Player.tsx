@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Zone } from '../components/ui';
 import { Video, type Track, type Tracks } from '../components/Video';
+import { GestureLayer } from '../components/GestureLayer';
 import { saveProgress } from '../lib/engine';
 import { t } from '../lib/i18n';
 import { openExternal, playNative } from '../lib/native';
@@ -101,6 +102,9 @@ export function Player() {
   const [playing, setPlaying] = useState(false);
   const [ui, setUi] = useState(true);
   const [menu, setMenu] = useState(false);
+  const [bright, setBright] = useState(1);
+  const [speed, setSpeed] = useState(1);
+  const [speedMenu, setSpeedMenu] = useState(false);
   const [native, setNative] = useState(false);
   const [tracks, setTracks] = useState<Tracks | null>(null);
   const [online, setOnline] = useState<OnlineSub[]>([]);
@@ -199,6 +203,8 @@ export function Player() {
       else if (k === 'ArrowRight' || c === 417) el.currentTime = Math.min(el.duration || 1e9, el.currentTime + 10);
       else if (k === ' ' || k === 'MediaPlayPause' || c === 10252 || c === 179) el.paused ? el.play() : el.pause();
       else if ((k === 'f' || k === 'F') && !e.ctrlKey) toggleFull();
+      else if (k === '>' || k === '.') setSpeed((x) => Math.min(2, Math.round((x + 0.25) * 4) / 4));
+      else if (k === '<' || k === ',') setSpeed((x) => Math.max(0.5, Math.round((x - 0.25) * 4) / 4));
       else if (c === 415 || k === 'MediaPlay') el.play();
       else if (c === 19 || k === 'MediaPause') el.pause();
       else return;
@@ -231,6 +237,8 @@ export function Player() {
         startAt={startAt.current}
         poster={pb.poster}
         className="h-full w-full bg-black object-contain"
+        style={bright !== 1 ? { filter: `brightness(${bright})` } : undefined}
+        rate={speed}
         subs={allSubs}
         autoSub={autoSub}
         onTracks={setTracks}
@@ -247,26 +255,14 @@ export function Player() {
         }}
       />
 
-      {/* tap / click anywhere: play-pause (touch: first tap shows controls), double = fullscreen */}
-      <div
-        className="absolute inset-0"
-        onClick={(e) => {
-          e.stopPropagation();
-          const touch = (e.nativeEvent as PointerEvent).pointerType === 'touch';
-          if (menu) return setMenu(false);
-          if (touch && !ui && playing) return poke();
-          clearTimeout(clickTimer.current);
-          clickTimer.current = window.setTimeout(() => {
-            const el = v.current;
-            if (el) el.paused ? el.play() : el.pause();
-            poke();
-          }, 220);
-        }}
-        onDoubleClick={(e) => {
-          e.stopPropagation();
-          clearTimeout(clickTimer.current);
-          toggleFull();
-        }}
+      {/* tap / swipe / double-tap gestures (mouse: click = play-pause, double-click = fullscreen) */}
+      <GestureLayer
+        video={v}
+        uiVisible={ui}
+        onShowUi={() => (menu ? setMenu(false) : poke())}
+        onToggleFull={toggleFull}
+        brightness={bright}
+        onBrightness={setBright}
       />
 
       {flash && !error && (
@@ -296,7 +292,7 @@ export function Player() {
       )}
 
       {!error && (
-        <div className={`pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity duration-300 ${ui || !playing || menu ? 'opacity-100 [&>*]:pointer-events-auto' : 'opacity-0'}`}>
+        <div className={`pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity duration-300 ${ui || !playing || menu || speedMenu ? 'opacity-100 [&>*]:pointer-events-auto' : 'opacity-0'}`}>
           <Zone className="flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent p-4 md:p-8">
             <Button variant="ghost" icon={<ArrowLeft className="h-6 w-6" />} onPress={() => nav(-1)} className="px-3" />
             <div className="min-w-0">
@@ -328,6 +324,20 @@ export function Player() {
                 {fmt(pos)} / {fmt(dur)}
               </span>
               <div className="ml-auto flex gap-2">
+                <div className="relative">
+                  <Button variant="glass" onPress={() => setSpeedMenu((x) => !x)} className="min-w-[3.5rem] text-sm font-bold tabular-nums">
+                    {speed}×
+                  </Button>
+                  {speedMenu && (
+                    <Zone trapVertical className="absolute bottom-14 left-1/2 z-20 flex -translate-x-1/2 flex-col gap-1 rounded-2xl bg-neutral-900/95 p-2 shadow-2xl backdrop-blur animate-popIn">
+                      {[0.5, 0.75, 1, 1.25, 1.5, 2].map((x) => (
+                        <Button key={x} variant={x === speed ? 'primary' : 'ghost'} className="justify-center px-5 text-sm tabular-nums" onPress={() => (setSpeed(x), setSpeedMenu(false))}>
+                          {x}×
+                        </Button>
+                      ))}
+                    </Zone>
+                  )}
+                </div>
                 <Button variant="glass" icon={<Captions className="h-5 w-5" />} onPress={() => setMenu((m) => !m)} className="text-sm">
                   <span className="hidden md:inline">{t('subAudio')}</span>
                 </Button>

@@ -1,4 +1,5 @@
 import type Hls from 'hls.js';
+import type React from 'react';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { httpClient } from '../lib/http';
 
@@ -23,6 +24,9 @@ export interface VideoProps {
   startAt?: number;
   autoPlay?: boolean;
   className?: string;
+  style?: React.CSSProperties;
+  /** playback speed */
+  rate?: number;
   poster?: string;
   subs?: { url: string; label: string; lang?: string }[];
   /** subtitle languages to switch on automatically, in order (ISO 639-2). [] = keep off */
@@ -69,7 +73,7 @@ type NativeAudio = { length: number; [i: number]: { label: string; language: str
 
 /** <video> that plays files and HLS everywhere (hls.js where the browser can't). */
 export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Video(
-  { src, hls, startAt, autoPlay = true, className, poster, subs, autoSub, onError, onTime, onPlaying, onState, onTracks },
+  { src, hls, startAt, autoPlay = true, className, style, rate = 1, poster, subs, autoSub, onError, onTime, onPlaying, onState, onTracks },
   outer,
 ) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -138,6 +142,9 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     }
   };
   useEffect(() => loadSubs(subs), [subs, src]);
+  useEffect(() => {
+    if (ref.current) ref.current.playbackRate = rate;
+  }, [rate, src]);
 
   /** collect what's available right now and tell the player */
   const publish = () => {
@@ -265,11 +272,12 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     <video
       ref={ref}
       className={className}
+      style={style}
       poster={poster}
       playsInline
       preload="auto"
       onTimeUpdate={(e) => onTime?.(e.currentTarget.currentTime, e.currentTarget.duration || 0)}
-      onPlaying={() => (onPlaying?.(), onState?.(true))}
+      onPlaying={(e) => ((e.currentTarget.playbackRate = rate), onPlaying?.(), onState?.(true))}
       onPause={() => onState?.(false)}
     />
   );
