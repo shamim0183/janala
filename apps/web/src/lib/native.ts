@@ -61,12 +61,12 @@ interface ExternalPlayerPlugin {
 const ExternalPlayer = registerPlugin<ExternalPlayerPlugin>('ExternalPlayer');
 
 interface NativePlayerPlugin {
-  play(o: { url: string; title?: string; startSec?: number; subs?: { url: string; label: string }[] }): Promise<{ position: number; duration: number; reason: string }>;
+  play(o: { url: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo'; subs?: { url: string; label: string }[] }): Promise<{ position: number; duration: number; reason: string }>;
 }
 const NativePlayer = registerPlugin<NativePlayerPlugin>('NativePlayer');
 
 /** Android: play in Janala's built-in ExoPlayer (all codecs, audio & subtitle tracks). null = not available. */
-export async function playNative(o: { url: string; title?: string; startSec?: number; subs?: { url: string; label: string }[] }) {
+export async function playNative(o: { url: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo'; subs?: { url: string; label: string }[] }) {
   if (!isAndroid() || settings.get().nativePlayer === false) return null;
   try {
     return await NativePlayer.play(o);

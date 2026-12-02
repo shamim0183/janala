@@ -12,7 +12,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-/** Opens JanalaPlayerActivity and returns where the viewer stopped (for "Continue watching"). */
+/** Opens Janala's player (VLC engine, ExoPlayer as fallback) and returns where the viewer stopped (for "Continue watching"). */
 @CapacitorPlugin(name = "NativePlayer")
 public class NativePlayerPlugin extends Plugin {
     @PluginMethod
@@ -22,7 +22,9 @@ public class NativePlayerPlugin extends Plugin {
             call.reject("Invalid url");
             return;
         }
-        Intent i = new Intent(getContext(), JanalaPlayerActivity.class);
+        // VLC engine plays almost everything; "exo" asks for the older ExoPlayer screen
+        boolean exo = "exo".equals(call.getString("engine", "vlc"));
+        Intent i = new Intent(getContext(), exo ? JanalaPlayerActivity.class : JanalaVlcActivity.class);
         i.putExtra("url", url);
         i.putExtra("title", call.getString("title", ""));
         i.putExtra("startMs", (long) (call.getDouble("startSec", 0.0) * 1000));

@@ -26,31 +26,6 @@ export interface Playback {
   episode?: number;
 }
 
-const hostOf = (u: string) => {
-  try {
-    return new URL(u).host;
-  } catch {
-    return '';
-  }
-};
-const WEB_ONLY = 'janala:webonly';
-function webOnly(url: string) {
-  try {
-    return (JSON.parse(localStorage.getItem(WEB_ONLY) ?? '[]') as string[]).includes(hostOf(url));
-  } catch {
-    return false;
-  }
-}
-function markWebOnly(url: string) {
-  try {
-    const l = new Set(JSON.parse(localStorage.getItem(WEB_ONLY) ?? '[]') as string[]);
-    l.add(hostOf(url));
-    localStorage.setItem(WEB_ONLY, JSON.stringify([...l]));
-  } catch {
-    /* ignore */
-  }
-}
-
 let current: Playback | null = null;
 export function setPlayback(p: Playback) {
   current = p;
@@ -185,16 +160,15 @@ export function Player() {
     }
     if (settings.get().externalPlayer || pb.file.format === 'web') {
       openExternal(pb.file.url, pb.title).then(() => nav(-1));
-    } else if (isAndroid() && settings.get().nativePlayer !== false && !webOnly(pb.file.url)) {
+    } else if (isAndroid() && settings.get().nativePlayer !== false) {
       // Android phone / TV: Janala's own ExoPlayer — plays MKV/HEVC and switches embedded audio & subtitles
       setNative(true);
       const withOnline = pb.imdbId ? Promise.race([onlineSubs(pb.imdbId, pb.type ?? 'movie', pb.season, pb.episode), new Promise<OnlineSub[]>((ok) => setTimeout(() => ok([]), 4000))]) : Promise.resolve([] as OnlineSub[]);
-      withOnline.then((extra) => playNative({ url: pb.file.url, title: pb.label || pb.title, startSec: startAt.current, subs: [...(pb.file.subs ?? []), ...extra] })).then((r) => {
+      withOnline.then((extra) => playNative({ url: pb.file.url, title: pb.label || pb.title, startSec: startAt.current, engine: settings.get().playerEngine, subs: [...(pb.file.subs ?? []), ...extra] })).then((r) => {
         if (!r) return setNative(false); // plugin missing (old APK) → web player
         if (r.position > 3) saveProgress(pb.progressKey, { pos: r.position, dur: r.duration, at: Date.now(), label: pb.label }, true);
         if (r.reason === 'unseekable') {
-          // ExoPlayer can't seek this file — remember the server and continue in Janala's own player
-          markWebOnly(pb.file.url);
+          // ExoPlayer can't seek this file — continue in the web player at the same spot
           startAt.current = r.position;
           return setNative(false);
         }

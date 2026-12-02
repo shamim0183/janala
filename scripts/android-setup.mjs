@@ -17,7 +17,7 @@ run('npx cap sync android');
 
 const pkgDir = join(android, 'app/src/main/java/net/janala/app');
 mkdirSync(pkgDir, { recursive: true });
-for (const f of ['ExternalPlayerPlugin.java', 'NativePlayerPlugin.java', 'JanalaPlayerActivity.java']) copyFileSync(join(web, 'android-extras', f), join(pkgDir, f));
+for (const f of ['ExternalPlayerPlugin.java', 'NativePlayerPlugin.java', 'JanalaPlayerActivity.java', 'JanalaVlcActivity.java']) copyFileSync(join(web, 'android-extras', f), join(pkgDir, f));
 mkdirSync(join(android, 'app/src/main/res/drawable-xhdpi'), { recursive: true });
 copyFileSync(join(web, 'android-extras/banner.png'), join(android, 'app/src/main/res/drawable-xhdpi/banner.png'));
 
@@ -69,6 +69,15 @@ if (!m.includes('JanalaPlayerActivity'))
             android:screenOrientation="sensorLandscape"
             android:exported="false" />
 `);
+if (!m.includes('JanalaVlcActivity'))
+  m = m.replace('        <activity\n            android:name=".JanalaPlayerActivity"', `        <activity
+            android:name=".JanalaVlcActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:screenOrientation="sensorLandscape"
+            android:exported="false" />
+        <activity
+            android:name=".JanalaPlayerActivity"`);
 writeFileSync(mf, m);
 
 // Media3 (ExoPlayer) for the built-in player: MKV, HEVC, multi-audio, embedded subtitles
@@ -79,5 +88,12 @@ if (!g.includes('media3'))
     implementation "androidx.media3:media3-exoplayer:1.4.1"
     implementation "androidx.media3:media3-exoplayer-hls:1.4.1"
     implementation "androidx.media3:media3-ui:1.4.1"`);
+// VLC engine (libVLC): plays MKV/HEVC/AVI/AC3/DTS and seeks in index-less files. Phones/TVs are ARM.
+if (!g.includes('libvlc'))
+  g = g.replace('implementation "androidx.media3:media3-ui:1.4.1"', `implementation "androidx.media3:media3-ui:1.4.1"
+    implementation "org.videolan.android:libvlc-all:3.6.0"`);
+if (!g.includes('abiFilters'))
+  g = g.replace('testInstrumentationRunner', `ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+        testInstrumentationRunner`);
 writeFileSync(gradle, g);
 console.log('✓ Android project ready (phone + Android TV) →', android);

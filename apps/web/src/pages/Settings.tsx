@@ -111,7 +111,16 @@ export function SettingsPage() {
         <Toggle on={s.shareServers} onPress={() => settings.set({ shareServers: !s.shareServers })} label={t('share')} sub={t('shareSub')} />
         <Toggle on={s.bgTrailer} onPress={() => settings.set({ bgTrailer: !s.bgTrailer })} label={t('bgTrailer')} sub={t('bgTrailerSub')} />
         <Toggle on={s.introSound} onPress={() => settings.set({ introSound: !s.introSound })} label={t('introSound')} sub={t('introSoundSub')} />
-        {isAndroid() && <Toggle on={s.nativePlayer} onPress={() => settings.set({ nativePlayer: !s.nativePlayer })} label={t('nativePlayer')} sub="ExoPlayer · MKV · HEVC" />}
+        {isAndroid() && <Toggle on={s.nativePlayer} onPress={() => settings.set({ nativePlayer: !s.nativePlayer })} label={t('nativePlayer')} sub="VLC · MKV · HEVC · AC3" />}
+        {isAndroid() && s.nativePlayer && (
+          <div className="flex flex-wrap gap-2 pl-1">
+            {(['vlc', 'exo'] as const).map((e) => (
+              <Button key={e} variant={s.playerEngine === e ? 'primary' : 'glass'} className="text-sm" onPress={() => settings.set({ playerEngine: e })}>
+                {e === 'vlc' ? 'VLC — সব ফাইল চলে' : 'ExoPlayer — হালকা'}
+              </Button>
+            ))}
+          </div>
+        )}
         <Toggle on={s.externalPlayer} onPress={() => settings.set({ externalPlayer: !s.externalPlayer })} label={t('extPlayer')} sub="VLC · MX Player · TV player" />
       </Card>
       <Card>
