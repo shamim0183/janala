@@ -47,13 +47,21 @@ export function Poster({ title, className = '' }: { title: Title; className?: st
   );
 }
 
-export function TitleCard({ title, wide = false, index = 0 }: { title: Title; wide?: boolean; index?: number }) {
+export function TitleCard({ title, wide = false, index = 0, focusKey }: { title: Title; wide?: boolean; index?: number; focusKey?: string }) {
   const nav = useNavigate();
   const prog = useStore((s) => Object.entries(s.progress).find(([k]) => k.startsWith(title.key + '|'))?.[1]);
   const isNew = title.addedAt && Date.now() - title.addedAt < 7 * 864e5;
   return (
     <F
-      onPress={() => nav('/title/' + encodeURIComponent(title.key))}
+      focusKey={focusKey}
+      onPress={() => {
+        try {
+          sessionStorage.setItem('janala:last-title', title.key);
+        } catch {
+          /* no storage */
+        }
+        nav('/title/' + encodeURIComponent(title.key));
+      }}
       style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
       className={`group relative shrink-0 animate-cardIn overflow-hidden rounded-xl bg-ink-800 shadow-card transition-[transform,box-shadow] duration-300 ease-out ${
         wide ? 'w-[16.25rem] md:w-[18.75rem]' : 'w-[7.4rem] sm:w-[8.75rem] md:w-[10rem] lg:w-[11rem]'

@@ -1,8 +1,6 @@
 import { Clapperboard, Home, Radio, Search, Server, Settings, Tv } from 'lucide-react';
-import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { t, useLang, type TKey } from '../lib/i18n';
-import { isTV } from '../lib/platform';
 import { useStore } from '../lib/store';
 import { F, Zone } from './ui';
 
@@ -35,10 +33,6 @@ export function SideNav() {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const scan = useStore((s) => s.scan);
-  // TV: moving the remote over the menu already shows that page on the right (Netflix-style), so you
-  // see where you'd go before pressing OK. Live TV (full screen) and Search (opens the keyboard) wait for OK.
-  const peek = useRef<number>();
-  useEffect(() => () => clearTimeout(peek.current), []);
   return (
     <Zone as="nav" focusKey="NAV" trapVertical className="group/nav fixed inset-y-0 left-0 z-40 hidden w-[4.75rem] flex-col items-center gap-1 bg-gradient-to-r from-black via-black/80 to-transparent py-6 md:flex">
       <div className="mb-6">
@@ -50,11 +44,6 @@ export function SideNav() {
           <F
             key={to}
             onPress={() => nav(to)}
-            onFocused={() => {
-              clearTimeout(peek.current);
-              if (!isTV() || to === '/live' || to === '/search' || active) return;
-              peek.current = window.setTimeout(() => nav(to), 450);
-            }}
             title={t(label)}
             className={`relative grid h-12 w-12 place-items-center rounded-2xl ${active ? 'text-white' : 'text-white/50'} hover:bg-white/10 hover:text-white [&.is-focused]:bg-white [&.is-focused]:text-black`}
           >

@@ -1,6 +1,7 @@
 import { byCategory, freshness } from '@janala/core';
+import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { TitleCard } from '../components/TitleCard';
 import { Chip, Zone } from '../components/ui';
 import { useLang } from '../lib/i18n';
@@ -27,15 +28,17 @@ export function Browse() {
   const { id = 'movies' } = useParams();
   const catalog = useStore((s) => s.catalog);
   const rows = useStore((s) => s.rows);
-  const [cat, setCat] = useState('all');
+  // the chosen category lives in the address (…/browse/movies?cat=South%20Indian), so coming back
+  // from a movie returns to the same category instead of "All"
+  const [params, setParams] = useSearchParams();
+  const cat = params.get('cat') || 'all';
+  const setCat = (k: string) => setParams(k === 'all' ? {} : { cat: k }, { replace: true });
   const [limit, setLimit] = useState(PAGE);
   const type = id === 'movies' ? 'movie' : id === 'series' ? 'series' : undefined;
   const row = rows.find((r) => r.id === id);
   // a filter chosen on "Movies" must not stick when you open "Series"
   useEffect(() => {
-    setCat('all');
     setLimit(PAGE);
-    window.scrollTo(0, 0);
   }, [id]);
 
   const list = useMemo(() => {
@@ -48,6 +51,22 @@ export function Browse() {
     const more = cats.length ? catalog.filter((x) => cats.every((c) => x.categories.includes(c)) && !keys.has(x.key)) : [];
     return [...row.items, ...more.sort((a, b) => freshness(b) - freshness(a))];
   }, [catalog, cat, type, row]);
+
+  // back from a movie: the remote lands on the same card again
+  useEffect(() => {
+    let last: string | null = null;
+    try {
+      last = sessionStorage.getItem('janala:last-title');
+    } catch {
+      /* no storage */
+    }
+    const i = last ? list.findIndex((x) => x.key === last) : -1;
+    if (i < 0) return;
+    if (i >= limit) setLimit(Math.ceil((i + 1) / PAGE) * PAGE);
+    const t = window.setTimeout(() => setFocus('B:' + last), 150);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list.length > 0]);
 
   const heading = type ? (type === 'movie' ? (lang === 'bn' ? 'মুভি' : 'Movies') : lang === 'bn' ? 'সিরিজ' : 'TV & Web Series') : lang === 'bn' ? row?.titleBn : row?.title;
 
@@ -66,7 +85,7 @@ export function Browse() {
       )}
       <Zone className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(7.4rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9.4rem,1fr))] md:gap-4">
         {list.slice(0, limit).map((tt, i) => (
-          <TitleCard key={tt.key} title={tt} index={i} />
+          <TitleCard key={tt.key} title={tt} index={i} focusKey={'B:' + tt.key} />
         ))}
       </Zone>
       {list.length > limit && (

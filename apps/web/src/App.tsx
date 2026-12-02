@@ -7,7 +7,9 @@ import { init } from './lib/engine';
 import { initUpdater } from './lib/updater';
 import { t, useLang } from './lib/i18n';
 import { openUrl } from './lib/native';
+import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { exitApp, onBack } from './lib/native';
+import { isTV } from './lib/platform';
 import { settings } from './lib/settings';
 import { useStore } from './lib/store';
 import { Home } from './pages/Home';
@@ -48,6 +50,12 @@ function Shell() {
     initUpdater();
     // registered once for the app's lifetime (re-registering on every page made Back jump several pages)
     return onBack(() => {
+      // TV: RETURN first brings the remote to the side menu (on any normal page); from the menu it goes back.
+      // Full-screen screens (player, live TV) still just go back.
+      const inMenu = !!(document.activeElement as HTMLElement | null)?.closest?.('nav');
+      // player, live TV and a movie's page: RETURN goes straight back (to the list / category you came from)
+      const fullScreen = /^#\/(play|live|title)/.test(location.hash);
+      if (isTV() && !inMenu && !fullScreen) return setFocus('NAV');
       if (location.hash === '#/' || location.hash === '') exitApp();
       else navRef.current(-1);
     });
