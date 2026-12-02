@@ -203,6 +203,8 @@ function readBig(req: IncomingMessage, limit: number): Promise<Buffer> {
   });
 }
 
+let onLibraryChanged: (() => void) | null = null;
+
 async function storeApi(req: IncomingMessage, res: ServerResponse, key: string) {
   const file = keyFile(decodeURIComponent(key));
   if (!file) return send(res, 400, 'bad key');
@@ -222,6 +224,8 @@ async function storeApi(req: IncomingMessage, res: ServerResponse, key: string) 
     const tmp = file + '.tmp';
     writeFileSync(tmp, body);
     renameSync(tmp, file);
+    // new titles arrived from a scan → share them with the Stremio addon a little later
+    if (/^items:/.test(decodeURIComponent(key))) onLibraryChanged?.();
     return send(res, 204, '');
   }
   if (req.method === 'DELETE') {
@@ -439,6 +443,11 @@ server.listen(PORT, '0.0.0.0', async () => {
   setInterval(autoUpdate, 6 * 3600_000);
   if (!process.env.NO_SHARE) {
     const share = () => shareShelf(LIB, nodeHttp, (m) => console.log('  ' + m));
+    let soon: NodeJS.Timeout | null = null;
+    onLibraryChanged = () => {
+      if (soon) clearTimeout(soon);
+      soon = setTimeout(share, 90_000); // wait until the scan settles
+    };
     setTimeout(share, Number(process.env.JANALA_SHARE_DELAY_MS) || 3 * 60_000);
     setInterval(share, 6 * 3600_000);
   }
