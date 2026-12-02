@@ -1,5 +1,6 @@
 import { Github, Heart } from 'lucide-react';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { PINNABLE_ROWS } from '@janala/core';
 import { Button, Chip, F, Zone } from '../components/ui';
 import { t, useLang } from '../lib/i18n';
 import { isAndroid, platform } from '../lib/platform';
@@ -65,7 +66,7 @@ function StremioCard() {
 }
 
 export function SettingsPage() {
-  useLang();
+  const lang = useLang();
   const s = useSyncExternalStore(settings.subscribe, settings.get);
   const [hub, setHub] = useState(s.hubUrl);
   return (
@@ -109,6 +110,26 @@ export function SettingsPage() {
       </Card>
       <Card>
         <Toggle on={s.shareServers} onPress={() => settings.set({ shareServers: !s.shareServers })} label={t('share')} sub={t('shareSub')} />
+        <div className="rounded-2xl bg-white/5 p-4">
+          <p className="font-semibold">{lang === 'bn' ? 'Home-এ সবার ওপরে' : 'Keep on top of Home'}</p>
+          <p className="mb-3 text-sm text-white/55">{lang === 'bn' ? 'যে ধরনগুলো বেশি দেখেন, বেছে নিন — Home-এ সবার আগে থাকবে। (যা বেশি দেখেন, জানালা নিজেও সেগুলো ওপরে আনে।)' : 'Pick the kinds you watch most — they stay at the top of Home. (Janala also moves up what you watch most.)'}</p>
+          <div className="flex flex-wrap gap-2">
+            {PINNABLE_ROWS.filter((r) => !['wrestling', 'shows', '4k'].includes(r.id)).map((r) => {
+              const on = (s.pinRows ?? []).includes(r.id);
+              return (
+                <Button
+                  key={r.id}
+                  variant={on ? 'primary' : 'glass'}
+                  className="text-sm"
+                  onPress={() => settings.set({ pinRows: on ? s.pinRows.filter((x) => x !== r.id) : [...(s.pinRows ?? []), r.id] })}
+                >
+                  {on ? '✓ ' : ''}
+                  {lang === 'bn' ? r.bn : r.en}
+                </Button>
+              );
+            })}
+          </div>
+        </div>
         <Toggle on={s.bgTrailer} onPress={() => settings.set({ bgTrailer: !s.bgTrailer })} label={t('bgTrailer')} sub={t('bgTrailerSub')} />
         <Toggle on={s.introSound} onPress={() => settings.set({ introSound: !s.introSound })} label={t('introSound')} sub={t('introSoundSub')} />
         {isAndroid() && <Toggle on={s.nativePlayer} onPress={() => settings.set({ nativePlayer: !s.nativePlayer })} label={t('nativePlayer')} sub="VLC · MKV · HEVC · AC3" />}

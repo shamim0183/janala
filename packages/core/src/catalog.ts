@@ -131,7 +131,14 @@ const ROWS: [string, string, string, (t: Title) => boolean][] = [
   ['shows', 'TV Shows & Awards', 'টিভি শো', (t) => t.categories.includes('TV Shows')],
 ];
 
-export function buildRows(catalog: Title[], opts: { trending?: Set<string>; perRow?: number; continueKeys?: string[] } = {}): Row[] {
+/** Row ids a viewer can pin to the top of Home (Settings → "সবার ওপরে"). */
+export const PINNABLE_ROWS = ROWS.map(([id, en, bn]) => ({ id, en, bn }));
+
+/**
+ * opts.pin: row ids the viewer chose to keep on top (right after "Continue watching").
+ * opts.watched: keys of titles the household actually watched — categories they watch most move up by themselves.
+ */
+export function buildRows(catalog: Title[], opts: { trending?: Set<string>; perRow?: number; continueKeys?: string[]; pin?: string[]; watched?: string[] } = {}): Row[] {
   const per = opts.perRow ?? 40;
   const byFresh = [...catalog].filter((t) => !t.tags.includes('CAM')).sort((a, b) => freshness(b) - freshness(a));
   const rows: Row[] = [];
@@ -151,7 +158,23 @@ export function buildRows(catalog: Title[], opts: { trending?: Set<string>; perR
   add('new-series', 'New TV & web series', 'নতুন সিরিজ', byFresh.filter((t) => t.type === 'series'));
   for (const [id, en, bn, test] of ROWS) add(id, en, bn, byFresh.filter(test));
   add('top', 'Top rated', 'সেরা রেটিং', [...catalog].filter((t) => (t.meta?.rating ?? 0) >= 7.5).sort((a, b) => (b.meta!.rating ?? 0) - (a.meta!.rating ?? 0)));
-  return rows;
+
+  // personal order: pinned rows first, then categories this household watches most
+  const pin = opts.pin ?? [];
+  const score = new Map<string, number>();
+  if (opts.watched?.length) {
+    const byKey = new Map(catalog.map((t) => [t.key, t]));
+    const seen = opts.watched.map((k) => byKey.get(k)).filter(Boolean) as Title[];
+    for (const [id, , , test] of ROWS) score.set(id, seen.filter(test).length);
+  }
+  const head = rows.filter((r) => r.id === 'continue');
+  const pinned = pin.map((id) => rows.find((r) => r.id === id)).filter(Boolean) as Row[];
+  const loved = rows
+    .filter((r) => !pin.includes(r.id) && (score.get(r.id) ?? 0) >= 2)
+    .sort((a, b) => (score.get(b.id) ?? 0) - (score.get(a.id) ?? 0))
+    .slice(0, 3);
+  const used = new Set([...head, ...pinned, ...loved]);
+  return [...head, ...pinned, ...loved, ...rows.filter((r) => !used.has(r))];
 }
 
 /** All titles in one canonical category, newest first (for the "See all" pages). */

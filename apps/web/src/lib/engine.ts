@@ -57,7 +57,10 @@ function rebuild() {
     .filter(([, v]) => v.pos > 60 && v.pos < v.dur * 0.93)
     .sort((a, b) => b[1].at - a[1].at)
     .map(([k]) => k.split('|')[0]);
-  const rows = buildRows(catalog, { trending: trendingIds, continueKeys: [...new Set(continueKeys)] });
+  const watched = Object.entries(p)
+    .filter(([, v]) => v.pos > 120)
+    .map(([k]) => k.split('|')[0]);
+  const rows = buildRows(catalog, { trending: trendingIds, continueKeys: [...new Set(continueKeys)], pin: settings.get().pinRows, watched: [...new Set(watched)] });
   useStore.setState({ catalog, rows });
   queueMeta(rows.flatMap((r) => r.items.slice(0, 18)));
 }
@@ -242,6 +245,11 @@ export async function init() {
   };
   syncPrefs();
   settings.subscribe(syncPrefs);
+  let pins = JSON.stringify(settings.get().pinRows ?? []);
+  settings.subscribe(() => {
+    const now = JSON.stringify(settings.get().pinRows ?? []);
+    if (now !== pins) (pins = now), scheduleRebuild(50);
+  });
   // clean up websites that an older version added as "servers"
   for (const s of servers) if (s.source === 'discovered' && s.lastScan && !isLiveKind(s.kind) && !(items.get(s.id)?.length)) removeServer(s.id);
   rebuild();

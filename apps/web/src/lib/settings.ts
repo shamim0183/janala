@@ -11,6 +11,8 @@ export interface Settings {
   nativePlayer: boolean;
   /** Android player engine: VLC plays almost everything; ExoPlayer is the lighter fallback */
   playerEngine: 'vlc' | 'exo';
+  /** Home rows kept on top, in this order (e.g. ['animation', 'anime']) */
+  pinRows: string[];
   /** subtitles: 'auto' (Bangla, else English), 'off', or a language code */
   subLang: string;
   /** play trailers / clips behind the hero and title pages */
@@ -26,6 +28,7 @@ const DEFAULTS: Settings = {
   introSound: true,
   nativePlayer: true,
   playerEngine: 'vlc',
+  pinRows: [],
   subLang: 'auto',
   bgTrailer: true,
   directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.janala-bd.workers.dev',
