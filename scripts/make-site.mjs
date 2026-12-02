@@ -43,8 +43,19 @@ execFileSync('zip', ['-q', '-r', '-9', join(out, 'app/bundle.zip'), '.', '-x', '
 mkdirSync(join(out, 'download'), { recursive: true });
 const apk = arg('--apk');
 const win = arg('--winzip');
-if (apk && existsSync(apk)) cpSync(apk, join(out, 'download/Janala-Android.apk'));
-if (win && existsSync(win)) cpSync(win, join(out, 'download/Janala-Windows.zip'));
+// Workers assets are capped at 25 MiB each, so big downloads are stored in 20 MiB parts
+// (download/parts/<name>.<i>) and site/src/worker.js streams them back as one file.
+const PART = 20 * 1024 * 1024;
+function addDownload(src, name) {
+  const buf = readFileSync(src);
+  if (buf.length <= PART) return cpSync(src, join(out, 'download', name));
+  mkdirSync(join(out, 'download/parts'), { recursive: true });
+  const parts = Math.ceil(buf.length / PART);
+  for (let i = 0; i < parts; i++) writeFileSync(join(out, `download/parts/${name}.${i}`), buf.subarray(i * PART, (i + 1) * PART));
+  writeFileSync(join(out, `download/parts/${name}.json`), JSON.stringify({ size: buf.length, parts }));
+}
+if (apk && existsSync(apk)) addDownload(apk, 'Janala-Android.apk');
+if (win && existsSync(win)) addDownload(win, 'Janala-Windows.zip');
 
 const SITE = 'https://janala.janala-bd.workers.dev';
 writeFileSync(
