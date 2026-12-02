@@ -1,0 +1,8 @@
+# Janala's public website: download page + auto-update bundle (static files only, free)
+name = "janala"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+not_found_handling = "404-page"

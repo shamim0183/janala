@@ -9,6 +9,9 @@ on:
 permissions:
   contents: write
 
+env:
+  APP_VERSION: 0.2.${{ github.run_number }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -39,7 +42,11 @@ jobs:
         working-directory: apps/web
       - name: Build APK (phone + Android TV)
         working-directory: apps/web/android
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then echo "$ANDROID_KEYSTORE_B64" | base64 -d > app/janala.jks; fi
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk $GITHUB_WORKSPACE/Janala-Android.apk
@@ -62,6 +69,7 @@ jobs:
           cp apps/hub/release/*win*.exe out/Janala-Windows.exe
           cp apps/hub/release/*linux* out/Janala-Linux
           cp apps/hub/release/*macos* out/Janala-Mac
+          (cd out && zip -9 -q Janala-Windows.zip Janala-Windows.exe)
       - run: node scripts/package-tv.mjs && cd build && zip -qr ../out/Janala-Samsung-Tizen.zip tizen && zip -qr ../out/Janala-LG-webOS.zip webos
       - uses: actions/upload-artifact@v4
         with: { name: desktop-tv, path: out }
@@ -100,3 +108,24 @@ jobs:
             • Android ফোন / Android TV: **Janala-Android.apk** ইনস্টল
             • Samsung / LG TV: zip ফাইল (Developer mode লাগবে)
           files: dl/Janala-*
+
+  # Janala website + auto-update bundle → https://janala.janala-bd.workers.dev
+  site:
+    if: github.ref == 'refs/heads/main'
+    needs: [android, hub]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm run build -w apps/web
+      - uses: actions/download-artifact@v4
+        with: { path: dl, merge-multiple: true }
+      - run: node scripts/make-site.mjs --apk dl/Janala-Android.apk --winzip dl/Janala-Windows.zip
+      - name: Deploy to Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::warning::CLOUDFLARE_API_TOKEN missing"; exit 0; fi
+          npx --yes wrangler@3 deploy -c site/wrangler.toml

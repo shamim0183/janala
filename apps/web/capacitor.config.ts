@@ -13,6 +13,8 @@ const config: CapacitorConfig = {
   plugins: {
     // native HTTP: reads BDIX listings without CORS problems
     CapacitorHttp: { enabled: true },
+    // self-hosted live updates (no Capgo cloud): see src/lib/updater.ts
+    CapacitorUpdater: { autoUpdate: false, appReadyTimeout: 15000, autoDeleteFailed: true, autoDeletePrevious: true, resetWhenUpdate: true },
   },
 };
 

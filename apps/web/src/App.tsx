@@ -4,6 +4,9 @@ import { Splash } from './components/AnimatedLogo';
 import { BottomNav, SideNav } from './components/Nav';
 import { Spinner } from './components/ui';
 import { init } from './lib/engine';
+import { initUpdater } from './lib/updater';
+import { t, useLang } from './lib/i18n';
+import { openUrl } from './lib/native';
 import { exitApp, onBack } from './lib/native';
 import { settings } from './lib/settings';
 import { useStore } from './lib/store';
@@ -42,6 +45,7 @@ function Shell() {
   navRef.current = nav;
   useEffect(() => {
     init();
+    initUpdater();
     // registered once for the app's lifetime (re-registering on every page made Back jump several pages)
     return onBack(() => {
       if (location.hash === '#/' || location.hash === '') exitApp();
@@ -89,6 +93,7 @@ function Shell() {
         </Suspense>
       </main>
       {!fullscreen && <BottomNav />}
+      {!fullscreen && <UpdateBar />}
       {toast && (
         <div
           key={toast.id}
@@ -99,6 +104,26 @@ function Shell() {
           {toast.text}
         </div>
       )}
+    </div>
+  );
+}
+
+/** "A new Janala is ready" — reload (PC) or download a new APK / exe when the installed one is too old. */
+function UpdateBar() {
+  useLang();
+  const ui = useStore((s) => s.uiUpdateReady);
+  const nat = useStore((s) => s.nativeUpdate);
+  const [hidden, setHidden] = useState(false);
+  if (hidden || (!ui && !nat)) return null;
+  return (
+    <div className="fixed bottom-24 left-1/2 z-40 flex w-[min(34rem,92vw)] -translate-x-1/2 animate-toastIn items-center gap-3 rounded-2xl bg-bd-green px-4 py-3 text-sm font-semibold text-black shadow-2xl md:bottom-6">
+      <span className="flex-1">{nat ? t('newAppVersion') : t('updateReady')}</span>
+      <button className="rounded-xl bg-black px-3 py-2 text-white" onClick={() => (nat ? openUrl(nat.url) : location.reload())}>
+        {nat ? t('download') : t('reloadNow')}
+      </button>
+      <button className="px-2 text-black/60" aria-label="close" onClick={() => setHidden(true)}>
+        ✕
+      </button>
     </div>
   );
 }

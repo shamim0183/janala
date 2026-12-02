@@ -126,3 +126,12 @@ export function exitApp() {
   else if ((window as any).tizen) (window as any).tizen.application.getCurrentApplication().exit();
   else if ((window as any).webOS) (window as any).webOS.platformBack?.();
 }
+
+/** Open a web page outside the app (Android: system browser; PC/TV: new tab). */
+export function openUrl(url: string) {
+  try {
+    window.open(url, '_blank', 'noopener');
+  } catch {
+    location.href = url;
+  }
+}

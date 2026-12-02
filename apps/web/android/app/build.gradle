@@ -7,8 +7,8 @@ android {
         applicationId "net.janala.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "0.2.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,7 +16,23 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Stable signature so new APKs install over old ones. CI decodes the secret ANDROID_KEYSTORE_B64
+    // to janala.jks; without it, builds fall back to the normal debug key.
+    signingConfigs {
+        janala {
+            def ks = file(System.getenv('ANDROID_KEYSTORE') ?: 'janala.jks')
+            if (ks.exists()) {
+                storeFile ks
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias 'janala'
+                keyPassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (file(System.getenv('ANDROID_KEYSTORE') ?: 'janala.jks').exists()) signingConfig signingConfigs.janala
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

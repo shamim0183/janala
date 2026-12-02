@@ -17,6 +17,8 @@ interface State {
   scan: { active: boolean; server?: string; items: number };
   isp?: string;
   discovery?: { active: boolean; done: number; total: number; found: number };
+  nativeUpdate?: { url: string; kind: 'android' | 'pc' };
+  uiUpdateReady?: boolean;
   progress: Record<string, Progress>;
   toast?: { text: string; kind?: 'ok' | 'err'; id: number };
 }

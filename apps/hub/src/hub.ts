@@ -11,7 +11,9 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { lookup } from 'node:dns/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
+import { HUB_LEVEL, installedWeb, updateWeb } from './updater';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { exec } from 'node:child_process';
@@ -21,7 +23,31 @@ import { isAllowedServerUrl, isForbiddenHost, isPrivateIPv4, netPolicy } from '.
 if (process.env.BDIX_DEV) netPolicy.allowLoopback = true;
 
 const PORT = Number(process.env.PORT || 7777);
-const WEB = resolve(process.env.BDIX_WEB_DIR || join(__dirname, 'web'));
+const EMBEDDED = resolve(process.env.BDIX_WEB_DIR || join(__dirname, 'web'));
+const EMBEDDED_VERSION = (() => {
+  try {
+    return readFileSync(join(EMBEDDED, '.version'), 'utf8').trim();
+  } catch {
+    return 'dev';
+  }
+})();
+// newest UI first; older ones stay so a page that is already open can still load its files
+let webDirs: string[] = [EMBEDDED];
+let webVersion = EMBEDDED_VERSION;
+const installed = process.env.NO_UPDATE ? null : installedWeb(EMBEDDED_VERSION);
+if (installed) {
+  webDirs = [installed.dir, EMBEDDED];
+  webVersion = installed.version;
+}
+async function autoUpdate() {
+  if (process.env.NO_UPDATE || webVersion === 'dev') return;
+  const v = await updateWeb(webVersion, (s) => console.log('  ' + s));
+  const fresh = v ? installedWeb(EMBEDDED_VERSION) : null;
+  if (fresh) {
+    webDirs = [fresh.dir, ...webDirs.filter((d) => d !== fresh.dir && existsSync(d))];
+    webVersion = fresh.version;
+  }
+}
 const MAX_REQ = 64 * 1024;
 const MAX_RES = 8 * 1024 * 1024;
 
@@ -151,15 +177,25 @@ async function probeMany(req: IncomingMessage, res: ServerResponse) {
   res.end();
 }
 
+async function findFile(urlPath: string): Promise<string | null> {
+  for (const root of webDirs) {
+    const file = normalize(join(root, urlPath));
+    if (!file.startsWith(root + sep) && file !== root) return null;
+    try {
+      const st = await stat(file);
+      if (st.isFile()) return file;
+      if (st.isDirectory() && (await stat(join(file, 'index.html'))).isFile()) return join(file, 'index.html');
+    } catch {
+      /* try the next (older) UI */
+    }
+  }
+  return null;
+}
+
 async function serveStatic(req: IncomingMessage, res: ServerResponse) {
   const urlPath = decodeURIComponent(new URL(req.url || '/', 'http://x').pathname);
-  let file = normalize(join(WEB, urlPath));
-  if (!file.startsWith(WEB + sep) && file !== WEB) return send(res, 403, 'Forbidden');
-  try {
-    if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
-  } catch {
-    file = join(WEB, 'index.html');
-  }
+  if (urlPath.includes('\0')) return send(res, 400, 'Bad request');
+  const file = (await findFile(urlPath)) ?? join(webDirs[0], 'index.html');
   let data = await readFile(file);
   if (file.endsWith('index.html')) data = Buffer.from(data.toString().replace('<head>', '<head><script>window.__BDIX_HUB__=true</script>'));
   res.writeHead(200, {
@@ -180,7 +216,7 @@ const server = createServer(async (req, res) => {
   try {
     if (req.method === 'POST' && req.url === '/proxy') return await proxy(req, res);
     if (req.method === 'POST' && req.url === '/probe') return await probeMany(req, res);
-    if (req.method === 'GET' && req.url === '/hub-info') return send(res, 200, JSON.stringify({ hub: true, lan: lanAddresses(), port: PORT }), 'application/json');
+    if (req.method === 'GET' && req.url === '/hub-info') return send(res, 200, JSON.stringify({ hub: true, lan: lanAddresses(), port: PORT, level: HUB_LEVEL, webVersion }), 'application/json');
     if (req.method === 'GET' || req.method === 'HEAD') return await serveStatic(req, res);
     send(res, 405, 'Method not allowed');
   } catch (e) {
@@ -238,4 +274,6 @@ server.listen(PORT, '0.0.0.0', async () => {
     /* qr optional */
   }
   openBrowser(`http://localhost:${PORT}`);
+  setTimeout(autoUpdate, 5000);
+  setInterval(autoUpdate, 6 * 3600_000);
 });

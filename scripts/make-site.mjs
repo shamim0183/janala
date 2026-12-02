@@ -1,0 +1,65 @@
+/**
+ * Builds site/public for Cloudflare:
+ *   /                         download page (site/static)
+ *   /app/…                    the web app = auto-update bundle for the PC app
+ *   /app/version.json         version + SHA-256 of every file
+ *   /app/bundle.zip           same bundle for Android live updates
+ *   /download/…               Janala-Android.apk, Janala-Windows.zip (when present)
+ * usage: APP_VERSION=0.1.42 node scripts/make-site.mjs [--apk path] [--winzip path]
+ */
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join, relative } from 'node:path';
+
+const root = new URL('..', import.meta.url).pathname;
+const out = join(root, 'site/public');
+const web = join(root, 'apps/web/dist');
+const arg = (n) => {
+  const i = process.argv.indexOf(n);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
+const version = process.env.APP_VERSION;
+if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) throw new Error('set APP_VERSION=x.y.z');
+if (!existsSync(join(web, 'index.html'))) throw new Error('build apps/web first');
+
+// levels: bump when the native side gains something the UI needs
+const MIN_HUB = 2;
+const MIN_NATIVE = 2;
+const HUB_LEVEL = 2;
+const ANDROID_LEVEL = 2;
+
+rmSync(out, { recursive: true, force: true });
+cpSync(join(root, 'site/static'), out, { recursive: true });
+cpSync(web, join(out, 'app'), { recursive: true });
+
+const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
+const files = walk(join(out, 'app'))
+  .map((f) => ({ p: relative(join(out, 'app'), f).split('\\').join('/'), h: createHash('sha256').update(readFileSync(f)).digest('hex') }))
+  .filter((f) => !f.p.startsWith('.'));
+
+execFileSync('zip', ['-q', '-r', '-9', join(out, 'app/bundle.zip'), '.', '-x', '.*'], { cwd: web });
+
+mkdirSync(join(out, 'download'), { recursive: true });
+const apk = arg('--apk');
+const win = arg('--winzip');
+if (apk && existsSync(apk)) cpSync(apk, join(out, 'download/Janala-Android.apk'));
+if (win && existsSync(win)) cpSync(win, join(out, 'download/Janala-Windows.zip'));
+
+const SITE = 'https://janala.janala-bd.workers.dev';
+writeFileSync(
+  join(out, 'app/version.json'),
+  JSON.stringify(
+    {
+      version,
+      minHub: MIN_HUB,
+      minNative: MIN_NATIVE,
+      hub: { level: HUB_LEVEL, url: `${SITE}/#windows` },
+      android: { level: ANDROID_LEVEL, url: `${SITE}/download/Janala-Android.apk` },
+      files,
+    },
+    null,
+    0,
+  ),
+);
+console.log(`site ready: ${files.length} files, version ${version}`);
