@@ -19,7 +19,7 @@ import { shareShelf } from './shelf';
 import { handleStremio, manifest, type HttpClient } from '../../../packages/core/src/index';
 import { homedir, networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
-import { exec, spawn } from 'node:child_process';
+import { exec, execSync, spawn } from 'node:child_process';
 import { isAllowedServerUrl, isForbiddenHost, isPrivateIPv4, netPolicy } from '../../../packages/core/src/net';
 
 // development only: lets the Hub reach the local mock servers on 127.0.0.1
@@ -323,18 +323,43 @@ const server = createServer(async (req, res) => {
  * Open Janala in its own app window (Edge / Chrome) with audio-track switching turned on
  * (Chromium hides it behind a flag) and autoplay allowed. Falls back to the default browser.
  */
+/** The browser the user picked as default (Windows), if it's Chromium-based we can open it as an app window. */
+function defaultBrowserExe(): string | null {
+  if (process.platform !== 'win32') return null;
+  try {
+    const out = execSync('reg query "HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\http\\UserChoice" /v ProgId', { encoding: 'utf8', windowsHide: true });
+    const prog = /ProgId\s+REG_SZ\s+(\S+)/i.exec(out)?.[1] ?? '';
+    const pf = [process.env['PROGRAMFILES(X86)'], process.env.PROGRAMFILES, process.env.LOCALAPPDATA].filter(Boolean) as string[];
+    const rel = /^Brave/i.test(prog)
+      ? 'BraveSoftware/Brave-Browser/Application/brave.exe'
+      : /^Chrome/i.test(prog)
+        ? 'Google/Chrome/Application/chrome.exe'
+        : /^MSEdge/i.test(prog)
+          ? 'Microsoft/Edge/Application/msedge.exe'
+          : /^Vivaldi/i.test(prog)
+            ? 'Vivaldi/Application/vivaldi.exe'
+            : null;
+    if (!rel) return null; // Firefox / others → normal default-browser open
+    return pf.map((d) => join(d, rel)).find((f) => existsSync(f)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function findChromium(): string | null {
   const pf = [process.env['PROGRAMFILES(X86)'], process.env.PROGRAMFILES, process.env.LOCALAPPDATA].filter(Boolean) as string[];
-  const win = pf.flatMap((d) => [join(d, 'Microsoft/Edge/Application/msedge.exe'), join(d, 'Google/Chrome/Application/chrome.exe'), join(d, 'BraveSoftware/Brave-Browser/Application/brave.exe')]);
-  const mac = ['/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
-  const lin = ['/usr/bin/microsoft-edge', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+  const win = pf.flatMap((d) => [join(d, 'BraveSoftware/Brave-Browser/Application/brave.exe'), join(d, 'Google/Chrome/Application/chrome.exe'), join(d, 'Microsoft/Edge/Application/msedge.exe')]);
+  const mac = ['/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'];
+  const lin = ['/usr/bin/brave-browser', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge'];
   const list = process.platform === 'win32' ? win : process.platform === 'darwin' ? mac : lin;
   return list.find((f) => existsSync(f)) ?? null;
 }
 
 function openBrowser(url: string) {
   if (process.env.NO_OPEN) return;
-  const browser = process.env.JANALA_DEFAULT_BROWSER ? null : findChromium();
+  // the user's default browser first (Brave/Chrome/Edge…); only if that isn't Chromium-based do we
+  // fall back to the plain default-browser open (no audio-track switching there)
+  const browser = process.env.JANALA_DEFAULT_BROWSER ? null : process.platform === 'win32' ? defaultBrowserExe() : findChromium();
   if (browser) {
     const profile = join(process.env.LOCALAPPDATA ?? join(homedir(), '.janala'), process.env.LOCALAPPDATA ? 'Janala/browser' : 'browser');
     const child = spawn(
