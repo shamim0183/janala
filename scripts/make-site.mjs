@@ -26,7 +26,7 @@ if (!existsSync(join(web, 'index.html'))) throw new Error('build apps/web first'
 // levels: bump when the native side gains something the UI needs
 const MIN_HUB = 2;
 const MIN_NATIVE = 2;
-const HUB_LEVEL = 4;
+const HUB_LEVEL = 5;
 const ANDROID_LEVEL = 2;
 
 rmSync(out, { recursive: true, force: true });

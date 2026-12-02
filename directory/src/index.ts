@@ -7,13 +7,18 @@
  * people have confirmed it. This is how a server added in Khulna shows up automatically
  * for a user in Dhaka whose ISP also peers with it.
  */
-import { isAllowedServerUrl, normalizeUrl, serverIdFor, stripSecrets } from '../../packages/core/src/net';
+import { isAllowedServerUrl, isPrivateIPv4, normalizeUrl, serverIdFor, stripSecrets } from '../../packages/core/src/net';
+import { handleStremio, manifest } from '../../packages/core/src/stremio';
+import type { Title } from '../../packages/core/src/catalog';
+import type { StreamSource } from '../../packages/core/src/stremio';
 
 interface Env {
   DB: D1Database;
   TMDB_KEY?: string;
   ADMIN_TOKEN?: string;
   SALT?: string;
+  /** local testing only: accept 127.0.0.1 links */
+  DEV_LOOPBACK?: string;
 }
 
 const KINDS = new Set(['h5ai', 'autoindex', 'emby', 'jellyfin', 'livetv', 'm3u', 'cms', 'flixhub', 'softin', 'portal']);
@@ -93,6 +98,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS witness ( server_id TEXT NOT NULL, ip_hash   TEXT NOT NULL, PRIMARY KEY (server_id, ip_hash) )`,
   `CREATE TABLE IF NOT EXISTS rate ( key   TEXT PRIMARY KEY, count INTEGER NOT NULL, reset INTEGER NOT NULL )`,
   `CREATE TABLE IF NOT EXISTS pairs ( code    TEXT PRIMARY KEY, url     TEXT, created INTEGER NOT NULL )`,
+  `CREATE TABLE IF NOT EXISTS shelves ( asn INTEGER PRIMARY KEY, isp TEXT, data TEXT NOT NULL, count INTEGER NOT NULL, updated INTEGER NOT NULL )`,
 ];
 let schemaReady: Promise<unknown> | null = null;
 function ensureSchema(env: Env) {
@@ -335,6 +341,123 @@ async function admin(req: Request, env: Env, path: string) {
   return err(404, 'Not found');
 }
 
+// ── Online Stremio addon: one "shelf" per ISP (ASN), uploaded by Janala PC apps on that ISP ──
+interface ShelfTitle extends Omit<Title, 'sources' | 'posterCandidates'> {
+  streams: StreamSource[];
+}
+const SHELF_MAX = 1_800_000;
+
+/** keep only playable links on BDIX servers people actually added (no random internet links) */
+function cleanStreams(list: unknown, hosts: Set<string>, loopback = false): StreamSource[] {
+  if (!Array.isArray(list)) return [];
+  const okUrl = (u: unknown) => {
+    try {
+      const x = new URL(String(u));
+      return (x.protocol === 'http:' || x.protocol === 'https:') && (isPrivateIPv4(x.hostname) || hosts.has(x.hostname.toLowerCase()) || (loopback && x.hostname === '127.0.0.1'));
+    } catch {
+      return false;
+    }
+  };
+  const files = (fs: unknown) =>
+    (Array.isArray(fs) ? fs : [])
+      .filter((f) => f && okUrl(f.url))
+      .slice(0, 8)
+      .map((f) => ({ url: String(f.url), name: cleanText(f.name, 200), size: Number(f.size) || undefined, quality: f.quality ? cleanText(f.quality, 10) : undefined, format: ['hls', 'file', 'dash', 'web'].includes(f.format) ? f.format : undefined, subs: Array.isArray(f.subs) ? f.subs.filter((x: { url: unknown }) => okUrl(x?.url)).slice(0, 4).map((x: { url: string; label: unknown }) => ({ url: String(x.url), label: cleanText(x.label, 30) })) : undefined }));
+  return list.slice(0, 4).map((s) => ({
+    serverName: cleanText(s?.serverName, 60),
+    files: files(s?.files),
+    episodes: Array.isArray(s?.episodes) ? s.episodes.slice(0, 120).map((e: { season: unknown; episode: unknown; title: unknown; files: unknown }) => ({ season: Number(e.season) || 1, episode: Number(e.episode) || 1, title: cleanText(e.title, 120), files: files(e.files) })) : undefined,
+  }));
+}
+
+async function putShelf(req: Request, env: Env) {
+  const who = cf(req);
+  if (!who.asn) return err(400, 'Unknown network');
+  if (await limited(env, 'shelf:' + who.asn + ':' + (await sha((env.SALT ?? '') + clientIp(req))), 6, 3600)) return err(429, 'Too many uploads');
+  const text = await req.text();
+  if (text.length > 6_000_000) return err(413, 'Too large');
+  const body = JSON.parse(text) as { titles?: ShelfTitle[] };
+  const rows = await env.DB.prepare('SELECT url FROM servers').all<{ url: string }>();
+  const hosts = new Set((rows.results ?? []).map((r) => { try { return new URL(r.url).hostname.toLowerCase(); } catch { return ''; } }));
+  const titles: ShelfTitle[] = [];
+  for (const t of (body.titles ?? []).slice(0, 1200)) {
+    const streams = cleanStreams(t.streams, hosts, env.DEV_LOOPBACK === '1');
+    if (!streams.some((s) => s.files.length || s.episodes?.some((e) => e.files.length))) continue;
+    titles.push({
+      key: cleanText(t.key, 200),
+      title: cleanText(t.title, 200),
+      year: Number(t.year) || undefined,
+      type: t.type === 'series' ? 'series' : 'movie',
+      poster: typeof t.poster === 'string' && /^https?:\/\//.test(t.poster) ? t.poster.slice(0, 500) : undefined,
+      addedAt: Number(t.addedAt) || undefined,
+      categories: (Array.isArray(t.categories) ? t.categories : []).slice(0, 8).map((c) => cleanText(c, 30)),
+      tags: (Array.isArray(t.tags) ? t.tags : []).slice(0, 8).map((c) => cleanText(c, 30)),
+      quality: t.quality ? cleanText(t.quality, 10) : undefined,
+      hits: Number(t.hits) || 0,
+      meta: t.meta
+        ? {
+            title: t.meta.title ? cleanText(t.meta.title, 200) : undefined,
+            poster: typeof t.meta.poster === 'string' && t.meta.poster.startsWith('https://') ? t.meta.poster.slice(0, 500) : undefined,
+            backdrop: typeof t.meta.backdrop === 'string' && t.meta.backdrop.startsWith('https://') ? t.meta.backdrop.slice(0, 500) : undefined,
+            overview: t.meta.overview ? cleanText(t.meta.overview, 600) : undefined,
+            rating: Number(t.meta.rating) || undefined,
+            genres: Array.isArray(t.meta.genres) ? t.meta.genres.slice(0, 5).map((g) => cleanText(g, 30)) : undefined,
+            imdbId: typeof t.meta.imdbId === 'string' && /^tt\d+$/.test(t.meta.imdbId) ? t.meta.imdbId : undefined,
+            cast: Array.isArray(t.meta.cast) ? t.meta.cast.slice(0, 5).map((g) => cleanText(g, 60)) : undefined,
+            director: Array.isArray(t.meta.director) ? t.meta.director.slice(0, 2).map((g) => cleanText(g, 60)) : undefined,
+            runtime: t.meta.runtime ? cleanText(t.meta.runtime, 20) : undefined,
+          }
+        : undefined,
+      streams,
+    });
+  }
+  if (!titles.length) return err(400, 'Nothing playable');
+  let data = JSON.stringify(titles);
+  while (data.length > SHELF_MAX && titles.length > 50) {
+    titles.splice(Math.floor(titles.length * 0.85));
+    data = JSON.stringify(titles);
+  }
+  // don't let a tiny upload wipe a big shelf another PC on the same ISP made recently
+  const prev = await env.DB.prepare('SELECT count, updated FROM shelves WHERE asn = ?').bind(who.asn).first<{ count: number; updated: number }>();
+  if (prev && titles.length < prev.count * 0.4 && Date.now() - prev.updated < 3 * 86400_000) return json({ ok: true, kept: prev.count });
+  await env.DB.prepare('INSERT OR REPLACE INTO shelves (asn, isp, data, count, updated) VALUES (?, ?, ?, ?, ?)').bind(who.asn, who.isp, data, titles.length, Date.now()).run();
+  shelfCache.delete(who.asn);
+  return json({ ok: true, count: titles.length, isp: who.isp });
+}
+
+const shelfCache = new Map<number, { at: number; titles: Title[]; streams: Map<string, StreamSource[]>; isp: string }>();
+async function shelfFor(env: Env, asn: number) {
+  const c = shelfCache.get(asn);
+  if (c && Date.now() - c.at < 120_000) return c;
+  const row = await env.DB.prepare('SELECT isp, data FROM shelves WHERE asn = ?').bind(asn).first<{ isp: string; data: string }>();
+  const list: ShelfTitle[] = row ? JSON.parse(row.data) : [];
+  const streams = new Map<string, StreamSource[]>();
+  const titles: Title[] = list.map((t) => {
+    streams.set(t.key, t.streams);
+    const { streams: _s, ...rest } = t;
+    void _s;
+    return { ...rest, posterCandidates: [], sources: [], tags: rest.tags ?? [], categories: rest.categories ?? [], hits: rest.hits ?? 0 } as Title;
+  });
+  const v = { at: Date.now(), titles, streams, isp: row?.isp ?? '' };
+  shelfCache.set(asn, v);
+  return v;
+}
+
+async function stremioOnline(req: Request, env: Env, path: string) {
+  const who = cf(req);
+  const shelf = await shelfFor(env, who.asn);
+  const man = manifest({
+    id: 'net.janala.bdix',
+    version: '1.0.0',
+    name: 'জানালা · BDIX',
+    description: `আপনার ISP${shelf.isp ? ` (${shelf.isp})` : ''}-র BDIX FTP সার্ভারের নতুন মুভি ও সিরিজ — জানালা কমিউনিটি থেকে। Newest movies & series from the BDIX FTP servers on your ISP, shared by Janala users.`,
+    logo: 'https://janala.janala-bd.workers.dev/icon.svg',
+  });
+  const out = await handleStremio(path, { catalog: () => shelf.titles, resolve: async (t) => shelf.streams.get(t.key) ?? [] }, man);
+  // per-ISP answers: never let a shared cache give one ISP another's shelf
+  return json(out.body, out.status, { 'Cache-Control': `private, max-age=${Math.min(out.cache ?? 0, 600)}`, 'Access-Control-Allow-Origin': '*' });
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
@@ -351,6 +474,8 @@ export default {
       if (p === '/v1/meta' && req.method === 'GET') return await meta(req, env);
       if (p === '/v1/trending' && req.method === 'GET') return await trending(env);
       if (p === '/v1/pair' && req.method === 'POST') return await newPair(req, env);
+      if (p === '/v1/shelf' && req.method === 'POST') return await putShelf(req, env);
+      if (p.startsWith('/stremio/')) return await stremioOnline(req, env, url.pathname.slice(8));
       const pm = p.match(/^\/(v1\/)?pair\/(\d{6})$/);
       if (pm && pm[1] && req.method === 'GET') return await getPair(env, pm[2]);
       if (pm && !pm[1] && req.method === 'GET') return pairPage(pm[2]);

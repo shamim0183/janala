@@ -123,7 +123,7 @@ function toStreams(sources: StreamSource[], season?: number, episode?: number) {
         name: `জানালা\n${f.quality ?? ''}`.trim(),
         title: `${s.serverName}${line ? ' · ' + line : ''}\n${f.name}`.slice(0, 200),
         url: f.url,
-        subtitles: f.subs?.map((x, i) => ({ id: `${i}`, url: x.url, lang: x.label })),
+        subtitles: f.subs?.map((x, i) => ({ id: `${i}`, url: x.url, lang: /eng/i.test(x.label) ? 'eng' : /বাংলা|ben|bangla/i.test(x.label) ? 'ben' : /hindi|hin/i.test(x.label) ? 'hin' : x.label })),
         behaviorHints: { notWebReady: !/\.mp4(\?|$)/i.test(f.url) || f.format === 'hls', bingeGroup: `janala-${s.serverName}-${f.quality ?? ''}` },
       });
     }
@@ -171,7 +171,7 @@ export async function handleStremio(path: string, backend: AddonBackend, man: Re
       const base = new Date(freshness(t) || Date.UTC(t.year ?? 2000, 0, 1));
       meta.videos = [...seen.values()]
         .sort((a, b) => a.season - b.season || a.episode - b.episode)
-        .map((e) => ({ id: `${stremioId(t.key)}:${e.season}:${e.episode}`, title: e.title || `Episode ${e.episode}`, season: e.season, episode: e.episode, released: base.toISOString() }));
+        .map((e) => ({ id: `${stremioId(t.key)}:${e.season}:${e.episode}`, title: e.title && e.title !== t.title && !/^S\d+\s*E\d+$/i.test(e.title) ? e.title : `Episode ${e.episode}`, season: e.season, episode: e.episode, released: base.toISOString() }));
     }
     return { status: 200, body: { meta }, cache: 3600 };
   }

@@ -14,6 +14,9 @@ import { lookup } from 'node:dns/promises';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { HUB_LEVEL, installedWeb, updateWeb } from './updater';
+import { loadLibrary, resolveForAddon } from './library';
+import { shareShelf } from './shelf';
+import { handleStremio, manifest, type HttpClient } from '../../../packages/core/src/index';
 import { homedir, networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { exec, spawn } from 'node:child_process';
@@ -228,6 +231,37 @@ async function storeApi(req: IncomingMessage, res: ServerResponse, key: string) 
   send(res, 405, 'Method not allowed');
 }
 
+// ── Stremio addon (this PC): http://127.0.0.1:7777/stremio/manifest.json ─────────────────
+const nodeHttp: HttpClient = async (req) => {
+  const target = await safeTarget(req.url);
+  const r = await fetch(target, { method: req.method ?? 'GET', headers: req.headers, body: req.body, signal: AbortSignal.timeout(req.timeoutMs ?? 15000) });
+  const headers: Record<string, string> = {};
+  r.headers.forEach((v, k) => (headers[k] = v));
+  let text = req.method === 'HEAD' ? '' : await r.text();
+  if (text.length > MAX_RES) text = text.slice(0, MAX_RES);
+  return { status: r.status, url: r.url || req.url, headers, text };
+};
+
+const ADDON_MANIFEST = manifest({
+  id: 'net.janala.local',
+  version: '1.0.0',
+  name: 'জানালা · Janala (এই PC)',
+  description: 'আপনার ISP-র সব BDIX FTP মুভি ও সিরিজ — জানালা PC অ্যাপ থেকে। All BDIX FTP movies & series your ISP gives you, via the Janala PC app.',
+  logo: `http://127.0.0.1:${PORT}/icon.svg`,
+});
+
+async function stremio(req: IncomingMessage, res: ServerResponse, path: string) {
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, cors);
+    return res.end();
+  }
+  const lib = loadLibrary(LIB);
+  const out = await handleStremio(path.split('?')[0], { catalog: () => lib.catalog, resolve: (t) => resolveForAddon(lib, t, nodeHttp) }, ADDON_MANIFEST);
+  res.writeHead(out.status, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `max-age=${out.cache ?? 0}` });
+  res.end(JSON.stringify(out.body));
+}
+
 async function findFile(urlPath: string): Promise<string | null> {
   for (const root of webDirs) {
     const file = normalize(join(root, urlPath));
@@ -268,6 +302,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST' && req.url === '/proxy') return await proxy(req, res);
     if (req.method === 'POST' && req.url === '/probe') return await probeMany(req, res);
     if (req.url?.startsWith('/store/')) return await storeApi(req, res, req.url.slice(7));
+    if (req.url?.startsWith('/stremio/')) return await stremio(req, res, req.url.slice(8));
     if (req.method === 'POST' && req.url === '/hub-quit') {
       // a newer Janala on this PC asks the older one to step aside (loopback only)
       const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
@@ -377,4 +412,9 @@ server.listen(PORT, '0.0.0.0', async () => {
   openBrowser(`http://localhost:${PORT}`);
   setTimeout(autoUpdate, 5000);
   setInterval(autoUpdate, 6 * 3600_000);
+  if (!process.env.NO_SHARE) {
+    const share = () => shareShelf(LIB, nodeHttp, (m) => console.log('  ' + m));
+    setTimeout(share, Number(process.env.JANALA_SHARE_DELAY_MS) || 3 * 60_000);
+    setInterval(share, 6 * 3600_000);
+  }
 });

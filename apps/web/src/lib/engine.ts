@@ -25,6 +25,7 @@ import {
 } from '@janala/core';
 import { db } from './db';
 import { directory } from './directory';
+import { settings } from './settings';
 import { knownServers, probeAll } from './discover';
 import { fetchMeta } from './meta';
 import { httpClient } from './http';
@@ -229,6 +230,14 @@ export async function init() {
     }),
   );
   useStore.setState({ channels, ready: true });
+  // the PC app reads this to know whether it may share to the online Stremio addon
+  let lastShare: boolean | undefined;
+  const syncPrefs = () => {
+    const share = settings.get().shareServers;
+    if (share !== lastShare) db.set('prefs', { shareServers: (lastShare = share) });
+  };
+  syncPrefs();
+  settings.subscribe(syncPrefs);
   // clean up websites that an older version added as "servers"
   for (const s of servers) if (s.source === 'discovered' && s.lastScan && !isLiveKind(s.kind) && !(items.get(s.id)?.length)) removeServer(s.id);
   rebuild();

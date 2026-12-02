@@ -2,7 +2,9 @@ import { Github, Heart } from 'lucide-react';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button, Chip, F, Zone } from '../components/ui';
 import { t, useLang } from '../lib/i18n';
-import { isAndroid } from '../lib/platform';
+import { isAndroid, platform } from '../lib/platform';
+import { openUrl } from '../lib/native';
+import { toast } from '../lib/store';
 import { APP_VERSION } from '../lib/version';
 import { settings } from '../lib/settings';
 
@@ -22,6 +24,44 @@ function Toggle({ on, onPress, label, sub }: { on: boolean; onPress: () => void;
 
 function Card({ children }: { children: ReactNode }) {
   return <section className="space-y-3">{children}</section>;
+}
+
+const ONLINE_ADDON = 'https://janala-directory.janala-bd.workers.dev/stremio/manifest.json';
+
+/** "Add Janala to Stremio" — the PC's own addon (full library) and the online one (per ISP). */
+function StremioCard() {
+  useLang();
+  const local = platform() === 'hub' ? `http://127.0.0.1:${location.port || '7777'}/stremio/manifest.json` : null;
+  const copy = async (u: string) => {
+    try {
+      await navigator.clipboard.writeText(u);
+      toast(t('copied'));
+    } catch {
+      prompt('', u);
+    }
+  };
+  const Line = ({ title, sub, url }: { title: string; sub: string; url: string }) => (
+    <div className="rounded-2xl bg-white/5 p-4">
+      <div className="font-semibold">{title}</div>
+      <p className="mt-1 text-sm text-white/55">{sub}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button className="text-sm" onPress={() => openUrl(url.replace(/^https?:\/\//, 'stremio://'))}>
+          {t('addToStremio')}
+        </Button>
+        <Button variant="glass" className="text-sm" onPress={() => copy(url)}>
+          {t('copyLink')}
+        </Button>
+      </div>
+      <code className="mt-2 block break-all text-xs text-white/35">{url}</code>
+    </div>
+  );
+  return (
+    <Card>
+      <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">Stremio</h3>
+      {local && <Line title={t('stremioLocal')} sub={t('stremioLocalSub')} url={local} />}
+      <Line title={t('stremioOnline')} sub={t('stremioOnlineSub')} url={ONLINE_ADDON} />
+    </Card>
+  );
 }
 
 export function SettingsPage() {
@@ -60,6 +100,7 @@ export function SettingsPage() {
         </div>
         <p className="text-sm text-white/50">{t('subtitleSettingSub')}</p>
       </Card>
+      <StremioCard />
       <Card>
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('appVersion')}</h3>
         <p className="text-white/70">
