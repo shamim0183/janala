@@ -22,7 +22,7 @@ async def main():
             await pg.goto(BASE + '#/search'); await pg.wait_for_timeout(400)
             await pg.fill('input', 'interstellar'); await pg.wait_for_timeout(800)
             await pg.locator('main button.shadow-card').first.click(); await pg.wait_for_timeout(2500)
-            await pg.locator('button', has_text='দেখুন').first.click(); await pg.wait_for_timeout(3500)
+            await pg.locator('button:has(svg.lucide-play)').first.click(); await pg.wait_for_timeout(3500)
             v = pg.locator('video')
             check(f'{label}: video plays', await v.evaluate('v => !v.paused && v.currentTime > 0'))
             box = await v.bounding_box()

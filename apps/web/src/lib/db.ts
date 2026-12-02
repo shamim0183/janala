@@ -53,7 +53,7 @@ export const db = {
     if (onHub) {
       try {
         const r = await fetch(hubUrl(key), { cache: 'no-store' });
-        if (r.ok) {
+        if (r.ok && (r.headers.get('content-type') ?? '').includes('json')) {
           const v = (await r.json()) as T;
           saveLocal(key, v);
           return v;

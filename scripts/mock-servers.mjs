@@ -304,9 +304,10 @@ export async function startMocks(base = 18080) {
         return send(res, 200, JSON.stringify({ metas: [{ id: 'tt0816692', name: q.replace(/\b\w/g, (c) => c.toUpperCase()), releaseInfo: '2014', poster: `${urls.h5ai}poster.svg` }] }), 'application/json');
       }
       if (p === '/meta/movie/tt0816692.json')
-        return send(res, 200, JSON.stringify({ meta: { id: 'tt0816692', name: 'Interstellar', releaseInfo: '2014', imdbRating: '8.7', description: 'A team of explorers travel through a wormhole in space.', genres: ['Adventure', 'Drama', 'Sci-Fi'], cast: ['Matthew McConaughey', 'Anne Hathaway'], director: ['Christopher Nolan'], runtime: '169 min' } }), 'application/json');
+        return send(res, 200, JSON.stringify({ meta: { id: 'tt0816692', name: 'Interstellar', releaseInfo: '2014', imdbRating: '8.7', description: 'A team of explorers travel through a wormhole in space.', genres: ['Adventure', 'Drama', 'Sci-Fi'], cast: ['Matthew McConaughey', 'Anne Hathaway'], director: ['Christopher Nolan'], runtime: '169 min', background: `http://127.0.0.1:${dirPort}/backdrop.svg` } }), 'application/json');
       if (p === '/subtitles/movie/tt0816692.json')
         return send(res, 200, JSON.stringify({ subtitles: [{ id: '1', lang: 'eng', url: `http://127.0.0.1:${dirPort}/sub/eng.srt` }, { id: '2', lang: 'ben', url: `http://127.0.0.1:${dirPort}/sub/ben.srt` }, { id: '3', lang: 'fre', url: `http://127.0.0.1:${dirPort}/sub/fre.srt` }] }), 'application/json');
+      if (p === '/backdrop.svg') return send(res, 200, `<svg xmlns='http://www.w3.org/2000/svg' width='1920' height='1080'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#1e3a8a'/><stop offset='.5' stop-color='#7c3aed'/><stop offset='1' stop-color='#f59e0b'/></linearGradient></defs><rect width='1920' height='1080' fill='url(#g)'/><circle cx='1400' cy='420' r='260' fill='#fde68a' opacity='.8'/></svg>`, 'image/svg+xml');
       if (p.startsWith('/sub/')) return send(res, 200, '1\n00:00:01,000 --> 00:01:00,000\nOnline subtitle ' + p.slice(5, 8) + '\n', 'text/plain');
       send(res, 200, '{"ok":true}', 'application/json');
     }, dirPort),

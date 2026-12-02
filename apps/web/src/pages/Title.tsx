@@ -9,6 +9,7 @@ import { ensureMeta, resolveTitle, type SourceOption } from '../lib/engine';
 import { t, useLang } from '../lib/i18n';
 import { openExternal } from '../lib/native';
 import { setPlayback } from './Player';
+import { BackdropMotion } from '../components/BackdropMotion';
 import { useStore } from '../lib/store';
 
 function fmtSize(b?: number) {
@@ -58,14 +59,10 @@ export function TitlePage() {
 
   return (
     <div className="relative min-h-screen pb-16">
-      <div className="absolute inset-x-0 top-0 h-[75vh] overflow-hidden">
-        {m?.backdrop ? (
-          <img src={m.backdrop} alt="" className="h-full w-full animate-kenburns object-cover opacity-60" />
-        ) : (
-          <Poster title={title} className="h-full w-full opacity-20" />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/70 to-ink-950/20" />
-        <div className="absolute inset-0 bg-gradient-to-r from-ink-950/90 to-transparent" />
+      <div className="absolute inset-x-0 top-0 h-[80vh] overflow-hidden [contain:paint]">
+        <BackdropMotion title={title} files={opts.flatMap((o) => o.files)} delay={1800} className={m?.backdrop ? 'opacity-70' : ''} />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/70 to-ink-950/10" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-ink-950/95 via-ink-950/50 to-transparent" />
       </div>
 
       <Zone className="relative px-4 pt-5 md:px-12 md:pt-10">

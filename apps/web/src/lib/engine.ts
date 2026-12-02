@@ -122,6 +122,11 @@ async function scanServer(s: ServerEntry) {
     }
     return;
   }
+  // found automatically and never scanned: make sure it's a media server before a full crawl
+  if (s.source === 'discovered' && !s.lastScan && !(items.get(s.id)?.length) && !(await hasContent(s))) {
+    removeServer(s.id);
+    return;
+  }
   useStore.setState({ scan: { active: true, server: s.name, items: 0 } });
   const fresh: RawItem[] = [];
   const old = items.get(s.id) ?? [];
@@ -135,6 +140,11 @@ async function scanServer(s: ServerEntry) {
         useStore.setState({ scan: { active: true, server: s.name, items: fresh.length } });
         scheduleRebuild(1200);
       }
+    }
+    if (!fresh.length && s.source === 'discovered') {
+      // found automatically but holds nothing playable → drop it quietly
+      removeServer(s.id);
+      return;
     }
     items.set(s.id, fresh);
     patchServer(s.id, { lastScan: Date.now(), secret: s.secret });
@@ -182,14 +192,14 @@ export async function refresh(force = false) {
     await saveServers();
     rebuild();
 
-    // 3) scan (fastest first, two at a time)
+    // 3) scan (fastest first, three at a time)
     const todo = useStore
       .getState()
       .servers.filter((s) => s.enabled !== false && s.reachable && (force || !s.lastScan || Date.now() - s.lastScan > RESCAN_AFTER || isLiveKind(s.kind)))
       .sort((a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9));
     let i = 0;
     await Promise.all(
-      [0, 1].map(async () => {
+      [0, 1, 2].map(async () => {
         while (i < todo.length) await scanServer(todo[i++]);
       }),
     );
@@ -219,6 +229,8 @@ export async function init() {
     }),
   );
   useStore.setState({ channels, ready: true });
+  // clean up websites that an older version added as "servers"
+  for (const s of servers) if (s.source === 'discovered' && s.lastScan && !isLiveKind(s.kind) && !(items.get(s.id)?.length)) removeServer(s.id);
   rebuild();
   directory.whoami().then((w) => w && useStore.setState({ isp: w.isp }));
   directory.trending().then((list) => {
@@ -257,6 +269,25 @@ function upsert(s: ServerEntry, opts: { scan?: boolean } = {}): ServerEntry {
     probe(ctx(), target, 5000).then((r) => patchServer(merged.id, { latencyMs: r.ms }));
   }
   return merged;
+}
+
+/** Does this server actually have movies / channels? (ISP homepages on public lists don't.) */
+async function hasContent(e: ServerEntry, ms = 25000): Promise<boolean> {
+  const conn = connectorFor(e.kind);
+  if (!conn) return false;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    if (isLiveKind(e.kind)) return ((await conn.channels?.(ctx(), e)) ?? []).length > 0;
+    for await (const it of conn.scan(ctx(), e, { concurrency: 4, maxItems: 3, signal: ctrl.signal })) {
+      if (it.title) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ── auto-discovery from the built-in list ───────────────────────────────────
@@ -298,6 +329,7 @@ export async function discover(force = false) {
             const k = byUrl.get(h.url);
             if (k?.n && (!entry.name || /^(index|h5ai|home|welcome|directory|ftp)/i.test(entry.name) || entry.name === new URL(entry.url).host)) entry.name = k.n;
             entry.latencyMs = h.ms;
+            if (!(await hasContent(entry))) continue; // a website, not a media server
             upsert(entry, { scan: false });
             have.add(entry.id);
             found++;

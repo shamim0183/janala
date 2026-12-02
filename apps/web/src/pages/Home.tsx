@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Nav';
 import { Row } from '../components/Row';
+import { BackdropMotion } from '../components/BackdropMotion';
 import { Poster } from '../components/TitleCard';
 import { Button, Empty, Zone } from '../components/ui';
 import { canBrowseServers } from '../lib/http';
@@ -14,34 +15,32 @@ function Hero({ titles }: { titles: Title[] }) {
   const nav = useNavigate();
   const [i, setI] = useState(0);
   const [hold, setHold] = useState(false);
+  // while a trailer is playing the banner waits (rotates after ~40 s instead of 9 s)
+  const [moving, setMoving] = useState(false);
   const title = titles[i % titles.length];
   // rotate every 9 s; pause while the remote/mouse is on the hero so "Play" never changes under you
   useEffect(() => {
     if (titles.length < 2 || hold) return;
-    const t = setInterval(() => document.visibilityState === 'visible' && setI((x) => (x + 1) % titles.length), 9000);
+    const t = setInterval(() => document.visibilityState === 'visible' && setI((x) => (x + 1) % titles.length), moving ? 40000 : 9000);
     return () => clearInterval(t);
-  }, [titles.length, hold]);
+  }, [titles.length, hold, moving, i]);
   if (!title) return null;
   const m = title.meta;
   const go = () => nav('/title/' + encodeURIComponent(title.key));
   return (
     <div
-      className="relative h-[64vh] min-h-[27.5rem] w-full overflow-hidden md:h-[82vh]"
+      className="relative h-[64vh] min-h-[27.5rem] w-full overflow-hidden [contain:paint] md:h-[82vh]"
       onMouseEnter={() => setHold(true)}
       onMouseLeave={() => setHold(false)}
       onFocusCapture={() => setHold(true)}
       onBlurCapture={() => setHold(false)}
     >
       <div key={title.key} className="absolute inset-0 animate-fadeIn">
-        {m?.backdrop ? (
-          <img src={m.backdrop} alt="" className="absolute inset-0 h-full w-full animate-kenburns object-cover" />
-        ) : (
-          <>
-            <Poster title={title} className="absolute inset-0 h-full w-full opacity-25" />
-            <div className="absolute bottom-[24%] right-[8%] hidden aspect-[2/3] h-[62%] rotate-[4deg] animate-cardIn overflow-hidden rounded-3xl shadow-2xl ring-1 ring-white/20 md:block">
-              <Poster title={title} className="h-full w-full" />
-            </div>
-          </>
+        <BackdropMotion title={title} delay={3500} onPlaying={setMoving} />
+        {!m?.backdrop && (
+          <div className="absolute bottom-[24%] right-[8%] hidden aspect-[2/3] h-[62%] rotate-[4deg] animate-cardIn overflow-hidden rounded-3xl shadow-2xl ring-1 ring-white/20 md:block">
+            <Poster title={title} className="h-full w-full" />
+          </div>
         )}
       </div>
       <div className="absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/60 to-transparent" />
@@ -59,7 +58,11 @@ function Hero({ titles }: { titles: Title[] }) {
           <h1 className="text-4xl font-black leading-[1.05] drop-shadow-2xl md:text-6xl">{m?.title ?? title.title}</h1>
           <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-white/80">
             {title.year && <span>{title.year}</span>}
-            {m?.rating && <span className="font-semibold text-amber-400">★ {m.rating}</span>}
+            {m?.rating && (
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-[#f5c518] px-1.5 py-0.5 text-xs font-black text-black">
+                IMDb <span className="text-sm">{m.rating}</span>
+              </span>
+            )}
             {m?.genres?.slice(0, 3).map((g) => (
               <span key={g} className="text-white/60">
                 {g}
@@ -85,7 +88,7 @@ function Hero({ titles }: { titles: Title[] }) {
                 onClick={() => setI(j)}
                 className={`h-1.5 overflow-hidden rounded-full bg-white/25 transition-all duration-500 ${j === i % titles.length ? 'w-8' : 'w-1.5 hover:bg-white/50'}`}
               >
-                {j === i % titles.length && !hold && <span className="block h-full origin-left bg-white" style={{ animation: 'progress 9s linear both' }} />}
+                {j === i % titles.length && !hold && <span key={moving ? 'm' : 's'} className="block h-full origin-left bg-white" style={{ animation: `progress ${moving ? 40 : 9}s linear both` }} />}
               </button>
             ))}
           </div>

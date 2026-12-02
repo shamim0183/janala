@@ -68,6 +68,7 @@ export function SettingsPage() {
       </Card>
       <Card>
         <Toggle on={s.shareServers} onPress={() => settings.set({ shareServers: !s.shareServers })} label={t('share')} sub={t('shareSub')} />
+        <Toggle on={s.bgTrailer} onPress={() => settings.set({ bgTrailer: !s.bgTrailer })} label={t('bgTrailer')} sub={t('bgTrailerSub')} />
         <Toggle on={s.introSound} onPress={() => settings.set({ introSound: !s.introSound })} label={t('introSound')} sub={t('introSoundSub')} />
         {isAndroid() && <Toggle on={s.nativePlayer} onPress={() => settings.set({ nativePlayer: !s.nativePlayer })} label={t('nativePlayer')} sub="ExoPlayer · MKV · HEVC" />}
         <Toggle on={s.externalPlayer} onPress={() => settings.set({ externalPlayer: !s.externalPlayer })} label={t('extPlayer')} sub="VLC · MX Player · TV player" />

@@ -18,6 +18,8 @@ export interface Meta {
   cast?: string[];
   director?: string[];
   runtime?: string;
+  /** YouTube id of the official trailer */
+  trailer?: string;
 }
 
 export interface Title {

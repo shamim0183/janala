@@ -11,6 +11,8 @@ export interface Settings {
   nativePlayer: boolean;
   /** subtitles: 'auto' (Bangla, else English), 'off', or a language code */
   subLang: string;
+  /** play trailers / clips behind the hero and title pages */
+  bgTrailer: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -22,6 +24,7 @@ const DEFAULTS: Settings = {
   introSound: true,
   nativePlayer: true,
   subLang: 'auto',
+  bgTrailer: true,
   directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.janala-bd.workers.dev',
 };
 

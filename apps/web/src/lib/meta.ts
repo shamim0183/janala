@@ -23,6 +23,8 @@ interface CMeta {
   cast?: string[];
   director?: string[] | string;
   runtime?: string;
+  trailers?: { source: string; type?: string }[];
+  trailerStreams?: { ytId: string }[];
 }
 
 async function getJson<T>(url: string, ms = 9000): Promise<T | null> {
@@ -75,6 +77,7 @@ export async function cinemeta(q: string, year: number | undefined, type: string
     cast: full.cast?.slice(0, 6),
     director: director?.slice(0, 2),
     runtime: full.runtime,
+    trailer: full.trailerStreams?.[0]?.ytId ?? full.trailers?.find((x) => !x.type || x.type === 'Trailer')?.source,
   };
 }
 
