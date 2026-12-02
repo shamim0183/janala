@@ -140,6 +140,7 @@ public class JanalaPlayerActivity extends Activity {
             }
             @Override public void onPlaybackStateChanged(int s) {
                 if (s == Player.STATE_ENDED) finishWith("ended");
+                if (s == Player.STATE_READY) ui.postDelayed(checkSeekable, 2500);
             }
         });
         player.setMediaItem(item.build(), startMs);
@@ -240,6 +241,19 @@ public class JanalaPlayerActivity extends Activity {
     }
 
     private final Runnable resetSkip = () -> skipSecs = 0;
+
+    /** Some files (MKV without an index, servers without byte ranges) can't be seeked by ExoPlayer:
+     *  the bar and ±10 buttons go grey. Hand over to Janala's own player at the same spot instead. */
+    private boolean handedOver = false;
+    private final Runnable checkSeekable = () -> {
+        if (handedOver || player == null || isFinishing()) return;
+        if (player.isCurrentMediaItemLive()) return;
+        if (!player.isCurrentMediaItemSeekable()) {
+            handedOver = true;
+            showHud("এই ফাইলে টানা যায় না\nজানালার প্লেয়ারে খুলছি…", 0);
+            ui.postDelayed(() -> finishWith("unseekable"), 1200);
+        }
+    };
 
     // ── clear Bangla buttons on top: back · title · Audio · Subtitle · Speed · Screen ──
     private TextView speedBtn;
