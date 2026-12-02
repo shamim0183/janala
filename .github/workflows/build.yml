@@ -77,3 +77,26 @@ jobs:
         with:
           files: dl/*
           generate_release_notes: true
+
+  # Every push to main refreshes one "beta" download page with the newest APK / exe
+  beta:
+    if: github.ref == 'refs/heads/main'
+    needs: [android, hub]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dl, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: beta
+          target_commitish: ${{ github.sha }}
+          name: জানালা Beta (সর্বশেষ টেস্ট বিল্ড)
+          prerelease: true
+          make_latest: false
+          body: |
+            সর্বশেষ টেস্ট বিল্ড — commit ${{ github.sha }}
+            • Windows PC: **Janala-Windows.exe** নামিয়ে ডাবল-ক্লিক (Windows সতর্কবার্তা দিলে "More info → Run anyway")
+            • Android ফোন / Android TV: **Janala-Android.apk** ইনস্টল
+            • Samsung / LG TV: zip ফাইল (Developer mode লাগবে)
+          files: dl/*
