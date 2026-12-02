@@ -43,19 +43,36 @@ async function getJson<T>(url: string, ms = 9000): Promise<T | null> {
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
 const yearOf = (m: CMeta) => Number(String(m.releaseInfo ?? m.year ?? '').slice(0, 4)) || undefined;
 
+/** share of words the two names have in common (0…1) */
+function overlap(a: string, b: string) {
+  const A = new Set(a.split(' ').filter(Boolean));
+  const B = new Set(b.split(' ').filter(Boolean));
+  if (!A.size || !B.size) return 0;
+  let same = 0;
+  for (const w of A) if (B.has(w)) same++;
+  return same / Math.max(A.size, B.size);
+}
+
+/** The name has to match on its own — a matching year alone never picks a different film
+ *  ("Jeevan Bheema Yojana" must not become "Jeevan Ya Bheema Con?"). */
 function pick(list: CMeta[], q: string, year?: number): CMeta | undefined {
   const nq = norm(q);
   let best: CMeta | undefined;
   let bestScore = -1;
   for (const m of list.slice(0, 12)) {
     const n = norm(m.name);
-    let score = n === nq ? 10 : n.startsWith(nq) || nq.startsWith(n) ? 5 : n.includes(nq) ? 3 : 0;
+    const ov = overlap(n, nq);
+    const name = n === nq ? 10 : (n.startsWith(nq + ' ') || nq.startsWith(n + ' ')) && ov >= 0.5 ? 5 : ov >= 0.75 ? 4 : 0;
+    if (!name) continue;
+    let score = name;
     const y = yearOf(m);
-    if (year && y) score += y === year ? 6 : Math.abs(y - year) === 1 ? 3 : -4;
+    if (year && y) score += y === year ? 6 : Math.abs(y - year) === 1 ? 3 : -8;
     if (score > bestScore) (best = m), (bestScore = score);
   }
-  return bestScore >= 3 ? best : undefined;
+  return bestScore >= 4 ? best : undefined;
 }
+
+export { pick as pickCinemeta };
 
 export async function cinemeta(q: string, year: number | undefined, type: string): Promise<Meta | null> {
   const kind = type === 'series' ? 'series' : 'movie';
