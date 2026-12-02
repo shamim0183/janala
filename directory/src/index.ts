@@ -539,7 +539,7 @@ async function stremioOnline(req: Request, env: Env, path: string) {
     resources: ['catalog', { name: 'meta', types: ['movie', 'series'], idPrefixes: ['janala:'] }, { name: 'stream', types: ['movie', 'series'], idPrefixes: ['janala:', 'tt'] }],
   };
   const headers = { 'Cache-Control': 'private, max-age=300' };
-  if (path === '/manifest.json') return json(man, 200, { 'Cache-Control': 'public, max-age=3600' });
+  if (path === '/manifest.json') return json(man, 200, { 'Cache-Control': 'public, max-age=300' });
   const m = /^\/(catalog|meta|stream)\/(movie|series)\/([^/]+?)(?:\/([^/]+))?\.json$/.exec(path);
   if (!m) return err(404, 'Not found');
   const [, resource, type, rawId, rawExtra] = m;
