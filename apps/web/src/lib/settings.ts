@@ -9,6 +9,8 @@ export interface Settings {
   introSound: boolean;
   /** Android: use the built-in ExoPlayer instead of the web player */
   nativePlayer: boolean;
+  /** subtitles: 'auto' (Bangla, else English), 'off', or a language code */
+  subLang: string;
 }
 
 const DEFAULTS: Settings = {
@@ -19,6 +21,7 @@ const DEFAULTS: Settings = {
   onboarded: false,
   introSound: true,
   nativePlayer: true,
+  subLang: 'auto',
   directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.janala-bd.workers.dev',
 };
 

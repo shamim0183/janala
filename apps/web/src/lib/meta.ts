@@ -6,7 +6,7 @@
 import type { Meta } from '@janala/core';
 import { directory } from './directory';
 
-const CINEMETA = 'https://v3-cinemeta.strem.io';
+const CINEMETA = localStorage.getItem('janala:cinemeta') || 'https://v3-cinemeta.strem.io';
 
 interface CMeta {
   id: string;

@@ -45,7 +45,7 @@ export function TitlePage() {
 
   const play = (file: MediaFile, label: string, alternatives: MediaFile[], ep?: Episode) => {
     const pkey = `${title.key}|${ep ? `${ep.season}x${ep.episode}` : 'movie'}`;
-    setPlayback({ file, alternatives, title: m?.title ?? title.title, label, progressKey: pkey, poster: m?.backdrop });
+    setPlayback({ file, alternatives, title: m?.title ?? title.title, label, progressKey: pkey, poster: m?.backdrop, imdbId: m?.imdbId, type: title.type, season: ep?.season, episode: ep?.episode });
     nav('/play');
   };
 

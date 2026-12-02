@@ -6,6 +6,7 @@ export interface Track {
   id: string;
   label: string;
   on: boolean;
+  lang?: string;
 }
 /** Audio + subtitle tracks from every source we can reach (HLS, the browser, .srt next to the file). */
 export interface Tracks {
@@ -23,7 +24,9 @@ export interface VideoProps {
   autoPlay?: boolean;
   className?: string;
   poster?: string;
-  subs?: { url: string; label: string }[];
+  subs?: { url: string; label: string; lang?: string }[];
+  /** subtitle languages to switch on automatically, in order (ISO 639-2). [] = keep off */
+  autoSub?: string[];
   onError?: (why: string) => void;
   onTime?: (pos: number, dur: number) => void;
   onPlaying?: () => void;
@@ -58,7 +61,7 @@ type NativeAudio = { length: number; [i: number]: { label: string; language: str
 
 /** <video> that plays files and HLS everywhere (hls.js where the browser can't). */
 export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Video(
-  { src, hls, startAt, autoPlay = true, className, poster, subs, onError, onTime, onPlaying, onState, onTracks },
+  { src, hls, startAt, autoPlay = true, className, poster, subs, autoSub, onError, onTime, onPlaying, onState, onTracks },
   outer,
 ) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -66,6 +69,52 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
   const cb = useRef(onTracks);
   cb.current = onTracks;
   useImperativeHandle(outer, () => ref.current!, []);
+  const added = useRef(new Set<string>());
+  const autoDone = useRef(false);
+  const auto = useRef(autoSub);
+  auto.current = autoSub;
+
+  /** switch a subtitle on by itself once, following the viewer's language preference */
+  const autoPick = () => {
+    const v = ref.current;
+    if (!v || autoDone.current || !auto.current?.length) return;
+    const tracks = Array.from(v.textTracks);
+    if (tracks.some((t) => t.mode === 'showing')) return (autoDone.current = true), undefined;
+    for (const lang of auto.current) {
+      const t = tracks.find((x) => x.language === lang);
+      if (t) {
+        t.mode = 'showing';
+        autoDone.current = true;
+        return;
+      }
+    }
+  };
+
+  /** fetch .srt/.vtt (no CORS needed: goes through the app) and add it as a track */
+  const loadSubs = (list: { url: string; label: string; lang?: string }[] | undefined) => {
+    const v = ref.current;
+    for (const s of list ?? []) {
+      if (!v || added.current.has(s.url)) continue;
+      added.current.add(s.url);
+      httpClient()({ url: s.url, timeoutMs: 15000 })
+        .then((r) => {
+          if (ref.current !== v || r.status >= 400 || !r.text || !added.current.has(s.url)) return;
+          const tr = document.createElement('track');
+          tr.kind = 'subtitles';
+          tr.label = s.label;
+          if (s.lang) tr.srclang = s.lang;
+          tr.src = URL.createObjectURL(new Blob([toVtt(r.text)], { type: 'text/vtt' }));
+          v.appendChild(tr);
+          tr.track.mode = 'disabled';
+          setTimeout(() => {
+            autoPick();
+            publish();
+          }, 50);
+        })
+        .catch(() => {});
+    }
+  };
+  useEffect(() => loadSubs(subs), [subs, src]);
 
   /** collect what's available right now and tell the player */
   const publish = () => {
@@ -82,7 +131,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     if (h) h.subtitleTracks.forEach((s, i) => subsList.push({ id: 'h' + i, label: s.name || s.lang || `Subtitle ${i + 1}`, on: h.subtitleTrack === i && h.subtitleDisplay }));
     Array.from(v.textTracks).forEach((tt, i) => {
       if ((tt.kind === 'subtitles' || tt.kind === 'captions') && !(h && tt.label && h.subtitleTracks.some((s) => s.name === tt.label)))
-        subsList.push({ id: 't' + i, label: tt.label || tt.language || `Subtitle ${i + 1}`, on: tt.mode === 'showing' });
+        subsList.push({ id: 't' + i, label: tt.label || tt.language || `Subtitle ${i + 1}`, on: tt.mode === 'showing', lang: tt.language || undefined });
     });
     cb.current({
       audio,
@@ -112,6 +161,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
         setTimeout(() => {
           Array.from(v.textTracks).forEach((tt, i) => (tt.mode = i === idx ? 'showing' : 'disabled'));
           if (hlsRef.current) hlsRef.current.subtitleDisplay = false;
+          autoDone.current = true;
           publish();
         }, 30);
       },
@@ -146,24 +196,6 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
       v.src = src;
     }
 
-    // subtitles that sit next to the file on the server (fetched through the app, no CORS)
-    let firstSub = true;
-    for (const s of subs ?? []) {
-      httpClient()({ url: s.url, timeoutMs: 15000 })
-        .then((r) => {
-          if (cancelled || r.status >= 400 || !r.text) return;
-          const tr = document.createElement('track');
-          tr.kind = 'subtitles';
-          tr.label = s.label;
-          tr.src = URL.createObjectURL(new Blob([toVtt(r.text)], { type: 'text/vtt' }));
-          if (firstSub && /english|বাংলা/i.test(s.label)) tr.default = true;
-          firstSub = false;
-          v.appendChild(tr);
-          setTimeout(publish, 50);
-        })
-        .catch(() => {});
-    }
-
     const onMeta = () => {
       if (!started && startAt && startAt > 5 && v.duration && startAt < v.duration - 10) v.currentTime = startAt;
       started = true;
@@ -190,6 +222,8 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
       h?.destroy();
       hlsRef.current = null;
       v.querySelectorAll('track').forEach((t) => t.remove());
+      added.current.clear();
+      autoDone.current = false;
       v.removeAttribute('src');
       v.load();
     };

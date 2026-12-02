@@ -298,6 +298,16 @@ export async function startMocks(base = 18080) {
       if (p === '/v1/whoami') return send(res, 200, JSON.stringify({ asn: 24432, isp: 'Demo ISP (BDIX)' }), 'application/json');
       if (p === '/v1/trending') return send(res, 200, JSON.stringify({ items: [] }), 'application/json');
       if (p === '/v1/meta') return send(res, 200, 'null', 'application/json');
+      // Cinemeta + OpenSubtitles look-alikes (tests point the app here with localStorage overrides)
+      if (p.startsWith('/catalog/movie/top/search=')) {
+        const q = decodeURIComponent(p.slice('/catalog/movie/top/search='.length, -5));
+        return send(res, 200, JSON.stringify({ metas: [{ id: 'tt0816692', name: q.replace(/\b\w/g, (c) => c.toUpperCase()), releaseInfo: '2014', poster: `${urls.h5ai}poster.svg` }] }), 'application/json');
+      }
+      if (p === '/meta/movie/tt0816692.json')
+        return send(res, 200, JSON.stringify({ meta: { id: 'tt0816692', name: 'Interstellar', releaseInfo: '2014', imdbRating: '8.7', description: 'A team of explorers travel through a wormhole in space.', genres: ['Adventure', 'Drama', 'Sci-Fi'], cast: ['Matthew McConaughey', 'Anne Hathaway'], director: ['Christopher Nolan'], runtime: '169 min' } }), 'application/json');
+      if (p === '/subtitles/movie/tt0816692.json')
+        return send(res, 200, JSON.stringify({ subtitles: [{ id: '1', lang: 'eng', url: `http://127.0.0.1:${dirPort}/sub/eng.srt` }, { id: '2', lang: 'ben', url: `http://127.0.0.1:${dirPort}/sub/ben.srt` }, { id: '3', lang: 'fre', url: `http://127.0.0.1:${dirPort}/sub/fre.srt` }] }), 'application/json');
+      if (p.startsWith('/sub/')) return send(res, 200, '1\n00:00:01,000 --> 00:01:00,000\nOnline subtitle ' + p.slice(5, 8) + '\n', 'text/plain');
       send(res, 200, '{"ok":true}', 'application/json');
     }, dirPort),
   );

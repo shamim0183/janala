@@ -1,12 +1,13 @@
 import type { MediaFile } from '@janala/core';
 import { AlertTriangle, ArrowLeft, Captions, Check, ExternalLink, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Shuffle } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Zone } from '../components/ui';
 import { Video, type Track, type Tracks } from '../components/Video';
 import { saveProgress } from '../lib/engine';
 import { t } from '../lib/i18n';
 import { openExternal, playNative } from '../lib/native';
+import { onlineSubs, type OnlineSub } from '../lib/onlineSubs';
 import { isAndroid, isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { useStore } from '../lib/store';
@@ -18,12 +19,18 @@ export interface Playback {
   label: string;
   progressKey: string;
   poster?: string;
+  imdbId?: string;
+  type?: 'movie' | 'series';
+  season?: number;
+  episode?: number;
 }
 
 let current: Playback | null = null;
 export function setPlayback(p: Playback) {
   current = p;
 }
+
+const langOf = (label: string) => (/english|\beng?\b/i.test(label) ? 'eng' : /বাংলা|bangla|bengali/i.test(label) ? 'ben' : /hindi/i.test(label) ? 'hin' : undefined);
 
 function fmt(s: number) {
   if (!isFinite(s)) return '0:00';
@@ -59,7 +66,14 @@ function TracksMenu({ tracks, onClose }: { tracks: Tracks | null; onClose: () =>
   );
   return (
     <Zone trapVertical className="absolute bottom-28 right-4 z-10 flex max-h-[60vh] max-w-[calc(100vw-2rem)] gap-6 overflow-auto rounded-2xl bg-neutral-900/95 p-5 shadow-2xl backdrop-blur animate-popIn md:right-8" >
-      <Col title={t('subtitle')} opts={subOpts} pick={(id) => tracks?.setSub(id)} />
+      <Col
+        title={t('subtitle')}
+        opts={subOpts}
+        pick={(id) => {
+          tracks?.setSub(id);
+          settings.set({ subLang: id === 'off' ? 'off' : (tracks?.subs.find((x) => x.id === id)?.lang ?? settings.get().subLang) });
+        }}
+      />
       {(tracks?.audio.length ?? 0) > 1 && <Col title={t('audio')} opts={tracks!.audio} pick={(id) => tracks!.setAudio(id)} />}
       <div className="flex flex-col justify-end gap-2">
         {!isTV() && (
@@ -89,6 +103,18 @@ export function Player() {
   const [menu, setMenu] = useState(false);
   const [native, setNative] = useState(false);
   const [tracks, setTracks] = useState<Tracks | null>(null);
+  const [online, setOnline] = useState<OnlineSub[]>([]);
+  useEffect(() => {
+    if (!pb?.imdbId) return;
+    let alive = true;
+    onlineSubs(pb.imdbId, pb.type ?? 'movie', pb.season, pb.episode).then((l) => alive && setOnline(l));
+    return () => {
+      alive = false;
+    };
+  }, [pb?.imdbId, pb?.season, pb?.episode]);
+  const allSubs = useMemo(() => [...(file?.subs ?? []).map((x) => ({ ...x, lang: langOf(x.label) })), ...online], [file, online]);
+  const subPref = settings.get().subLang;
+  const autoSub = subPref === 'off' ? [] : subPref === 'auto' ? ['ben', 'eng'] : [subPref];
   const clickTimer = useRef<number>();
   const [full, setFull] = useState(false);
   const [flash, setFlash] = useState<{ id: number; playing: boolean } | null>(null);
@@ -133,7 +159,8 @@ export function Player() {
     } else if (isAndroid() && settings.get().nativePlayer !== false) {
       // Android phone / TV: Janala's own ExoPlayer — plays MKV/HEVC and switches embedded audio & subtitles
       setNative(true);
-      playNative({ url: pb.file.url, title: pb.label || pb.title, startSec: startAt.current, subs: pb.file.subs }).then((r) => {
+      const withOnline = pb.imdbId ? Promise.race([onlineSubs(pb.imdbId, pb.type ?? 'movie', pb.season, pb.episode), new Promise<OnlineSub[]>((ok) => setTimeout(() => ok([]), 4000))]) : Promise.resolve([] as OnlineSub[]);
+      withOnline.then((extra) => playNative({ url: pb.file.url, title: pb.label || pb.title, startSec: startAt.current, subs: [...(pb.file.subs ?? []), ...extra] })).then((r) => {
         if (!r) return setNative(false); // plugin missing (old APK) → web player
         if (r.position > 3) saveProgress(pb.progressKey, { pos: r.position, dur: r.duration, at: Date.now(), label: pb.label }, true);
         if (r.reason.startsWith('error')) setError(true);
@@ -204,7 +231,8 @@ export function Player() {
         startAt={startAt.current}
         poster={pb.poster}
         className="h-full w-full bg-black object-contain"
-        subs={file.subs}
+        subs={allSubs}
+        autoSub={autoSub}
         onTracks={setTracks}
         onError={failover}
         onState={(p) => {
