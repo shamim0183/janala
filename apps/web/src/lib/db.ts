@@ -14,7 +14,7 @@ try {
   store = null;
 }
 
-const onHub = typeof window !== 'undefined' && (window as unknown as { __BDIX_HUB__?: boolean }).__BDIX_HUB__ === true;
+export const onHub = typeof window !== 'undefined' && (window as unknown as { __BDIX_HUB__?: boolean }).__BDIX_HUB__ === true;
 const hubUrl = (key: string) => `/store/${encodeURIComponent(key)}`;
 
 async function local<T>(key: string): Promise<T | undefined> {
