@@ -39,6 +39,8 @@ export interface MediaFile {
   quality?: string;
   /** hls | file | dash | web (only playable inside the site's own web player) */
   format?: 'hls' | 'file' | 'dash' | 'web';
+  /** subtitle files found next to the video (.srt / .vtt / .ass) */
+  subs?: { url: string; label: string }[];
 }
 
 /** One title as seen on ONE server. The catalog merges these across servers. */

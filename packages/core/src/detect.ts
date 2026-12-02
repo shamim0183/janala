@@ -21,7 +21,8 @@ const NOT_SERVERS = /(facebook|fb\.com|youtube|youtu\.be|google|gstatic|twitter|
 
 function cleanName(title: string, url: string): string {
   const t = title.replace(/\s*[-|–:]\s*(powered by.*|index.*|home)$/i, '').replace(/^index of\s*/i, '').trim();
-  return (t && t.length < 60 ? t : '') || new URL(url).host;
+  const generic = /^(index|home|welcome|h5ai|directory|files?|ftp|untitled|document|nginx|apache.*|it works!?|\/)$/i.test(t);
+  return (t && !generic && t.length < 60 ? t : '') || new URL(url).host;
 }
 
 export function discoverLinks(html: string, pageUrl: string): string[] {

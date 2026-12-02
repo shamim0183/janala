@@ -25,6 +25,8 @@ import {
 } from '@janala/core';
 import { db } from './db';
 import { directory } from './directory';
+import { knownServers, probeAll } from './discover';
+import { fetchMeta } from './meta';
 import { httpClient } from './http';
 import { useStore, toast, type Progress } from './store';
 import { t } from './i18n';
@@ -87,8 +89,7 @@ function pumpMeta() {
     if (metas.has(tt.key)) continue;
     metaRunning++;
     metas.set(tt.key, null);
-    directory
-      .meta(tt.title, tt.year, tt.type)
+    fetchMeta(tt.title, tt.year, tt.type)
       .then((m) => {
         if (m) {
           metas.set(tt.key, m);
@@ -148,9 +149,13 @@ async function scanServer(s: ServerEntry) {
 }
 
 let refreshing = false;
+let refreshAgain = false;
 /** Probe everything, update the community stats, scan stale servers. */
 export async function refresh(force = false) {
-  if (refreshing) return;
+  if (refreshing) {
+    refreshAgain = true;
+    return;
+  }
   refreshing = true;
   try {
     // 1) merge community servers (they arrive without secrets)
@@ -190,6 +195,10 @@ export async function refresh(force = false) {
     );
   } finally {
     refreshing = false;
+    if (refreshAgain) {
+      refreshAgain = false;
+      refresh();
+    }
   }
 }
 
@@ -216,8 +225,8 @@ export async function init() {
     trendingIds = new Set(list.map((x) => `tmdb:${x.tmdbId}`));
     scheduleRebuild(500);
   });
-  refresh();
-  setInterval(() => refresh(), RESCAN_AFTER);
+  refresh().then(() => discover());
+  setInterval(() => (refresh(), discover()), RESCAN_AFTER);
 }
 
 /** User typed / scanned / paired a link. Returns how many servers were added. */
@@ -233,17 +242,82 @@ export async function addServer(input: string): Promise<{ added: ServerEntry[] }
   return { added };
 }
 
-function upsert(s: ServerEntry): ServerEntry {
+function upsert(s: ServerEntry, opts: { scan?: boolean } = {}): ServerEntry {
   const list = useStore.getState().servers;
   const prev = list.find((x) => x.id === s.id);
   const merged: ServerEntry = prev
-    ? { ...prev, ...s, roots: [...new Set([...(prev.roots ?? []), ...(s.roots ?? [])])], secret: s.secret ?? prev.secret, enabled: true, reachable: true }
+    ? { ...prev, ...s, name: prev.source === 'user' ? prev.name : s.name, roots: [...new Set([...(prev.roots ?? []), ...(s.roots ?? [])])], secret: s.secret ?? prev.secret, enabled: prev.enabled === false && s.source === 'discovered' ? false : true, reachable: true }
     : { ...s, reachable: true };
   useStore.setState({ servers: prev ? list.map((x) => (x.id === s.id ? merged : x)) : [merged, ...list] });
   saveServers();
   directory.submit(merged);
-  scanServer(merged);
+  if (opts.scan !== false) scanServer(merged);
+  if (merged.latencyMs === undefined) {
+    const target = merged.roots?.[0] ? new URL(encodeURI(merged.roots[0]), merged.url).toString() : merged.url;
+    probe(ctx(), target, 5000).then((r) => patchServer(merged.id, { latencyMs: r.ms }));
+  }
   return merged;
+}
+
+// ── auto-discovery from the built-in list ───────────────────────────────────
+const DISCOVER_EVERY = 3 * 24 * 3600_000;
+let discovering = false;
+/** Try every known BDIX server; add the ones that answer on this connection. */
+export async function discover(force = false) {
+  if (discovering) return;
+  // QA / dev runs against mock servers: don't probe the real internet unless asked
+  if (!force && localStorage.getItem('janala:dev') === '1') return;
+  const last = (await db.get<number>('discoveredAt')) ?? 0;
+  if (!force && Date.now() - last < DISCOVER_EVERY) return;
+  discovering = true;
+  try {
+    const known = await knownServers();
+    const have = new Set(useStore.getState().servers.map((s) => s.id));
+    const byUrl = new Map(known.map((k) => [k.u, k]));
+    const total = known.length;
+    let done = 0;
+    let found = 0;
+    useStore.setState({ discovery: { active: true, done, total, found } });
+    const hits: { url: string; ms: number }[] = [];
+    await probeAll(ctx(), known.map((k) => k.u), (url, ok, ms) => {
+      done++;
+      if (ok) hits.push({ url, ms });
+      if (done % 20 === 0 || done === total) useStore.setState({ discovery: { active: true, done, total, found } });
+    });
+    hits.sort((a, b) => a.ms - b.ms);
+    let i = 0;
+    await Promise.all(
+      Array.from({ length: 6 }, async () => {
+        while (i < hits.length) {
+          const h = hits[i++];
+          try {
+            const d = await detectServer(ctx(), h.url);
+            if (d.kind === 'portal') continue; // portals are just link pages
+            const entry = toServerEntry(d, 'discovered');
+            if (have.has(entry.id)) continue;
+            const k = byUrl.get(h.url);
+            if (k?.n && (!entry.name || /^(index|h5ai|home|welcome|directory|ftp)/i.test(entry.name) || entry.name === new URL(entry.url).host)) entry.name = k.n;
+            entry.latencyMs = h.ms;
+            upsert(entry, { scan: false });
+            have.add(entry.id);
+            found++;
+            useStore.setState({ discovery: { active: true, done, total, found } });
+          } catch {
+            /* reachable but not a media server we understand */
+          }
+        }
+      }),
+    );
+    await db.set('discoveredAt', Date.now());
+    useStore.setState({ discovery: { active: false, done, total, found } });
+    if (found) {
+      toast(`${found} ${t('newServersFound')}`);
+      refresh();
+    }
+  } finally {
+    discovering = false;
+    useStore.setState((s) => ({ discovery: s.discovery && { ...s.discovery, active: false } }));
+  }
 }
 
 export async function removeServer(id: string) {

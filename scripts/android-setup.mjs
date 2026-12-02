@@ -17,7 +17,7 @@ run('npx cap sync android');
 
 const pkgDir = join(android, 'app/src/main/java/net/janala/app');
 mkdirSync(pkgDir, { recursive: true });
-copyFileSync(join(web, 'android-extras/ExternalPlayerPlugin.java'), join(pkgDir, 'ExternalPlayerPlugin.java'));
+for (const f of ['ExternalPlayerPlugin.java', 'NativePlayerPlugin.java', 'JanalaPlayerActivity.java']) copyFileSync(join(web, 'android-extras', f), join(pkgDir, f));
 mkdirSync(join(android, 'app/src/main/res/drawable-xhdpi'), { recursive: true });
 copyFileSync(join(web, 'android-extras/banner.png'), join(android, 'app/src/main/res/drawable-xhdpi/banner.png'));
 
@@ -34,6 +34,7 @@ if (!src.includes('ExternalPlayerPlugin')) {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ExternalPlayerPlugin.class);
+        registerPlugin(NativePlayerPlugin.class);
         super.onCreate(savedInstanceState);
         // intro sound + auto-play next video without an extra tap
         this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
@@ -41,6 +42,7 @@ if (!src.includes('ExternalPlayerPlugin')) {
 }`);
   writeFileSync(main, src);
 }
+if (!src.includes('NativePlayerPlugin')) writeFileSync(main, src.replace('registerPlugin(ExternalPlayerPlugin.class);', 'registerPlugin(ExternalPlayerPlugin.class);\n        registerPlugin(NativePlayerPlugin.class);'));
 
 // manifest: Android TV launcher, plain-http BDIX servers, microphone for voice search
 const mf = join(android, 'app/src/main/AndroidManifest.xml');
@@ -58,5 +60,24 @@ add('<application', `    <uses-permission android:name="android.permission.RECOR
 if (!m.includes('usesCleartextTraffic')) m = m.replace('<application', '<application\n        android:usesCleartextTraffic="true"\n        android:banner="@drawable/banner"');
 if (!m.includes('LEANBACK_LAUNCHER'))
   m = m.replace('<category android:name="android.intent.category.LAUNCHER" />', '<category android:name="android.intent.category.LAUNCHER" />\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />');
+if (!m.includes('JanalaPlayerActivity'))
+  m = m.replace('        </activity>\n', `        </activity>
+        <activity
+            android:name=".JanalaPlayerActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:screenOrientation="sensorLandscape"
+            android:exported="false" />
+`);
 writeFileSync(mf, m);
+
+// Media3 (ExoPlayer) for the built-in player: MKV, HEVC, multi-audio, embedded subtitles
+const gradle = join(android, 'app/build.gradle');
+let g = readFileSync(gradle, 'utf8');
+if (!g.includes('media3'))
+  g = g.replace("implementation project(':capacitor-android')", `implementation project(':capacitor-android')
+    implementation "androidx.media3:media3-exoplayer:1.4.1"
+    implementation "androidx.media3:media3-exoplayer-hls:1.4.1"
+    implementation "androidx.media3:media3-ui:1.4.1"`);
+writeFileSync(gradle, g);
 console.log('✓ Android project ready (phone + Android TV) →', android);

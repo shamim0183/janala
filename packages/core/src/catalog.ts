@@ -14,6 +14,10 @@ export interface Meta {
   genres?: string[];
   title?: string;
   year?: number;
+  imdbId?: string;
+  cast?: string[];
+  director?: string[];
+  runtime?: string;
 }
 
 export interface Title {

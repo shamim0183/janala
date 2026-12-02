@@ -53,7 +53,7 @@ for (const [cat, titles] of Object.entries(DEMO)) {
     const series = /TV Series/.test(t);
     cur[t + '/'] = series
       ? { 'a_AL_.jpg': 1, 'Season 1/': { [`${t.split(' (')[0]} S01E01 720p.mkv`]: 4e8, [`${t.split(' (')[0]} S01E02 720p.mkv`]: 4e8 } }
-      : { 'a_AL_.jpg': 1, [`${t} 1080p WEB-DL x264 [Dual Audio].mp4`]: 2.2e9 };
+      : { 'a_AL_.jpg': 1, [`${t} 1080p WEB-DL x264 [Dual Audio].mp4`]: 2.2e9, [`${t} 1080p WEB-DL x264 [Dual Audio].eng.srt`]: 900 };
   }
 }
 const demoTime = (path) => now - (Math.abs([...path].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % 400) * day * 0.5;
@@ -106,6 +106,10 @@ function h5aiServer(req, res, body) {
   }
   if (path.endsWith('/a_AL_.jpg')) return send(res, 200, svgPoster(path.split('/').slice(-2)[0]), 'image/svg+xml');
   // optional: MOCK_VIDEO=/path/to/sample.mp4 makes every .mp4 in the tree playable (range requests supported)
+  if (/\.srt$/i.test(path) && node(path) !== undefined) {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('1\n00:00:01,000 --> 00:00:30,000\nHello from Janala subtitles\n\n2\n00:00:31,000 --> 00:01:00,000\nSecond line\n');
+  }
   if (/\.mp4$/i.test(path) && process.env.MOCK_VIDEO && node(path) !== undefined) return sendVideo(req, res, process.env.MOCK_VIDEO);
   const n = node(path);
   if (n === undefined) return send(res, 404, 'not found');

@@ -16,6 +16,7 @@ interface State {
   channels: Channel[];
   scan: { active: boolean; server?: string; items: number };
   isp?: string;
+  discovery?: { active: boolean; done: number; total: number; found: number };
   progress: Record<string, Progress>;
   toast?: { text: string; kind?: 'ok' | 'err'; id: number };
 }

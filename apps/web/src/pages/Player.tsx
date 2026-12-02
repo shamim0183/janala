@@ -1,12 +1,13 @@
 import type { MediaFile } from '@janala/core';
-import { AlertTriangle, ArrowLeft, Captions, ExternalLink, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Shuffle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Captions, Check, ExternalLink, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Shuffle } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Zone } from '../components/ui';
-import { Video } from '../components/Video';
+import { Video, type Track, type Tracks } from '../components/Video';
 import { saveProgress } from '../lib/engine';
 import { t } from '../lib/i18n';
-import { openExternal } from '../lib/native';
+import { openExternal, playNative } from '../lib/native';
+import { isAndroid, isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { useStore } from '../lib/store';
 
@@ -32,59 +33,24 @@ function fmt(s: number) {
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
 }
 
-/** SRT → WebVTT so a subtitle file picked from the PC/phone can be shown. */
-function srtToVtt(srt: string) {
-  return 'WEBVTT\n\n' + srt.replace(/\r/g, '').replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, '$1.$2');
-}
-
-type Opt = { id: string; label: string; on: boolean };
-// audioTracks exists on Safari / TV webviews and Chromium with media features enabled
-type AT = { length: number; [i: number]: { label: string; language: string; enabled: boolean } };
-
-function TracksMenu({ video, onClose }: { video: HTMLVideoElement; onClose: () => void }) {
-  const [, force] = useState(0);
-  const audio = (video as unknown as { audioTracks?: AT }).audioTracks;
-  const audioOpts: Opt[] = [];
-  if (audio) for (let i = 0; i < audio.length; i++) audioOpts.push({ id: String(i), label: audio[i].label || audio[i].language || `${t('audio')} ${i + 1}`, on: audio[i].enabled });
-  const subs = Array.from(video.textTracks).filter((x) => x.kind === 'subtitles' || x.kind === 'captions');
-  const subOpts: Opt[] = [
-    { id: 'off', label: t('off'), on: subs.every((x) => x.mode !== 'showing') },
-    ...subs.map((x, i) => ({ id: String(i), label: x.label || x.language || `${t('subtitle')} ${i + 1}`, on: x.mode === 'showing' })),
-  ];
-  const pickSub = (id: string) => {
-    subs.forEach((x, i) => (x.mode = String(i) === id ? 'showing' : 'disabled'));
-    force((n) => n + 1);
-  };
-  const pickAudio = (id: string) => {
-    if (!audio) return;
-    for (let i = 0; i < audio.length; i++) audio[i].enabled = String(i) === id;
-    force((n) => n + 1);
-  };
+function TracksMenu({ tracks, onClose }: { tracks: Tracks | null; onClose: () => void }) {
   const loadFile = () => {
     const inp = document.createElement('input');
     inp.type = 'file';
-    inp.accept = '.srt,.vtt';
+    inp.accept = '.srt,.vtt,.ass,.ssa';
     inp.onchange = async () => {
       const f = inp.files?.[0];
-      if (!f) return;
-      let txt = await f.text();
-      if (!/^WEBVTT/.test(txt.trimStart())) txt = srtToVtt(txt);
-      const tr = document.createElement('track');
-      tr.kind = 'subtitles';
-      tr.label = f.name.replace(/\.(srt|vtt)$/i, '');
-      tr.src = URL.createObjectURL(new Blob([txt], { type: 'text/vtt' }));
-      video.appendChild(tr);
-      tr.addEventListener('load', () => force((n) => n + 1));
-      setTimeout(() => pickSub(String(Array.from(video.textTracks).filter((x) => x.kind === 'subtitles' || x.kind === 'captions').length - 1)), 50);
+      if (f && tracks) tracks.addSubFile(f.name.replace(/\.(srt|vtt|ass|ssa)$/i, ''), await f.text());
     };
     inp.click();
   };
-  const Col = ({ title, opts, pick }: { title: string; opts: Opt[]; pick: (id: string) => void }) => (
+  const subOpts = [{ id: 'off', label: t('off'), on: !tracks?.subs.some((x) => x.on) }, ...(tracks?.subs ?? [])];
+  const Col = ({ title, opts, pick }: { title: string; opts: Track[]; pick: (id: string) => void }) => (
     <div className="min-w-[10rem]">
       <div className="mb-2 text-xs font-bold uppercase tracking-wider text-white/50">{title}</div>
       <div className="flex flex-col gap-1">
         {opts.map((o) => (
-          <Button key={o.id} variant={o.on ? 'primary' : 'ghost'} className="justify-start text-sm" onPress={() => pick(o.id)}>
+          <Button key={o.id} variant={o.on ? 'primary' : 'ghost'} className="justify-start text-sm" icon={o.on ? <Check className="h-4 w-4" /> : undefined} onPress={() => pick(o.id)}>
             {o.label}
           </Button>
         ))}
@@ -92,13 +58,19 @@ function TracksMenu({ video, onClose }: { video: HTMLVideoElement; onClose: () =
     </div>
   );
   return (
-    <Zone trapVertical className="absolute bottom-28 right-4 z-10 flex max-h-[60vh] gap-6 overflow-auto rounded-2xl bg-neutral-900/95 p-5 shadow-2xl backdrop-blur animate-popIn md:right-8">
-      <Col title={t('subtitle')} opts={subOpts} pick={pickSub} />
-      {audioOpts.length > 1 && <Col title={t('audio')} opts={audioOpts} pick={pickAudio} />}
+    <Zone trapVertical className="absolute bottom-28 right-4 z-10 flex max-h-[60vh] max-w-[calc(100vw-2rem)] gap-6 overflow-auto rounded-2xl bg-neutral-900/95 p-5 shadow-2xl backdrop-blur animate-popIn md:right-8" >
+      <Col title={t('subtitle')} opts={subOpts} pick={(id) => tracks?.setSub(id)} />
+      {(tracks?.audio.length ?? 0) > 1 && <Col title={t('audio')} opts={tracks!.audio} pick={(id) => tracks!.setAudio(id)} />}
       <div className="flex flex-col justify-end gap-2">
-        <Button variant="glass" className="text-sm" onPress={loadFile}>{t('loadSubtitle')}</Button>
+        {!isTV() && (
+          <Button variant="glass" className="text-sm" onPress={loadFile}>
+            {t('loadSubtitle')}
+          </Button>
+        )}
         <p className="max-w-[12rem] text-xs text-white/50">{t('tracksHint')}</p>
-        <Button variant="ghost" className="text-sm" onPress={onClose}>{t('close')}</Button>
+        <Button variant="ghost" className="text-sm" onPress={onClose}>
+          {t('close')}
+        </Button>
       </div>
     </Zone>
   );
@@ -115,6 +87,9 @@ export function Player() {
   const [playing, setPlaying] = useState(false);
   const [ui, setUi] = useState(true);
   const [menu, setMenu] = useState(false);
+  const [native, setNative] = useState(false);
+  const [tracks, setTracks] = useState<Tracks | null>(null);
+  const clickTimer = useRef<number>();
   const [full, setFull] = useState(false);
   const [flash, setFlash] = useState<{ id: number; playing: boolean } | null>(null);
   const v = useRef<HTMLVideoElement | null>(null);
@@ -155,6 +130,15 @@ export function Player() {
     }
     if (settings.get().externalPlayer || pb.file.format === 'web') {
       openExternal(pb.file.url, pb.title).then(() => nav(-1));
+    } else if (isAndroid() && settings.get().nativePlayer !== false) {
+      // Android phone / TV: Janala's own ExoPlayer — plays MKV/HEVC and switches embedded audio & subtitles
+      setNative(true);
+      playNative({ url: pb.file.url, title: pb.label || pb.title, startSec: startAt.current, subs: pb.file.subs }).then((r) => {
+        if (!r) return setNative(false); // plugin missing (old APK) → web player
+        if (r.position > 3) saveProgress(pb.progressKey, { pos: r.position, dur: r.duration, at: Date.now(), label: pb.label }, true);
+        if (r.reason.startsWith('error')) setError(true);
+        else nav(-1);
+      });
     }
     poke();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -199,6 +183,7 @@ export function Player() {
   }, [poke, toggleFull]);
 
   if (!pb || !file) return null;
+  if (native && !error) return <div className="fixed inset-0 z-50 bg-black" />;
 
   const next = pb.alternatives.find((f) => f.url !== file.url && !tried.includes(f.url));
   const failover = () => {
@@ -210,7 +195,7 @@ export function Player() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black" onMouseMove={poke} onClick={poke} onDoubleClick={(e) => (e.target as HTMLElement).tagName === 'VIDEO' && toggleFull()}>
+    <div className="fixed inset-0 z-50 bg-black" onMouseMove={poke} onClick={poke}>
       <Video
         ref={v}
         key={file.url}
@@ -219,6 +204,8 @@ export function Player() {
         startAt={startAt.current}
         poster={pb.poster}
         className="h-full w-full bg-black object-contain"
+        subs={file.subs}
+        onTracks={setTracks}
         onError={failover}
         onState={(p) => {
           setPlaying(p);
@@ -229,6 +216,28 @@ export function Player() {
           setPos(p);
           setDur(d);
           if (d && p > 0) last.current = { pos: p, dur: d };
+        }}
+      />
+
+      {/* tap / click anywhere: play-pause (touch: first tap shows controls), double = fullscreen */}
+      <div
+        className="absolute inset-0"
+        onClick={(e) => {
+          e.stopPropagation();
+          const touch = (e.nativeEvent as PointerEvent).pointerType === 'touch';
+          if (menu) return setMenu(false);
+          if (touch && !ui && playing) return poke();
+          clearTimeout(clickTimer.current);
+          clickTimer.current = window.setTimeout(() => {
+            const el = v.current;
+            if (el) el.paused ? el.play() : el.pause();
+            poke();
+          }, 220);
+        }}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          clearTimeout(clickTimer.current);
+          toggleFull();
         }}
       />
 
@@ -259,7 +268,7 @@ export function Player() {
       )}
 
       {!error && (
-        <div className={`absolute inset-0 flex flex-col justify-between transition-opacity duration-300 ${ui || !playing || menu ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+        <div className={`pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity duration-300 ${ui || !playing || menu ? 'opacity-100 [&>*]:pointer-events-auto' : 'opacity-0'}`}>
           <Zone className="flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent p-4 md:p-8">
             <Button variant="ghost" icon={<ArrowLeft className="h-6 w-6" />} onPress={() => nav(-1)} className="px-3" />
             <div className="min-w-0">
@@ -302,7 +311,7 @@ export function Player() {
               </div>
             </div>
           </Zone>
-          {menu && v.current && <TracksMenu video={v.current} onClose={() => setMenu(false)} />}
+          {menu && <TracksMenu tracks={tracks} onClose={() => setMenu(false)} />}
         </div>
       )}
     </div>

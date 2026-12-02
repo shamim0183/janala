@@ -78,7 +78,12 @@ export function TitlePage() {
             <h1 className="text-3xl font-black leading-tight md:text-5xl">{m?.title ?? title.title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-white/75">
               {title.year && <span>{title.year}</span>}
-              {m?.rating && <span className="font-semibold text-amber-400">★ {m.rating}</span>}
+              {m?.rating && (
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-[#f5c518] px-1.5 py-0.5 text-xs font-black text-black">
+                  IMDb <span className="text-sm">{m.rating}</span>
+                </span>
+              )}
+              {m?.runtime && <span>{m.runtime}</span>}
               {title.quality && <span className="rounded border border-white/30 px-1.5">{title.quality}</span>}
               {title.tags.filter((x) => x !== 'HEVC').slice(0, 4).map((g) => (
                 <span key={g} className="rounded bg-white/10 px-2 py-0.5 text-xs">
@@ -92,6 +97,20 @@ export function TitlePage() {
               ))}
             </div>
             {(m?.overview || cur?.overview) && <p className="mt-4 text-[15px] leading-relaxed text-white/80 md:text-base">{m?.overview || cur?.overview}</p>}
+            {(m?.director?.length || m?.cast?.length) && (
+              <div className="mt-3 space-y-1 text-sm text-white/60">
+                {m?.director?.length ? (
+                  <p>
+                    <span className="text-white/40">{t('director')}:</span> {m.director.join(', ')}
+                  </p>
+                ) : null}
+                {m?.cast?.length ? (
+                  <p className="line-clamp-2">
+                    <span className="text-white/40">{t('cast')}:</span> {m.cast.join(', ')}
+                  </p>
+                ) : null}
+              </div>
+            )}
 
             <div className="mt-6 flex flex-wrap gap-3">
               {title.type === 'movie' ? (

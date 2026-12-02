@@ -113,6 +113,44 @@ async function proxy(req: IncomingMessage, res: ServerResponse) {
   }
 }
 
+/**
+ * Probe many servers at once (used by auto-discovery). Browsers allow only ~6 parallel
+ * requests to the hub, so the hub does the fan-out itself and streams one JSON line per
+ * result: {"i":3,"ok":true,"ms":42}
+ */
+async function probeMany(req: IncomingMessage, res: ServerResponse) {
+  const body = JSON.parse(await readBody(req)) as { urls?: unknown; timeoutMs?: number };
+  const urls = Array.isArray(body.urls) ? body.urls.filter((u): u is string => typeof u === 'string').slice(0, 2000) : [];
+  const timeout = Math.min(Math.max(body.timeoutMs ?? 3000, 500), 8000);
+  res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  let next = 0;
+  let closed = false;
+  res.on('close', () => (closed = true));
+  const one = async (i: number) => {
+    const t0 = Date.now();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeout);
+    let ok = false;
+    try {
+      const target = await safeTarget(urls[i]);
+      const r = await fetch(target, { method: 'GET', redirect: 'manual', signal: ctrl.signal });
+      ok = (r.status >= 200 && r.status < 400) || r.status === 401;
+      r.body?.cancel().catch(() => {});
+    } catch {
+      ok = false;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!closed) res.write(JSON.stringify({ i, ok, ms: Date.now() - t0 }) + '\n');
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(64, urls.length) }, async () => {
+      while (next < urls.length && !closed) await one(next++);
+    }),
+  );
+  res.end();
+}
+
 async function serveStatic(req: IncomingMessage, res: ServerResponse) {
   const urlPath = decodeURIComponent(new URL(req.url || '/', 'http://x').pathname);
   let file = normalize(join(WEB, urlPath));
@@ -141,6 +179,7 @@ const server = createServer(async (req, res) => {
   if (!isLocalClient(req)) return send(res, 403, 'Janala Hub only serves your local network');
   try {
     if (req.method === 'POST' && req.url === '/proxy') return await proxy(req, res);
+    if (req.method === 'POST' && req.url === '/probe') return await probeMany(req, res);
     if (req.method === 'GET' && req.url === '/hub-info') return send(res, 200, JSON.stringify({ hub: true, lan: lanAddresses(), port: PORT }), 'application/json');
     if (req.method === 'GET' || req.method === 'HEAD') return await serveStatic(req, res);
     send(res, 405, 'Method not allowed');

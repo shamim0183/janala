@@ -7,6 +7,8 @@ export interface Settings {
   onboarded: boolean;
   directoryUrl: string;
   introSound: boolean;
+  /** Android: use the built-in ExoPlayer instead of the web player */
+  nativePlayer: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -16,6 +18,7 @@ const DEFAULTS: Settings = {
   externalPlayer: false,
   onboarded: false,
   introSound: true,
+  nativePlayer: true,
   directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.workers.dev',
 };
 

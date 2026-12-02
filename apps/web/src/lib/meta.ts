@@ -1,0 +1,88 @@
+/**
+ * Movie / series details (IMDb rating, story, genres, cast, poster) with no API key:
+ * Cinemeta — the free, public IMDb-based catalogue used by Stremio.
+ * Falls back to the community directory (TMDB) when Cinemeta has nothing.
+ */
+import type { Meta } from '@janala/core';
+import { directory } from './directory';
+
+const CINEMETA = 'https://v3-cinemeta.strem.io';
+
+interface CMeta {
+  id: string;
+  name: string;
+  type?: string;
+  poster?: string;
+  background?: string;
+  description?: string;
+  releaseInfo?: string;
+  year?: string | number;
+  imdbRating?: string;
+  genres?: string[];
+  genre?: string[];
+  cast?: string[];
+  director?: string[] | string;
+  runtime?: string;
+}
+
+async function getJson<T>(url: string, ms = 9000): Promise<T | null> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal });
+    return r.ok ? ((await r.json()) as T) : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
+const yearOf = (m: CMeta) => Number(String(m.releaseInfo ?? m.year ?? '').slice(0, 4)) || undefined;
+
+function pick(list: CMeta[], q: string, year?: number): CMeta | undefined {
+  const nq = norm(q);
+  let best: CMeta | undefined;
+  let bestScore = -1;
+  for (const m of list.slice(0, 12)) {
+    const n = norm(m.name);
+    let score = n === nq ? 10 : n.startsWith(nq) || nq.startsWith(n) ? 5 : n.includes(nq) ? 3 : 0;
+    const y = yearOf(m);
+    if (year && y) score += y === year ? 6 : Math.abs(y - year) === 1 ? 3 : -4;
+    if (score > bestScore) (best = m), (bestScore = score);
+  }
+  return bestScore >= 3 ? best : undefined;
+}
+
+export async function cinemeta(q: string, year: number | undefined, type: string): Promise<Meta | null> {
+  const kind = type === 'series' ? 'series' : 'movie';
+  const search = await getJson<{ metas?: CMeta[] }>(`${CINEMETA}/catalog/${kind}/top/search=${encodeURIComponent(q)}.json`);
+  const hit = search?.metas && pick(search.metas, q, year);
+  if (!hit) return null;
+  const full = (await getJson<{ meta?: CMeta }>(`${CINEMETA}/meta/${kind}/${hit.id}.json`))?.meta ?? hit;
+  const rating = Number(full.imdbRating);
+  const director = Array.isArray(full.director) ? full.director : full.director ? [full.director] : undefined;
+  return {
+    imdbId: hit.id,
+    title: full.name,
+    year: yearOf(full) ?? year,
+    poster: full.poster?.replace(/^http:/, 'https:'),
+    backdrop: full.background?.replace(/^http:/, 'https:'),
+    overview: full.description,
+    rating: rating > 0 ? Math.round(rating * 10) / 10 : undefined,
+    genres: full.genres ?? full.genre,
+    cast: full.cast?.slice(0, 6),
+    director: director?.slice(0, 2),
+    runtime: full.runtime,
+  };
+}
+
+/** Best available details: Cinemeta first (no key needed), then the directory (TMDB). */
+export async function fetchMeta(q: string, year: number | undefined, type: string): Promise<Meta | null> {
+  const a = await cinemeta(q, year, type);
+  if (a?.overview && a.poster) return a;
+  const b = await directory.meta(q, year, type);
+  if (!a) return b;
+  return b ? { ...b, ...Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined)) } : a;
+}

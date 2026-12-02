@@ -2,6 +2,7 @@ import { Github, Heart } from 'lucide-react';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button, Chip, F, Zone } from '../components/ui';
 import { t, useLang } from '../lib/i18n';
+import { isAndroid } from '../lib/platform';
 import { settings } from '../lib/settings';
 
 function Toggle({ on, onPress, label, sub }: { on: boolean; onPress: () => void; label: string; sub?: string }) {
@@ -43,6 +44,7 @@ export function SettingsPage() {
       <Card>
         <Toggle on={s.shareServers} onPress={() => settings.set({ shareServers: !s.shareServers })} label={t('share')} sub={t('shareSub')} />
         <Toggle on={s.introSound} onPress={() => settings.set({ introSound: !s.introSound })} label={t('introSound')} sub={t('introSoundSub')} />
+        {isAndroid() && <Toggle on={s.nativePlayer} onPress={() => settings.set({ nativePlayer: !s.nativePlayer })} label={t('nativePlayer')} sub="ExoPlayer · MKV · HEVC" />}
         <Toggle on={s.externalPlayer} onPress={() => settings.set({ externalPlayer: !s.externalPlayer })} label={t('extPlayer')} sub="VLC · MX Player · TV player" />
       </Card>
       <Card>

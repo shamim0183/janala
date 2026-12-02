@@ -1,5 +1,20 @@
 import type Hls from 'hls.js';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { httpClient } from '../lib/http';
+
+export interface Track {
+  id: string;
+  label: string;
+  on: boolean;
+}
+/** Audio + subtitle tracks from every source we can reach (HLS, the browser, .srt next to the file). */
+export interface Tracks {
+  audio: Track[];
+  subs: Track[];
+  setAudio(id: string): void;
+  setSub(id: string): void; // 'off' to hide
+  addSubFile(name: string, text: string): void;
+}
 
 export interface VideoProps {
   src: string;
@@ -8,16 +23,100 @@ export interface VideoProps {
   autoPlay?: boolean;
   className?: string;
   poster?: string;
+  subs?: { url: string; label: string }[];
   onError?: (why: string) => void;
   onTime?: (pos: number, dur: number) => void;
   onPlaying?: () => void;
   onState?: (playing: boolean) => void;
+  onTracks?: (t: Tracks) => void;
 }
 
+/** SRT / ASS → WebVTT, enough for normal dialogue subtitles. */
+export function toVtt(text: string): string {
+  const t = text.replace(/^\uFEFF/, '').replace(/\r/g, '');
+  if (/^WEBVTT/.test(t.trimStart())) return t;
+  if (/^\[Script Info\]/im.test(t)) {
+    // ASS/SSA: Dialogue: 0,0:00:01.00,0:00:03.00,Style,,0,0,0,,Text
+    const cues = t
+      .split('\n')
+      .filter((l) => l.startsWith('Dialogue:'))
+      .map((l) => {
+        const parts = l.slice(9).split(',');
+        const ts = (x: string) => {
+          const [h, m, s] = x.trim().split(':');
+          return `${h.padStart(2, '0')}:${m}:${Number(s).toFixed(3).padStart(6, '0')}`;
+        };
+        const body = parts.slice(9).join(',').replace(/\{[^}]*\}/g, '').replace(/\\N/gi, '\n');
+        return `${ts(parts[1])} --> ${ts(parts[2])}\n${body}`;
+      });
+    return 'WEBVTT\n\n' + cues.join('\n\n');
+  }
+  return 'WEBVTT\n\n' + t.replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, '$1.$2');
+}
+
+type NativeAudio = { length: number; [i: number]: { label: string; language: string; enabled: boolean } };
+
 /** <video> that plays files and HLS everywhere (hls.js where the browser can't). */
-export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Video({ src, hls, startAt, autoPlay = true, className, poster, onError, onTime, onPlaying, onState }, outer) {
+export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Video(
+  { src, hls, startAt, autoPlay = true, className, poster, subs, onError, onTime, onPlaying, onState, onTracks },
+  outer,
+) {
   const ref = useRef<HTMLVideoElement>(null);
+  const hlsRef = useRef<Hls | null>(null);
+  const cb = useRef(onTracks);
+  cb.current = onTracks;
   useImperativeHandle(outer, () => ref.current!, []);
+
+  /** collect what's available right now and tell the player */
+  const publish = () => {
+    const v = ref.current;
+    if (!v || !cb.current) return;
+    const h = hlsRef.current;
+    const audio: Track[] = [];
+    if (h && h.audioTracks.length > 1) h.audioTracks.forEach((a, i) => audio.push({ id: 'h' + i, label: a.name || a.lang || `Audio ${i + 1}`, on: h.audioTrack === i }));
+    const na = (v as unknown as { audioTracks?: NativeAudio }).audioTracks;
+    if (!audio.length && na && na.length > 1)
+      for (let i = 0; i < na.length; i++) audio.push({ id: 'n' + i, label: na[i].label || na[i].language || `Audio ${i + 1}`, on: na[i].enabled });
+
+    const subsList: Track[] = [];
+    if (h) h.subtitleTracks.forEach((s, i) => subsList.push({ id: 'h' + i, label: s.name || s.lang || `Subtitle ${i + 1}`, on: h.subtitleTrack === i && h.subtitleDisplay }));
+    Array.from(v.textTracks).forEach((tt, i) => {
+      if ((tt.kind === 'subtitles' || tt.kind === 'captions') && !(h && tt.label && h.subtitleTracks.some((s) => s.name === tt.label)))
+        subsList.push({ id: 't' + i, label: tt.label || tt.language || `Subtitle ${i + 1}`, on: tt.mode === 'showing' });
+    });
+    cb.current({
+      audio,
+      subs: subsList,
+      setAudio(id) {
+        if (id[0] === 'h' && h) h.audioTrack = Number(id.slice(1));
+        else if (na) for (let i = 0; i < na.length; i++) na[i].enabled = 'n' + i === id;
+        setTimeout(publish, 50);
+      },
+      setSub(id) {
+        if (h) {
+          h.subtitleTrack = id[0] === 'h' ? Number(id.slice(1)) : -1;
+          h.subtitleDisplay = id[0] === 'h';
+        }
+        Array.from(v.textTracks).forEach((tt, i) => {
+          if (tt.kind === 'subtitles' || tt.kind === 'captions') tt.mode = 't' + i === id ? 'showing' : id[0] === 'h' ? tt.mode : 'disabled';
+        });
+        setTimeout(publish, 50);
+      },
+      addSubFile(name, text) {
+        const tr = document.createElement('track');
+        tr.kind = 'subtitles';
+        tr.label = name;
+        tr.src = URL.createObjectURL(new Blob([toVtt(text)], { type: 'text/vtt' }));
+        v.appendChild(tr);
+        const idx = v.textTracks.length - 1;
+        setTimeout(() => {
+          Array.from(v.textTracks).forEach((tt, i) => (tt.mode = i === idx ? 'showing' : 'disabled'));
+          if (hlsRef.current) hlsRef.current.subtitleDisplay = false;
+          publish();
+        }, 30);
+      },
+    });
+  };
 
   useEffect(() => {
     const v = ref.current;
@@ -31,7 +130,8 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
       import('hls.js').then(({ default: HlsCtor }) => {
         if (cancelled) return;
         if (!HlsCtor.isSupported()) return onError?.('HLS not supported');
-        h = new HlsCtor({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 30 });
+        h = new HlsCtor({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 30, renderTextTracksNatively: true });
+        hlsRef.current = h;
         h.loadSource(src);
         h.attachMedia(v);
         h.on(HlsCtor.Events.ERROR, (_e, d) => {
@@ -39,14 +139,35 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
           if (d.type === HlsCtor.ErrorTypes.MEDIA_ERROR) h?.recoverMediaError();
           else onError?.(d.details);
         });
+        for (const ev of [HlsCtor.Events.MANIFEST_PARSED, HlsCtor.Events.AUDIO_TRACKS_UPDATED, HlsCtor.Events.SUBTITLE_TRACKS_UPDATED, HlsCtor.Events.AUDIO_TRACK_SWITCHED]) h.on(ev, publish);
         if (autoPlay) v.play().catch(() => {});
       });
     } else {
       v.src = src;
     }
+
+    // subtitles that sit next to the file on the server (fetched through the app, no CORS)
+    let firstSub = true;
+    for (const s of subs ?? []) {
+      httpClient()({ url: s.url, timeoutMs: 15000 })
+        .then((r) => {
+          if (cancelled || r.status >= 400 || !r.text) return;
+          const tr = document.createElement('track');
+          tr.kind = 'subtitles';
+          tr.label = s.label;
+          tr.src = URL.createObjectURL(new Blob([toVtt(r.text)], { type: 'text/vtt' }));
+          if (firstSub && /english|বাংলা/i.test(s.label)) tr.default = true;
+          firstSub = false;
+          v.appendChild(tr);
+          setTimeout(publish, 50);
+        })
+        .catch(() => {});
+    }
+
     const onMeta = () => {
       if (!started && startAt && startAt > 5 && v.duration && startAt < v.duration - 10) v.currentTime = startAt;
       started = true;
+      publish();
     };
     const onErr = () => onError?.(v.error?.message || 'media error ' + (v.error?.code ?? ''));
     // a file that never starts (unsupported codec) → treat as error after 20s
@@ -55,13 +176,20 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     }, 20000);
     v.addEventListener('loadedmetadata', onMeta);
     v.addEventListener('error', onErr);
+    v.textTracks.addEventListener?.('addtrack', publish);
+    const na = (v as unknown as { audioTracks?: EventTarget }).audioTracks;
+    na?.addEventListener?.('addtrack', publish);
     if (autoPlay) v.play().catch(() => {});
     return () => {
       cancelled = true;
       clearTimeout(stall);
       v.removeEventListener('loadedmetadata', onMeta);
       v.removeEventListener('error', onErr);
+      v.textTracks.removeEventListener?.('addtrack', publish);
+      na?.removeEventListener?.('addtrack', publish);
       h?.destroy();
+      hlsRef.current = null;
+      v.querySelectorAll('track').forEach((t) => t.remove());
       v.removeAttribute('src');
       v.load();
     };

@@ -135,6 +135,32 @@ export async function* walkDirectory(
   }
 }
 
+const SUB_EXT = /\.(srt|vtt|ass|ssa)$/i;
+const LANGS: [RegExp, string][] = [
+  [/\b(eng?|english)\b/i, 'English'],
+  [/\b(ben|bn|bangla|bengali)\b/i, 'বাংলা'],
+  [/\b(hin?|hindi)\b/i, 'Hindi'],
+  [/\b(ara?|arabic)\b/i, 'Arabic'],
+  [/\b(spa|es|spanish)\b/i, 'Spanish'],
+];
+
+/** Attach .srt/.vtt files that sit next to the videos (matched by name, or all if one video). */
+export function attachSubs(videos: MediaFile[], entries: DirEntry[]) {
+  const subs = entries.filter((e) => !e.isDir && SUB_EXT.test(e.name));
+  if (!subs.length) return;
+  const stem = (n: string) => n.replace(/\.[^.]+$/, '').toLowerCase();
+  for (const v of videos) {
+    const vs = stem(v.name);
+    const mine = subs.filter((s) => stem(s.name).startsWith(vs) || videos.length === 1);
+    if (!mine.length) continue;
+    v.subs = mine.map((s) => {
+      const rest = stem(s.name).slice(stem(s.name).startsWith(vs) ? vs.length : 0);
+      const lang = LANGS.find(([re]) => re.test(rest || s.name))?.[1];
+      return { url: s.url, label: lang ?? (decodeName(s.name).replace(SUB_EXT, '').slice(-24) || 'Subtitle') };
+    });
+  }
+}
+
 /** Open a title folder: files, seasons/episodes and a poster. */
 export async function resolveDirectoryItem(ctx: Ctx, item: RawItem, list: Lister): Promise<Resolved> {
   if (item.files?.length) return { files: item.files };
@@ -166,12 +192,17 @@ export async function resolveDirectoryItem(ctx: Ctx, item: RawItem, list: Lister
       try {
         const sub = await list(ctx, d.url);
         for (const e of sub) if (!e.isDir && VIDEO_EXT.test(e.name)) addEp({ url: e.url, name: e.name, size: e.size, format: fileFormat(e.url) }, sNum);
+        attachSubs(
+          episodes.filter((x) => x.season === sNum).flatMap((x) => x.files),
+          sub,
+        );
       } catch {
         /* skip broken season */
       }
     }
     episodes.sort((a, b) => a.season - b.season || a.episode - b.episode);
   }
+  attachSubs(files, entries);
   files.sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
   return { files: item.type === 'series' ? [] : files, episodes: episodes.length ? episodes : undefined, poster };
 }

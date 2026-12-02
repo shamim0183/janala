@@ -154,3 +154,25 @@ describe('relative media sources (CinePlex 2026 layout)', () => {
     ]);
   });
 });
+
+import { attachSubs } from '../src/connectors/dirwalk';
+describe('subtitles next to videos', () => {
+  it('matches .srt files to their video and names the language', () => {
+    const files = [
+      { url: 'http://x/Movie.2024.1080p.mkv', name: 'Movie.2024.1080p.mkv' },
+      { url: 'http://x/Movie.2024.720p.mkv', name: 'Movie.2024.720p.mkv' },
+    ];
+    attachSubs(files, [
+      { name: 'Movie.2024.1080p.eng.srt', url: 'http://x/Movie.2024.1080p.eng.srt', isDir: false },
+      { name: 'Movie.2024.1080p.bangla.srt', url: 'http://x/Movie.2024.1080p.bangla.srt', isDir: false },
+      { name: 'poster.jpg', url: 'http://x/poster.jpg', isDir: false },
+    ] as never);
+    expect(files[0]).toMatchObject({ subs: [{ label: 'English' }, { label: 'বাংলা' }] });
+    expect((files[1] as { subs?: unknown }).subs).toBeUndefined();
+  });
+  it('gives a lone video every subtitle in the folder', () => {
+    const files = [{ url: 'http://x/a.mkv', name: 'a.mkv' }];
+    attachSubs(files, [{ name: 'English.srt', url: 'http://x/English.srt', isDir: false }] as never);
+    expect(files[0]).toMatchObject({ subs: [{ url: 'http://x/English.srt' }] });
+  });
+});

@@ -7,7 +7,7 @@ import { t, useLang } from '../lib/i18n';
 import { settings } from '../lib/settings';
 import { playIntroSound, unlockAudio } from '../lib/sound';
 import { useStore } from '../lib/store';
-import { AddServerBox } from './Servers';
+import { AddServerBox, DiscoveryBar } from './Servers';
 
 export function Onboarding() {
   useLang();
@@ -16,7 +16,7 @@ export function Onboarding() {
   const servers = allServers.filter((x) => x.enabled !== false);
   const isp = useStore((s) => s.isp);
   const ok = servers.filter((s) => s.reachable);
-  const probing = servers.some((s) => s.reachable === undefined);
+  const disc = useStore((s) => s.discovery);
 
   return (
     <div className="relative grid min-h-screen place-items-center overflow-hidden px-5 py-10">
@@ -51,17 +51,12 @@ export function Onboarding() {
                   {s.reachable && <span className="text-xs text-white/50">{s.latencyMs} ms</span>}
                 </div>
               ))}
-              {!servers.length && (
-                <div className="flex items-center gap-3 rounded-xl bg-white/5 px-4 py-3 text-white/60">
-                  <Spinner className="h-5 w-5" /> {t('checking')}
-                </div>
-              )}
+              {(disc?.active || !servers.length) && <DiscoveryBar />}
             </div>
-            {!probing && !ok.length && (
-              <div className="mt-6">
-                <AddServerBox compact />
-              </div>
-            )}
+            <div className="mt-6">
+              <p className="mb-2 text-sm text-white/50">{t('addMore')}</p>
+              <AddServerBox compact />
+            </div>
             <div className="mt-8 flex gap-3">
               <Button autoFocus className="flex-1 py-4 text-lg" onPress={() => settings.set({ onboarded: true })}>
                 {ok.length ? `${t('start')} · ${ok.length} ${t('serversOnline')}` : t('start')}

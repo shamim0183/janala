@@ -1,8 +1,8 @@
-import { CheckCircle2, CircleDashed, Plus, QrCode, RefreshCw, ScanLine, Smartphone, Trash2, X } from 'lucide-react';
+import { Camera, CheckCircle2, CircleDashed, Plus, QrCode, Radar, RefreshCw, ScanLine, Smartphone, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, F, Spinner, Zone } from '../components/ui';
 import { directory } from '../lib/directory';
-import { addServer, refresh, removeServer, rescan } from '../lib/engine';
+import { addServer, discover, refresh, removeServer, rescan } from '../lib/engine';
 import { t, useLang } from '../lib/i18n';
 import { isTV } from '../lib/platform';
 import { toast, useStore } from '../lib/store';
@@ -52,7 +52,7 @@ export function AddServerBox({ compact = false }: { compact?: boolean }) {
         </Button>
       </Zone>
       <Zone className="mt-3 flex flex-wrap gap-2">
-        {!isTV() && 'mediaDevices' in navigator && (
+        {!isTV() && (
           <Button variant="ghost" className="text-sm" icon={<ScanLine className="h-4 w-4" />} onPress={() => setMode('qr')}>
             {t('scanQr')}
           </Button>
@@ -69,25 +69,88 @@ export function AddServerBox({ compact = false }: { compact?: boolean }) {
 
 function QrScan({ onResult, onClose }: { onResult: (v: string) => void; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
+  // live camera needs https (or localhost); on http://192.168.x.x we take a photo instead
+  const [photo, setPhoto] = useState(() => !window.isSecureContext || !navigator.mediaDevices?.getUserMedia);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
+    if (photo) return;
     let scanner: { start(): Promise<void>; destroy(): void } | null = null;
+    let alive = true;
     import('qr-scanner').then(({ default: QrScanner }) => {
-      if (!video.current) return;
+      if (!video.current || !alive) return;
       scanner = new QrScanner(video.current, (r: { data: string }) => {
         scanner?.destroy();
         onResult(r.data);
       }, { highlightScanRegion: true, returnDetailedScanResult: true }) as any;
-      scanner!.start().catch(() => toast('Camera?', 'err'));
+      scanner!.start().catch(() => alive && setPhoto(true));
     });
-    return () => scanner?.destroy();
-  }, [onResult]);
+    return () => {
+      alive = false;
+      scanner?.destroy();
+    };
+  }, [onResult, photo]);
+
+  const takePhoto = () => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    inp.setAttribute('capture', 'environment');
+    inp.onchange = async () => {
+      const f = inp.files?.[0];
+      if (!f) return;
+      setBusy(true);
+      try {
+        const { default: QrScanner } = await import('qr-scanner');
+        const r = await QrScanner.scanImage(f, { returnDetailedScanResult: true });
+        onResult(r.data);
+      } catch {
+        toast(t('qrNotFound'), 'err');
+      } finally {
+        setBusy(false);
+      }
+    };
+    inp.click();
+  };
+
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/90 p-6">
-      <div className="w-full max-w-sm">
-        <video ref={video} className="aspect-square w-full rounded-3xl object-cover" />
+      <div className="w-full max-w-sm text-center">
+        {photo ? (
+          <div className="rounded-3xl bg-white/5 p-8">
+            <Camera className="mx-auto h-14 w-14 text-white/70" />
+            <p className="mt-4 text-white/70">{t('qrPhotoHint')}</p>
+            <Button autoFocus className="mt-6 w-full py-4 text-lg" icon={busy ? <Spinner className="h-5 w-5 text-black" /> : <Camera className="h-5 w-5" />} onPress={takePhoto}>
+              {t('qrTakePhoto')}
+            </Button>
+          </div>
+        ) : (
+          <video ref={video} className="aspect-square w-full rounded-3xl object-cover" />
+        )}
         <Button variant="glass" icon={<X className="h-5 w-5" />} className="mt-4 w-full" onPress={onClose}>
           {t('back')}
         </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Progress of the automatic BDIX server search. */
+export function DiscoveryBar() {
+  useLang();
+  const d = useStore((s) => s.discovery);
+  const pct = d && d.total ? Math.round((d.done / d.total) * 100) : 0;
+  return (
+    <div className="rounded-2xl bg-bd-green/10 px-4 py-3 text-sm text-bd-green">
+      <div className="flex items-center gap-3">
+        <Radar className="h-5 w-5 animate-pulse" />
+        <span className="flex-1">
+          {t('discovering')}
+          {d ? ` · ${d.done}/${d.total}` : '…'}
+        </span>
+        {d && <span className="font-semibold">{d.found} {t('foundSoFar')}</span>}
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+        <div className="h-full rounded-full bg-bd-green transition-all duration-500" style={{ width: pct + '%' }} />
       </div>
     </div>
   );
@@ -145,6 +208,7 @@ export function Servers() {
   const channels = useStore((s) => s.channels);
   const scan = useStore((s) => s.scan);
   const isp = useStore((s) => s.isp);
+  const disc = useStore((s) => s.discovery);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const tt of catalog) for (const src of tt.sources) m.set(src.serverId, (m.get(src.serverId) ?? 0) + 1);
@@ -169,6 +233,15 @@ export function Servers() {
         </Button>
       </div>
       <AddServerBox />
+      <div className="mt-4">
+        {disc?.active ? (
+          <DiscoveryBar />
+        ) : (
+          <Button variant="ghost" className="text-sm" icon={<Radar className="h-4 w-4" />} onPress={() => discover(true)}>
+            {t('findAgain')}
+          </Button>
+        )}
+      </div>
       {scan.active && (
         <div className="mt-4 flex items-center gap-3 rounded-2xl bg-bd-green/10 px-4 py-3 text-sm text-bd-green">
           <Spinner className="h-4 w-4 text-bd-green" /> {t('scanning')}: {scan.server} · {scan.items}
