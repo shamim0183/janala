@@ -128,5 +128,5 @@ export function baseName(url: string): string {
   return decodeName(p.slice(p.lastIndexOf('/') + 1));
 }
 
-export const VIDEO_EXT = /\.(mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mpg|mpeg|flv|3gp)$/i;
+export const VIDEO_EXT = /(?<!\.d)\.(mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mpg|mpeg|flv|3gp)$/i;
 export const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;

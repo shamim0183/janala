@@ -408,9 +408,26 @@ async function putCatalog(req: Request, env: Env) {
       return false;
     }
   };
+  // only real videos: a URL with a non-video extension (a site's .js/.ts/.css …) is not a movie
+  const VIDEO = /\.(mkv|mp4|m4v|avi|mov|wmv|flv|webm|mpg|mpeg|vob|m2ts|3gp|ts|m3u8)$/i;
+  const playable = (f: { url: string; size?: unknown }) => {
+    const path = decodeURIComponent(new URL(String(f.url)).pathname);
+    if (/node_modules|\/(js|css|assets|vendor|dist)\//i.test(path)) return false;
+    const ext = /\.[a-z0-9]{1,5}$/i.exec(path)?.[0];
+    if (!ext) return true; // Jellyfin/Emby stream links have no extension
+    if (!VIDEO.test(path)) return false;
+    return ext.toLowerCase() !== '.ts' || Number(f.size) > 20_000_000;
+  };
   const files = (fs: unknown) =>
     (Array.isArray(fs) ? fs : [])
       .filter((f) => f && okUrl(f.url))
+      .filter((f) => {
+        try {
+          return playable(f);
+        } catch {
+          return false;
+        }
+      })
       .slice(0, 6)
       .map((f) => ({
         url: String(f.url),

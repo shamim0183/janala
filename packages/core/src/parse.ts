@@ -125,7 +125,7 @@ export function isJunkFolder(name: string): boolean {
   // whole-name match only: "Blind Game (2026)" is a movie, "PC Games" is not
   return (
     /^(pc |android |console |computer |kids |racing |strategy )?(games?|softwares?|apps?|applications?)$/i.test(n) ||
-    /^(e-?books?|comics?|tutorials?|tutorials? (&|and) training|training|music|audiophile music|drivers?|os|windows|linux|mac ?os|smart ?phone|z?pending|_h5ai|cgi-bin|icons?|lost\+found|subtitles?|islamic content)$/i.test(n) ||
+    /^(e-?books?|comics?|tutorials?|tutorials? (&|and) training|training|music|audiophile music|drivers?|os|windows|linux|mac ?os|smart ?phone|z?pending|_h5ai|cgi-bin|node_modules|vendor|assets|css|js|wp-content|wp-includes|\.git|icons?|lost\+found|subtitles?|islamic content)$/i.test(n) ||
     /\b(software|e-?books?)\b/i.test(n)
   );
 }
