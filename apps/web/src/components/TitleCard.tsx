@@ -9,15 +9,23 @@ const GRADS = ['from-rose-600 to-orange-500', 'from-violet-600 to-fuchsia-500', 
 
 /** Poster with a fallback chain: TMDB → server poster → folder guesses → pretty generated card. */
 export function Poster({ title, className = '' }: { title: Title; className?: string }) {
-  const list = [title.meta?.poster, title.poster, ...title.posterCandidates].filter(Boolean) as string[];
+  // each https picture gets a plain-http twin right after it: old TVs that can't check a newer
+  // https certificate still show the cover
+  const list = ([title.meta?.poster, title.poster, ...title.posterCandidates].filter(Boolean) as string[]).flatMap((u) =>
+    u.startsWith('https:') ? [u, 'http:' + u.slice(6)] : [u],
+  );
   const [i, setI] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const src = list[i];
   if (!src)
     return (
-      <div className={`flex flex-col justify-end bg-gradient-to-br p-3 ${GRADS[title.title.length % GRADS.length]} ${className}`}>
-        <div className="line-clamp-3 text-base font-bold leading-tight drop-shadow">{title.title}</div>
-        {title.year && <div className="text-xs text-white/80">{title.year}</div>}
+      // text pinned to the bottom with absolute positioning (not flex), so the old-TV aspect-ratio
+      // fallback in postcss.config.js can't push it around
+      <div className={`relative bg-gradient-to-br ${GRADS[title.title.length % GRADS.length]} ${className}`}>
+        <div className="absolute inset-x-0 bottom-0 p-3">
+          <div className="line-clamp-3 text-base font-bold leading-tight drop-shadow">{title.title}</div>
+          {title.year && <div className="text-xs text-white/80">{title.year}</div>}
+        </div>
       </div>
     );
   return (

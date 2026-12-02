@@ -1,6 +1,6 @@
 import { Camera, CheckCircle2, CircleDashed, Plus, QrCode, Radar, RefreshCw, ScanLine, Smartphone, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, F, Spinner, Zone } from '../components/ui';
+import { Button, F, FocusWrap, Spinner, Zone } from '../components/ui';
 import { directory } from '../lib/directory';
 import { addServer, discover, refresh, removeServer, rescan } from '../lib/engine';
 import { t, useLang } from '../lib/i18n';
@@ -37,6 +37,7 @@ export function AddServerBox({ compact = false }: { compact?: boolean }) {
       {!compact && <h2 className="mb-1 text-xl font-bold">{t('addServer')}</h2>}
       {!compact && <p className="mb-4 text-sm text-white/55">{t('addServerHint')}</p>}
       <Zone className="flex flex-col gap-3 sm:flex-row">
+        <FocusWrap className="min-w-0 flex-1 rounded-2xl">
         <input
           value={url}
           onChange={(e) => setUrl(e.target.value)}
@@ -45,8 +46,9 @@ export function AddServerBox({ compact = false }: { compact?: boolean }) {
           inputMode="url"
           autoCapitalize="off"
           autoCorrect="off"
-          className="min-w-0 flex-1 rounded-2xl border border-white/10 bg-black/40 px-4 py-3.5 text-lg outline-none placeholder:text-white/30 focus:border-white/50"
+          className="w-full rounded-2xl border border-white/10 bg-black/40 px-4 py-3.5 text-lg outline-none placeholder:text-white/30 focus:border-white/50"
         />
+        </FocusWrap>
         <Button onPress={() => submit()} disabled={busy} icon={busy ? <Spinner className="h-5 w-5 text-black" /> : <Plus className="h-5 w-5" />} className="py-3.5">
           {busy ? t('checking') : t('add')}
         </Button>
@@ -179,6 +181,11 @@ function Pair({ onResult, onClose }: { onResult: (v: string) => void; onClose: (
         else timer = window.setTimeout(poll, 3000);
       };
       poll();
+    }).catch(() => {
+      // no internet / directory unreachable: say so instead of an empty white box
+      if (!alive) return;
+      toast(t('pairFailed'), 'err');
+      onClose();
     });
     return () => {
       alive = false;

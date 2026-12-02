@@ -3,11 +3,12 @@ import { Mic, Radio, Search as SearchIcon, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { TitleCard } from '../components/TitleCard';
-import { F, Zone } from '../components/ui';
+import { F, FocusWrap, Zone } from '../components/ui';
+import { toast, useStore } from '../lib/store';
 import { banglaToLatin } from '@janala/core';
 import { t, useLang } from '../lib/i18n';
+import { isTV } from '../lib/platform';
 import { listen, setVoiceLang, voiceLang, voiceSupported, VOICE_LANGS, type VoiceLang } from '../lib/native';
-import { useStore } from '../lib/store';
 
 export function Search() {
   useLang();
@@ -32,7 +33,8 @@ export function Search() {
       const said = await listen((partial) => setQ(partial), vlang);
       if (said) setQ(said);
     } catch {
-      /* denied / unsupported */
+      // say so, instead of a button that seems to do nothing
+      toast(t('voiceUnavailable'), 'err');
     } finally {
       setListening(false);
     }
@@ -51,16 +53,29 @@ export function Search() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  // TV: open the keyboard straight away, and say how to speak (Samsung keyboard: hold the remote's mic)
+  useEffect(() => {
+    if (!isTV()) return;
+    const id = window.setTimeout(() => input.current?.focus(), 300);
+    return () => clearTimeout(id);
+  }, []);
+
   return (
     <div className="px-4 pb-10 pt-6 md:px-12 md:pt-10">
+      {isTV() && !q && (
+        <div className="mb-5 flex items-center gap-4 rounded-2xl bg-white/10 px-6 py-4 text-2xl font-bold">
+          <Mic className="h-8 w-8 shrink-0 text-brand" />
+          {t('tvVoiceHint')}
+        </div>
+      )}
       <Zone className="flex items-center gap-3">
-        <div className="relative flex-1">
+        <FocusWrap className="relative flex-1 rounded-2xl">
           <SearchIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/40" />
           <input
             ref={input}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={listening ? t('listening') : t('searchPh')}
+            placeholder={listening ? t('listening') : isTV() ? t('searchPhTv') : t('searchPh')}
             autoFocus
             enterKeyHint="search"
             className="w-full rounded-2xl border border-white/10 bg-white/5 py-4 pl-12 pr-12 text-lg outline-none placeholder:text-white/35 focus:border-white/40 focus:bg-white/10 md:text-xl"
@@ -70,7 +85,7 @@ export function Search() {
               <X className="h-5 w-5" />
             </button>
           )}
-        </div>
+        </FocusWrap>
         {voiceSupported() && (
           <F
             onPress={mic}

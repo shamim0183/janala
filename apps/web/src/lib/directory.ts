@@ -16,14 +16,22 @@ export interface DirServer {
 const base = () => settings.get().directoryUrl.replace(/\/+$/, '');
 
 async function call<T>(path: string, init?: RequestInit, timeout = 8000): Promise<T | null> {
+  const b = base();
+  const first = await callOnce<T>(b, path, init, timeout);
+  if (!first.network || !b.startsWith('https:')) return first.data;
+  // old TVs can't check some newer https certificates → try plain http
+  return (await callOnce<T>('http:' + b.slice(6), path, init, timeout)).data;
+}
+
+async function callOnce<T>(b: string, path: string, init: RequestInit | undefined, timeout: number): Promise<{ network: boolean; data: T | null }> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeout);
   try {
-    const r = await fetch(base() + path, { ...init, signal: ctrl.signal });
-    if (!r.ok) return null;
-    return (await r.json()) as T;
+    const r = await fetch(b + path, { ...init, signal: ctrl.signal });
+    if (!r.ok) return { network: false, data: null };
+    return { network: false, data: (await r.json()) as T };
   } catch {
-    return null;
+    return { network: true, data: null };
   } finally {
     clearTimeout(t);
   }

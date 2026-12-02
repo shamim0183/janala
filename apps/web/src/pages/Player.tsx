@@ -2,7 +2,8 @@ import type { MediaFile } from '@janala/core';
 import { AlertTriangle, ArrowLeft, Captions, Check, ExternalLink, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Shuffle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Zone } from '../components/ui';
+import { setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
+import { Button, F, Zone } from '../components/ui';
 import { Video, type Track, type Tracks } from '../components/Video';
 import { GestureLayer } from '../components/GestureLayer';
 import { saveProgress } from '../lib/engine';
@@ -33,6 +34,76 @@ export function setPlayback(p: Playback) {
 
 const langOf = (label: string) => (/english|\beng?\b/i.test(label) ? 'eng' : /বাংলা|bangla|bengali/i.test(label) ? 'ben' : /hindi/i.test(label) ? 'hin' : undefined);
 
+/** how far one press jumps: the longer ← / → is held, the bigger the jump (10 s → 30 s → 1 min → 5 min) */
+function jumpFor(held: number, dur: number) {
+  const step = held < 4 ? 10 : held < 10 ? 30 : held < 18 ? 60 : 300;
+  return Math.min(step, Math.max(10, dur / 20));
+}
+
+/**
+ * Progress bar the remote can use: ↑ from the buttons lands on it, ← → move a marker (hold = bigger jumps)
+ * with the target time shown above it, and the video jumps there when you stop (or press OK).
+ * Waiting until you stop means no re-buffering on every single press.
+ */
+function SeekBar({ pos, dur, onSeek }: { pos: number; dur: number; onSeek: (t: number) => void }) {
+  const [target, setTarget] = useState<number | null>(null);
+  const targetRef = useRef<number | null>(null);
+  const timer = useRef<number>();
+  const commit = () => {
+    clearTimeout(timer.current);
+    if (targetRef.current !== null) onSeek(targetRef.current);
+    targetRef.current = null;
+    setTarget(null);
+  };
+  const { ref, focused } = useFocusable({
+    onArrowPress: (dir: string, _props: object, details: { pressedKeys?: Record<string, number> }) => {
+      if (dir !== 'left' && dir !== 'right') {
+        commit();
+        return true; // ↑ ↓ leave the bar as usual
+      }
+      if (!dur) return false;
+      const held = details?.pressedKeys?.[dir] ?? 1;
+      const from = targetRef.current ?? pos;
+      const next = Math.min(Math.max(0, from + (dir === 'left' ? -1 : 1) * jumpFor(held, dur)), Math.max(0, dur - 1));
+      targetRef.current = next;
+      setTarget(next);
+      clearTimeout(timer.current);
+      timer.current = window.setTimeout(commit, 900);
+      return false;
+    },
+    onEnterPress: commit,
+    onBlur: commit,
+  });
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const pct = (x: number) => (dur ? Math.min(100, (x / dur) * 100) : 0);
+  const shown = target ?? pos;
+  return (
+    <div
+      ref={ref}
+      className={`relative cursor-pointer py-3 ${focused ? 'is-focused' : ''}`}
+      onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        if (dur && r.width) onSeek(((e.clientX - r.left) / r.width) * dur);
+      }}
+    >
+      <div className={`relative w-full rounded-full bg-white/25 ${focused ? 'h-2.5' : 'h-1.5'}`}>
+        <div className="absolute left-0 top-0 h-full rounded-full bg-brand" style={{ width: pct(pos) + '%' }} />
+        {target !== null && <div className="absolute top-0 h-full rounded-full bg-white/60" style={{ left: pct(Math.min(pos, target)) + '%', width: Math.abs(pct(target) - pct(pos)) + '%' }} />}
+        <div
+          className={`absolute top-1/2 rounded-full bg-white shadow ${focused ? 'h-6 w-6' : 'h-3.5 w-3.5'}`}
+          style={{ left: pct(shown) + '%', transform: 'translate(-50%, -50%)' }}
+        />
+      </div>
+      {focused && (
+        <div className="pointer-events-none absolute bottom-full mb-1 rounded-lg bg-white px-3 py-1.5 text-lg font-bold tabular-nums text-black" style={{ left: pct(shown) + '%', transform: 'translateX(-50%)' }}>
+          {fmt(shown)}
+          {target !== null && <span className="ml-2 text-sm font-semibold text-black/60">{target >= pos ? '+' : '−'}{fmt(Math.abs(target - pos))}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function fmt(s: number) {
   if (!isFinite(s)) return '0:00';
   const h = Math.floor(s / 3600);
@@ -53,29 +124,39 @@ function TracksMenu({ tracks, onClose }: { tracks: Tracks | null; onClose: () =>
     inp.click();
   };
   const subOpts = [{ id: 'off', label: t('off'), on: !tracks?.subs.some((x) => x.on) }, ...(tracks?.subs ?? [])];
-  const Col = ({ title, opts, pick }: { title: string; opts: Track[]; pick: (id: string) => void }) => (
-    <div className="min-w-[10rem]">
+  // plain function (not a component): the remote's focus survives re-renders
+  // active choice = red with ✓ · remote cursor = white — so you always see both
+  const col = (title: string, opts: Track[], pick: (id: string) => void, focusFirst: boolean, empty?: string) => (
+    <div className="min-w-[11rem]">
       <div className="mb-2 text-xs font-bold uppercase tracking-wider text-white/50">{title}</div>
       <div className="flex flex-col gap-1">
         {opts.map((o) => (
-          <Button key={o.id} variant={o.on ? 'primary' : 'ghost'} className="justify-start text-sm" icon={o.on ? <Check className="h-4 w-4" /> : undefined} onPress={() => pick(o.id)}>
-            {o.label}
-          </Button>
+          <F
+            key={o.id}
+            autoFocus={focusFirst && o.on}
+            onPress={() => pick(o.id)}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-left text-sm ${o.on ? 'bg-brand font-semibold text-white' : 'text-white/80 hover:bg-white/10'} [&.is-focused]:bg-white [&.is-focused]:text-black`}
+          >
+            {o.on ? <Check className="h-4 w-4 shrink-0" /> : <span className="h-4 w-4 shrink-0" />}
+            <span className="truncate">{o.label}</span>
+          </F>
         ))}
+        {!opts.length && empty && <p className="max-w-[12rem] px-1 text-xs text-white/50">{empty}</p>}
       </div>
     </div>
   );
   return (
     <Zone trapVertical className="absolute bottom-28 right-4 z-10 flex max-h-[60vh] max-w-[calc(100vw-2rem)] gap-6 overflow-auto rounded-2xl bg-neutral-900/95 p-5 shadow-2xl backdrop-blur animate-popIn md:right-8" >
-      <Col
-        title={t('subtitle')}
-        opts={subOpts}
-        pick={(id) => {
+      {col(
+        t('subtitle'),
+        subOpts,
+        (id) => {
           tracks?.setSub(id);
           settings.set({ subLang: id === 'off' ? 'off' : (tracks?.subs.find((x) => x.id === id)?.lang ?? settings.get().subLang) });
-        }}
-      />
-      {(tracks?.audio.length ?? 0) > 1 && <Col title={t('audio')} opts={tracks!.audio} pick={(id) => tracks!.setAudio(id)} />}
+        },
+        true,
+      )}
+      {col(t('audio'), (tracks?.audio.length ?? 0) > 1 ? tracks!.audio : [], (id) => tracks!.setAudio(id), false, t('oneAudio'))}
       <div className="flex flex-col justify-end gap-2">
         {!isTV() && (
           <Button variant="glass" className="text-sm" onPress={loadFile}>
@@ -124,6 +205,11 @@ export function Player() {
   const [flash, setFlash] = useState<{ id: number; playing: boolean } | null>(null);
   const v = useRef<HTMLVideoElement | null>(null);
   const hideTimer = useRef<number>();
+  /** is the control bar visible right now? (read inside the key handler) */
+  const barShownRef = useRef(true);
+  /** how long ← / → has been held (for bigger jumps) */
+  const heldRef = useRef(0);
+  barShownRef.current = ui || !playing || menu || speedMenu;
   const startAt = useRef(pb ? useStore.getState().progress[pb.progressKey]?.pos ?? 0 : 0);
   const last = useRef<{ pos: number; dur: number } | null>(null);
 
@@ -201,11 +287,18 @@ export function Player() {
     const onKey = (e: KeyboardEvent) => {
       const el = v.current;
       if (!el) return;
+      // controls on screen → ← → move between the buttons (subtitles, audio, VLC …) like everywhere else;
+      // controls hidden → ← → jump 10 s (the remote's ⏪ ⏩ keys always jump)
+      const barShown = barShownRef.current;
       poke();
       const k = e.key;
       const c = e.keyCode;
-      if (k === 'ArrowLeft' || c === 412) el.currentTime = Math.max(0, el.currentTime - 10);
-      else if (k === 'ArrowRight' || c === 417) el.currentTime = Math.min(el.duration || 1e9, el.currentTime + 10);
+      if (barShown && (k === 'ArrowLeft' || k === 'ArrowRight' || c === 37 || c === 39)) return;
+      const isJump = k === 'ArrowLeft' || k === 'ArrowRight' || c === 412 || c === 417;
+      heldRef.current = isJump && e.repeat ? heldRef.current + 1 : 0;
+      const jump = jumpFor(heldRef.current, el.duration || 0);
+      if (k === 'ArrowLeft' || c === 412) el.currentTime = Math.max(0, el.currentTime - jump);
+      else if (k === 'ArrowRight' || c === 417) el.currentTime = Math.min(el.duration || 1e9, el.currentTime + jump);
       else if (k === ' ' || k === 'MediaPlayPause' || c === 10252 || c === 179) el.paused ? el.play() : el.pause();
       else if ((k === 'f' || k === 'F') && !e.ctrlKey) toggleFull();
       else if (k === '>' || k === '.') setSpeed((x) => Math.min(2, Math.round((x + 0.25) * 4) / 4));
@@ -306,15 +399,7 @@ export function Player() {
             </div>
           </Zone>
           <Zone className="bg-gradient-to-t from-black/90 to-transparent p-4 pb-6 md:p-8">
-            <input
-              type="range"
-              min={0}
-              max={dur || 0}
-              step={1}
-              value={pos}
-              onChange={(e) => v.current && (v.current.currentTime = +e.target.value)}
-              className="h-1.5 w-full cursor-pointer accent-[#e50914]"
-            />
+            <SeekBar pos={pos} dur={dur} onSeek={(x) => v.current && (v.current.currentTime = x)} />
             <div className="mt-3 flex items-center gap-2">
               <Button variant="ghost" className="px-3" icon={<RotateCcw className="h-6 w-6" />} onPress={() => v.current && (v.current.currentTime -= 10)} />
               <Button
@@ -343,18 +428,19 @@ export function Player() {
                     </Zone>
                   )}
                 </div>
-                <Button variant="glass" icon={<Captions className="h-5 w-5" />} onPress={() => setMenu((m) => !m)} className="text-sm">
+                <Button focusKey="TRACKS_BTN" variant="glass" icon={<Captions className="h-5 w-5" />} onPress={() => setMenu((m) => !m)} className="text-sm">
                   <span className="hidden md:inline">{t('subAudio')}</span>
                 </Button>
                 {next && <Button variant="glass" icon={<Shuffle className="h-4 w-4" />} onPress={failover} className="hidden text-sm sm:inline-flex">{t('tryNext')}</Button>}
                 <Button variant="glass" icon={<ExternalLink className="h-4 w-4" />} onPress={() => openExternal(file.url, pb.title)} className="text-sm">
                   <span className="hidden sm:inline">VLC / MX</span>
                 </Button>
-                <Button variant="glass" className="px-3" icon={full ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />} onPress={toggleFull} />
+                {/* a TV app already fills the screen; the browser's full-screen mode doesn't work there */}
+                {!isTV() && <Button variant="glass" className="px-3" icon={full ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />} onPress={toggleFull} />}
               </div>
             </div>
           </Zone>
-          {menu && <TracksMenu tracks={tracks} onClose={() => setMenu(false)} />}
+          {menu && <TracksMenu tracks={tracks} onClose={() => (setMenu(false), setTimeout(() => setFocus('TRACKS_BTN'), 0))} />}
         </div>
       )}
     </div>

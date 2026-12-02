@@ -29,12 +29,19 @@ import { settings } from './settings';
 import { knownServers, probeAll } from './discover';
 import { fetchMeta } from './meta';
 import { httpClient } from './http';
+import { isOldEngine } from './platform';
 import { shareChannels, shareFromPhone } from './shelf';
 import { useStore, toast, type Progress } from './store';
 import { t } from './i18n';
 
 const ctx = (): Ctx => ({ http: httpClient() });
 const RESCAN_AFTER = 6 * 3600_000;
+/** old, slow TV engine → lighter background work (see isOldEngine) */
+const LITE = isOldEngine();
+/** an old TV (often 2 GB RAM, much of it used by the TV itself) keeps only the newest titles of each server */
+const LITE_PER_SERVER = 2000;
+const newestFirst = (list: RawItem[]) =>
+  LITE && list.length > LITE_PER_SERVER ? [...list].sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)).slice(0, LITE_PER_SERVER) : list;
 
 const items = new Map<string, RawItem[]>();
 let metas = new Map<string, Meta | null>();
@@ -136,14 +143,15 @@ async function scanServer(s: ServerEntry) {
   const fresh: RawItem[] = [];
   const old = items.get(s.id) ?? [];
   try {
-    for await (const it of conn.scan(ctx(), s, { concurrency: 4 })) {
+    // an old TV has a weak CPU: crawl gently and refresh the screen rarely, so the remote stays responsive
+    for await (const it of conn.scan(ctx(), s, { concurrency: LITE ? 2 : 4, maxItems: LITE ? LITE_PER_SERVER : undefined })) {
       fresh.push(it);
-      if (fresh.length % 100 === 0) {
+      if (fresh.length % (LITE ? 1000 : 100) === 0) {
         // show new things as they arrive, keep older cached ones meanwhile
         const seen = new Set(fresh.map((f) => f.ref));
         items.set(s.id, [...fresh, ...old.filter((o) => !seen.has(o.ref))]);
         useStore.setState({ scan: { active: true, server: s.name, items: fresh.length } });
-        scheduleRebuild(1200);
+        scheduleRebuild(LITE ? 15000 : 1200);
       }
     }
     if (!fresh.length && s.source === 'discovered') {
@@ -151,9 +159,10 @@ async function scanServer(s: ServerEntry) {
       removeServer(s.id);
       return;
     }
-    items.set(s.id, fresh);
+    const kept = newestFirst(fresh);
+    items.set(s.id, kept);
     patchServer(s.id, { lastScan: Date.now(), secret: s.secret });
-    await db.set('items:' + s.id, fresh);
+    await db.set('items:' + s.id, kept);
     await saveServers();
   } catch (e) {
     console.warn('scan failed', s.name, e);
@@ -204,7 +213,7 @@ export async function refresh(force = false) {
       .sort((a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9));
     let i = 0;
     await Promise.all(
-      [0, 1, 2].map(async () => {
+      (LITE ? [0] : [0, 1, 2]).map(async () => {
         while (i < todo.length) await scanServer(todo[i++]);
       }),
     );
@@ -233,7 +242,7 @@ export async function init() {
   await Promise.all(
     servers.map(async (s) => {
       if (isLiveKind(s.kind)) channels.push(...((await db.get<Channel[]>('channels:' + s.id)) ?? []));
-      else items.set(s.id, (await db.get<RawItem[]>('items:' + s.id)) ?? []);
+      else items.set(s.id, newestFirst((await db.get<RawItem[]>('items:' + s.id)) ?? []));
     }),
   );
   useStore.setState({ channels, ready: true });
@@ -320,7 +329,10 @@ export async function discover(force = false) {
   // QA / dev runs against mock servers: don't probe the real internet unless asked
   if (!force && localStorage.getItem('janala:dev') === '1') return;
   const last = (await db.get<number>('discoveredAt')) ?? 0;
-  if (!force && Date.now() - last < DISCOVER_EVERY) return;
+  // an app update that brings new known servers checks again right away, not after 3 days
+  const knownCount = (await knownServers()).length;
+  const checkedCount = (await db.get<number>('discoveredCount')) ?? 0;
+  if (!force && Date.now() - last < DISCOVER_EVERY && knownCount <= checkedCount) return;
   discovering = true;
   try {
     const known = await knownServers();
@@ -334,7 +346,7 @@ export async function discover(force = false) {
     await probeAll(ctx(), known.map((k) => k.u), (url, ok, ms) => {
       done++;
       if (ok) hits.push({ url, ms });
-      if (done % 20 === 0 || done === total) useStore.setState({ discovery: { active: true, done, total, found } });
+      if (done % (LITE ? 100 : 20) === 0 || done === total) useStore.setState({ discovery: { active: true, done, total, found } });
     });
     hits.sort((a, b) => a.ms - b.ms);
     let i = 0;
@@ -362,6 +374,7 @@ export async function discover(force = false) {
       }),
     );
     await db.set('discoveredAt', Date.now());
+    await db.set('discoveredCount', total);
     useStore.setState({ discovery: { active: false, done, total, found } });
     if (found) {
       toast(`${found} ${t('newServersFound')}`);

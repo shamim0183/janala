@@ -2,14 +2,18 @@
 import { registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
-import { isAndroid } from './platform';
+import { isAndroid, platform } from './platform';
 import { settings } from './settings';
 
 // ── Voice search (YouTube-style mic; also the TV remote's mic on Android TV) ──
 type SR = { lang: string; interimResults: boolean; maxAlternatives: number; onresult: (e: any) => void; onerror: () => void; onend: () => void; start(): void; stop(): void };
 
 export function voiceSupported(): boolean {
-  return isAndroid() || !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+  if (isAndroid()) return true;
+  // Samsung / LG TV browsers have the object but no speech engine behind it: the mic button would do nothing
+  const p = platform();
+  if (p === 'tizen' || p === 'webos') return false;
+  return !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 }
 
 export const VOICE_LANGS = [

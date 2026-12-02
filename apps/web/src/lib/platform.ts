@@ -28,3 +28,16 @@ export function isTV(): boolean {
 }
 
 export const isAndroid = () => platform() === 'android';
+
+/**
+ * Old, slow browser engine (2019-2020 smart TVs: Chrome < 88). The UI switches to a lighter mode there:
+ * no background trailers, blur or decorative animations. Checked once, before any polyfill can hide it.
+ */
+const OLD_ENGINE = (() => {
+  try {
+    return !(window.CSS && CSS.supports && CSS.supports('aspect-ratio', '1 / 1'));
+  } catch {
+    return true;
+  }
+})();
+export const isOldEngine = () => OLD_ENGINE;

@@ -22,5 +22,12 @@ Read this first in a new Claude chat.
    - Autoplay blocked by TV/phone browsers → starts muted with a "tap for sound" button. Bangla-only channel names no longer collapse into one.
    - Channel sharing no longer sends session links to the directory (core `hasPersonalToken`).
    - Stremio live TV still open: the online addon can't use session links. Idea: Hub endpoint /live/<server>/<channel> that 302s to a fresh session URL, used by the local (this PC) addon.
-2. Samsung TV app: USB install is impossible (Samsung blocks .wgt over USB). Do a one-time Developer Mode network install with the user (need TV model), or recommend an Android TV stick.
+2. Samsung TV app — installed and working on the user's TV (UA43RU7100, 2019, Tizen 5.0 ≈ Chrome 63, 2 GB RAM):
+   - Install: TV Developer Mode (Apps → 12345, Host PC IP) + Apps2Samsung (github.com/Apps2Samsung, win-x64.msi) → "Install a file…" → build/tizen zipped as Janala.wgt. USB (userwidget) works only for Samsung-store packages.
+   - Old-engine fixes (apps/web/postcss.config.js + styles.css `html.lite`): rgb()/inset/min()/max()/:where()/gap fallbacks, aspect-ratio padding fallback, button grid → flex, AbortController polyfill (main.tsx), XHR client on Tizen/webOS (lib/http.ts), Tizen media keys registered.
+   - Lite mode (isOldEngine): no background trailers/blur/animations, 6 parallel server checks, scan 1 server at a time, newest 2000 titles per server.
+   - TV UX: menu opens pages on focus (not Live/Search), text boxes reachable (FocusWrap), player ← → move between buttons when the bar is shown, seek bar with hold-to-jump-faster, subtitle/audio menu (active = red ✓, cursor = white).
+   - Live TV on TV: always full screen, ← → change channel, ↑ ↓ OK show a bottom bar (big categories + compact channel row), RETURN hides it, remembers last channel/category.
+   - Voice: 2019 Samsung gives apps no remote mic (VoiceInteraction API is 2021+). Only the Samsung keyboard's own mic (hold 🎤) works; the search page says so. User wants better Bangla/Hindi voice — Android TV stick is the real fix; phone-mic relay was declined (mom has no phone).
+   - Open: covers missing on TV (suspect old TLS roots; https→http fallback added + Settings → Connection check — get the user's result). TV app has no auto-update yet (reinstall .wgt each time).
 3. Retry official Stremio publish; watch stremio-addons.net review.

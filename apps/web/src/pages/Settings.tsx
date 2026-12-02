@@ -1,7 +1,7 @@
 import { Github, Heart } from 'lucide-react';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PINNABLE_ROWS } from '@janala/core';
-import { Button, Chip, F, Zone } from '../components/ui';
+import { Button, Chip, F, FocusWrap, Zone } from '../components/ui';
 import { t, useLang } from '../lib/i18n';
 import { isAndroid, platform } from '../lib/platform';
 import { openUrl } from '../lib/native';
@@ -65,6 +65,56 @@ function StremioCard() {
   );
 }
 
+/** Settings → "সংযোগ পরীক্ষা": which internet services this device can reach (covers, movie info, phone pairing). */
+const CHECKS: { name: string; url: string; img?: boolean }[] = [
+  { name: 'Movie info (https)', url: 'https://v3-cinemeta.strem.io/manifest.json' },
+  { name: 'Movie info (http)', url: 'http://v3-cinemeta.strem.io/manifest.json' },
+  { name: 'Covers (https)', url: 'https://image.tmdb.org/t/p/w92/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg', img: true },
+  { name: 'Covers (http)', url: 'http://image.tmdb.org/t/p/w92/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg', img: true },
+  { name: 'Janala directory (https)', url: 'https://janala-directory.janala-bd.workers.dev/v1/whoami' },
+  { name: 'Janala directory (http)', url: 'http://janala-directory.janala-bd.workers.dev/v1/whoami' },
+];
+function checkOne(c: { url: string; img?: boolean }): Promise<boolean> {
+  return new Promise((ok) => {
+    const done = (v: boolean) => (clearTimeout(timer), ok(v));
+    const timer = setTimeout(() => ok(false), 8000);
+    if (c.img) {
+      const im = new Image();
+      im.onload = () => done(true);
+      im.onerror = () => done(false);
+      im.src = c.url + '?t=' + Date.now();
+    } else {
+      fetch(c.url, { cache: 'no-store' }).then((r) => done(r.ok), () => done(false));
+    }
+  });
+}
+function ConnectionCheck() {
+  const [res, setRes] = useState<Record<string, boolean | null>>({});
+  const run = () => {
+    setRes(Object.fromEntries(CHECKS.map((c) => [c.name, null])));
+    for (const c of CHECKS) checkOne(c).then((v) => setRes((r) => ({ ...r, [c.name]: v })));
+  };
+  return (
+    <div className="rounded-2xl bg-white/5 p-4">
+      <p className="font-semibold">{settings.get().lang === 'bn' ? 'সংযোগ পরীক্ষা' : 'Connection check'}</p>
+      <p className="mb-3 text-sm text-white/55">
+        {settings.get().lang === 'bn' ? 'কভার, মুভির তথ্য আর ফোন-সংযোগের জন্য ইন্টারনেটের কোন অংশ এই ডিভাইসে খোলে, দেখুন।' : 'See which internet services this device can reach (covers, movie info, phone pairing).'}
+      </p>
+      <Button variant="glass" className="text-sm" onPress={run}>
+        {settings.get().lang === 'bn' ? 'পরীক্ষা করুন' : 'Run check'}
+      </Button>
+      <div className="mt-3 space-y-1 text-sm">
+        {CHECKS.filter((c) => c.name in res).map((c) => (
+          <div key={c.name} className="flex justify-between gap-4">
+            <span className="text-white/70">{c.name}</span>
+            <span className={res[c.name] === null ? 'text-white/40' : res[c.name] ? 'text-bd-green' : 'text-red-400'}>{res[c.name] === null ? '…' : res[c.name] ? '✓ OK' : '✗'}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function SettingsPage() {
   const lang = useLang();
   const s = useSyncExternalStore(settings.subscribe, settings.get);
@@ -109,6 +159,7 @@ export function SettingsPage() {
         </p>
       </Card>
       <Card>
+        <ConnectionCheck />
         <Toggle on={s.shareServers} onPress={() => settings.set({ shareServers: !s.shareServers })} label={t('share')} sub={t('shareSub')} />
         <div className="rounded-2xl bg-white/5 p-4">
           <p className="font-semibold">{lang === 'bn' ? 'Home-এ সবার ওপরে' : 'Keep on top of Home'}</p>
@@ -147,12 +198,14 @@ export function SettingsPage() {
       <Card>
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('hub')}</h3>
         <div className="flex gap-2">
+          <FocusWrap className="min-w-0 flex-1 rounded-2xl">
           <input
             value={hub}
             onChange={(e) => setHub(e.target.value)}
             placeholder="http://192.168.0.10:7777"
-            className="min-w-0 flex-1 rounded-2xl border border-white/10 bg-black/40 px-4 py-3 outline-none focus:border-white/50"
+            className="w-full rounded-2xl border border-white/10 bg-black/40 px-4 py-3 outline-none focus:border-white/50"
           />
+          </FocusWrap>
           <Button variant="glass" onPress={() => settings.set({ hubUrl: hub.trim() })}>
             OK
           </Button>

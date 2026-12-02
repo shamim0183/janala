@@ -7,7 +7,7 @@ import type { MediaFile, Title } from '@janala/core';
 import { Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useSyncExternalStore } from 'react';
-import { isTV } from '../lib/platform';
+import { isOldEngine, isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Poster } from './TitleCard';
 
@@ -30,7 +30,8 @@ const playableClip = (f?: MediaFile) => !!f && f.format !== 'web' && f.format !=
 export function BackdropMotion({ title, files, delay = 2500, paused, className = '', onPlaying, showMute = true }: Props) {
   const s = useSyncExternalStore(settings.subscribe, settings.get);
   const m = title.meta;
-  const enabled = s.bgTrailer && !paused && typeof document !== 'undefined' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // a YouTube trailer behind the page is far too heavy for an old TV engine → backdrop picture only
+  const enabled = s.bgTrailer && !paused && !isOldEngine() && typeof document !== 'undefined' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const [ready, setReady] = useState(false); // delay passed
   const [shown, setShown] = useState(false); // motion visible (faded in)
   const [muted, setMuted] = useState(true);

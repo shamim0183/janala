@@ -28,13 +28,20 @@ interface CMeta {
 }
 
 async function getJson<T>(url: string, ms = 9000): Promise<T | null> {
+  const r = await getJsonOnce<T>(url, ms);
+  if (r.ok || !r.network || !url.startsWith('https:')) return r.data;
+  // old TVs can't check some newer https certificates → same address over plain http
+  return (await getJsonOnce<T>('http:' + url.slice(6), ms)).data;
+}
+
+async function getJsonOnce<T>(url: string, ms: number): Promise<{ ok: boolean; network: boolean; data: T | null }> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
     const r = await fetch(url, { signal: ctrl.signal });
-    return r.ok ? ((await r.json()) as T) : null;
+    return { ok: r.ok, network: false, data: r.ok ? ((await r.json()) as T) : null };
   } catch {
-    return null;
+    return { ok: false, network: true, data: null };
   } finally {
     clearTimeout(t);
   }

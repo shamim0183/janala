@@ -105,3 +105,49 @@ button:active:not(:disabled) { transform: scale(.97); }
 }
 @keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes fadeOut { to { opacity: 0; transform: scale(1.2); } }
+
+/* ── Lite mode: old, slow TV engines (see isOldEngine in lib/platform.ts) ──────
+   Blur, shadows and decorative animations cost each frame on a 2019 TV and make the
+   remote feel laggy. The picture stays the same, just without the extras. */
+html.lite *,
+html.lite *::before,
+html.lite *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition-duration: 0s !important;
+}
+html.lite .animate-shimmer,
+html.lite .animate-cardIn,
+html.lite .animate-pageIn,
+html.lite .animate-fadeUp,
+html.lite .animate-fadeIn,
+html.lite .animate-float,
+html.lite .jl-anim * {
+  animation: none !important;
+}
+html.lite .shadow-card,
+html.lite .shadow-2xl,
+html.lite .shadow-lg {
+  box-shadow: none !important;
+}
+/* Chrome < 83 can't lay out a <button> as a grid → icons inside sat in a corner.
+   Same centring with flexbox, which those engines do support on buttons. */
+html.lite button.grid.place-items-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* Old TVs: a box with a fixed shape (aspect-video …) that also centres its content with grid gets its
+   height from an empty spacer, and in a grid that spacer became an extra row above the logo.
+   Same look with plain positioning: the box keeps its shape, the content sits in the middle. */
+html.lite .grid.place-items-center[class*='aspect-'] {
+  display: block;
+  position: relative;
+}
+html.lite .grid.place-items-center[class*='aspect-'] > * {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  -webkit-transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%);
+}
