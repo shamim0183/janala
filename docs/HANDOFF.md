@@ -16,6 +16,11 @@ Read this first in a new Claude chat.
 - Stricter IMDb matching; site guides for Stremio, Mac, iPhone, Samsung/LG
 
 ## Next
-1. Live TV on the home ISP: channels list but don't play in the browser — find out why (format? .ts/UDP? expiring tokens?) and fix; then they reach the Stremio live TV catalog.
+1. Live TV on the home ISP — fixed in code, needs a real test on the home PC/phone:
+   - The panel (10.99.99.99) is fine: /api/channels works, streams are normal HLS (H.264/AAC, CORS *), session lasts ~3 h and is required (403 without it).
+   - Cause: Live page listed channels from every saved server, also ones unreachable on this network (other ISP), and "first server wins" picked them → off air. Now only enabled + reachable servers, fastest first; on error: fresh session once → same channel on next server → off air.
+   - Autoplay blocked by TV/phone browsers → starts muted with a "tap for sound" button. Bangla-only channel names no longer collapse into one.
+   - Channel sharing no longer sends session links to the directory (core `hasPersonalToken`).
+   - Stremio live TV still open: the online addon can't use session links. Idea: Hub endpoint /live/<server>/<channel> that 302s to a fresh session URL, used by the local (this PC) addon.
 2. Samsung TV app: USB install is impossible (Samsung blocks .wgt over USB). Do a one-time Developer Mode network install with the user (need TV model), or recommend an Android TV stick.
 3. Retry official Stremio publish; watch stremio-addons.net review.

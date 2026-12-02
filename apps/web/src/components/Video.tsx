@@ -36,6 +36,8 @@ export interface VideoProps {
   onPlaying?: () => void;
   onState?: (playing: boolean) => void;
   onTracks?: (t: Tracks) => void;
+  /** the browser refused to autoplay with sound, so the video started muted */
+  onMuted?: () => void;
 }
 
 /** SRT / ASS → WebVTT, enough for normal dialogue subtitles. */
@@ -73,7 +75,7 @@ type NativeAudio = { length: number; [i: number]: { label: string; language: str
 
 /** <video> that plays files and HLS everywhere (hls.js where the browser can't). */
 export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Video(
-  { src, hls, startAt, autoPlay = true, className, style, rate = 1, poster, subs, autoSub, onError, onTime, onPlaying, onState, onTracks },
+  { src, hls, startAt, autoPlay = true, className, style, rate = 1, poster, subs, autoSub, onError, onTime, onPlaying, onState, onTracks, onMuted },
   outer,
 ) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -205,6 +207,15 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     let h: Hls | null = null;
     let cancelled = false;
     let started = false;
+    // a browser that blocks autoplay with sound (TV / phone browsers, a page opened without a click)
+    // would leave the picture frozen and later report "off air" → start muted instead and say so
+    const start = () =>
+      v.play().catch((e: unknown) => {
+        if (cancelled || (e as { name?: string })?.name !== 'NotAllowedError' || v.muted) return;
+        v.muted = true;
+        onMuted?.();
+        v.play().catch(() => {});
+      });
     const isHls = hls || /\.m3u8(\?|$)/i.test(src);
     if (isHls && !v.canPlayType('application/vnd.apple.mpegurl')) {
       // hls.js (~400 KB) is downloaded only the first time someone plays a stream
@@ -221,7 +232,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
           else onError?.(d.details);
         });
         for (const ev of [HlsCtor.Events.MANIFEST_PARSED, HlsCtor.Events.AUDIO_TRACKS_UPDATED, HlsCtor.Events.SUBTITLE_TRACKS_UPDATED, HlsCtor.Events.AUDIO_TRACK_SWITCHED]) h.on(ev, publish);
-        if (autoPlay) v.play().catch(() => {});
+        if (autoPlay) start();
       });
     } else {
       v.src = src;
@@ -247,7 +258,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     v.textTracks.addEventListener?.('change', enforce);
     const na = (v as unknown as { audioTracks?: EventTarget }).audioTracks;
     na?.addEventListener?.('addtrack', publish);
-    if (autoPlay) v.play().catch(() => {});
+    if (autoPlay) start();
     return () => {
       cancelled = true;
       clearTimeout(stall);

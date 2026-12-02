@@ -16,7 +16,7 @@ const bn = {
   scanning: 'নতুন মুভি খোঁজা হচ্ছে', language: 'ভাষা', share: 'আমার যোগ করা সার্ভার সবার সাথে শেয়ার করুন',
   shareSub: 'শুধু সার্ভারের ঠিকানা যায় — পাসওয়ার্ড/সেশন কখনো না।', hub: 'হাব (PC) ঠিকানা', introSound: 'শুরুর সাউন্ড', introSoundSub: 'অ্যাপ খোলার সময় জানালা খোলার শব্দ', extPlayer: 'সবসময় বাইরের প্লেয়ারে চালান',
   about: 'সম্পর্কে', disclaimer: 'জানালা নিজে কোনো ভিডিও রাখে না; এটি শুধু আপনার ISP-র সার্ভারগুলো সুন্দরভাবে দেখায়।',
-  allChannels: 'সব', offAir: 'এই চ্যানেলটি এখন বন্ধ আছে। অন্য চ্যানেল দেখুন।', needApp: 'এই ওয়েবসাইট থেকে সরাসরি BDIX সার্ভার খোলা যায় না', needAppSub: 'Android/TV অ্যাপ ইনস্টল করুন অথবা PC-তে Janala Hub চালান।',
+  allChannels: 'সব', tapSound: 'শব্দ চালু করতে চাপুন', offAir: 'এই চ্যানেলটি এখন বন্ধ আছে। অন্য চ্যানেল দেখুন।', needApp: 'এই ওয়েবসাইট থেকে সরাসরি BDIX সার্ভার খোলা যায় না', needAppSub: 'Android/TV অ্যাপ ইনস্টল করুন অথবা PC-তে Janala Hub চালান।',
   added: 'যোগ হয়েছে', partnerFound: 'টি পার্টনার সার্ভারও পাওয়া গেছে', newBadge: 'নতুন', serversOnline: 'টি সার্ভার চালু',
 };
 type Dict = typeof bn;
@@ -35,7 +35,7 @@ const en: Dict = {
   scanning: 'Looking for new titles', language: 'Language', share: 'Share servers I add with everyone',
   shareSub: 'Only the server address is shared — never passwords or sessions.', hub: 'Hub (PC) address', introSound: 'Intro sound', introSoundSub: 'The window-opening sound when the app starts', extPlayer: 'Always use external player',
   about: 'About', disclaimer: 'Janala stores no videos; it only shows the servers your ISP already provides.',
-  allChannels: 'All', offAir: 'This channel is off air right now. Try another one.', needApp: "This website can't open BDIX servers directly", needAppSub: 'Install the Android/TV app or run Janala Hub on a PC.',
+  allChannels: 'All', tapSound: 'Tap for sound', offAir: 'This channel is off air right now. Try another one.', needApp: "This website can't open BDIX servers directly", needAppSub: 'Install the Android/TV app or run Janala Hub on a PC.',
   added: 'Added', partnerFound: 'partner servers found too', newBadge: 'NEW', serversOnline: 'servers online',
 };
 

@@ -5,7 +5,7 @@
  * public servers only, only changes are uploaded, and off when "share servers" is off.
  * On a PC with the hub, the hub does this instead.
  */
-import { connectorFor, titleKey, type RawItem, type ServerEntry, type StreamSource, type Title } from '@janala/core';
+import { connectorFor, hasPersonalToken, titleKey, type RawItem, type ServerEntry, type StreamSource, type Title } from '@janala/core';
 import { db, onHub } from './db';
 import { httpClient } from './http';
 import { isAndroid } from './platform';
@@ -126,7 +126,8 @@ export async function shareChannels() {
     const chans = useStore.getState().channels;
     let sent = 0;
     for (const s of useStore.getState().servers.filter((x) => (x.kind === 'm3u' || x.kind === 'livetv') && x.reachable && !x.secret && x.enabled !== false)) {
-      const list = chans.filter((c) => c.serverId === s.id).map((c) => ({ name: c.name, logo: c.logo, category: c.category, url: c.url }));
+      // LiveTV panel links carry a personal session that expires in minutes → those stay on this device
+      const list = chans.filter((c) => c.serverId === s.id && !hasPersonalToken(c.url)).map((c) => ({ name: c.name, logo: c.logo, category: c.category, url: c.url }));
       if (!list.length) continue;
       const r = await fetch(`${base}/v1/channels`, {
         method: 'POST',

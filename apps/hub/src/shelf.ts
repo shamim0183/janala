@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { connectorFor, titleKey, type HttpClient, type RawItem, type ServerEntry, type StreamSource, type Title } from '../../../packages/core/src/index';
+import { connectorFor, hasPersonalToken, titleKey, type HttpClient, type RawItem, type ServerEntry, type StreamSource, type Title } from '../../../packages/core/src/index';
 import { loadLibrary } from './library';
 
 const DIRECTORY = process.env.JANALA_DIRECTORY_URL || 'https://janala-directory.janala-bd.workers.dev';
@@ -135,7 +135,9 @@ export async function shareShelf(libDir: string, http: HttpClient, log: (s: stri
       } catch {
         continue;
       }
-      if (!Array.isArray(list) || !list.length) continue;
+      // LiveTV panel links carry a personal session that expires in minutes → those stay on this PC
+      list = Array.isArray(list) ? list.filter((c) => typeof c?.url === 'string' && !hasPersonalToken(c.url)) : [];
+      if (!list.length) continue;
       const r = await fetch(`${DIRECTORY}/v1/channels`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

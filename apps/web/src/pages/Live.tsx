@@ -1,5 +1,5 @@
 import type { Channel } from '@janala/core';
-import { Maximize2, Radio } from 'lucide-react';
+import { Maximize2, Radio, VolumeX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Chip, Empty, F, Zone } from '../components/ui';
@@ -15,41 +15,75 @@ function ChannelLogo({ c }: { c: Channel }) {
   return <img src={c.logo} alt="" loading="lazy" onError={() => setBad(true)} className="max-h-[80%] max-w-[85%] object-contain" />;
 }
 
+/** "Jamuna TV HD", "JAMUNA TV" … → one key (Bangla letters kept, so Bangla-named channels don't all collapse into one) */
+const keyOf = (c: Channel) => c.name.toLowerCase().replace(/[^a-z0-9ঀ-৿]/g, '') || `${c.serverId}|${c.id}`;
+
 export function Live() {
   useLang();
   const nav = useNavigate();
   const all = useStore((s) => s.channels);
+  const servers = useStore((s) => s.servers);
   const [cat, setCat] = useState('all');
   const [cur, setCur] = useState<Channel | null>(null);
-  const [src, setSrc] = useState('');
+  // n changes on every attempt, so a retry with the same URL still restarts the player
+  const [play, setPlay] = useState<{ src: string; n: number } | null>(null);
   const [down, setDown] = useState(false);
-  const retried = useRef<string | null>(null);
+  const [muted, setMuted] = useState(false);
+  /** which copy of the channel is playing (alt = index among its servers) and whether we already asked for a fresh session */
+  const attempt = useRef({ key: '', alt: 0, again: false, n: 0 });
   const box = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement | null>(null);
 
-  // same channel on several servers → show once (first server wins)
-  const channels = useMemo(() => {
-    const seen = new Set<string>();
-    return all.filter((c) => {
-      const k = c.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-      return seen.has(k) ? false : (seen.add(k), true);
-    });
-  }, [all]);
+  // Only servers that are switched on AND answer on this network. Channels saved from a server that
+  // works somewhere else (office ISP, another area) are listed but can never play here.
+  const rank = useMemo(() => {
+    const m = new Map<string, number>();
+    servers
+      .filter((s) => s.enabled !== false && s.reachable !== false)
+      .sort((a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9))
+      .forEach((s, i) => m.set(s.id, i));
+    return m;
+  }, [servers]);
+  const serverName = (id: string) => servers.find((s) => s.id === id)?.name;
+
+  // same channel on several servers → shown once; the fastest server plays, the others are fallbacks
+  const groups = useMemo(() => {
+    const g = new Map<string, Channel[]>();
+    for (const c of all) {
+      if (!rank.has(c.serverId)) continue;
+      const k = keyOf(c);
+      const list = g.get(k);
+      if (list) list.push(c);
+      else g.set(k, [c]);
+    }
+    for (const list of g.values()) list.sort((a, b) => rank.get(a.serverId)! - rank.get(b.serverId)!);
+    return g;
+  }, [all, rank]);
+  const channels = useMemo(() => [...groups.values()].map((l) => l[0]), [groups]);
   const cats = useMemo(() => ['all', ...new Set(channels.map((c) => c.category).filter(Boolean) as string[])], [channels]);
   const list = cat === 'all' ? channels : channels.filter((c) => c.category === cat);
 
-  const tune = async (c: Channel, retry = false) => {
-    if (!retry) retried.current = null;
+  const tune = async (c: Channel, alt = 0, again = false) => {
+    const key = keyOf(c);
+    const pick = groups.get(key)?.[alt] ?? c;
+    const n = attempt.current.n + 1;
+    attempt.current = { key, alt, again, n };
     setDown(false);
-    setCur(c);
-    setSrc(await freshChannelUrl(c));
+    setMuted(false);
+    setCur(pick);
+    // session tokens on LiveTV panels last minutes → always ask the panel right before playing
+    const src = await freshChannelUrl(pick);
+    if (attempt.current.n !== n) return; // viewer already switched to something else
+    setPlay({ src, n });
   };
-  // a stream that fails gets ONE fresh-session retry, then we show "off air" (no endless loop)
+
+  // a stream that fails: once more with a fresh session, then the same channel on the next server, then "off air"
   const onStreamError = () => {
-    if (!cur) return;
-    if (retried.current !== cur.id) {
-      retried.current = cur.id;
-      tune(cur, true);
-    } else setDown(true);
+    const a = attempt.current;
+    if (!cur || keyOf(cur) !== a.key) return;
+    if (!a.again) return void tune(cur, a.alt, true);
+    if ((groups.get(a.key)?.length ?? 0) > a.alt + 1) return void tune(cur, a.alt + 1);
+    setDown(true);
   };
 
   useEffect(() => {
@@ -60,8 +94,8 @@ export function Live() {
   // remote CH+/CH- keys
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!cur) return;
-      const i = list.findIndex((c) => c.id === cur.id);
+      if (!cur || !list.length) return;
+      const i = list.findIndex((c) => keyOf(c) === keyOf(cur));
       if (e.keyCode === 427 || e.key === 'ChannelUp' || e.key === 'PageUp') tune(list[(i + 1) % list.length]);
       else if (e.keyCode === 428 || e.key === 'ChannelDown' || e.key === 'PageDown') tune(list[(i - 1 + list.length) % list.length]);
     };
@@ -75,7 +109,9 @@ export function Live() {
     <div className="px-4 pb-10 pt-5 md:px-12 md:pt-8">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div ref={box} className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10">
-          {src && !down && <Video key={src} src={src} hls className="h-full w-full object-contain" onError={onStreamError} />}
+          {play && !down && (
+            <Video key={play.n} ref={video} src={play.src} hls className="h-full w-full object-contain" onError={onStreamError} onMuted={() => setMuted(true)} onPlaying={() => setMuted(!!video.current?.muted)} />
+          )}
           {down && (
             <div className="absolute inset-0 grid place-items-center p-6 text-center text-white/70">
               <div>
@@ -84,9 +120,23 @@ export function Live() {
               </div>
             </div>
           )}
+          {muted && !down && (
+            <Button
+              variant="glass"
+              icon={<VolumeX className="h-5 w-5" />}
+              onPress={() => {
+                if (video.current) video.current.muted = false;
+                setMuted(false);
+              }}
+              className="absolute bottom-3 left-3"
+            >
+              {t('tapSound')}
+            </Button>
+          )}
           {cur && (
             <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-sm font-semibold backdrop-blur">
               <span className="h-2 w-2 animate-pulse rounded-full bg-brand" /> LIVE · {cur.name}
+              {serverName(cur.serverId) && <span className="font-normal text-white/50">· {serverName(cur.serverId)}</span>}
             </div>
           )}
         </div>
@@ -112,7 +162,7 @@ export function Live() {
           <F
             key={c.serverId + c.id}
             onPress={() => tune(c)}
-            className={`group flex flex-col items-center gap-2 rounded-2xl p-3 transition-transform duration-200 hover:-translate-y-1 ${cur?.id === c.id ? 'bg-white/15 ring-2 ring-brand' : 'bg-white/5 hover:bg-white/10'} [&.is-focused]:scale-105 [&.is-focused]:bg-white [&.is-focused]:text-black`}
+            className={`group flex flex-col items-center gap-2 rounded-2xl p-3 transition-transform duration-200 hover:-translate-y-1 ${cur && keyOf(cur) === keyOf(c) ? 'bg-white/15 ring-2 ring-brand' : 'bg-white/5 hover:bg-white/10'} [&.is-focused]:scale-105 [&.is-focused]:bg-white [&.is-focused]:text-black`}
           >
             <div className="grid aspect-video w-full place-items-center overflow-hidden rounded-xl bg-white">
               <ChannelLogo c={c} />

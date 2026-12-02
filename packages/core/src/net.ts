@@ -14,6 +14,19 @@ export function stripSecrets(raw: string): string {
   return u.toString();
 }
 
+/**
+ * Does this link carry something personal or short-lived (session, token, signature, expiry)?
+ * Such links stop working within minutes and must never be shared (same rule as the directory).
+ */
+export function hasPersonalToken(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return !!u.username || !!u.password || /token|sess|auth|key|exp|sig/i.test(u.search);
+  } catch {
+    return true;
+  }
+}
+
 /** Read a personal session token out of a pasted URL (ICC style ?session=...). */
 export function extractSession(raw: string): string | undefined {
   try {
