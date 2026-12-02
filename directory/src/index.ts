@@ -10,6 +10,7 @@
 import { isAllowedServerUrl, isPrivateIPv4, netPolicy, normalizeUrl, serverIdFor, stripSecrets } from '../../packages/core/src/net';
 import { manifest, parseExtra, parseId, stremioId, toMeta, toStreams } from '../../packages/core/src/stremio';
 import type { Title } from '../../packages/core/src/catalog';
+import { titleKey } from '../../packages/core/src/parse';
 import type { StreamSource } from '../../packages/core/src/stremio';
 
 interface Env {
@@ -500,15 +501,43 @@ const rowToTitle = (r: TitleRow): Title => ({
 // servers that are known NOT to work from this ISP (tried, never succeeded)
 const BLOCKED = `SELECT server_id FROM reach WHERE asn = ?1 AND ok = 0 AND fail > 0`;
 
+/** tt1234567[:s:e] → Janala title key: by stored IMDb id, else by Cinemeta's name + year */
+async function imdbToKey(env: Env, id: string, type: string): Promise<{ key: string; season?: number; episode?: number } | null> {
+  const m = /^(tt\d+)(?::(\d+):(\d+))?$/.exec(id);
+  if (!m) return null;
+  const [, tt, s, e] = m;
+  const ep = s ? { season: Number(s), episode: Number(e) } : {};
+  const hit = await env.DB.prepare("SELECT key FROM addon_titles WHERE type = ?1 AND json_extract(meta, '$.imdbId') = ?2 LIMIT 1").bind(type, tt).first<{ key: string }>();
+  if (hit) return { key: hit.key, ...ep };
+  try {
+    const r = await fetch(`https://v3-cinemeta.strem.io/meta/${type}/${tt}.json`, { cf: { cacheTtl: 86400, cacheEverything: true } } as RequestInit);
+    const meta = ((await r.json()) as { meta?: { name?: string; releaseInfo?: string; year?: string } }).meta;
+    if (!meta?.name) return null;
+    const y = Number(/\d{4}/.exec(meta.releaseInfo ?? meta.year ?? '')?.[0]) || undefined;
+    const keys = [titleKey(meta.name, y, type), ...(y ? [titleKey(meta.name, y - 1, type), titleKey(meta.name, y + 1, type)] : []), titleKey(meta.name, undefined, type)];
+    const q = await env.DB.prepare(`SELECT key FROM addon_titles WHERE key IN (${keys.map(() => '?').join(',')})`).bind(...keys).all<{ key: string }>();
+    const found = keys.find((k) => q.results?.some((x) => x.key === k));
+    return found ? { key: found, ...ep } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function stremioOnline(req: Request, env: Env, path: string) {
   const { asn } = cf(req);
-  const man = manifest({
+  const man0 = manifest({
     id: 'net.janala.bdix',
-    version: '1.1.0',
+    version: '1.2.0',
     name: 'জানালা · BDIX',
     description: 'বাংলাদেশের BDIX FTP সার্ভারের নতুন মুভি ও সিরিজ — আপনার ISP-তে যেগুলো চলে। Movies & series from Bangladesh BDIX FTP servers that work on your ISP. Shared by Janala users.',
     logo: 'https://janala.janala-bd.workers.dev/icon.svg',
   });
+  // streams also for IMDb ids (tt…): Janala links show up on any movie/series page in Stremio
+  const man = {
+    ...man0,
+    idPrefixes: ['janala:', 'tt'],
+    resources: ['catalog', { name: 'meta', types: ['movie', 'series'], idPrefixes: ['janala:'] }, { name: 'stream', types: ['movie', 'series'], idPrefixes: ['janala:', 'tt'] }],
+  };
   const headers = { 'Cache-Control': 'private, max-age=300' };
   if (path === '/manifest.json') return json(man, 200, { 'Cache-Control': 'public, max-age=3600' });
   const m = /^\/(catalog|meta|stream)\/(movie|series)\/([^/]+?)(?:\/([^/]+))?\.json$/.exec(path);
@@ -537,7 +566,7 @@ async function stremioOnline(req: Request, env: Env, path: string) {
     return json({ metas: (rows.results ?? []).map((r) => toMeta(rowToTitle(r))) }, 200, headers);
   }
 
-  const p = parseId(id);
+  const p = /^tt\d+/.test(id) && resource === 'stream' ? await imdbToKey(env, id, type) : parseId(id);
   if (!p) return json(resource === 'meta' ? { meta: null } : { streams: [] });
   const row = await env.DB.prepare('SELECT * FROM addon_titles WHERE key = ?').bind(p.key).first<TitleRow>();
   if (!row) return json(resource === 'meta' ? { meta: null } : { streams: [] });
