@@ -11,7 +11,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { lookup } from 'node:dns/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { HUB_LEVEL, installedWeb, updateWeb } from './updater';
 import { homedir, networkInterfaces } from 'node:os';
@@ -177,6 +177,57 @@ async function probeMany(req: IncomingMessage, res: ServerResponse) {
   res.end();
 }
 
+/**
+ * Shared library: servers, catalog, "continue watching" … live on the PC, so every browser,
+ * phone and TV that opens this hub sees the same Janala.
+ */
+const LIB = process.env.JANALA_LIBRARY_DIR || join(process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Janala') : join(homedir(), '.janala'), 'library');
+const keyFile = (key: string) => (/^[a-zA-Z0-9:._-]{1,120}$/.test(key) ? join(LIB, key.replace(/:/g, '~') + '.json') : null);
+
+function readBig(req: IncomingMessage, limit: number): Promise<Buffer> {
+  return new Promise((ok, fail) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > limit) {
+        fail(new Error('Too large'));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on('end', () => ok(Buffer.concat(chunks)));
+    req.on('error', fail);
+  });
+}
+
+async function storeApi(req: IncomingMessage, res: ServerResponse, key: string) {
+  const file = keyFile(decodeURIComponent(key));
+  if (!file) return send(res, 400, 'bad key');
+  if (req.method === 'GET') {
+    try {
+      const data = await readFile(file);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(data);
+    } catch {
+      return send(res, 404, 'null', 'application/json');
+    }
+  }
+  if (req.method === 'PUT') {
+    const body = await readBig(req, 64 * 1024 * 1024);
+    JSON.parse(body.toString('utf8')); // must be valid JSON
+    mkdirSync(LIB, { recursive: true });
+    const tmp = file + '.tmp';
+    writeFileSync(tmp, body);
+    renameSync(tmp, file);
+    return send(res, 204, '');
+  }
+  if (req.method === 'DELETE') {
+    rmSync(file, { force: true });
+    return send(res, 204, '');
+  }
+  send(res, 405, 'Method not allowed');
+}
+
 async function findFile(urlPath: string): Promise<string | null> {
   for (const root of webDirs) {
     const file = normalize(join(root, urlPath));
@@ -216,6 +267,15 @@ const server = createServer(async (req, res) => {
   try {
     if (req.method === 'POST' && req.url === '/proxy') return await proxy(req, res);
     if (req.method === 'POST' && req.url === '/probe') return await probeMany(req, res);
+    if (req.url?.startsWith('/store/')) return await storeApi(req, res, req.url.slice(7));
+    if (req.method === 'POST' && req.url === '/hub-quit') {
+      // a newer Janala on this PC asks the older one to step aside (loopback only)
+      const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+      if (ip !== '127.0.0.1' && ip !== '::1') return send(res, 403, 'no');
+      send(res, 200, 'bye');
+      setTimeout(() => process.exit(0), 300);
+      return;
+    }
     if (req.method === 'GET' && req.url === '/hub-info') return send(res, 200, JSON.stringify({ hub: true, lan: lanAddresses(), port: PORT, level: HUB_LEVEL, webVersion }), 'application/json');
     if (req.method === 'GET' || req.method === 'HEAD') return await serveStatic(req, res);
     send(res, 405, 'Method not allowed');
@@ -244,7 +304,7 @@ function openBrowser(url: string) {
     const profile = join(process.env.LOCALAPPDATA ?? join(homedir(), '.janala'), process.env.LOCALAPPDATA ? 'Janala/browser' : 'browser');
     const child = spawn(
       browser,
-      [`--app=${url}`, `--user-data-dir=${profile}`, '--enable-blink-features=AudioVideoTracks', '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check', '--start-maximized'],
+      [`--app=${url}`, `--user-data-dir=${profile}`, '--enable-blink-features=AudioVideoTracks', '--test-type', '--disable-features=Translate,TranslateUI', '--disable-translate', '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check', '--start-maximized'],
       { detached: true, stdio: 'ignore' },
     );
     child.on('error', () => openDefault(url));
@@ -269,12 +329,24 @@ function fatal(msg: string) {
 }
 process.on('uncaughtException', (e) => fatal('Janala Hub stopped: ' + (e instanceof Error ? e.message : String(e))));
 
+let takeover = false;
 server.on('error', async (e: NodeJS.ErrnoException) => {
   if (e.code === 'EADDRINUSE') {
-    // Already running (e.g. double-clicked twice) → just open it
     try {
       const r = await fetch(`http://127.0.0.1:${PORT}/hub-info`);
       if (r.ok) {
+        const info = (await r.json()) as { level?: number };
+        if ((info.level ?? 1) < HUB_LEVEL && !takeover) {
+          // an older Janala is running → ask it to close and start this one instead
+          takeover = true;
+          await fetch(`http://127.0.0.1:${PORT}/hub-quit`, { method: 'POST' }).catch(() => {});
+          await new Promise((ok) => setTimeout(ok, 1200));
+          server.listen(PORT, '0.0.0.0');
+          return;
+        }
+        if ((info.level ?? 1) < HUB_LEVEL) {
+          return fatal('An older Janala is still running. Close its black window (or end "Janala" in Task Manager) and start Janala again.');
+        }
         console.log(`\n  Janala is already running → opening http://localhost:${PORT}\n`);
         openBrowser(`http://localhost:${PORT}`);
         setTimeout(() => process.exit(0), 1500);
