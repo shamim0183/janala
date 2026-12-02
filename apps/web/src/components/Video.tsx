@@ -57,6 +57,14 @@ export function toVtt(text: string): string {
   return 'WEBVTT\n\n' + t.replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, '$1.$2');
 }
 
+const LANG_NAMES: Record<string, string> = { hin: 'हिन्दी', hi: 'हिन्दी', ben: 'বাংলা', bn: 'বাংলা', eng: 'English', en: 'English', tam: 'Tamil', tel: 'Telugu', mal: 'Malayalam', kan: 'Kannada', urd: 'Urdu', jpn: 'Japanese', kor: 'Korean', spa: 'Spanish' };
+/** "SoundHandler" / "" labels from MP4 → the language name */
+function niceAudio(label: string, lang: string, i: number) {
+  const named = LANG_NAMES[(lang || '').toLowerCase()];
+  if (label && !/^(soundhandler|sound media handler|audio|stereo|und|)$/i.test(label.trim())) return named && !label.includes(named) ? `${label} (${named})` : label;
+  return named ?? `Audio ${i + 1}`;
+}
+
 type NativeAudio = { length: number; [i: number]: { label: string; language: string; enabled: boolean } };
 
 /** <video> that plays files and HLS everywhere (hls.js where the browser can't). */
@@ -71,23 +79,39 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
   useImperativeHandle(outer, () => ref.current!, []);
   const added = useRef(new Set<string>());
   const autoDone = useRef(false);
+  /** the ONE text track that may be visible (null = none). Enforced on every change. */
+  const chosen = useRef<TextTrack | null>(null);
+  const enforcing = useRef(false);
+  const enforce = () => {
+    const v = ref.current;
+    if (!v || enforcing.current) return;
+    enforcing.current = true;
+    for (const t of Array.from(v.textTracks)) {
+      if (t.kind !== 'subtitles' && t.kind !== 'captions') continue;
+      const want = t === chosen.current ? 'showing' : 'disabled';
+      if (t.mode !== want) t.mode = want;
+    }
+    enforcing.current = false;
+  };
   const auto = useRef(autoSub);
   auto.current = autoSub;
 
   /** switch a subtitle on by itself once, following the viewer's language preference */
   const autoPick = () => {
     const v = ref.current;
-    if (!v || autoDone.current || !auto.current?.length) return;
+    if (!v || autoDone.current) return;
+    if (!auto.current?.length) return enforce();
     const tracks = Array.from(v.textTracks);
-    if (tracks.some((t) => t.mode === 'showing')) return (autoDone.current = true), undefined;
     for (const lang of auto.current) {
       const t = tracks.find((x) => x.language === lang);
       if (t) {
-        t.mode = 'showing';
-        autoDone.current = true;
-        return;
+        chosen.current = t;
+        // a better choice (earlier in the preference list) may still be loading — only lock in the first language
+        if (lang === auto.current[0]) autoDone.current = true;
+        break;
       }
     }
+    enforce();
   };
 
   /** fetch .srt/.vtt (no CORS needed: goes through the app) and add it as a track */
@@ -105,7 +129,6 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
           if (s.lang) tr.srclang = s.lang;
           tr.src = URL.createObjectURL(new Blob([toVtt(r.text)], { type: 'text/vtt' }));
           v.appendChild(tr);
-          tr.track.mode = 'disabled';
           setTimeout(() => {
             autoPick();
             publish();
@@ -125,7 +148,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     if (h && h.audioTracks.length > 1) h.audioTracks.forEach((a, i) => audio.push({ id: 'h' + i, label: a.name || a.lang || `Audio ${i + 1}`, on: h.audioTrack === i }));
     const na = (v as unknown as { audioTracks?: NativeAudio }).audioTracks;
     if (!audio.length && na && na.length > 1)
-      for (let i = 0; i < na.length; i++) audio.push({ id: 'n' + i, label: na[i].label || na[i].language || `Audio ${i + 1}`, on: na[i].enabled });
+      for (let i = 0; i < na.length; i++) audio.push({ id: 'n' + i, label: niceAudio(na[i].label, na[i].language, i), on: na[i].enabled });
 
     const subsList: Track[] = [];
     if (h) h.subtitleTracks.forEach((s, i) => subsList.push({ id: 'h' + i, label: s.name || s.lang || `Subtitle ${i + 1}`, on: h.subtitleTrack === i && h.subtitleDisplay }));
@@ -146,9 +169,9 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
           h.subtitleTrack = id[0] === 'h' ? Number(id.slice(1)) : -1;
           h.subtitleDisplay = id[0] === 'h';
         }
-        Array.from(v.textTracks).forEach((tt, i) => {
-          if (tt.kind === 'subtitles' || tt.kind === 'captions') tt.mode = 't' + i === id ? 'showing' : id[0] === 'h' ? tt.mode : 'disabled';
-        });
+        chosen.current = id[0] === 't' ? v.textTracks[Number(id.slice(1))] ?? null : null;
+        autoDone.current = true;
+        enforce();
         setTimeout(publish, 50);
       },
       addSubFile(name, text) {
@@ -159,9 +182,10 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
         v.appendChild(tr);
         const idx = v.textTracks.length - 1;
         setTimeout(() => {
-          Array.from(v.textTracks).forEach((tt, i) => (tt.mode = i === idx ? 'showing' : 'disabled'));
+          chosen.current = v.textTracks[idx] ?? null;
           if (hlsRef.current) hlsRef.current.subtitleDisplay = false;
           autoDone.current = true;
+          enforce();
           publish();
         }, 30);
       },
@@ -208,7 +232,12 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     }, 20000);
     v.addEventListener('loadedmetadata', onMeta);
     v.addEventListener('error', onErr);
-    v.textTracks.addEventListener?.('addtrack', publish);
+    const onTT = () => {
+      enforce();
+      publish();
+    };
+    v.textTracks.addEventListener?.('addtrack', onTT);
+    v.textTracks.addEventListener?.('change', enforce);
     const na = (v as unknown as { audioTracks?: EventTarget }).audioTracks;
     na?.addEventListener?.('addtrack', publish);
     if (autoPlay) v.play().catch(() => {});
@@ -217,13 +246,15 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
       clearTimeout(stall);
       v.removeEventListener('loadedmetadata', onMeta);
       v.removeEventListener('error', onErr);
-      v.textTracks.removeEventListener?.('addtrack', publish);
+      v.textTracks.removeEventListener?.('addtrack', onTT);
+      v.textTracks.removeEventListener?.('change', enforce);
       na?.removeEventListener?.('addtrack', publish);
       h?.destroy();
       hlsRef.current = null;
       v.querySelectorAll('track').forEach((t) => t.remove());
       added.current.clear();
       autoDone.current = false;
+      chosen.current = null;
       v.removeAttribute('src');
       v.load();
     };

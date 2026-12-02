@@ -14,9 +14,9 @@ import { lookup } from 'node:dns/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { HUB_LEVEL, installedWeb, updateWeb } from './updater';
-import { networkInterfaces } from 'node:os';
+import { homedir, networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
-import { exec } from 'node:child_process';
+import { exec, spawn } from 'node:child_process';
 import { isAllowedServerUrl, isForbiddenHost, isPrivateIPv4, netPolicy } from '../../../packages/core/src/net';
 
 // development only: lets the Hub reach the local mock servers on 127.0.0.1
@@ -224,8 +224,37 @@ const server = createServer(async (req, res) => {
   }
 });
 
+/**
+ * Open Janala in its own app window (Edge / Chrome) with audio-track switching turned on
+ * (Chromium hides it behind a flag) and autoplay allowed. Falls back to the default browser.
+ */
+function findChromium(): string | null {
+  const pf = [process.env['PROGRAMFILES(X86)'], process.env.PROGRAMFILES, process.env.LOCALAPPDATA].filter(Boolean) as string[];
+  const win = pf.flatMap((d) => [join(d, 'Microsoft/Edge/Application/msedge.exe'), join(d, 'Google/Chrome/Application/chrome.exe'), join(d, 'BraveSoftware/Brave-Browser/Application/brave.exe')]);
+  const mac = ['/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
+  const lin = ['/usr/bin/microsoft-edge', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+  const list = process.platform === 'win32' ? win : process.platform === 'darwin' ? mac : lin;
+  return list.find((f) => existsSync(f)) ?? null;
+}
+
 function openBrowser(url: string) {
   if (process.env.NO_OPEN) return;
+  const browser = process.env.JANALA_DEFAULT_BROWSER ? null : findChromium();
+  if (browser) {
+    const profile = join(process.env.LOCALAPPDATA ?? join(homedir(), '.janala'), process.env.LOCALAPPDATA ? 'Janala/browser' : 'browser');
+    const child = spawn(
+      browser,
+      [`--app=${url}`, `--user-data-dir=${profile}`, '--enable-blink-features=AudioVideoTracks', '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check', '--start-maximized'],
+      { detached: true, stdio: 'ignore' },
+    );
+    child.on('error', () => openDefault(url));
+    child.unref();
+    return;
+  }
+  openDefault(url);
+}
+
+function openDefault(url: string) {
   const cmd = process.platform === 'win32' ? `cmd /c start "" "${url}"` : process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`;
   exec(cmd);
 }

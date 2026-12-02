@@ -114,7 +114,7 @@ export function Player() {
   }, [pb?.imdbId, pb?.season, pb?.episode]);
   const allSubs = useMemo(() => [...(file?.subs ?? []).map((x) => ({ ...x, lang: langOf(x.label) })), ...online], [file, online]);
   const subPref = settings.get().subLang;
-  const autoSub = subPref === 'off' ? [] : subPref === 'auto' ? ['ben', 'eng'] : [subPref];
+  const autoSub = subPref === 'off' ? [] : subPref === 'auto' ? ['eng', 'ben'] : [subPref, ...(subPref === 'eng' ? [] : ['eng'])];
   const clickTimer = useRef<number>();
   const [full, setFull] = useState(false);
   const [flash, setFlash] = useState<{ id: number; playing: boolean } | null>(null);

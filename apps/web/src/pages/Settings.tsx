@@ -3,6 +3,7 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button, Chip, F, Zone } from '../components/ui';
 import { t, useLang } from '../lib/i18n';
 import { isAndroid } from '../lib/platform';
+import { APP_VERSION } from '../lib/version';
 import { settings } from '../lib/settings';
 
 function Toggle({ on, onPress, label, sub }: { on: boolean; onPress: () => void; label: string; sub?: string }) {
@@ -40,6 +41,30 @@ export function SettingsPage() {
             English
           </Chip>
         </div>
+      </Card>
+      <Card>
+        <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('subtitleSetting')}</h3>
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ['eng', 'English'],
+              ['ben', 'বাংলা'],
+              ['hin', 'हिन्दी'],
+              ['off', t('off')],
+            ] as const
+          ).map(([v, label]) => (
+            <Chip key={v} active={(s.subLang === 'auto' ? 'eng' : s.subLang) === v} onPress={() => settings.set({ subLang: v })}>
+              {label}
+            </Chip>
+          ))}
+        </div>
+        <p className="text-sm text-white/50">{t('subtitleSettingSub')}</p>
+      </Card>
+      <Card>
+        <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('appVersion')}</h3>
+        <p className="text-white/70">
+          {APP_VERSION} · {t('autoUpdates')}
+        </p>
       </Card>
       <Card>
         <Toggle on={s.shareServers} onPress={() => settings.set({ shareServers: !s.shareServers })} label={t('share')} sub={t('shareSub')} />

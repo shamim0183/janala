@@ -154,7 +154,7 @@ async def main():
 
         # ── H. settings + persistence ────────────────────────────────
         await pg.goto(BASE + '#/settings'); await pg.wait_for_timeout(600)
-        await pg.locator('button', has_text='English').click(); await pg.wait_for_timeout(600)
+        await pg.locator('button', has_text='English').first.click(); await pg.wait_for_timeout(600)
         nav = await pg.locator('nav').first.inner_text()
         await pg.goto(BASE + '#/'); await pg.wait_for_timeout(800)
         rows_en = await pg.locator('section.row-section h2').all_inner_texts()
