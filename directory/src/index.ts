@@ -667,7 +667,7 @@ async function stremioOnline(req: Request, env: Env, path: string) {
     id: 'net.janala.bdix',
     version: '1.3.0',
     name: 'জানালা · BDIX',
-    description: 'বাংলাদেশের BDIX FTP সার্ভারের নতুন মুভি, সিরিজ ও লাইভ টিভি — আপনার ISP-তে যেগুলো চলে। Movies, series & live TV from Bangladesh BDIX servers that work on your ISP. Shared by Janala users.',
+    description: 'বাংলাদেশের BDIX FTP সার্ভারের নতুন মুভি ও সিরিজ — আপনার ISP-তে যেগুলো চলে। Movies & series from Bangladesh BDIX FTP servers that work on your ISP. Shared by Janala users.',
     logo: 'https://janala.janala-bd.workers.dev/icon.svg',
   });
   // streams also for IMDb ids (tt…): Janala links show up on any movie/series page in Stremio
@@ -686,7 +686,14 @@ async function stremioOnline(req: Request, env: Env, path: string) {
     ],
   };
   const headers = { 'Cache-Control': 'private, max-age=300' };
-  if (path === '/manifest.json') return json(man, 200, { 'Cache-Control': 'public, max-age=300' });
+  if (path === '/manifest.json') {
+    // the live TV catalog only appears once Janala users have shared some channels
+    const hasTv = await env.DB.prepare('SELECT 1 FROM addon_channels LIMIT 1').first().catch(() => null);
+    const out = hasTv
+      ? { ...man, description: 'বাংলাদেশের BDIX সার্ভারের নতুন মুভি, সিরিজ ও লাইভ টিভি — আপনার ISP-তে যেগুলো চলে। Movies, series & live TV from Bangladesh BDIX servers that work on your ISP. Shared by Janala users.' }
+      : { ...man, catalogs: man.catalogs.filter((c) => c.type !== 'tv') };
+    return json(out, 200, { 'Cache-Control': 'public, max-age=300' });
+  }
   const m = /^\/(catalog|meta|stream)\/(movie|series|tv)\/([^/]+?)(?:\/([^/]+))?\.json$/.exec(path);
   if (!m) return err(404, 'Not found');
   const [, resource, type, rawId, rawExtra] = m;
