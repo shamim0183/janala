@@ -156,7 +156,7 @@ export function TitlePage() {
                     className="flex w-full items-center gap-3 rounded-xl bg-white/5 px-4 py-3 text-left hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black"
                   >
                     <Play className="h-4 w-4 shrink-0" />
-                    <span className="flex-1 truncate text-sm">{f.format === 'web' ? t('openSite') : f.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm">{f.format === 'web' ? t('openSite') : f.name}</span>
                     <span className="shrink-0 text-xs opacity-60">{[f.quality, fmtSize(f.size)].filter(Boolean).join(' · ')}</span>
                   </F>
                 ))}
@@ -187,7 +187,7 @@ export function TitlePage() {
                           className="relative flex items-center gap-3 overflow-hidden rounded-xl bg-white/5 px-4 py-3 text-left hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black"
                         >
                           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-black/40 text-sm font-bold">{e.episode}</span>
-                          <span className="flex-1 truncate text-sm">
+                          <span className="min-w-0 flex-1 truncate text-sm">
                             {t('episode')} {e.episode}
                             {e.title && norm(e.title) !== norm(title.title) && !/^(episode|ep)\s*\d+$/i.test(e.title) ? <span className="opacity-60"> · {e.title}</span> : null}
                           </span>

@@ -19,10 +19,10 @@ export function Onboarding() {
   const disc = useStore((s) => s.discovery);
 
   return (
-    <div className="relative grid min-h-screen place-items-center overflow-hidden px-5 py-10">
+    <div className="relative grid min-h-screen grid-cols-[minmax(0,1fr)] place-items-center overflow-x-hidden px-4 py-10 sm:px-5">
       <div className="pointer-events-none absolute -left-60 -top-60 h-[45rem] w-[45rem] bg-[radial-gradient(circle,rgba(0,168,107,.28),transparent_65%)]" />
       <div className="pointer-events-none absolute -bottom-60 -right-60 h-[45rem] w-[45rem] bg-[radial-gradient(circle,rgba(229,9,20,.25),transparent_65%)]" />
-      <Zone className="relative w-full max-w-xl animate-fadeUp">
+      <Zone className="relative w-full min-w-0 max-w-xl animate-fadeUp">
         {step === 0 ? <AnimatedLogo size={120} /> : <Logo />}
         {step === 0 ? (
           <>
@@ -47,7 +47,7 @@ export function Onboarding() {
               {servers.map((s) => (
                 <div key={s.id} className="flex items-center gap-3 rounded-xl bg-white/5 px-4 py-3 animate-fadeUp">
                   {s.reachable === undefined ? <Spinner className="h-5 w-5" /> : s.reachable ? <CheckCircle2 className="h-5 w-5 text-bd-green" /> : <CircleDashed className="h-5 w-5 text-white/30" />}
-                  <span className={`flex-1 truncate ${s.reachable === false ? 'text-white/40' : ''}`}>{s.name}</span>
+                  <span className={`min-w-0 flex-1 truncate ${s.reachable === false ? 'text-white/40' : ''}`}>{s.name}</span>
                   {s.reachable && <span className="text-xs text-white/50">{s.latencyMs} ms</span>}
                 </div>
               ))}
@@ -58,7 +58,7 @@ export function Onboarding() {
               <AddServerBox compact />
             </div>
             <div className="mt-8 flex gap-3">
-              <Button autoFocus className="flex-1 py-4 text-lg" onPress={() => settings.set({ onboarded: true })}>
+              <Button autoFocus className="min-w-0 flex-1 whitespace-normal py-4 text-base sm:text-lg" onPress={() => settings.set({ onboarded: true })}>
                 {ok.length ? `${t('start')} · ${ok.length} ${t('serversOnline')}` : t('start')}
               </Button>
             </div>
