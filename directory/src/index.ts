@@ -121,7 +121,48 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS addon_streams_server ON addon_streams(server_id)`,
   `CREATE TABLE IF NOT EXISTS addon_channels ( server_id TEXT NOT NULL, slug TEXT NOT NULL, name TEXT NOT NULL, logo TEXT, grp TEXT, url TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (server_id, slug) )`,
   `CREATE INDEX IF NOT EXISTS addon_channels_slug ON addon_channels(slug)`,
+  `CREATE TABLE IF NOT EXISTS resp_cache ( key TEXT PRIMARY KEY, body TEXT NOT NULL, expires INTEGER NOT NULL )`,
 ];
+
+// ── Response cache ──────────────────────────────────────────────────────────────
+// D1's free tier allows 5M row reads a day. One catalog page scans the whole titles table
+// (thousands of rows), and every app start / Stremio home asks for dozens of them, so the
+// quota ran out and every catalog failed. Now a finished answer is kept (memory, then one
+// D1 row) and re-built at most once per TTL: a hit costs 1 row read instead of thousands.
+const memCache = new Map<string, { body: string; exp: number }>();
+async function cachedJson(env: Env, key: string, ttlSec: number, make: () => Promise<unknown>, headers: Record<string, string> = {}): Promise<Response> {
+  const send = (body: string) => new Response(body, { headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...SEC, ...headers } });
+  const now = Date.now();
+  const m = memCache.get(key);
+  if (m && m.exp > now) return send(m.body);
+  let row: { body: string; expires: number } | null = null;
+  try {
+    row = await env.DB.prepare('SELECT body, expires FROM resp_cache WHERE key = ?').bind(key).first<{ body: string; expires: number }>();
+  } catch {
+    /* quota used up: fall through, an older copy in memory may still answer */
+  }
+  const keep = (body: string, exp: number) => {
+    if (memCache.size > 3000) for (const [k, v] of memCache) if (v.exp < now) memCache.delete(k);
+    if (memCache.size > 3000) memCache.clear();
+    memCache.set(key, { body, exp });
+  };
+  if (row && row.expires > now) {
+    keep(row.body, row.expires);
+    return send(row.body);
+  }
+  try {
+    const body = JSON.stringify(await make());
+    const exp = now + ttlSec * 1000;
+    keep(body, exp);
+    await env.DB.prepare('INSERT OR REPLACE INTO resp_cache (key, body, expires) VALUES (?, ?, ?)').bind(key, body, exp).run().catch(() => {});
+    return send(body);
+  } catch (e) {
+    // database refused (e.g. daily limit): an expired copy is far better than an empty app
+    const old = row?.body ?? m?.body;
+    if (old) return send(old);
+    throw e;
+  }
+}
 // The tables already exist in production; this only matters on a fresh database. If it fails (e.g. the
 // D1 free tier's daily write limit is used up, which also refuses this batch) reads must keep working,
 // so a failure never blocks the request — it's retried a minute later.
@@ -138,7 +179,10 @@ function ensureSchema(env: Env) {
 
 // ── handlers ─────────────────────────────────────────────────────────────────
 
-async function listServers(env: Env) {
+// every app start asks for this: built at most once per 10 minutes
+const listServers = (env: Env) => cachedJson(env, 'servers', 600, () => buildServers(env), { 'Cache-Control': 'public, max-age=300' });
+
+async function buildServers(env: Env) {
   const rows = await env.DB.prepare(
     `SELECT s.id, s.url, s.kind, s.name, s.roots, s.status, s.created_at,
             (SELECT json_group_array(json_object('asn', r.asn, 'isp', r.isp, 'ok', r.ok, 'fail', r.fail, 'lastOk', r.last_ok))
@@ -156,7 +200,7 @@ async function listServers(env: Env) {
     addedAt: r.created_at,
     reach: JSON.parse(r.reach || '[]'),
   }));
-  return json({ servers, updatedAt: Date.now() }, 200, { 'Cache-Control': 'public, max-age=300' });
+  return { servers, updatedAt: Date.now() };
 }
 
 async function addServer(req: Request, env: Env) {
@@ -737,13 +781,15 @@ async function liveTv(env: Env, asn: number, resource: string, id: string, rawEx
       where.push(`(${ors.join(' OR ')})`);
     }
     args.push(skip);
-    const rows = await env.DB.prepare(
-      `SELECT c.slug, MAX(c.name) AS name, MAX(c.logo) AS logo, MAX(c.grp) AS grp, COUNT(*) AS n FROM addon_channels c WHERE ${where.join(' AND ')}
-       GROUP BY c.slug ORDER BY (MAX(c.grp) LIKE '%bangla%' OR MAX(c.grp) LIKE '%bangladesh%') DESC, n DESC, name LIMIT 100 OFFSET ?${args.length}`,
-    )
-      .bind(...args)
-      .all<{ slug: string; name: string; logo: string | null; grp: string | null }>();
-    return json({ metas: (rows.results ?? []).map(toMeta) }, 200, headers);
+    return cachedJson(env, `tv:${asn}:${rawExtra ?? ''}`, extra.search ? 600 : 900, async () => {
+      const rows = await env.DB.prepare(
+        `SELECT c.slug, MAX(c.name) AS name, MAX(c.logo) AS logo, MAX(c.grp) AS grp, COUNT(*) AS n FROM addon_channels c WHERE ${where.join(' AND ')}
+         GROUP BY c.slug ORDER BY (MAX(c.grp) LIKE '%bangla%' OR MAX(c.grp) LIKE '%bangladesh%') DESC, n DESC, name LIMIT 100 OFFSET ?${args.length}`,
+      )
+        .bind(...args)
+        .all<{ slug: string; name: string; logo: string | null; grp: string | null }>();
+      return { metas: (rows.results ?? []).map(toMeta) };
+    }, headers);
   }
   const slug = id.startsWith('janalatv:') ? id.slice(9) : '';
   if (!slug) return json(resource === 'meta' ? { meta: null } : { streams: [] });
@@ -843,10 +889,12 @@ async function stremioOnline(req: Request, env: Env, path: string) {
     }
     const order = id === 'janala-trending' ? 't.hits DESC, t.added DESC' : 't.added DESC';
     args.push(skip);
-    const rows = await env.DB.prepare(`SELECT t.* FROM addon_titles t WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT 100 OFFSET ?${args.length}`)
-      .bind(...args)
-      .all<TitleRow>();
-    return json({ metas: (rows.results ?? []).map((r) => toMeta(rowToTitle(r))) }, 200, headers);
+    return cachedJson(env, `cat:${asn}:${type}:${id}:${rawExtra ?? ''}`, extra.search ? 900 : 1800, async () => {
+      const rows = await env.DB.prepare(`SELECT t.* FROM addon_titles t WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT 100 OFFSET ?${args.length}`)
+        .bind(...args)
+        .all<TitleRow>();
+      return { metas: (rows.results ?? []).map((r) => toMeta(rowToTitle(r))) };
+    }, headers);
   }
 
   const p = /^tt\d+/.test(id) && resource === 'stream' ? await imdbToKey(env, id, type) : parseId(id);
@@ -921,6 +969,7 @@ export default {
       env.DB.prepare('DELETE FROM rate WHERE reset < ?').bind(Math.floor(now / 1000)),
       env.DB.prepare('DELETE FROM pairs WHERE created < ?').bind(now - 3600_000),
       env.DB.prepare('DELETE FROM active WHERE day < ?').bind(new Date(now - 90 * 86400_000).toISOString().slice(0, 10)),
+      env.DB.prepare('DELETE FROM resp_cache WHERE expires < ?').bind(now - 2 * 86400_000),
     ]);
   },
 };
