@@ -38,9 +38,9 @@ class _DetailScreenState extends State<DetailScreen> {
     }
   }
 
-  List<Video> get eps => [...m.videos]..sort((a, b) => a.season != b.season ? a.season - b.season : a.episode - b.episode);
+  List<Episode> get eps => [...m.videos]..sort((a, b) => a.season != b.season ? a.season - b.season : a.episode - b.episode);
 
-  Future<PlayItem?> Function()? _nextFor(List<Video> all, int i) {
+  Future<PlayItem?> Function()? _nextFor(List<Episode> all, int i) {
     if (i + 1 >= all.length) return null;
     return () async {
       final v = all[i + 1];
@@ -62,7 +62,7 @@ class _DetailScreenState extends State<DetailScreen> {
     });
   }
 
-  Future<void> _playEp(List<Video> all, int i) async {
+  Future<void> _playEp(List<Episode> all, int i) async {
     if (busy) return;
     setState(() => busy = true);
     final v = all[i];
@@ -78,7 +78,7 @@ class _DetailScreenState extends State<DetailScreen> {
 
   Widget _note(String s) => Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(s, style: const TextStyle(color: Colors.white60, fontSize: 15)));
 
-  String _epTitle(Video v) =>
+  String _epTitle(Episode v) =>
       v.title.isEmpty || RegExp(r'^episode\s*\d+$', caseSensitive: false).hasMatch(v.title) ? t('Episode ${v.episode}', 'পর্ব ${v.episode}') : '${v.episode}. ${v.title}';
 
   @override

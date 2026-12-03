@@ -58,10 +58,10 @@ void toast(BuildContext context, String msg) =>
 
 String? _s(dynamic v) => v == null || '$v'.isEmpty ? null : '$v';
 
-class Video {
+class Episode {
   final String id, title;
   final int season, episode;
-  Video.fromJson(Map<String, dynamic> j)
+  Episode.fromJson(Map<String, dynamic> j)
       : id = '${j['id']}',
         title = '${j['title'] ?? ''}',
         season = (j['season'] as num?)?.toInt() ?? 1,
@@ -71,7 +71,7 @@ class Video {
 class Meta {
   final String id, type, name;
   final String? poster, background, description, info;
-  final List<Video> videos;
+  final List<Episode> videos;
   final double? progress;
 
   Meta.fromJson(Map<String, dynamic> j)
@@ -84,7 +84,7 @@ class Meta {
         info = _s(j['releaseInfo'] ?? j['year']),
         videos = ((j['videos'] as List?) ?? const [])
             .whereType<Map>()
-            .map((v) => Video.fromJson(Map<String, dynamic>.from(v)))
+            .map((v) => Episode.fromJson(Map<String, dynamic>.from(v)))
             .toList(),
         progress = (j['pos'] is num && j['dur'] is num && (j['dur'] as num) > 0)
             ? ((j['pos'] as num) / (j['dur'] as num)).clamp(0.0, 1.0).toDouble()
