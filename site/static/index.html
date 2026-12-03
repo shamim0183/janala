@@ -96,7 +96,8 @@
   .row{display:flex;gap:7px;padding:0 12px 7px;overflow:hidden}
   .row .track{display:flex;gap:7px;animation:marq 18s linear infinite}
   .row.r2 .track{animation-duration:24s;animation-direction:reverse}
-  .row b{flex:none;width:52px;height:74px;border-radius:6px}
+  .row b{flex:none;width:52px;height:74px;border-radius:6px;overflow:hidden;box-shadow:0 4px 10px #0008}
+  .row b svg{display:block;width:100%;height:100%}
   @keyframes marq{to{transform:translateX(-50%)}}
   .phone{position:absolute;right:0;bottom:6px;width:150px;height:300px;border-radius:28px;background:#000;border:7px solid #1f1f29;box-shadow:0 40px 90px -20px #000,0 0 0 1px #ffffff14;transform:rotate(6deg);animation:float 6s ease-in-out -2s infinite;overflow:hidden}
   .phone .scr .feat{height:30%}
@@ -106,7 +107,7 @@
   @keyframes blink{50%{opacity:.25}}
   .chip-srv{position:absolute;left:30px;bottom:-4px;display:flex;align-items:center;gap:9px;padding:10px 14px;border-radius:14px;background:#111117ee;border:1px solid var(--line2);font-size:14px;box-shadow:0 20px 40px -10px #000;animation:float 6.5s ease-in-out -3s infinite;z-index:2}
   .chip-srv svg.i{color:#4ade80;font-size:19px}
-  .chip-srv b{font-family:Inter;color:#4ade80}
+  .chip-srv b{font-family:'Baloo Da 2',Inter;color:#4ade80;font-size:16px}
 
   /* stats */
   .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:40px 0 10px}
@@ -293,12 +294,12 @@
         <div class="row r2"><div class="track" data-tiles="10"></div></div>
         <div class="row"><div class="track" data-tiles="10"></div></div>
       </div></div>
-      <div class="chip-srv"><svg class="i"><use href="#i-radar"/></svg>সার্ভার পাওয়া গেছে: <b data-count="27">0</b></div>
+      <div class="chip-srv" id="isp-chip"><svg class="i"><use href="#i-radar"/></svg><span id="isp-text">আপনার ISP খোঁজা হচ্ছে…</span></div>
     </div>
   </section>
 
   <div class="stats">
-    <div class="stat rv"><b data-count="1000" data-suffix="+">0</b><span>BDIX সার্ভার চেনে</span></div>
+    <div class="stat rv"><b data-count="1000" data-suffix="+" id="total">0</b><span>BDIX সার্ভার চেনে</span></div>
     <div class="stat rv"><b data-count="5">0</b><span>ধরনের ডিভাইসে চলে</span></div>
     <div class="stat rv"><b>০</b><span>বিজ্ঞাপন</span></div>
     <div class="stat rv"><b data-count="100" data-suffix="%">0</b><span>বাংলায়</span></div>
@@ -453,22 +454,56 @@
 (function(){
   document.body.classList.remove('no-js');
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var bn='০১২৩৪৫৬৭৮৯';
+  function toBn(n){return String(n).replace(/\d/g,function(d){return bn[d];});}
 
-  // poster tiles in the TV / phone mockups (duplicated so the marquee loops seamlessly)
-  var cols=[['#16a34a','#065f46'],['#f59e0b','#9a3412'],['#e11d48','#4c0519'],['#8b5cf6','#3b0764'],['#06b6d4','#164e63'],['#ec4899','#831843'],['#eab308','#713f12'],['#3b82f6','#1e3a8a']];
+  // poster tiles in the TV / phone mockups: small original illustrations (no real movie posters),
+  // duplicated so the marquee loops seamlessly
+  var pal=[['#0ea5e9','#1e1b4b','#fde68a'],['#f97316','#431407','#fef3c7'],['#22c55e','#052e16','#fef9c3'],['#e11d48','#1c0a12','#fecdd3'],
+           ['#a855f7','#1e0b3a','#f5d0fe'],['#eab308','#3b1d06','#fff7ed'],['#14b8a6','#042f2e','#ccfbf1'],['#3b82f6','#0b1437','#dbeafe']];
+  var titles=['নীল আকাশ','অচেনা শহর','সমুদ্র','জোনাকি','তারার দেশ','পাহাড়ি পথ','রাতের ট্রেন','মেঘের বাড়ি','হারানো দ্বীপ','লাল ঘুড়ি','চাঁদের আলো','বনের রাজা'];
+  function scene(k,c){
+    switch(k%6){
+      case 0: return '<circle cx="34" cy="34" r="13" fill="'+c[2]+'"/><path d="M0 92 30 55l18 20 14-14 18 31z" fill="'+c[1]+'" opacity=".9"/><path d="M-5 100 22 72l20 18 16-10 22 20z" fill="#000" opacity=".45"/>';
+      case 1: return '<circle cx="56" cy="24" r="9" fill="'+c[2]+'"/><circle cx="60" cy="21" r="8" fill="'+c[0]+'"/><path d="M4 94V66h9v-12h8v12h7V48h10v18h6V58h9v10h7v26z" fill="#000" opacity=".55"/><g fill="'+c[2]+'" opacity=".8"><rect x="31" y="54" width="2" height="2"/><rect x="35" y="60" width="2" height="2"/><rect x="15" y="70" width="2" height="2"/><rect x="51" y="72" width="2" height="2"/></g>';
+      case 2: return '<circle cx="40" cy="42" r="15" fill="'+c[2]+'"/><path d="M0 64q10-6 20 0t20 0 20 0 20 0v40H0z" fill="#000" opacity=".35"/><path d="M0 74q10-6 20 0t20 0 20 0 20 0v40H0z" fill="#000" opacity=".5"/>';
+      case 3: return '<circle cx="40" cy="44" r="20" fill="'+c[1]+'" opacity=".7"/><ellipse cx="40" cy="44" rx="31" ry="7" fill="none" stroke="'+c[2]+'" stroke-width="2.5" transform="rotate(-18 40 44)"/><circle cx="40" cy="44" r="14" fill="'+c[2]+'" opacity=".85"/><g fill="#fff"><circle cx="10" cy="14" r="1"/><circle cx="66" cy="12" r="1.2"/><circle cx="64" cy="76" r="1"/><circle cx="14" cy="70" r="1.2"/></g>';
+      case 4: return '<path d="M8 96 20 58l12 38zM30 96l14-48 14 48zM52 96l12-36 12 36z" fill="#000" opacity=".55"/><g fill="'+c[2]+'"><circle cx="24" cy="30" r="2"/><circle cx="52" cy="22" r="1.6"/><circle cx="62" cy="38" r="2.2"/><circle cx="16" cy="44" r="1.4"/></g>';
+      default: return '<path d="M40 20l6 14 15 1-11 10 4 15-14-8-14 8 4-15-11-10 15-1z" fill="'+c[2]+'"/><path d="M0 100V78q20-10 40 0t40 0v22z" fill="#000" opacity=".45"/>';
+    }
+  }
+  function poster(i){
+    var c=pal[i%pal.length], t=titles[i%titles.length], id='g'+i+'_'+Math.random().toString(36).slice(2,6);
+    return '<svg viewBox="0 0 80 112" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+c[0]+'"/><stop offset="1" stop-color="'+c[1]+'"/></linearGradient></defs>'+
+      '<rect width="80" height="112" fill="url(#'+id+')"/>'+scene(i,c)+
+      '<rect y="84" width="80" height="28" fill="#000" opacity=".35"/><text x="40" y="102" text-anchor="middle" font-family="Hind Siliguri,sans-serif" font-weight="700" font-size="11" fill="#fff">'+t+'</text></svg>';
+  }
   document.querySelectorAll('[data-tiles]').forEach(function(t,k){
     var n=+t.dataset.tiles, h='';
-    for(var r=0;r<2;r++)for(var i=0;i<n;i++){var c=cols[(i*3+k)%cols.length];h+='<b style="background:linear-gradient(160deg,'+c[0]+','+c[1]+')"></b>';}
+    for(var r=0;r<2;r++)for(var i=0;i<n;i++)h+='<b>'+poster(i*5+k*3)+'</b>';
     t.innerHTML=h;
   });
+
+  // live numbers from the Janala directory: which ISP this visitor is on, and how many
+  // servers other Janala users on the same ISP have reached (the page itself can't test BDIX servers)
+  var API='https://janala-directory.janala-bd.workers.dev';
+  function getJ(u){return fetch(API+u).then(function(r){if(!r.ok)throw r;return r.json();});}
+  var ispText=document.getElementById('isp-text');
+  Promise.all([getJ('/v1/whoami'),getJ('/v1/servers')]).then(function(res){
+    var me=res[0], list=res[1].servers||[], total=document.getElementById('total');
+    if(list.length>100){total.dataset.count=list.length;total.dataset.suffix='';if(total.textContent!=='0')total.textContent=toBn(list.length);}
+    var mine=list.filter(function(s){return (s.reach||[]).some(function(r){return +r.asn===+me.asn&&r.ok>0;});}).length;
+    var isp=(me.isp||'').replace(/\b(Limited|Ltd\.?|Communications?|Bangladesh|BD|Network|Online)\b/gi,'').replace(/\s+/g,' ').trim()||me.isp;
+    if(me.country!=='BD') ispText.innerHTML='বাংলাদেশের ISP-তে চলে · তালিকায় <b>'+toBn(list.length)+'</b> সার্ভার';
+    else if(mine>0) ispText.innerHTML=isp+'-তে চলে: <b>'+toBn(mine)+'</b> সার্ভার';
+    else ispText.innerHTML=isp+' · অ্যাপ খুলে খুঁজে দেখুন';
+  }).catch(function(){ispText.innerHTML='তালিকায় <b>'+toBn(1000)+'+</b> BDIX সার্ভার';});
 
   // rotating word in the headline
   var words=document.querySelectorAll('#rot span'), w=0;
   if(!reduce) setInterval(function(){words[w].classList.remove('on');w=(w+1)%words.length;words[w].classList.add('on');},2200);
 
   // count-up numbers in Bangla digits
-  var bn='০১২৩৪৫৬৭৮৯';
-  function toBn(n){return String(n).replace(/\d/g,function(d){return bn[d];});}
   function count(el){
     var end=+el.dataset.count, suf=el.dataset.suffix||'', t0=null, dur=1600;
     if(reduce){el.textContent=toBn(end)+suf;return;}
