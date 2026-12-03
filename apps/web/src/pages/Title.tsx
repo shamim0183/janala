@@ -8,7 +8,7 @@ import { Button, Chip, Empty, F, Spinner, Zone } from '../components/ui';
 import { ensureMeta, resolveTitle, type SourceOption } from '../lib/engine';
 import { t, useLang } from '../lib/i18n';
 import { openExternal } from '../lib/native';
-import { setPlayback } from './Player';
+import { setPlayback, type Playback } from './Player';
 import { BackdropMotion } from '../components/BackdropMotion';
 import { useStore } from '../lib/store';
 
@@ -44,9 +44,18 @@ export function TitlePage() {
   if (!title) return <Empty icon={<Server className="h-8 w-8" />} title={t('noResults')} />;
   const m = title.meta;
 
-  const play = (file: MediaFile, label: string, alternatives: MediaFile[], ep?: Episode) => {
+  const toPlayback = (file: MediaFile, label: string, alternatives: MediaFile[], ep?: Episode): Playback => {
     const pkey = `${title.key}|${ep ? `${ep.season}x${ep.episode}` : 'movie'}`;
-    setPlayback({ file, alternatives, title: m?.title ?? title.title, label, progressKey: pkey, poster: m?.backdrop, imdbId: m?.imdbId, type: title.type, season: ep?.season, episode: ep?.episode });
+    const eps = [...(cur?.episodes ?? [])].sort((a, b) => a.season - b.season || a.episode - b.episode);
+    const i = ep ? eps.findIndex((e) => e.season === ep.season && e.episode === ep.episode) : -1;
+    const nx = i >= 0 ? eps[i + 1] : undefined;
+    return {
+      file, alternatives, title: m?.title ?? title.title, label, progressKey: pkey, poster: m?.backdrop, imdbId: m?.imdbId, type: title.type, season: ep?.season, episode: ep?.episode,
+      next: nx?.files[0] ? () => toPlayback(nx.files[0], `S${nx.season} E${nx.episode}`, nx.files.slice(1), nx) : undefined,
+    };
+  };
+  const play = (file: MediaFile, label: string, alternatives: MediaFile[], ep?: Episode) => {
+    setPlayback(toPlayback(file, label, alternatives, ep));
     nav('/play');
   };
 

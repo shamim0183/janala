@@ -25,6 +25,8 @@ export interface Playback {
   type?: 'movie' | 'series';
   season?: number;
   episode?: number;
+  /** the following episode of a series, if there is one */
+  next?: () => Playback | null;
 }
 
 let current: Playback | null = null;
@@ -250,9 +252,19 @@ export function Player() {
       // Android phone / TV: Janala's own ExoPlayer — plays MKV/HEVC and switches embedded audio & subtitles
       setNative(true);
       const withOnline = pb.imdbId ? Promise.race([onlineSubs(pb.imdbId, pb.type ?? 'movie', pb.season, pb.episode), new Promise<OnlineSub[]>((ok) => setTimeout(() => ok([]), 4000))]) : Promise.resolve([] as OnlineSub[]);
-      withOnline.then((extra) => playNative({ url: pb.file.url, title: pb.label || pb.title, startSec: startAt.current, engine: settings.get().playerEngine, subs: [...(pb.file.subs ?? []), ...extra] })).then((r) => {
-        if (!r) return setNative(false); // plugin missing (old APK) → web player
-        if (r.position > 3) saveProgress(pb.progressKey, { pos: r.position, dur: r.duration, at: Date.now(), label: pb.label }, true);
+      const run = (p: Playback, extra: OnlineSub[], from: number): Promise<void> =>
+        playNative({ url: p.file.url, title: p.label || p.title, startSec: from, engine: settings.get().playerEngine, subs: [...(p.file.subs ?? []), ...extra], hasNext: !!p.next?.(), lang: settings.get().lang }).then((r) => {
+          if (!r) return setNative(false); // plugin missing (old APK) → web player
+          if (r.position > 3) saveProgress(p.progressKey, { pos: r.position, dur: r.duration, at: Date.now(), label: p.label }, true);
+          // "Next Ep." button or the episode ended → straight into the next one
+          const n = r.reason === 'next' ? p.next?.() : null;
+          if (n) {
+            setPlayback(n);
+            return (n.imdbId ? onlineSubs(n.imdbId, n.type ?? 'series', n.season, n.episode).catch(() => [] as OnlineSub[]) : Promise.resolve([] as OnlineSub[])).then((x) => run(n, x, 0));
+          }
+          return done(r);
+        });
+      const done = (r: { position: number; duration: number; reason: string }) => {
         if (r.reason === 'unseekable') {
           // ExoPlayer can't seek this file — continue in the web player at the same spot
           startAt.current = r.position;
@@ -260,7 +272,8 @@ export function Player() {
         }
         if (r.reason.startsWith('error')) setError(true);
         else nav(-1);
-      });
+      };
+      withOnline.then((extra) => run(pb, extra, startAt.current));
     }
     poke();
     // eslint-disable-next-line react-hooks/exhaustive-deps
