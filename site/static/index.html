@@ -371,13 +371,15 @@
       </div>
       <div class="card rv" id="tv" data-os="tv">
         <span class="rec-tag">আপনার জন্য</span>
-        <div class="head"><div class="ico g2"><svg class="i"><use href="#i-tv"/></svg></div><div><h3>Samsung / LG Smart TV</h3><small>Tizen · webOS</small></div></div>
+        <div class="head"><div class="ico g2"><svg class="i"><use href="#i-tv"/></svg></div><div><h3>Samsung Smart TV</h3><small>২০১৮ ও তার পরের মডেল (Tizen)</small></div></div>
         <ol>
-          <li><b>সহজ উপায়:</b> PC-তে জানালা চালু রেখে TV-র ইন্টারনেট ব্রাউজারে PC-র লিংক খুলুন (একই WiFi)</li>
-          <li><b>Android TV / বক্স:</b> APK পেনড্রাইভে নিয়ে File Manager থেকে ইনস্টল</li>
-          <li>Samsung/LG TV-তে পেনড্রাইভ দিয়ে অ্যাপ বসানো যায় না — Developer Mode দিয়ে একবার PC থেকে বসাতে হয়</li>
+          <li>TV-তে <b>Apps</b> খুলে রিমোটে <b>1 2 3 4 5</b> চাপুন → Developer Mode <b>On</b> → যে PC বা ফোন থেকে বসাবেন তার IP দিন → TV বন্ধ করে আবার চালু করুন</li>
+          <li>PC, Android বা iPhone-এ <b>Apps2Samsung</b> অ্যাপ নিন (একই WiFi-তে)</li>
+          <li>টিভি বেছে নিন → নিজের ফাইল হিসেবে <b>Janala-Samsung.wgt</b> দিন → Install (প্রথমবার Samsung অ্যাকাউন্টে লগইন চাইবে)</li>
+          <li>পেনড্রাইভ দিয়ে Samsung TV-তে বসানো যায় না, আর ফাইলটা নিজে zip করে বানালে চলবে না — এখানকার ফাইলটাই নিন</li>
         </ol>
-        <a class="btn outline" href="https://github.com/shamim0183/janala/blob/main/docs/INSTALL.md" target="_blank" rel="noopener"><svg class="i"><use href="#i-info"/></svg>ইনস্টল গাইড</a>
+        <a class="btn primary" href="/download/Janala-Samsung.wgt"><svg class="i"><use href="#i-down"/></svg>Janala-Samsung.wgt</a>
+        <a class="btn outline" href="https://github.com/Apps2Samsung/Apps2Samsung" target="_blank" rel="noopener" style="margin-top:-4px"><svg class="i"><use href="#i-info"/></svg>Apps2Samsung</a>
       </div>
       <div class="card rv" id="iphone" data-os="ios">
         <span class="rec-tag">আপনার জন্য</span>
@@ -388,6 +390,17 @@
           <li>Share → <b>Add to Home Screen</b> — অ্যাপের মতো আইকন পাবেন</li>
         </ol>
         <a class="btn outline" href="#stremio"><svg class="i"><use href="#i-puzzle"/></svg>অথবা Stremio-তে</a>
+      </div>
+      <div class="card rv" data-os="lg">
+        <span class="rec-tag">আপনার জন্য</span>
+        <div class="head"><div class="ico g3"><svg class="i"><use href="#i-tv"/></svg></div><div><h3>LG Smart TV</h3><small>webOS</small></div></div>
+        <ol>
+          <li>TV-র LG Content Store থেকে <b>Developer Mode</b> অ্যাপ বসিয়ে LG অ্যাকাউন্টে লগইন করে Dev Mode <b>On</b></li>
+          <li>PC-তে <b>webOS Dev Manager</b> দিয়ে TV যোগ করুন</li>
+          <li><b>Janala-LG.ipk</b> ফাইলটা Install করুন</li>
+          <li>Android TV / বক্স হলে Samsung/LG লাগবে না — উপরের APK-টাই চলবে</li>
+        </ol>
+        <a class="btn primary" href="/download/Janala-LG.ipk"><svg class="i"><use href="#i-down"/></svg>Janala-LG.ipk</a>
       </div>
       <div class="card rv">
         <div class="head"><div class="ico g6"><svg class="i"><use href="#i-git"/></svg></div><div><h3>GitHub থেকে</h3><small>সব ভার্সন ও সোর্স কোড</small></div></div>
@@ -557,7 +570,7 @@
   addEventListener('scroll',function(){nav.classList.toggle('scrolled',scrollY>10);},{passive:true});
 
   // highlight the download for this device
-  var ua=navigator.userAgent, os=/Tizen|Web0S|webOS|SMART-TV|SmartTV/i.test(ua)?'tv':/iPhone|iPad|iPod/i.test(ua)?'ios':/Android/i.test(ua)?'android':/Mac/i.test(ua)?'mac':/Win/i.test(ua)?'windows':'';
+  var ua=navigator.userAgent, os=/Web0S|webOS/i.test(ua)?'lg':/Tizen|SMART-TV|SmartTV/i.test(ua)?'tv':/iPhone|iPad|iPod/i.test(ua)?'ios':/Android/i.test(ua)?'android':/Mac/i.test(ua)?'mac':/Win/i.test(ua)?'windows':'';
   var rec=os&&document.querySelector('[data-os="'+os+'"]');
   if(rec)rec.classList.add('rec');
 

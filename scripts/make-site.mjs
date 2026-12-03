@@ -58,6 +58,10 @@ function addDownload(src, name) {
 if (apk && existsSync(apk)) addDownload(apk, 'Janala-Android.apk');
 if (win && existsSync(win)) addDownload(win, 'Janala-Windows.zip');
 if (mac && existsSync(mac)) addDownload(mac, 'Janala-Mac.zip');
+const wgt = arg('--wgt');
+const ipk = arg('--ipk');
+if (wgt && existsSync(wgt)) addDownload(wgt, 'Janala-Samsung.wgt');
+if (ipk && existsSync(ipk)) addDownload(ipk, 'Janala-LG.ipk');
 
 const SITE = 'https://janala.janala-bd.workers.dev';
 writeFileSync(

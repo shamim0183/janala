@@ -5,7 +5,7 @@ const TYPES = { apk: 'application/vnd.android.package-archive', zip: 'applicatio
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const m = url.pathname.match(/^\/download\/([\w.-]+\.(apk|zip))$/);
+    const m = url.pathname.match(/^\/download\/([\w.-]+\.(apk|zip|wgt|ipk))$/);
     if (m) {
       const info = await env.ASSETS.fetch(new URL(`/download/parts/${m[1]}.json`, url));
       if (info.ok) {

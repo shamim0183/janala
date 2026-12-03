@@ -38,8 +38,11 @@
 **সবচেয়ে সহজ:** কম্পিউটারে Hub চালান (উপরের ধাপ), তারপর TV-র **Internet / Web Browser** অ্যাপে Hub-এর ঠিকানা লিখুন। চাইলে বুকমার্ক করে রাখুন।
 
 **অ্যাপ হিসেবে ইনস্টল (একটু টেকনিক্যাল):**
-* Samsung: Releases থেকে `Janala-Samsung-Tizen.zip` নিন। Tizen Studio দিয়ে certificate বানিয়ে TV-তে Developer Mode চালু করে install করুন।
-* LG: `Janala-LG-webOS.zip` নিয়ে LG Developer Mode অ্যাপ আর `ares-install` দিয়ে install করুন।
+* **Samsung (২০১৮ ও পরের মডেল):** ওয়েবসাইট বা Releases থেকে `Janala-Samsung.wgt` নিন।
+  1. TV-তে Apps খুলে রিমোটে 1 2 3 4 5 চাপুন → Developer Mode On → যে PC/ফোন থেকে বসাবেন তার IP দিন → TV বন্ধ করে আবার চালু করুন।
+  2. PC, Android বা iPhone-এ [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) চালান (একই WiFi) → TV বেছে নিন → নিজের ফাইল হিসেবে `Janala-Samsung.wgt` দিন → Install। প্রথমবার Samsung অ্যাকাউন্টে লগইন চাইবে (certificate বানানোর জন্য)।
+  3. ফাইলটা নিজে zip করে বানাবেন না, তাহলে স্প্ল্যাশের পর ফাঁকা স্ক্রিন আসে। নতুন ভার্সনে একই ফাইল আবার Install করলেই আপডেট।
+* **LG:** `Janala-LG.ipk` নিয়ে LG Developer Mode অ্যাপ চালু করুন, তারপর webOS Dev Manager বা `ares-install` দিয়ে install করুন।
 
 ## ➕ নতুন সার্ভার যোগ করা
 

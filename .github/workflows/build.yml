@@ -79,7 +79,7 @@ jobs:
           cp apps/hub/release/*macos* out/Janala-Mac
           chmod +x out/Janala-Mac
           (cd out && zip -9 -q Janala-Windows.zip Janala-Windows.exe && zip -9 -q Janala-Mac.zip Janala-Mac)
-      - run: node scripts/package-tv.mjs && cd build && zip -qr ../out/Janala-Samsung-Tizen.zip tizen && zip -qr ../out/Janala-LG-webOS.zip webos
+      - run: node scripts/package-tv.mjs && cp build/Janala-Samsung.wgt out/ && (cp build/Janala-LG.ipk out/ || echo '::warning::no LG ipk')
       - uses: actions/upload-artifact@v4
         with: { name: desktop-tv, path: out }
 
@@ -115,7 +115,7 @@ jobs:
             সর্বশেষ টেস্ট বিল্ড — commit ${{ github.sha }}
             • Windows PC: **Janala-Windows.exe** নামিয়ে ডাবল-ক্লিক (Windows সতর্কবার্তা দিলে "More info → Run anyway")
             • Android ফোন / Android TV: **Janala-Android.apk** ইনস্টল
-            • Samsung / LG TV: zip ফাইল (Developer mode লাগবে)
+            • Samsung TV: **Janala-Samsung.wgt** (Developer Mode + Apps2Samsung দিয়ে) · LG TV: **Janala-LG.ipk**
           files: dl/Janala-*
 
   # Janala website + auto-update bundle → https://janala.janala-bd.workers.dev
@@ -131,7 +131,7 @@ jobs:
       - run: npm run build -w apps/web
       - uses: actions/download-artifact@v4
         with: { path: dl, merge-multiple: true }
-      - run: node scripts/make-site.mjs --apk dl/Janala-Android.apk --winzip dl/Janala-Windows.zip --maczip dl/Janala-Mac.zip
+      - run: node scripts/make-site.mjs --apk dl/Janala-Android.apk --winzip dl/Janala-Windows.zip --maczip dl/Janala-Mac.zip --wgt dl/Janala-Samsung.wgt --ipk dl/Janala-LG.ipk
       - name: Deploy to Cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

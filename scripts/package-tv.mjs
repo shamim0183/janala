@@ -1,26 +1,57 @@
 #!/usr/bin/env node
 /**
- * Prepares Samsung (Tizen) and LG (webOS) app folders from the web build.
- *   build/tizen  → open in Tizen Studio / `tizen package -t wgt -s <cert>`
- *   build/webos  → `ares-package build/webos` then `ares-install`
- * (Both TV stores need signing certificates; see docs/INSTALL.md → "Samsung / LG TV".)
+ * Builds the Smart TV apps from the web build (apps/web/dist):
+ *   build/Janala-Samsung.wgt   Samsung (Tizen 4+ … newest). Install with Apps2Samsung
+ *                              (PC, Android or iPhone app + TV Developer Mode); it signs the
+ *                              package with the user's own Samsung certificate, so ours stays unsigned.
+ *   build/Janala-LG.ipk        LG (webOS). Install with webOS Dev Manager / ares-install.
+ *   build/tizen, build/webos   the same files unpacked (for Tizen Studio / ares-package by hand)
+ * The web build is the same for every TV: old engines (Tizen 5 ≈ Chrome 63) get the legacy
+ * bundle + lite mode at runtime, newer TVs get the modern bundle. Nothing here is per-model.
+ * usage: APP_VERSION=0.2.123 node scripts/package-tv.mjs
  */
-import { cpSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
 const root = new URL('../', import.meta.url).pathname;
 const dist = root + 'apps/web/dist';
+const build = root + 'build';
+const version = /^\d+\.\d+\.\d+$/.test(process.env.APP_VERSION ?? '') ? process.env.APP_VERSION : null;
+if (!existsSync(dist + '/index.html')) throw new Error('build apps/web first');
+
 for (const tv of ['tizen', 'webos']) {
-  const out = `${root}build/${tv}`;
+  const out = `${build}/${tv}`;
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   cpSync(dist, out, { recursive: true });
   cpSync(`${root}apps/tv/${tv}`, out, { recursive: true });
-  // TV launchers need a PNG icon; reuse the SVG through an HTML-free copy if no PNG was provided
-  try {
-    readFileSync(`${root}apps/tv/icon.png`);
-    cpSync(`${root}apps/tv/icon.png`, `${out}/icon.png`);
-  } catch {
-    writeFileSync(`${out}/ICON_README.txt`, 'Put a 512x512 icon.png here before packaging (export docs/brand/icon.svg).');
+  cpSync(`${root}apps/tv/icon.png`, `${out}/icon.png`);
+}
+
+// Version from CI, so a new package always installs over the old one.
+if (version) {
+  const cfg = `${build}/tizen/config.xml`;
+  writeFileSync(cfg, readFileSync(cfg, 'utf8').replace(/(<widget[^>]*\sversion=")[^"]*"/, `$1${version}"`));
+  const app = `${build}/webos/appinfo.json`;
+  writeFileSync(app, JSON.stringify({ ...JSON.parse(readFileSync(app, 'utf8')), version }, null, 2));
+}
+
+// .wgt = zip of the app folder's *contents* (config.xml and index.html at the top level).
+// A zip of the folder itself (tizen/config.xml) installs but opens to a blank screen.
+rmSync(`${build}/Janala-Samsung.wgt`, { force: true });
+execFileSync('zip', ['-q', '-r', '-9', `${build}/Janala-Samsung.wgt`, '.', '-x', '.*'], { cwd: `${build}/tizen` });
+console.log('✓ build/Janala-Samsung.wgt');
+
+// .ipk needs LG's packager; skip quietly when it isn't installed (local builds).
+try {
+  rmSync(`${build}/ipk`, { recursive: true, force: true });
+  execFileSync('npx', ['--yes', '-p', '@webos-tools/cli@3', 'ares-package', '--no-minify', '-o', `${build}/ipk`, `${build}/webos`], { stdio: 'ignore' });
+  const { readdirSync } = await import('node:fs');
+  const ipk = readdirSync(`${build}/ipk`).find((f) => f.endsWith('.ipk'));
+  if (ipk) {
+    cpSync(`${build}/ipk/${ipk}`, `${build}/Janala-LG.ipk`);
+    console.log('✓ build/Janala-LG.ipk');
   }
-  console.log('✓', out);
+} catch {
+  console.log('… skipped the LG .ipk (ares-package not available)');
 }
