@@ -673,6 +673,12 @@ async function stremioOnline(req: Request, env: Env, path: string) {
   // streams also for IMDb ids (tt…): Janala links show up on any movie/series page in Stremio
   const man = {
     ...man0,
+    // proves to stremio-addons.net that this addon's listing belongs to the Janala developer (public, not a secret)
+    stremioAddonsConfig: {
+      issuer: 'https://stremio-addons.net',
+      signature:
+        'eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4Q0JDLUhTMjU2In0..Rsu8zWa90zykSUEahGk6uw.n91YsP92dVWFey3gYIAbR9W3_0htvQoqVcSj--w6_WD_gBlk5HYOWXWikR-NgGt4G0OAR9bU_LnfhTLVPNaqShoVxo6XPeeqbyDLs3YtZZ6B7dztsR-nSr0ZDToOCSHh.4EFkhvchpPb31nS6LrmNKw',
+    },
     types: ['movie', 'series', 'tv'],
     idPrefixes: ['janala:', 'janalatv:', 'tt'],
     resources: [
