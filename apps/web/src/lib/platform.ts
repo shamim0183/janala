@@ -24,7 +24,10 @@ export function isTV(): boolean {
   const p = platform();
   if (p === 'tizen' || p === 'webos') return true;
   const ua = navigator.userAgent;
-  return /Android TV|AFT|BRAVIA|SMART-TV|SmartTV|Tizen|Web0S|webOS|GoogleTV|HbbTV|NetCast|Viera|MiTV|leanback/i.test(ua) || new URLSearchParams(location.search).has('tv');
+  if (/Android TV|AFT|BRAVIA|SMART-TV|SmartTV|Tizen|Web0S|webOS|GoogleTV|HbbTV|NetCast|Viera|MiTV|leanback/i.test(ua) || new URLSearchParams(location.search).has('tv')) return true;
+  // Android TV boxes / sticks often report a plain phone user agent: an Android device with no
+  // touchscreen at all is a TV (remote control), so it gets the TV layout and remote navigation
+  return /Android/i.test(ua) && navigator.maxTouchPoints === 0 && !matchMedia('(any-pointer: fine)').matches;
 }
 
 export const isAndroid = () => platform() === 'android';
@@ -35,7 +38,10 @@ export const isAndroid = () => platform() === 'android';
  */
 const OLD_ENGINE = (() => {
   try {
-    return !(window.CSS && CSS.supports && CSS.supports('aspect-ratio', '1 / 1'));
+    if (!(window.CSS && CSS.supports && CSS.supports('aspect-ratio', '1 / 1'))) return true;
+    // TV boxes (≤ 4 GB RAM, weak chips) get the lighter mode too, so menus stay quick with the remote
+    const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    return !!mem && mem <= 4 && /Android/i.test(navigator.userAgent) && navigator.maxTouchPoints === 0;
   } catch {
     return true;
   }
