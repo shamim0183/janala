@@ -197,6 +197,55 @@
   .heart{color:var(--red);display:inline-block;animation:beat 1.4s infinite}
   @keyframes beat{15%,45%{transform:scale(1.25)}30%{transform:scale(1)}}
 
+
+  /* reviews */
+  .rv-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:20px}
+  .score{display:flex;align-items:center;gap:16px;padding:14px 20px;border-radius:20px;background:var(--card);border:1px solid var(--line)}
+  .score b{font:800 46px/1 'Baloo Da 2',Inter}
+  .score .st{color:#facc15;font-size:20px;letter-spacing:2px}
+  .score small{display:block;color:var(--muted);font-size:14px}
+  .marquee{position:relative;overflow:hidden;margin-top:30px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+  .mrow{display:flex;gap:16px;width:max-content;animation:slide var(--dur,40s) linear infinite;padding:8px 0}
+  .mrow.rev{animation-direction:reverse}
+  .marquee:hover .mrow{animation-play-state:paused}
+  @keyframes slide{to{transform:translateX(-50%)}}
+  .rcard{width:330px;flex:none;padding:20px 22px;border-radius:20px;background:linear-gradient(180deg,#16161e,#111117);border:1px solid var(--line);transition:transform .3s,border-color .3s}
+  .rcard:hover{transform:translateY(-4px) rotate(-.4deg);border-color:#facc1566}
+  .rcard .st{color:#facc15;letter-spacing:2px}
+  .rcard p{color:#ffffffd9;font-size:15.5px;margin:10px 0 14px;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+  .rcard .who{display:flex;align-items:center;gap:11px}
+  .av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:700 17px 'Hind Siliguri';color:#fff;flex:none}
+  .rcard .who b{display:block;font-size:15px;line-height:1.2}
+  .rcard .who small{color:var(--dim);font-size:13px}
+  .rgrid{display:flex;flex-wrap:wrap;justify-content:center;gap:16px;margin-top:30px}
+  .rempty{margin-top:30px;text-align:center;padding:40px 20px;border-radius:24px;border:1px dashed var(--line2);color:var(--muted)}
+  .rempty .big{font-size:46px;animation:float 4s ease-in-out infinite;display:inline-block}
+  /* review modal */
+  .modal{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:18px;background:#000b;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  .modal.open{display:flex;animation:fadeIn .25s}
+  @keyframes fadeIn{from{opacity:0}}
+  .sheet{width:100%;max-width:520px;max-height:92vh;overflow:auto;background:#121219;border:1px solid var(--line2);border-radius:26px;padding:26px;position:relative;animation:pop .35s cubic-bezier(.2,1.3,.4,1)}
+  @keyframes pop{from{transform:translateY(30px) scale(.96);opacity:0}}
+  .sheet h3{font-size:26px}
+  .x{position:absolute;top:14px;right:14px;width:38px;height:38px;border-radius:50%;border:1px solid var(--line2);background:#ffffff0d;color:#fff;font-size:20px;cursor:pointer}
+  .fld{margin-top:16px}
+  .fld label{display:block;font-weight:600;font-size:15px;margin-bottom:6px}
+  .fld input,.fld textarea{width:100%;font:inherit;font-size:16px;color:#fff;background:#0b0b10;border:1.5px solid var(--line2);border-radius:14px;padding:12px 14px;outline:none;transition:border-color .2s}
+  .fld input:focus,.fld textarea:focus{border-color:#22c55e}
+  .fld textarea{min-height:110px;resize:vertical}
+  .stars{display:flex;gap:6px}
+  .stars button{font-size:34px;line-height:1;background:none;border:0;cursor:pointer;color:#ffffff33;transition:transform .15s,color .15s}
+  .stars button.on{color:#facc15}
+  .stars button:hover{transform:scale(1.2)}
+  .seg{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+  .seg button{font:inherit;font-size:14.5px;color:var(--muted);background:#ffffff0a;border:1px solid var(--line2);padding:6px 12px;border-radius:10px;cursor:pointer}
+  .seg button.on{background:#22c55e22;border-color:#22c55e;color:#bbf7d0}
+  .hint{color:var(--dim);font-size:13.5px;margin-top:6px}
+  .ferr{color:#fda4af;font-size:14.5px;margin-top:12px;min-height:1em}
+  .hp{position:absolute;left:-9999px;opacity:0}
+  .done{text-align:center;padding:20px 0}
+  .done .ok{width:84px;height:84px;margin:0 auto 14px;border-radius:50%;background:#22c55e;display:grid;place-items:center;font-size:44px;color:#04150a;animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+
   /* toast */
   .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,30px);opacity:0;padding:12px 20px;border-radius:14px;background:#fff;color:#000;font-weight:600;box-shadow:0 20px 50px -10px #000;transition:.35s;z-index:99;display:flex;align-items:center;gap:8px;pointer-events:none}
   .toast.show{transform:translate(-50%,0);opacity:1}
@@ -259,7 +308,7 @@
   <div class="wrap">
     <a class="brand" href="#"><img src="/icon.svg" alt="জানালা" /><div><b>জানালা</b><small>JANALA</small></div></a>
     <div class="links">
-      <a href="#features">ফিচার</a><a href="#how">কীভাবে চলে</a><a href="#download">ডাউনলোড</a><a href="#stremio">Stremio</a><a href="#faq">প্রশ্ন</a>
+      <a href="#features">ফিচার</a><a href="#how">কীভাবে চলে</a><a href="#download">ডাউনলোড</a><a href="#stremio">Stremio</a><a href="#reviews">রিভিউ</a><a href="#faq">প্রশ্ন</a>
     </div>
     <a class="gh" href="https://github.com/shamim0183/janala" target="_blank" rel="noopener"><svg class="i"><use href="#i-git"/></svg><span>GitHub</span></a>
   </div>
@@ -436,6 +485,21 @@
     </div>
   </section>
 
+  <section class="s" id="reviews">
+    <div class="rv-head">
+      <div>
+        <span class="eyebrow rv">রিভিউ</span>
+        <h2 class="rv">ব্যবহারকারীরা যা বলছেন</h2>
+        <p class="sub rv">জানালা ব্যবহার করে কেমন লাগলো? আপনার কথা অন্যদের সিদ্ধান্ত নিতে সাহায্য করবে।</p>
+      </div>
+      <div class="score rv" id="score" style="display:none"><b id="avg">০</b><div><div class="st" id="avgStars">★★★★★</div><small id="cnt"></small></div></div>
+    </div>
+    <div id="rlist"></div>
+    <div class="btns" style="justify-content:center;margin-top:26px">
+      <button class="btn primary" type="button" id="openReview"><svg class="i"><use href="#i-star"/></svg>রিভিউ দিন</button>
+    </div>
+  </section>
+
   <section class="s" id="faq">
     <span class="eyebrow rv">প্রশ্ন ও উত্তর</span>
     <h2 class="rv">যা জানতে চান</h2>
@@ -466,6 +530,34 @@
   </footer>
 </main>
 
+
+<div class="modal" id="rmodal" role="dialog" aria-modal="true" aria-labelledby="rtitle">
+  <div class="sheet">
+    <button class="x" type="button" id="rclose" aria-label="বন্ধ করুন">×</button>
+    <form id="rform" novalidate>
+      <h3 id="rtitle">আপনার রিভিউ দিন</h3>
+      <p class="hint" style="font-size:15px">২ মিনিট লাগবে। আপনার নাম, ISP আর কথাগুলো সাইটে দেখাবে।</p>
+      <div class="fld"><label>কয়টা তারা দেবেন?</label><div class="stars" id="stars"><button type="button" data-v="1" aria-label="১ তারা">★</button><button type="button" data-v="2" aria-label="২ তারা">★</button><button type="button" data-v="3" aria-label="৩ তারা">★</button><button type="button" data-v="4" aria-label="৪ তারা">★</button><button type="button" data-v="5" aria-label="৫ তারা">★</button></div></div>
+      <div class="fld"><label for="rname">আপনার নাম</label><input id="rname" maxlength="40" autocomplete="name" placeholder="যেমন: রহিম উদ্দিন" /></div>
+      <div class="fld"><label for="risp">আপনার ইন্টারনেট (ISP)</label><input id="risp" maxlength="60" placeholder="যেমন: Amber IT, Link3" /></div>
+      <div class="fld"><label for="rtext">আপনার মতামত</label><textarea id="rtext" maxlength="600" placeholder="কী ভালো লাগলো, কী আরও ভালো হতে পারে…"></textarea></div>
+      <div class="fld"><label>যোগাযোগ — যেকোনো একটা দিন</label>
+        <div class="seg" id="ctype"><button type="button" class="on" data-t="phone">📱 মোবাইল</button><button type="button" data-t="email">✉️ ইমেইল</button><button type="button" data-t="fb">ফেসবুক</button></div>
+        <input id="rcontact" inputmode="tel" placeholder="01XXXXXXXXX" />
+        <p class="hint">🔒 এটা সাইটে দেখাবে না — শুধু আসল মানুষ কিনা যাচাই করতে, আর একজন যেন একবারই রিভিউ দেন।</p>
+      </div>
+      <input class="hp" id="rweb" tabindex="-1" autocomplete="off" aria-hidden="true" />
+      <p class="ferr" id="rerr"></p>
+      <button class="btn primary" type="submit" id="rsend" style="width:100%;justify-content:center;margin-top:4px">পাঠান</button>
+    </form>
+    <div class="done" id="rdone" style="display:none">
+      <div class="ok">✓</div>
+      <h3>ধন্যবাদ! 🙏</h3>
+      <p class="sub" style="margin:8px auto 0">আপনার রিভিউ পেয়েছি। দেখে নেওয়ার পর সাইটে দেখা যাবে।</p>
+      <button class="btn outline" type="button" id="rok" style="margin-top:18px">ঠিক আছে</button>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast"><svg class="i"><use href="#i-check"/></svg><span>লিংক কপি হয়েছে</span></div>
 
 <script>
@@ -509,6 +601,7 @@
   var ispText=document.getElementById('isp-text');
   Promise.all([getJ('/v1/whoami'),getJ('/v1/servers')]).then(function(res){
     var me=res[0], list=res[1].servers||[], total=document.getElementById('total');
+    window.__isp=(me.isp||'').replace(/\b(Limited|Ltd\.?)\b/gi,'').trim();
     if(list.length>100){total.dataset.count=list.length;total.dataset.suffix='';if(total.textContent!=='0')total.textContent=toBn(list.length);}
     var mine=list.filter(function(s){return (s.reach||[]).some(function(r){return +r.asn===+me.asn&&r.ok>0;});}).length;
     var isp=(me.isp||'').replace(/\b(Limited|Ltd\.?|Communications?|Bangladesh|BD|Network|Online)\b/gi,'').replace(/\s+/g,' ').trim()||me.isp;
@@ -575,6 +668,67 @@
   var ua=navigator.userAgent, os=/Web0S|webOS/i.test(ua)?'lg':/Tizen|SMART-TV|SmartTV/i.test(ua)?'tv':/iPhone|iPad|iPod/i.test(ua)?'ios':/Android/i.test(ua)?'android':/Mac/i.test(ua)?'mac':/Win/i.test(ua)?'windows':'';
   var rec=os&&document.querySelector('[data-os="'+os+'"]');
   if(rec)rec.classList.add('rec');
+
+
+  // ── reviews: approved ones from the directory, shown as a moving carousel ──
+  var REV_API='https://janala-directory.janala-bd.workers.dev/v1/reviews';
+  var esc=function(t){return String(t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+  var avCols=['#16a34a','#e11d48','#d97706','#7c3aed','#0891b2','#db2777','#2563eb'];
+  function starStr(n){var r=Math.round(n);return '★★★★★'.slice(0,r)+'<span style="color:#ffffff33">'+'★★★★★'.slice(0,5-r)+'</span>';}
+  function ago(ms){var d=Math.floor((Date.now()-ms)/86400000);return d<1?'আজ':d<30?toBn(d)+' দিন আগে':d<365?toBn(Math.floor(d/30))+' মাস আগে':toBn(Math.floor(d/365))+' বছর আগে';}
+  function card(r,i){
+    return '<div class="rcard"><div class="st">'+starStr(r.rating)+'</div><p>'+esc(r.body)+'</p><div class="who"><span class="av" style="background:'+avCols[i%avCols.length]+'">'+esc([...r.name][0]||'?')+'</span><div><b>'+esc(r.name)+'</b><small>'+(r.isp?esc(r.isp)+' · ':'')+ago(r.created)+'</small></div></div></div>';
+  }
+  function showReviews(d){
+    var box=document.getElementById('rlist'), list=(d&&d.reviews)||[];
+    if(!list.length){box.innerHTML='<div class="rempty"><span class="big">⭐</span><h3 style="margin-top:6px">এখনো কোনো রিভিউ নেই</h3><p>প্রথম রিভিউটা আপনিই দিন!</p></div>';return;}
+    document.getElementById('score').style.display='flex';
+    document.getElementById('avg').textContent=toBn(d.average);
+    document.getElementById('avgStars').innerHTML=starStr(d.average);
+    document.getElementById('cnt').textContent=toBn(d.count)+'টি রিভিউ';
+    if(list.length<4||reduce){box.innerHTML='<div class="rgrid">'+list.map(card).join('')+'</div>';return;}
+    var half=Math.ceil(list.length/2), rows=list.length>=8?[list.slice(0,half),list.slice(half)]:[list];
+    box.innerHTML='<div class="marquee">'+rows.map(function(r,k){var h=r.map(function(x,i){return card(x,i+k*3);}).join('');return '<div class="mrow'+(k?' rev':'')+'" style="--dur:'+Math.max(25,r.length*8)+'s">'+h+h+'</div>';}).join('')+'</div>';
+  }
+  fetch(REV_API).then(function(r){return r.json();}).then(showReviews).catch(function(){showReviews(null);});
+
+  // review form
+  var modal=document.getElementById('rmodal'), form=document.getElementById('rform'), rating=0, ctype='phone';
+  var ph={phone:['01XXXXXXXXX','tel'],email:['you@gmail.com','email'],fb:['facebook.com/আপনার-প্রোফাইল','url']};
+  function openModal(){modal.classList.add('open');document.body.style.overflow='hidden';
+    if(localStorage.getItem('janala:reviewed')){form.style.display='none';document.getElementById('rdone').style.display='block';}
+    var ispIn=document.getElementById('risp'); if(!ispIn.value&&window.__isp)ispIn.value=window.__isp;}
+  function closeModal(){modal.classList.remove('open');document.body.style.overflow='';}
+  document.getElementById('openReview').addEventListener('click',openModal);
+  document.getElementById('rclose').addEventListener('click',closeModal);
+  document.getElementById('rok').addEventListener('click',closeModal);
+  modal.addEventListener('click',function(e){if(e.target===modal)closeModal();});
+  addEventListener('keydown',function(e){if(e.key==='Escape')closeModal();});
+  var starBtns=document.querySelectorAll('#stars button');
+  function paint(n){starBtns.forEach(function(b){b.classList.toggle('on',+b.dataset.v<=n);});}
+  starBtns.forEach(function(b){
+    b.addEventListener('click',function(){rating=+b.dataset.v;paint(rating);});
+    b.addEventListener('mouseenter',function(){paint(+b.dataset.v);});
+    b.addEventListener('mouseleave',function(){paint(rating);});
+  });
+  document.querySelectorAll('#ctype button').forEach(function(b){b.addEventListener('click',function(){
+    ctype=b.dataset.t; document.querySelectorAll('#ctype button').forEach(function(x){x.classList.toggle('on',x===b);});
+    var c=document.getElementById('rcontact'); c.placeholder=ph[ctype][0]; c.inputMode=ph[ctype][1]; c.value=''; c.focus();
+  });});
+  form.addEventListener('submit',function(e){
+    e.preventDefault();
+    var err=document.getElementById('rerr'), send=document.getElementById('rsend');
+    var body={name:document.getElementById('rname').value.trim(),isp:document.getElementById('risp').value.trim(),rating:rating,
+      text:document.getElementById('rtext').value.trim(),contact:document.getElementById('rcontact').value.trim(),website:document.getElementById('rweb').value};
+    var msg=!rating?'কয়টা তারা দেবেন, বেছে নিন':body.name.length<2?'আপনার নাম লিখুন':body.text.length<5?'আপনার মতামত একটু লিখুন':!body.contact?'মোবাইল, ইমেইল বা ফেসবুক — যেকোনো একটা দিন':'';
+    if(msg){err.textContent=msg;return;}
+    err.textContent=''; send.disabled=true; send.textContent='পাঠানো হচ্ছে…';
+    fetch(REV_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){return {s:r.status,j:j};});}).then(function(x){
+      if(x.s===200){localStorage.setItem('janala:reviewed','1');form.style.display='none';document.getElementById('rdone').style.display='block';return;}
+      var m={contact:'মোবাইল নম্বর (01…), ইমেইল বা ফেসবুক প্রোফাইলের লিংক ঠিকমতো লিখুন',already:'এই নম্বর/ইমেইল/ফেসবুক দিয়ে আগেই রিভিউ দেওয়া হয়েছে — ধন্যবাদ!',name:'আপনার নাম লিখুন',text:'আপনার মতামত একটু লিখুন',rating:'তারা বেছে নিন'};
+      err.textContent=m[x.j&&x.j.error]||(x.s===429?'আজ অনেক রিভিউ এসেছে, কাল আবার চেষ্টা করুন':'পাঠানো গেল না, একটু পরে আবার চেষ্টা করুন');
+    }).catch(function(){err.textContent='ইন্টারনেট দেখে আবার চেষ্টা করুন';}).then(function(){send.disabled=false;send.textContent='পাঠান';});
+  });
 
   // copy the Stremio addon link
   var btn=document.getElementById('copy'), toast=document.getElementById('toast'), url=document.getElementById('addon-url').textContent;

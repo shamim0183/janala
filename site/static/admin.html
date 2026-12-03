@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="robots" content="noindex,nofollow" />
+<title>জানালা — অ্যাডমিন</title>
+<link rel="icon" href="/icon.svg" />
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#07070a;color:#fff;font:16px/1.6 'Hind Siliguri',system-ui,sans-serif;padding:24px}
+  .wrap{max-width:980px;margin:0 auto}
+  h1{font-size:28px;display:flex;align-items:center;gap:10px}h1 img{width:36px}
+  h2{font-size:21px;margin:30px 0 12px}
+  .card{background:#111117;border:1px solid #ffffff1a;border-radius:16px;padding:16px 18px;margin-top:10px}
+  input{font:inherit;color:#fff;background:#0b0b10;border:1.5px solid #ffffff26;border-radius:12px;padding:10px 12px;width:100%}
+  button{font:inherit;font-weight:600;cursor:pointer;border-radius:10px;border:1px solid #ffffff26;background:#ffffff0f;color:#fff;padding:7px 14px}
+  button.g{background:#16a34a;border-color:#16a34a}button.r{background:#be123c;border-color:#be123c}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .tabs button.on{background:#fff;color:#000}
+  .muted{color:#ffffff80;font-size:14px}
+  .st{color:#facc15;letter-spacing:2px}
+  .bars{display:flex;align-items:flex-end;gap:4px;height:160px;margin-top:12px}
+  .bars div{flex:1;background:linear-gradient(#4ade80,#15803d);border-radius:4px 4px 0 0;position:relative;min-height:2px}
+  .bars div span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:11px;color:#ffffffb0}
+  .big{font:800 34px/1 Inter,sans-serif}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  @media(max-width:640px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body><div class="wrap">
+  <h1><img src="/icon.svg" alt="" />জানালা অ্যাডমিন</h1>
+
+  <div class="card" id="login">
+    <p>Cloudflare-এ <b>janala-directory</b> worker-এর <b>ADMIN_TOKEN</b> secret-টা এখানে দিন। এটা শুধু এই ব্রাউজারে থাকবে।</p>
+    <div class="row" style="margin-top:10px"><input id="tok" type="password" placeholder="ADMIN_TOKEN" style="flex:1" /><button class="g" id="save">ঢুকুন</button></div>
+    <p class="muted" id="lerr" style="margin-top:8px"></p>
+  </div>
+
+  <div id="main" style="display:none">
+    <h2>প্রতিদিন কতগুলো ডিভাইসে অ্যাপ খোলা হয়েছে</h2>
+    <div class="grid">
+      <div class="card"><div class="muted">আজ</div><div class="big" id="today">–</div></div>
+      <div class="card"><div class="muted">গত ৭ দিনের গড়</div><div class="big" id="avg7">–</div></div>
+      <div class="card"><div class="muted">অপেক্ষায় থাকা রিভিউ</div><div class="big" id="pend">–</div></div>
+    </div>
+    <div class="card"><div class="bars" id="bars"></div><p class="muted" style="margin-top:8px">শেষ ৩০ দিন (প্রতিটা দাগ একদিন)। একই ডিভাইস দিনে একবারই গোনা হয়।</p></div>
+
+    <h2>রিভিউ</h2>
+    <div class="row tabs"><button class="on" data-s="pending">অপেক্ষায়</button><button data-s="approved">দেখানো হচ্ছে</button><button data-s="rejected">বাতিল</button><button id="logout" style="margin-left:auto">লগআউট</button></div>
+    <div id="list"></div>
+  </div>
+</div>
+<script>
+var API='https://janala-directory.janala-bd.workers.dev/v1/admin';
+var tok=localStorage.getItem('janala:admin')||'', status='pending';
+var bn=function(n){return String(n).replace(/\d/g,function(d){return '০১২৩৪৫৬৭৮৯'[d];});};
+var esc=function(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+function api(path,opt){opt=opt||{};opt.headers={'Authorization':'Bearer '+tok,'Content-Type':'application/json'};
+  return fetch(API+path,opt).then(function(r){if(r.status===401)throw new Error('401');return r.json();});}
+function start(){
+  api('/stats').then(function(s){
+    document.getElementById('login').style.display='none';document.getElementById('main').style.display='block';
+    var days=(s.days||[]).slice(0,30).reverse(), max=Math.max.apply(null,days.map(function(d){return d.devices;}).concat([1]));
+    document.getElementById('bars').innerHTML=days.map(function(d){return '<div title="'+d.day+'" style="height:'+(d.devices/max*100)+'%"><span>'+bn(d.devices)+'</span></div>';}).join('');
+    var today=new Date(Date.now()+6*3600000).toISOString().slice(0,10), t=days.filter(function(d){return d.day===today;})[0];
+    document.getElementById('today').textContent=bn(t?t.devices:0);
+    var last7=days.slice(-7); document.getElementById('avg7').textContent=last7.length?bn(Math.round(last7.reduce(function(a,d){return a+d.devices;},0)/last7.length)):'০';
+    var p=(s.reviews||[]).filter(function(x){return x.status==='pending';})[0]; document.getElementById('pend').textContent=bn(p?p.n:0);
+    load();
+  }).catch(function(e){document.getElementById('lerr').textContent=e.message==='401'?'টোকেন মেলেনি।':'সংযোগ হলো না: '+e.message;});
+}
+function load(){
+  api('/reviews?status='+status).then(function(rows){
+    document.getElementById('list').innerHTML=rows.length?rows.map(function(r){
+      return '<div class="card"><div class="row"><span class="st">'+'★★★★★'.slice(0,r.rating)+'</span><b>'+esc(r.name)+'</b><span class="muted">'+esc(r.isp||'')+' · '+new Date(r.created).toLocaleString('bn-BD')+'</span></div>'+
+        '<p style="margin:8px 0">'+esc(r.body)+'</p><p class="muted">যোগাযোগ (শুধু আপনি দেখছেন): '+esc(r.contact)+'</p><div class="row" style="margin-top:10px">'+
+        (r.status!=='approved'?'<button class="g" data-id="'+r.id+'" data-a="approved">✓ দেখান</button>':'')+
+        (r.status!=='rejected'?'<button class="r" data-id="'+r.id+'" data-a="rejected">✕ বাতিল</button>':'')+
+        '<button data-id="'+r.id+'" data-a="delete">মুছে ফেলুন</button></div></div>';
+    }).join(''):'<div class="card muted">এখানে কিছু নেই।</div>';
+  });
+}
+document.getElementById('list').addEventListener('click',function(e){var b=e.target.closest('button[data-id]');if(!b)return;
+  if(b.dataset.a==='delete'&&!confirm('রিভিউটা একেবারে মুছে ফেলবেন?'))return;
+  api('/reviews/'+b.dataset.id,{method:'POST',body:JSON.stringify({status:b.dataset.a})}).then(start);});
+document.querySelectorAll('.tabs button[data-s]').forEach(function(b){b.addEventListener('click',function(){status=b.dataset.s;
+  document.querySelectorAll('.tabs button[data-s]').forEach(function(x){x.classList.toggle('on',x===b);});load();});});
+document.getElementById('save').addEventListener('click',function(){tok=document.getElementById('tok').value.trim();localStorage.setItem('janala:admin',tok);start();});
+document.getElementById('logout').addEventListener('click',function(){localStorage.removeItem('janala:admin');location.reload();});
+if(tok)start();
+</script>
+</body></html>

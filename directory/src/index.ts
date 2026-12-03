@@ -28,7 +28,7 @@ const MAX_BODY = 32 * 1024;
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Access-Control-Max-Age': '86400',
 };
 const SEC = {
@@ -106,6 +106,8 @@ function timingSafeEqual(a: string, b: string) {
 
 // Tables are created automatically on first use: no manual database setup needed.
 const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS reviews ( id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, isp TEXT, rating INTEGER NOT NULL, body TEXT NOT NULL, contact TEXT NOT NULL, contact_key TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'pending', created INTEGER NOT NULL )`,
+  `CREATE TABLE IF NOT EXISTS active ( day TEXT NOT NULL, dev TEXT NOT NULL, PRIMARY KEY (day, dev) )`,
   `CREATE TABLE IF NOT EXISTS servers ( id          TEXT PRIMARY KEY, url         TEXT NOT NULL UNIQUE, kind        TEXT NOT NULL, name        TEXT NOT NULL, roots       TEXT, status      TEXT NOT NULL DEFAULT 'pending', created_at  INTEGER NOT NULL, verified_at INTEGER, submitter   TEXT, reports     INTEGER NOT NULL DEFAULT 0 )`,
   `CREATE INDEX IF NOT EXISTS servers_status ON servers(status)`,
   `CREATE TABLE IF NOT EXISTS reach ( server_id TEXT NOT NULL, asn       INTEGER NOT NULL, isp       TEXT, ok        INTEGER NOT NULL DEFAULT 0, fail      INTEGER NOT NULL DEFAULT 0, last_ok   INTEGER, PRIMARY KEY (server_id, asn) )`,
@@ -354,6 +356,66 @@ ${ok ? `<h1 class="ok">✓ পাঠানো হয়েছে!</h1><p>আপ�
 }
 
 // ── admin (moderation) ───────────────────────────────────────────────────────
+// ── Website reviews (moderated) ─────────────────────────────────────────────────
+// Anyone can send one review with an email, a BD mobile number or a Facebook link. The contact is
+// never published: it only lets the owner check the person is real, and keeps it to one review each.
+function parseContact(raw: unknown): { show: string; key: string } | null {
+  const c = String(raw ?? '').trim().slice(0, 200);
+  if (/^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[a-z]{2,}$/i.test(c)) return { show: c, key: 'e:' + c.toLowerCase() };
+  const digits = c.replace(/[\s-]/g, '');
+  const m = digits.match(/^(?:\+?88)?(01[3-9]\d{8})$/);
+  if (m) return { show: m[1], key: 'p:' + m[1] };
+  try {
+    const u = new URL(/^https?:\/\//i.test(c) ? c : 'https://' + c);
+    const host = u.hostname.toLowerCase().replace(/^(www|m|web|mbasic)\./, '');
+    if (['facebook.com', 'fb.com'].includes(host) && u.pathname.length > 1) {
+      const id = u.pathname === '/profile.php' ? 'id=' + (u.searchParams.get('id') ?? '') : u.pathname.replace(/\/+$/, '').toLowerCase();
+      if (id.length > 3) return { show: `https://facebook.com${u.pathname}${u.pathname === '/profile.php' ? u.search : ''}`, key: 'f:' + id };
+    }
+  } catch {
+    /* not a link */
+  }
+  return null;
+}
+
+async function addReview(req: Request, env: Env) {
+  const b = await readJson<{ name?: string; isp?: string; rating?: number; text?: string; contact?: string; website?: string }>(req);
+  if (b.website) return json({ ok: true }); // honeypot: bots fill every field
+  const name = cleanText(b.name, 40);
+  const text = cleanText(b.text, 600);
+  const rating = Math.round(Number(b.rating));
+  const contact = parseContact(b.contact);
+  if (name.length < 2) return err(400, 'name');
+  if (!(rating >= 1 && rating <= 5)) return err(400, 'rating');
+  if (text.length < 5) return err(400, 'text');
+  if (!contact) return err(400, 'contact');
+  const ipKey = await sha((env.SALT ?? '') + clientIp(req));
+  if (await limited(env, 'rev:' + ipKey, 5, 86400)) return err(429, 'Too many reviews today');
+  const key = await sha((env.SALT ?? '') + contact.key);
+  const r = await env.DB.prepare('INSERT OR IGNORE INTO reviews (name, isp, rating, body, contact, contact_key, status, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(name, cleanText(b.isp, 60) || null, rating, text, contact.show, key, 'pending', Date.now())
+    .run();
+  if (!r.meta.changes) return err(409, 'already');
+  return json({ ok: true });
+}
+
+async function listReviews(env: Env) {
+  const rows = await env.DB.prepare(`SELECT id, name, isp, rating, body, created FROM reviews WHERE status = 'approved' ORDER BY created DESC LIMIT 60`).all();
+  const agg = await env.DB.prepare(`SELECT COUNT(*) AS n, AVG(rating) AS avg FROM reviews WHERE status = 'approved'`).first<{ n: number; avg: number | null }>();
+  return json({ reviews: rows.results, count: agg?.n ?? 0, average: agg?.avg ? Math.round(agg.avg * 10) / 10 : null }, 200, { 'Cache-Control': 'public, max-age=120' });
+}
+
+/** Daily active devices: the app sends a random id once a day; nothing else about the device. */
+async function hello(req: Request, env: Env) {
+  const b = await readJson<{ dev?: string }>(req);
+  const dev = String(b.dev ?? '');
+  if (!/^[a-f0-9]{16,40}$/.test(dev)) return err(400, 'dev');
+  if (limitedMem('hello:' + clientIp(req), 200, 3600)) return err(429, 'Slow down');
+  const day = new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10); // Bangladesh day
+  await env.DB.prepare('INSERT OR IGNORE INTO active (day, dev) VALUES (?, ?)').bind(day, dev).run();
+  return json({ ok: true });
+}
+
 async function admin(req: Request, env: Env, path: string) {
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 24 || !timingSafeEqual(token, env.ADMIN_TOKEN)) return err(401, 'Unauthorized');
@@ -369,6 +431,24 @@ async function admin(req: Request, env: Env, path: string) {
     if (body.status) await env.DB.prepare('UPDATE servers SET status = ?, reports = 0 WHERE id = ?').bind(body.status, m[1]).run();
     if (body.name) await env.DB.prepare('UPDATE servers SET name = ? WHERE id = ?').bind(cleanText(body.name, 60), m[1]).run();
     return json({ ok: true });
+  }
+  if (req.method === 'GET' && path === '/v1/admin/reviews') {
+    const status = new URL(req.url).searchParams.get('status') ?? 'pending';
+    const rows = await env.DB.prepare('SELECT id, name, isp, rating, body, contact, status, created FROM reviews WHERE status = ? ORDER BY created DESC LIMIT 300').bind(status).all();
+    return json(rows.results);
+  }
+  const rv = path.match(/^\/v1\/admin\/reviews\/(\d{1,10})$/);
+  if (req.method === 'POST' && rv) {
+    const body = await readJson<{ status?: string }>(req);
+    if (body.status === 'delete') await env.DB.prepare('DELETE FROM reviews WHERE id = ?').bind(Number(rv[1])).run();
+    else if (['pending', 'approved', 'rejected'].includes(String(body.status))) await env.DB.prepare('UPDATE reviews SET status = ? WHERE id = ?').bind(body.status, Number(rv[1])).run();
+    else return err(400, 'bad status');
+    return json({ ok: true });
+  }
+  if (req.method === 'GET' && path === '/v1/admin/stats') {
+    const days = await env.DB.prepare('SELECT day, COUNT(*) AS devices FROM active GROUP BY day ORDER BY day DESC LIMIT 60').all();
+    const rev = await env.DB.prepare('SELECT status, COUNT(*) AS n FROM reviews GROUP BY status').all();
+    return json({ days: days.results, reviews: rev.results });
   }
   return err(404, 'Not found');
 }
@@ -821,6 +901,9 @@ export default {
       if (pm && pm[1] && req.method === 'GET') return await getPair(env, pm[2]);
       if (pm && !pm[1] && req.method === 'GET') return pairPage(pm[2]);
       if (pm && !pm[1] && req.method === 'POST') return await setPair(req, env, pm[2]);
+      if (p === '/v1/reviews' && req.method === 'GET') return await listReviews(env);
+      if (p === '/v1/reviews' && req.method === 'POST') return await addReview(req, env);
+      if (p === '/v1/hello' && req.method === 'POST') return await hello(req, env);
       if (p.startsWith('/v1/admin/')) return await admin(req, env, p);
       return err(404, 'Not found');
     } catch (e) {
@@ -833,6 +916,7 @@ export default {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM rate WHERE reset < ?').bind(Math.floor(now / 1000)),
       env.DB.prepare('DELETE FROM pairs WHERE created < ?').bind(now - 3600_000),
+      env.DB.prepare('DELETE FROM active WHERE day < ?').bind(new Date(now - 90 * 86400_000).toISOString().slice(0, 10)),
     ]);
   },
 };

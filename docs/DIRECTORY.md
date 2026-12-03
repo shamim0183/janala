@@ -33,6 +33,9 @@ VITE_DIRECTORY_URL=https://janala-directory.<you>.workers.dev npm run build -w a
 | GET | `/v1/trending` | TMDB trending this week |
 | POST / GET | `/v1/pair`, `/v1/pair/:code` | TV ⇄ phone pairing |
 | GET | `/v1/admin/servers?status=pending` | moderation (Bearer ADMIN_TOKEN) |
+| GET / POST | `/v1/reviews` | approved website reviews / send one (moderated, contact kept private, one per contact) |
+| POST | `/v1/hello` | `{dev}` random id once a day → daily active devices |
+| GET / POST | `/v1/admin/reviews[/<id>]`, `/v1/admin/stats` | review moderation + daily devices (Bearer ADMIN_TOKEN); UI at the site's `/admin.html` |
 | POST | `/v1/admin/servers/:id` | `{status: "verified" \| "blocked"}` |
 
 ## Moderation in one line
