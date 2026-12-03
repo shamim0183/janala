@@ -71,9 +71,10 @@
   h1{font-size:clamp(38px,6.2vw,68px);line-height:1.12;font-weight:800;margin-top:22px}
   .grad{background:linear-gradient(90deg,#4ade80,#facc15,#fb7185,#4ade80);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:flow 8s linear infinite}
   @keyframes flow{to{background-position:300% 0}}
-  .rot{display:inline-block;position:relative;min-width:4.2em}
-  .rot span{position:absolute;left:0;top:0;opacity:0;transform:translateY(40%);transition:opacity .5s,transform .5s;white-space:nowrap}
-  .rot span.on{position:relative;opacity:1;transform:none}
+  .typer{display:inline-flex;align-items:center;white-space:nowrap;min-height:1.12em}
+  .caret{display:inline-block;width:4px;height:.85em;margin-left:6px;border-radius:2px;background:#4ade80;box-shadow:0 0 12px #4ade80;animation:caret 1s steps(1) infinite}
+  .typer.busy .caret{animation:none}
+  @keyframes caret{50%{opacity:0}}
   .lead{margin-top:18px;font-size:19px;color:var(--muted);max-width:34em}
   .btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
   .trust{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:26px;color:var(--dim);font-size:14.5px}
@@ -266,7 +267,7 @@
   <section class="hero">
     <div>
       <span class="pill rv"><b>ফ্রি</b><i class="dot"></i>বিজ্ঞাপনহীন · ওপেন সোর্স · বাংলায়</span>
-      <h1 class="rv">আপনার ISP-র সব<br /><span class="rot" id="rot"><span class="on grad">মুভি</span><span class="grad">সিরিজ</span><span class="grad">লাইভ টিভি</span><span class="grad">কার্টুন</span></span><br />এক <span class="grad">জানালায়</span></h1>
+      <h1 class="rv">আপনার ISP-র সব<br /><span class="typer"><span class="grad" id="typed">মুভি</span><i class="caret"></i></span><br />এক <span class="grad">জানালায়</span></h1>
       <p class="lead rv">বাংলাদেশের BDIX FTP আর লাইভ টিভি সার্ভারগুলো অ্যাপ নিজেই খুঁজে নেয়, তারপর Netflix-এর মতো সুন্দর করে সাজিয়ে দেখায় — ফোনে, টিভিতে, পিসিতে।</p>
       <div class="btns rv">
         <a class="btn primary" href="/download/Janala-Android.apk"><svg class="i"><use href="#i-down"/></svg><span>Android অ্যাপ নামান<small>ফোন · Android TV · TV বক্স</small></span></a>
@@ -499,9 +500,28 @@
     else ispText.innerHTML=isp+' · অ্যাপ খুলে খুঁজে দেখুন';
   }).catch(function(){ispText.innerHTML='তালিকায় <b>'+toBn(1000)+'+</b> BDIX সার্ভার';});
 
-  // rotating word in the headline
-  var words=document.querySelectorAll('#rot span'), w=0;
-  if(!reduce) setInterval(function(){words[w].classList.remove('on');w=(w+1)%words.length;words[w].classList.add('on');},2200);
+  // headline typewriter: types a word, waits, erases it letter by letter, types the next.
+  // Bangla letters are split by grapheme so "মু", "ভি", "র্ট" never break apart while erasing.
+  var words=['মুভি','সিরিজ','লাইভ টিভি','কার্টুন','ডকুমেন্টারি','নাটক'];
+  var typed=document.getElementById('typed'), typer=typed.parentNode;
+  var seg=window.Intl&&Intl.Segmenter?new Intl.Segmenter('bn',{granularity:'grapheme'}):null;
+  function letters(w){return seg?Array.from(seg.segment(w),function(x){return x.segment;}):Array.from(w);}
+  if(!reduce){
+    var wi=0, li=letters(words[0]).length, del=false;
+    (function tick(){
+      var l=letters(words[wi]), wait;
+      if(!del){
+        typed.textContent=l.slice(0,li).join('');
+        if(li<l.length){li++;wait=110;typer.classList.add('busy');}
+        else{del=true;wait=1800;typer.classList.remove('busy');}
+      }else{
+        typer.classList.add('busy');
+        if(li>0){li--;typed.textContent=l.slice(0,li).join('')||'\u200b';wait=55;}
+        else{del=false;wi=(wi+1)%words.length;wait=300;}
+      }
+      setTimeout(tick,wait);
+    })();
+  }
 
   // count-up numbers in Bangla digits
   function count(el){
