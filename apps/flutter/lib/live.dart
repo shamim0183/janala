@@ -27,6 +27,7 @@ class LiveView extends StatefulWidget {
 class _LiveViewState extends State<LiveView> {
   String? group;
   List<Meta>? items;
+  bool failed = false;
 
   @override
   void initState() {
@@ -42,9 +43,19 @@ class _LiveViewState extends State<LiveView> {
     } else {
       setState(() => items = c.isEmpty ? null : c);
     }
+    failed = false;
     final g = group;
     Api.catalog(url).then((v) {
-      if (mounted && g == group) setState(() => items = v);
+      if (!mounted || g != group) return;
+      setState(() {
+        if (v == null) {
+          // couldn't load: keep a saved list if there is one, else say so (not "no channels")
+          failed = items == null;
+          items ??= const [];
+        } else {
+          items = v;
+        }
+      });
     });
   }
 
@@ -78,7 +89,9 @@ class _LiveViewState extends State<LiveView> {
       Expanded(
         child: i == null
             ? const Center(child: CircularProgressIndicator(color: accent))
-            : i.isEmpty
+            : i.isEmpty && failed
+                ? const SizedBox.shrink() // the Retry bar above explains it
+                : i.isEmpty
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(32),

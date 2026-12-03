@@ -21,6 +21,17 @@ class App {
   /// bumped when watch progress changes (home refreshes "Continue watching")
   static final changed = ValueNotifier<int>(0);
 
+  /// true while Janala's server can't be reached / answers with an error (screens show a Retry bar)
+  static final failed = ValueNotifier<bool>(false);
+
+  /// bumped by "Retry": every list loads again
+  static final reload = ValueNotifier<int>(0);
+
+  static void retry() {
+    failed.value = false;
+    reload.value++;
+  }
+
   static Future<void> init() async {
     prefs = await SharedPreferences.getInstance();
     lang.value = prefs.getString('lang') ?? 'en';
@@ -131,17 +142,41 @@ class Api {
     }
   }
 
-  /// [keep]: remember the answer, so the next start shows it instantly (and offline)
+  static bool _plain = false; // this device can't do https to the server (old TV certificates) → use http
+
+  static Future<dynamic> _fetch(String url) async {
+    final r = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
+    if (r.statusCode != 200) throw HttpException('HTTP ${r.statusCode}');
+    return utf8.decode(r.bodyBytes);
+  }
+
+  /// [keep]: remember the answer, so the next start shows it instantly (and offline).
+  /// Returns null when the server couldn't answer and nothing was saved; then [App.failed] turns on.
   static Future<dynamic> get(String url, {bool keep = false}) async {
+    String? body;
     try {
-      final r = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
-      if (r.statusCode == 200) {
-        final body = utf8.decode(r.bodyBytes);
-        if (keep) App.prefs.setString('c:$url', body);
-        return jsonDecode(body);
+      body = await _fetch(_plain && url.startsWith('https:') ? 'http:${url.substring(6)}' : url);
+    } on HttpException {
+      // the server answered with an error: http won't change that
+    } catch (_) {
+      if (!_plain && url.startsWith('https:')) {
+        try {
+          body = await _fetch('http:${url.substring(6)}');
+          _plain = true;
+        } catch (_) {}
       }
-    } catch (_) {}
-    return keep ? cached(url) : null;
+    }
+    if (body != null) {
+      try {
+        final j = jsonDecode(body);
+        if (keep) App.prefs.setString('c:$url', body);
+        if (App.failed.value) App.failed.value = false;
+        return j;
+      } catch (_) {}
+    }
+    final c = keep ? cached(url) : null;
+    if (c == null && !App.failed.value) App.failed.value = true;
+    return c;
   }
 
   static String catalogUrl(String type, String id, {String? genre, String? search}) {
@@ -156,7 +191,11 @@ class Api {
       ? (j['metas'] as List).whereType<Map>().map((m) => Meta.fromJson(Map<String, dynamic>.from(m))).toList()
       : <Meta>[];
 
-  static Future<List<Meta>> catalog(String url, {bool keep = true}) async => metas(await get(url, keep: keep));
+  /// null = couldn't load (no saved copy either); [] = the server really has nothing
+  static Future<List<Meta>?> catalog(String url, {bool keep = true}) async {
+    final j = await get(url, keep: keep);
+    return j == null ? null : metas(j);
+  }
 
   static Future<Meta?> meta(String type, String id) async {
     final j = await get('$base/meta/$type/${Uri.encodeComponent(id)}.json');

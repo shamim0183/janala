@@ -98,7 +98,14 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final tabs = _tabs;
-    final body = KeyedSubtree(key: ValueKey(tab), child: _content());
+    // Retry rebuilds the open tab, so every row loads again
+    final body = ValueListenableBuilder<int>(
+      valueListenable: App.reload,
+      builder: (_, r, __) => Column(children: [
+        if (tab != 5) const RetryBar(),
+        Expanded(child: KeyedSubtree(key: ValueKey('$tab:$r'), child: _content())),
+      ]),
+    );
     if (!App.tv) {
       return PopScope(
         canPop: tab == 0,

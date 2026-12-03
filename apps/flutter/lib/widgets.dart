@@ -182,6 +182,11 @@ class _CatalogRowState extends State<CatalogRow> {
     }
     Api.catalog(widget.url!, keep: widget.keep).then((v) {
       if (!mounted) return;
+      // failed with nothing saved: the row hides and the Retry bar explains why
+      if (v == null) {
+        if (items == null) setState(() => items = const []);
+        return;
+      }
       if (v.isNotEmpty || items == null) setState(() => items = v);
       _loaded();
     });
@@ -221,6 +226,37 @@ class _CatalogRowState extends State<CatalogRow> {
       ),
     ]);
   }
+}
+
+/// Shown on top of a screen while Janala's server can't be reached, with a Retry button.
+class RetryBar extends StatelessWidget {
+  const RetryBar({super.key});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: App.failed,
+        builder: (c, failed, _) => !failed
+            ? const SizedBox.shrink()
+            : Container(
+                width: double.infinity,
+                margin: EdgeInsets.fromLTRB(pad, 12, pad, 4),
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                decoration: BoxDecoration(color: const Color(0xFF2A1015), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0x66E50914))),
+                child: Row(children: [
+                  const Icon(Icons.cloud_off_rounded, color: Colors.white70),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      t("Couldn't load movies right now. Check your internet, or try again in a little while.",
+                          'এই মুহূর্তে মুভি লোড হচ্ছে না। ইন্টারনেট দেখুন, অথবা একটু পরে আবার চেষ্টা করুন।'),
+                      style: const TextStyle(color: Colors.white, height: 1.4),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Pill(icon: Icons.refresh_rounded, label: t('Retry', 'আবার'), primary: true, onTap: App.retry),
+                ]),
+              ),
+      );
 }
 
 class Pill extends StatelessWidget {
