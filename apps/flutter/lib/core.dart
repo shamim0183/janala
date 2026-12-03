@@ -1,0 +1,198 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+const bg = Color(0xFF07070A);
+const card = Color(0xFF16161D);
+const accent = Color(0xFFE50914);
+
+/// Janala's Stremio addon: movies, series and live TV that work on the caller's ISP.
+const base = 'https://janala-directory.janala-bd.workers.dev/stremio';
+
+class App {
+  static late SharedPreferences prefs;
+  static bool tv = false;
+  static final lang = ValueNotifier<String>('en');
+
+  /// bumped when watch progress changes (home refreshes "Continue watching")
+  static final changed = ValueNotifier<int>(0);
+
+  static Future<void> init() async {
+    prefs = await SharedPreferences.getInstance();
+    lang.value = prefs.getString('lang') ?? 'en';
+    try {
+      if (Platform.isAndroid) {
+        final f = (await DeviceInfoPlugin().androidInfo).systemFeatures;
+        tv = f.contains('android.software.leanback') || f.contains('android.hardware.type.television');
+      }
+    } catch (_) {}
+  }
+
+  static void setLang(String l) {
+    lang.value = l;
+    prefs.setString('lang', l);
+  }
+}
+
+/// English / Bangla text
+String t(String en, String bn) => App.lang.value == 'bn' ? bn : en;
+
+double get pad => App.tv ? 48 : 16;
+double get posterW => App.tv ? 150 : 112;
+
+String fmt(int s) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final h = s ~/ 3600, m = (s % 3600) ~/ 60, x = s % 60;
+  return h > 0 ? '$h:${two(m)}:${two(x)}' : '${two(m)}:${two(x)}';
+}
+
+String typeLabel(String type) =>
+    type == 'series' ? t('Series', 'সিরিজ') : (type == 'tv' ? t('Live TV', 'লাইভ টিভি') : t('Movie', 'মুভি'));
+
+void toast(BuildContext context, String msg) =>
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 3)));
+
+String? _s(dynamic v) => v == null || '$v'.isEmpty ? null : '$v';
+
+class Video {
+  final String id, title;
+  final int season, episode;
+  Video.fromJson(Map<String, dynamic> j)
+      : id = '${j['id']}',
+        title = '${j['title'] ?? ''}',
+        season = (j['season'] as num?)?.toInt() ?? 1,
+        episode = (j['episode'] as num?)?.toInt() ?? 1;
+}
+
+class Meta {
+  final String id, type, name;
+  final String? poster, background, description, info;
+  final List<Video> videos;
+  final double? progress;
+
+  Meta.fromJson(Map<String, dynamic> j)
+      : id = '${j['id']}',
+        type = '${j['type'] ?? 'movie'}',
+        name = '${j['name'] ?? ''}',
+        poster = _s(j['poster']),
+        background = _s(j['background']) ?? _s(j['poster']),
+        description = _s(j['description']),
+        info = _s(j['releaseInfo'] ?? j['year']),
+        videos = ((j['videos'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((v) => Video.fromJson(Map<String, dynamic>.from(v)))
+            .toList(),
+        progress = (j['pos'] is num && j['dur'] is num && (j['dur'] as num) > 0)
+            ? ((j['pos'] as num) / (j['dur'] as num)).clamp(0.0, 1.0).toDouble()
+            : null;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'type': type,
+        'name': name,
+        'poster': poster,
+        'background': background,
+        'description': description,
+        'releaseInfo': info,
+      };
+}
+
+class Sub {
+  final String url, lang;
+  const Sub(this.url, this.lang);
+}
+
+class Source {
+  final String name, title;
+  final String? url;
+  final List<Sub> subs;
+  Source.fromJson(Map<String, dynamic> j)
+      : name = '${j['name'] ?? ''}'.replaceAll('\n', ' '),
+        title = '${j['title'] ?? ''}',
+        url = _s(j['url']),
+        subs = ((j['subtitles'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((s) => Sub('${s['url']}', '${s['lang'] ?? ''}'))
+            .toList();
+}
+
+class Api {
+  static dynamic cached(String url) {
+    final c = App.prefs.getString('c:$url');
+    if (c == null) return null;
+    try {
+      return jsonDecode(c);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// [keep]: remember the answer, so the next start shows it instantly (and offline)
+  static Future<dynamic> get(String url, {bool keep = false}) async {
+    try {
+      final r = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
+      if (r.statusCode == 200) {
+        final body = utf8.decode(r.bodyBytes);
+        if (keep) App.prefs.setString('c:$url', body);
+        return jsonDecode(body);
+      }
+    } catch (_) {}
+    return keep ? cached(url) : null;
+  }
+
+  static String catalogUrl(String type, String id, {String? genre, String? search}) {
+    final ex = [
+      if (genre != null) 'genre=${Uri.encodeComponent(genre)}',
+      if (search != null) 'search=${Uri.encodeComponent(search)}',
+    ];
+    return '$base/catalog/$type/$id${ex.isEmpty ? '' : '/${ex.join('&')}'}.json';
+  }
+
+  static List<Meta> metas(dynamic j) => j is Map && j['metas'] is List
+      ? (j['metas'] as List).whereType<Map>().map((m) => Meta.fromJson(Map<String, dynamic>.from(m))).toList()
+      : <Meta>[];
+
+  static Future<List<Meta>> catalog(String url, {bool keep = true}) async => metas(await get(url, keep: keep));
+
+  static Future<Meta?> meta(String type, String id) async {
+    final j = await get('$base/meta/$type/${Uri.encodeComponent(id)}.json');
+    return j is Map && j['meta'] is Map ? Meta.fromJson(Map<String, dynamic>.from(j['meta'] as Map)) : null;
+  }
+
+  static Future<List<Source>> streams(String type, String id) async {
+    final j = await get('$base/stream/$type/${Uri.encodeComponent(id)}.json');
+    return j is Map && j['streams'] is List
+        ? (j['streams'] as List).whereType<Map>().map((s) => Source.fromJson(Map<String, dynamic>.from(s))).toList()
+        : <Source>[];
+  }
+}
+
+/// Resume positions and the "Continue watching" row
+class Progress {
+  static List<Map<String, dynamic>> list() {
+    try {
+      return (jsonDecode(App.prefs.getString('cw') ?? '[]') as List)
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static int pos(String key) => App.prefs.getInt('pos:$key') ?? 0;
+
+  static void save(String key, int pos, int dur, Map<String, dynamic>? meta) {
+    if (dur <= 0) return;
+    final done = pos > dur - 120 || pos > dur * 0.95;
+    App.prefs.setInt('pos:$key', done ? 0 : pos);
+    if (meta == null) return;
+    final l = list()..removeWhere((m) => m['id'] == meta['id']);
+    if (!done && pos >= 60) l.insert(0, {...meta, 'pos': pos, 'dur': dur});
+    App.prefs.setString('cw', jsonEncode(l.take(20).toList()));
+  }
+}
