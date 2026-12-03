@@ -47,7 +47,7 @@ Movies, series, anime and live TV from *all* the servers your ISP can reach, in 
 
 | Device | How |
 |---|---|
-| Android phone / tablet | Download `Janala-Android.apk` from [Releases](https://github.com/shamim0183/janala/releases/latest) and install |
+| Android phone / tablet | Download `Janala-Android.apk` from [Releases](https://github.com/shamim0183/janala/releases/latest) and install. If Play Protect says "App scan recommended", tap **Scan app**, then **Install** |
 | Android TV / Google TV / Mi Box / Fire TV | Same APK. Install it with "Downloader" or a USB stick ([guide](docs/INSTALL.md#android-tv)) |
 | Windows / Mac / Linux | Run `Janala-Hub`. It opens in your browser and prints a link for every TV & phone in the house |
 | Samsung / LG smart TV | Open the Hub link in the TV's browser, or install the TV package ([guide](docs/INSTALL.md#samsung--lg-tv)) |
