@@ -360,8 +360,9 @@ public class JanalaVlcActivity extends Activity {
             int a = ev.getActionMasked();
             if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && mode != 0) {
                 if (mode == 1 && mp != null) { mp.setTime(seekTo); lastTimeMs = seekTo; }
-                ui.removeCallbacks(hideHud);
-                ui.postDelayed(hideHud, 500);
+                // showHud() posts its update; queue the hide behind any pending one, or a late
+                // "☀ 40%" from the last move would cancel it and stay on screen
+                ui.post(() -> { ui.removeCallbacks(hideHud); ui.postDelayed(hideHud, 500); });
                 mode = 0;
             }
             return handled;
@@ -492,6 +493,13 @@ public class JanalaVlcActivity extends Activity {
     }
 
     private void showHud(String text, long keepMs) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            hud.setText(text);
+            hud.setVisibility(View.VISIBLE);
+            ui.removeCallbacks(hideHud);
+            if (keepMs > 0) ui.postDelayed(hideHud, keepMs);
+            return;
+        }
         ui.post(() -> {
             hud.setText(text);
             hud.setVisibility(View.VISIBLE);
