@@ -121,15 +121,19 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS addon_streams_server ON addon_streams(server_id)`,
   `CREATE TABLE IF NOT EXISTS addon_channels ( server_id TEXT NOT NULL, slug TEXT NOT NULL, name TEXT NOT NULL, logo TEXT, grp TEXT, url TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (server_id, slug) )`,
   `CREATE INDEX IF NOT EXISTS addon_channels_slug ON addon_channels(slug)`,
-  `DROP TABLE IF EXISTS shelves`,
 ];
+// The tables already exist in production; this only matters on a fresh database. If it fails (e.g. the
+// D1 free tier's daily write limit is used up, which also refuses this batch) reads must keep working,
+// so a failure never blocks the request — it's retried a minute later.
 let schemaReady: Promise<unknown> | null = null;
+let schemaFailedAt = 0;
 function ensureSchema(env: Env) {
-  schemaReady ??= env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q))).catch((e) => {
-    schemaReady = null;
-    throw e;
-  });
-  return schemaReady;
+  if (!schemaReady && Date.now() - schemaFailedAt > 60_000)
+    schemaReady = env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q))).catch(() => {
+      schemaReady = null;
+      schemaFailedAt = Date.now();
+    });
+  return schemaReady ?? Promise.resolve();
 }
 
 // ── handlers ─────────────────────────────────────────────────────────────────
