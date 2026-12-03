@@ -138,6 +138,15 @@ async function cachedJson(env: Env, key: string, ttlSec: number, make: () => Pro
   let row: { body: string; expires: number } | null = null;
   try {
     row = await env.DB.prepare('SELECT body, expires FROM resp_cache WHERE key = ?').bind(key).first<{ body: string; expires: number }>();
+    // big answers are stored in parts (a D1 row holds at most ~2 MB)
+    const parts = row ? /^~parts:(\d+)$/.exec(row.body) : null;
+    if (row && parts) {
+      const n = Number(parts[1]);
+      const keys = Array.from({ length: n }, (_, i) => `${key}#${i}`);
+      const q = await env.DB.prepare(`SELECT key, body FROM resp_cache WHERE key IN (${keys.map(() => '?').join(',')})`).bind(...keys).all<{ key: string; body: string }>();
+      const got = new Map((q.results ?? []).map((r) => [r.key, r.body]));
+      row = keys.every((k) => got.has(k)) ? { body: keys.map((k) => got.get(k)).join(''), expires: row.expires } : null;
+    }
   } catch {
     /* quota used up: fall through, an older copy in memory may still answer */
   }
@@ -154,7 +163,16 @@ async function cachedJson(env: Env, key: string, ttlSec: number, make: () => Pro
     const body = JSON.stringify(await make());
     const exp = now + ttlSec * 1000;
     keep(body, exp);
-    await env.DB.prepare('INSERT OR REPLACE INTO resp_cache (key, body, expires) VALUES (?, ?, ?)').bind(key, body, exp).run().catch(() => {});
+    const PART = 900_000;
+    const put = (k: string, b: string) => env.DB.prepare('INSERT OR REPLACE INTO resp_cache (key, body, expires) VALUES (?, ?, ?)').bind(k, b, exp);
+    const stmts =
+      body.length <= PART
+        ? [put(key, body)]
+        : [
+            ...Array.from({ length: Math.ceil(body.length / PART) }, (_, i) => put(`${key}#${i}`, body.slice(i * PART, (i + 1) * PART))),
+            put(key, `~parts:${Math.ceil(body.length / PART)}`),
+          ];
+    await env.DB.batch(stmts).catch(() => {});
     return send(body);
   } catch (e) {
     // database refused (e.g. daily limit): an expired copy is far better than an empty app
@@ -711,6 +729,54 @@ const rowToTitle = (r: TitleRow): Title => ({
   meta: r.meta ? JSON.parse(r.meta) : undefined,
 });
 
+/**
+ * GET /v1/export — every title and live channel in one answer, for scripts/make-catalog.mjs, which
+ * turns it into static files (free and unlimited on Cloudflare) that the apps read instead of
+ * asking this worker. Two table reads, built at most once per ~55 minutes.
+ */
+function exportAll(env: Env) {
+  return cachedJson(env, 'export', 3300, async () => {
+    const [titles, has, ch] = await env.DB.batch([
+      env.DB.prepare('SELECT * FROM addon_titles'),
+      env.DB.prepare('SELECT DISTINCT key FROM addon_streams'),
+      env.DB.prepare(
+        `SELECT slug, MAX(name) AS name, MAX(logo) AS logo, MAX(grp) AS grp, COUNT(*) AS n FROM addon_channels GROUP BY slug`,
+      ),
+    ]);
+    const playable = new Set((has.results as { key: string }[]).map((r) => r.key));
+    const cut = (s: unknown, n: number) => (typeof s === 'string' && s ? (s.length > n ? s.slice(0, n - 1) + '…' : s) : undefined);
+    return {
+      updated: Date.now(),
+      titles: (titles.results as unknown as TitleRow[])
+        .filter((r) => playable.has(r.key))
+        .map((r) => {
+          const m = toMeta(rowToTitle(r));
+          return {
+            id: m.id,
+            type: m.type,
+            name: m.name,
+            poster: m.poster,
+            background: m.background,
+            description: cut(m.description, 320),
+            releaseInfo: m.releaseInfo,
+            cats: r.cats,
+            quality: r.quality ?? undefined,
+            added: r.added,
+            hits: r.hits,
+          };
+        }),
+      channels: (ch.results as { slug: string; name: string; logo: string | null; grp: string | null; n: number }[]).map((c) => ({
+        id: 'janalatv:' + c.slug,
+        type: 'tv',
+        name: c.name,
+        poster: c.logo ?? undefined,
+        grp: c.grp ?? undefined,
+        n: c.n,
+      })),
+    };
+  }, { 'Cache-Control': 'no-store' });
+}
+
 // servers that are known NOT to work from this ISP (tried, never succeeded)
 const BLOCKED = `SELECT server_id FROM reach WHERE asn = ?1 AND ok = 0 AND fail > 0`;
 
@@ -944,6 +1010,10 @@ export default {
       if (p === '/v1/report' && req.method === 'POST') return await report(req, env);
       if (p === '/v1/meta' && req.method === 'GET') return await meta(req, env);
       if (p === '/v1/trending' && req.method === 'GET') return await trending(env);
+      if (p === '/v1/export' && req.method === 'GET') {
+        if (limitedMem('export:' + clientIp(req), 10, 3600)) return err(429, 'Slow down');
+        return await exportAll(env);
+      }
       if (p === '/v1/pair' && req.method === 'POST') return await newPair(req, env);
       if (p === '/v1/catalog' && req.method === 'POST') return await putCatalog(req, env);
       if (p === '/v1/channels' && req.method === 'POST') return await putChannels(req, env);
