@@ -50,7 +50,8 @@ Movies, series, anime and live TV from *all* the servers your ISP can reach, in 
 | Android phone / tablet | Download `Janala-Android.apk` from [Releases](https://github.com/shamim0183/janala/releases/latest) and install. If Play Protect says "App scan recommended", tap **Scan app**, then **Install** |
 | Android TV / Google TV / Mi Box / Fire TV | Same APK. Install it with "Downloader" or a USB stick ([guide](docs/INSTALL.md#android-tv)) |
 | Windows / Mac / Linux | Run `Janala-Hub`. It opens in your browser and prints a link for every TV & phone in the house |
-| Samsung / LG smart TV | Open the Hub link in the TV's browser, or install the TV package ([guide](docs/INSTALL.md#samsung--lg-tv)) |
+| Samsung smart TV (2018+, Tizen 4+) | Download `Janala-Samsung.wgt`, turn on Developer Mode on the TV, install it with [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) (PC, Android or iPhone). The first time, Apps2Samsung asks you to sign in to Samsung to make a certificate for your TV. Don't zip the files yourself: that opens to a blank screen ([guide](docs/INSTALL.md#samsung--lg-tv)) |
+| LG smart TV (webOS) | Download `Janala-LG.ipk` and install it with LG Developer Mode + webOS Dev Manager ([guide](docs/INSTALL.md#samsung--lg-tv)) |
 
 > **Why not just a website?** BDIX servers live on private addresses (`10.x`, `172.16.x`) and don't allow other websites to read them. So the app has to run *inside your network*: on your phone or TV, or on the Hub on your PC.
 
