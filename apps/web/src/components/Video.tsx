@@ -63,7 +63,7 @@ export function toVtt(text: string): string {
   return 'WEBVTT\n\n' + t.replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, '$1.$2');
 }
 
-const LANG_NAMES: Record<string, string> = { hin: 'हिन्दी', hi: 'हिन्दी', ben: 'Bangla', bn: 'Bangla', eng: 'English', en: 'English', tam: 'Tamil', tel: 'Telugu', mal: 'Malayalam', kan: 'Kannada', urd: 'Urdu', jpn: 'Japanese', kor: 'Korean', spa: 'Spanish' };
+const LANG_NAMES: Record<string, string> = { hin: 'हिन्दी', hi: 'हिन्दी', ben: 'বাংলা', bn: 'বাংলা', eng: 'English', en: 'English', tam: 'Tamil', tel: 'Telugu', mal: 'Malayalam', kan: 'Kannada', urd: 'Urdu', jpn: 'Japanese', kor: 'Korean', spa: 'Spanish' };
 /** "SoundHandler" / "" labels from MP4 → the language name */
 function niceAudio(label: string, lang: string, i: number) {
   const named = LANG_NAMES[(lang || '').toLowerCase()];

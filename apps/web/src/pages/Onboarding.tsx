@@ -28,9 +28,12 @@ export function Onboarding() {
           <>
             <h1 className="mt-10 text-4xl font-black leading-tight md:text-5xl">{t('welcome')}</h1>
             <p className="mt-4 text-lg text-white/70">{t('welcomeSub')}</p>
-            <div className="mt-10">
-              <Button autoFocus className="w-full py-5 text-xl" onPress={() => (unlockAudio(), playIntroSound(), settings.set({ lang: 'en' }), setStep(1))}>
-                Get started
+            <div className="mt-10 grid grid-cols-2 gap-3">
+              <Button autoFocus className="py-5 text-xl" onPress={() => (unlockAudio(), playIntroSound(), settings.set({ lang: 'en' }), setStep(1))}>
+                English
+              </Button>
+              <Button variant="glass" className="py-5 text-xl" onPress={() => (unlockAudio(), playIntroSound(), settings.set({ lang: 'bn' }), setStep(1))}>
+                বাংলা
               </Button>
             </div>
           </>

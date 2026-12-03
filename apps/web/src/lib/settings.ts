@@ -42,8 +42,7 @@ function load(): Settings {
     const saved = JSON.parse(localStorage.getItem('janala:settings') || '{}') as Partial<Settings>;
     // the old placeholder address never existed — move everyone to the live directory
     if (saved.directoryUrl === 'https://janala-directory.workers.dev') delete saved.directoryUrl;
-    // the app is English-only now (Bangla UI was removed by request); older saved 'bn' is ignored
-    return { ...DEFAULTS, ...saved, lang: 'en' };
+    return { ...DEFAULTS, ...saved };
   } catch {
     return { ...DEFAULTS };
   }

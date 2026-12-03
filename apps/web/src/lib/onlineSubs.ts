@@ -13,7 +13,7 @@ export interface OnlineSub {
   label: string;
 }
 
-const NAMES: Record<string, string> = { eng: 'English', ben: 'Bangla', hin: 'Hindi', ara: 'Arabic', urd: 'Urdu', spa: 'Spanish' };
+const NAMES: Record<string, string> = { eng: 'English', ben: 'বাংলা', hin: 'Hindi', ara: 'Arabic', urd: 'Urdu', spa: 'Spanish' };
 const WANT = ['ben', 'eng', 'hin'];
 
 export async function onlineSubs(imdbId: string, type: 'movie' | 'series', season?: number, episode?: number): Promise<OnlineSub[]> {
