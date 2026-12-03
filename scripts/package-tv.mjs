@@ -28,6 +28,25 @@ for (const tv of ['tizen', 'webos']) {
   cpSync(`${root}apps/tv/icon.png`, `${out}/icon.png`);
 }
 
+// TV apps open index.html from the device's disk (file://). There a `crossorigin` script or
+// stylesheet is refused by CORS, so old TVs (Tizen 4 ≈ Chrome 56) load nothing → black screen.
+// Strip it from the page, and from SystemJS, which adds it to the chunks it loads.
+for (const tv of ['tizen', 'webos']) {
+  const out = `${build}/${tv}`;
+  // and ES modules never load from file://, so every TV gets the legacy bundle directly
+  const html = readFileSync(`${out}/index.html`, 'utf8')
+    .replace(/\s+crossorigin(="[^"]*")?/g, '')
+    .replace(/<script type="module"[^>]*>[\s\S]*?<\/script>\s*/g, '')
+    .replace(/<script nomodule>[\s\S]*?<\/script>\s*/g, '')
+    .replace(/<script nomodule /g, '<script ');
+  writeFileSync(`${out}/index.html`, html);
+  const { readdirSync } = await import('node:fs');
+  for (const f of readdirSync(`${out}/assets`).filter((f) => /^polyfills-legacy.*\.js$/.test(f))) {
+    const js = readFileSync(`${out}/assets/${f}`, 'utf8');
+    writeFileSync(`${out}/assets/${f}`, js.replace(/[\w$]+\.indexOf\([\w$]+\+"\/"\)&&\([\w$]+\.crossOrigin="anonymous"\)/g, '0'));
+  }
+}
+
 // Version from CI, so a new package always installs over the old one.
 if (version) {
   const cfg = `${build}/tizen/config.xml`;

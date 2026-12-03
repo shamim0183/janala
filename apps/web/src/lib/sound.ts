@@ -22,8 +22,18 @@ function audio(): AudioContext | null {
 }
 
 function load(a: AudioContext): Promise<AudioBuffer | null> {
-  buffer ??= fetch(`${import.meta.env.BASE_URL}intro.mp3`)
-    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+  const url = `${import.meta.env.BASE_URL}intro.mp3`;
+  // TV apps run from file://, where fetch() is refused but XHR still reads the packaged file
+  const xhr = () =>
+    new Promise<ArrayBuffer>((ok, fail) => {
+      const x = new XMLHttpRequest();
+      x.open('GET', url);
+      x.responseType = 'arraybuffer';
+      x.onload = () => (x.response ? ok(x.response as ArrayBuffer) : fail());
+      x.onerror = fail;
+      x.send();
+    });
+  buffer ??= (location.protocol === 'file:' ? xhr() : fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())))
     .then(
       (data) =>
         new Promise<AudioBuffer>((ok, fail) => {
