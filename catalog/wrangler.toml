@@ -1,0 +1,9 @@
+# Janala's static catalog: movie/series/live TV lists as plain files → https://janala-catalog.janala-bd.workers.dev
+# Built by scripts/make-catalog.mjs and deployed by .github/workflows/catalog.yml.
+# Assets only (no worker code runs), so these requests are free and don't count toward any limit.
+name = "janala-catalog"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
