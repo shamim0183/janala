@@ -13,6 +13,10 @@ const accent = Color(0xFFE50914);
 /// Janala's Stremio addon: movies, series and live TV that work on the caller's ISP.
 const base = 'https://janala-directory.janala-bd.workers.dev/stremio';
 
+/// The same lists as static files, rebuilt every 2 hours (free and unlimited on Cloudflare,
+/// unlike the worker above). Lists come from here; only a title page and Play ask the worker.
+const cdn = 'https://janala-catalog.janala-bd.workers.dev/v1';
+
 class App {
   static late SharedPreferences prefs;
   static bool tv = false;
@@ -81,7 +85,7 @@ class Episode {
 
 class Meta {
   final String id, type, name;
-  final String? poster, background, description, info;
+  final String? poster, background, description, info, group;
   final List<Episode> videos;
   final double? progress;
 
@@ -93,6 +97,7 @@ class Meta {
         background = _s(j['background']) ?? _s(j['poster']),
         description = _s(j['description']),
         info = _s(j['releaseInfo'] ?? j['year']),
+        group = _s(j['group']),
         videos = ((j['videos'] as List?) ?? const [])
             .whereType<Map>()
             .map((v) => Episode.fromJson(Map<String, dynamic>.from(v)))
@@ -152,7 +157,8 @@ class Api {
 
   /// [keep]: remember the answer, so the next start shows it instantly (and offline).
   /// Returns null when the server couldn't answer and nothing was saved; then [App.failed] turns on.
-  static Future<dynamic> get(String url, {bool keep = false}) async {
+  /// [quiet]: a failure doesn't show the Retry bar (the caller has another way to load).
+  static Future<dynamic> get(String url, {bool keep = false, bool quiet = false}) async {
     String? body;
     try {
       body = await _fetch(_plain && url.startsWith('https:') ? 'http:${url.substring(6)}' : url);
@@ -170,12 +176,12 @@ class Api {
       try {
         final j = jsonDecode(body);
         if (keep) App.prefs.setString('c:$url', body);
-        if (App.failed.value) App.failed.value = false;
+        if (App.failed.value && !quiet) App.failed.value = false;
         return j;
       } catch (_) {}
     }
     final c = keep ? cached(url) : null;
-    if (c == null && !App.failed.value) App.failed.value = true;
+    if (c == null && !quiet && !App.failed.value) App.failed.value = true;
     return c;
   }
 
@@ -195,6 +201,32 @@ class Api {
   static Future<List<Meta>?> catalog(String url, {bool keep = true}) async {
     final j = await get(url, keep: keep);
     return j == null ? null : metas(j);
+  }
+
+  // ── static lists (cdn) ──
+  static final _mem = <String, (DateTime, Map<String, List<Meta>>)>{};
+
+  static Map<String, List<Meta>>? _rows(dynamic j) {
+    if (j is! Map || j['rows'] is! Map) return null;
+    return (j['rows'] as Map).map((k, v) => MapEntry('$k', metas({'metas': v})));
+  }
+
+  /// what's already here: this session's copy, else the copy saved last time (null = nothing yet)
+  static Map<String, List<Meta>>? bundleNow(String file) => _mem[file]?.$2 ?? _rows(cached('$cdn/$file'));
+
+  /// true when this session already loaded [file] in the last 10 minutes (no need to ask again)
+  static bool bundleFresh(String file) {
+    final m = _mem[file];
+    return m != null && DateTime.now().difference(m.$1) < const Duration(minutes: 10);
+  }
+
+  /// one static file = a whole screen of rows. null = couldn't load (caller falls back to the worker)
+  static Future<Map<String, List<Meta>>?> bundle(String file) async {
+    final r = _rows(await get('$cdn/$file', keep: true, quiet: true));
+    // an empty file means the catalog isn't built yet: use the worker instead
+    if (r == null || r.values.every((l) => l.isEmpty)) return null;
+    _mem[file] = (DateTime.now(), r);
+    return r;
   }
 
   static Future<Meta?> meta(String type, String id) async {

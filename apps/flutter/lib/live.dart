@@ -35,7 +35,67 @@ class _LiveViewState extends State<LiveView> {
     _load(first: true);
   }
 
+  // the whole channel list is one static file; groups are picked here (same words as the directory)
+  Map<String, List<Meta>>? all;
+  bool noFile = false;
+
+  static const _match = <String, List<String>>{
+    'Bangla': ['bangla', 'bangladesh', 'bengali', 'bd'],
+    'News': ['news'],
+    'Sports': ['sport', 'cricket', 'football'],
+    'Hindi': ['hindi', 'india'],
+    'Movies': ['movie', 'cinema', 'film'],
+    'Kids': ['kid', 'cartoon', 'child'],
+    'Music': ['music', 'song'],
+    'English': ['english', 'usa', 'uk', 'international'],
+    'Islamic': ['islam', 'religio', 'quran'],
+    'Documentary': ['docu', 'discovery', 'geo', 'nature', 'infotainment'],
+  };
+
+  List<Meta>? _pick() {
+    final l = all?['all'];
+    if (l == null) return null;
+    final g = group;
+    if (g == null) return l;
+    final words = _match[g] ?? [g.toLowerCase()];
+    return l.where((m) {
+      final s = '${m.group ?? ''} ${m.name}'.toLowerCase();
+      return words.any(s.contains);
+    }).toList();
+  }
+
+  void _show() {
+    if (!mounted) return;
+    setState(() {
+      items = _pick();
+      failed = false;
+    });
+  }
+
+  void _start() {
+    all = Api.bundleNow('tv.json');
+    if (all != null) items = _pick();
+    if (Api.bundleFresh('tv.json')) return;
+    Api.bundle('tv.json').then((v) {
+      if (v != null) {
+        all = v;
+        _show();
+      } else if (all == null) {
+        noFile = true; // no static list: ask the worker per group, as before
+        if (mounted) _load(first: false);
+      }
+    });
+  }
+
   void _load({bool first = false}) {
+    if (!noFile) {
+      if (first) {
+        _start();
+      } else {
+        _show();
+      }
+      return;
+    }
     final url = Api.catalogUrl('tv', 'janala-tv', genre: group);
     final c = Api.metas(Api.cached(url));
     if (first) {

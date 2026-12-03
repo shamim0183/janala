@@ -175,6 +175,7 @@ class _CatalogRowState extends State<CatalogRow> {
       _loaded();
       return;
     }
+    if (widget.url == null) return; // no list yet: grey placeholders until the parent passes items
     final c = Api.metas(Api.cached(widget.url!));
     if (c.isNotEmpty) {
       items = c;
@@ -190,6 +191,15 @@ class _CatalogRowState extends State<CatalogRow> {
       if (v.isNotEmpty || items == null) setState(() => items = v);
       _loaded();
     });
+  }
+
+  @override
+  void didUpdateWidget(CatalogRow old) {
+    super.didUpdateWidget(old);
+    if (widget.items != null && !identical(widget.items, old.items)) {
+      items = widget.items;
+      _loaded();
+    }
   }
 
   void _loaded() {
@@ -226,6 +236,43 @@ class _CatalogRowState extends State<CatalogRow> {
       ),
     ]);
   }
+}
+
+/// Loads one static catalog file ([Api.bundle]) for a whole screen and hands its rows to [build]:
+/// rows = null while loading (placeholders), [fallback] = true when the file can't be had
+/// (then the screen asks the worker row by row, as before).
+class BundleView extends StatefulWidget {
+  const BundleView({super.key, required this.file, required this.build});
+  final String file;
+  final Widget Function(BuildContext context, Map<String, List<Meta>>? rows, bool fallback) build;
+
+  @override
+  State<BundleView> createState() => _BundleViewState();
+}
+
+class _BundleViewState extends State<BundleView> {
+  Map<String, List<Meta>>? rows;
+  bool fallback = false;
+
+  @override
+  void initState() {
+    super.initState();
+    rows = Api.bundleNow(widget.file);
+    if (Api.bundleFresh(widget.file)) return;
+    Api.bundle(widget.file).then((v) {
+      if (!mounted) return;
+      setState(() {
+        if (v != null) {
+          rows = v;
+        } else if (rows == null) {
+          fallback = true;
+        }
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.build(context, rows, fallback);
 }
 
 /// Shown on top of a screen while Janala's server can't be reached, with a Retry button.

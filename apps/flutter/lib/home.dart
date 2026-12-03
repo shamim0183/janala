@@ -7,7 +7,7 @@ import 'core.dart';
 import 'live.dart';
 import 'widgets.dart';
 
-const genres = ['Bangla', 'Hindi', 'English', 'South Indian', 'Dual Audio', 'Korean', 'Animation', 'Anime', 'Action', 'Thriller', 'Comedy', 'Horror', 'Documentary', '4K'];
+const genres = ['Bangla', 'Hindi', 'English', 'South Indian', 'Dual Audio', 'Korean', 'Animation', 'Anime', 'Action', 'Thriller', 'Comedy', 'Horror', 'Documentary', 'Foreign', '4K'];
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -65,6 +65,10 @@ class _HomeScreenState extends State<HomeScreen> {
         Expanded(child: ListView(cacheExtent: 500, padding: const EdgeInsets.only(bottom: 40), children: rows)),
       ]);
 
+  /// a row from the static file: placeholders while loading, nothing if the list is empty
+  CatalogRow _fixed(String title, Map<String, List<Meta>>? rows, String id, {bool wide = false}) =>
+      CatalogRow(key: ValueKey('f:$id'), title: title, items: rows?[id], wide: wide, onFocus: _focusMeta, onLoaded: _first);
+
   Widget _content() {
     switch (tab) {
       case 0:
@@ -72,20 +76,35 @@ class _HomeScreenState extends State<HomeScreen> {
           valueListenable: App.changed,
           builder: (_, v, __) {
             final cw = Progress.list().map(Meta.fromJson).toList();
-            return _rows([
+            final cont = [
               if (cw.isNotEmpty) CatalogRow(key: ValueKey('cw$v'), title: t('Continue watching', 'চালিয়ে যান'), items: cw, onFocus: _focusMeta, onLoaded: _first),
-              _row(t('Trending movies', 'ট্রেন্ডিং মুভি'), 'movie', 'janala-trending'),
-              _row(t('New movies', 'নতুন মুভি'), 'movie', 'janala-new'),
-              _row(t('Trending series', 'ট্রেন্ডিং সিরিজ'), 'series', 'janala-trending'),
-              _row(t('New series', 'নতুন সিরিজ'), 'series', 'janala-new'),
-              _row(t('Live TV', 'লাইভ টিভি'), 'tv', 'janala-tv', wide: true),
-            ]);
+            ];
+            final titles = [
+              ('movie-trending', 'movie', 'janala-trending', t('Trending movies', 'ট্রেন্ডিং মুভি')),
+              ('movie-new', 'movie', 'janala-new', t('New movies', 'নতুন মুভি')),
+              ('series-trending', 'series', 'janala-trending', t('Trending series', 'ট্রেন্ডিং সিরিজ')),
+              ('series-new', 'series', 'janala-new', t('New series', 'নতুন সিরিজ')),
+              ('tv', 'tv', 'janala-tv', t('Live TV', 'লাইভ টিভি')),
+            ];
+            return BundleView(
+              file: 'home.json',
+              build: (_, rows, fallback) => _rows([
+                ...cont,
+                for (final x in titles)
+                  fallback ? _row(x.$4, x.$2, x.$3, wide: x.$1 == 'tv') : _fixed(x.$4, rows, x.$1, wide: x.$1 == 'tv'),
+              ]),
+            );
           },
         );
       case 1:
-        return _rows([for (final g in genres) _row(g, 'movie', 'janala-new', genre: g)]);
       case 2:
-        return _rows([for (final g in genres) _row(g, 'series', 'janala-new', genre: g)]);
+        final type = tab == 1 ? 'movie' : 'series';
+        return BundleView(
+          file: '$type.json',
+          build: (_, rows, fallback) => _rows([
+            for (final g in genres) fallback ? _row(g, type, 'janala-new', genre: g) : _fixed(g, rows, g),
+          ]),
+        );
       case 3:
         return const LiveView();
       case 4:
@@ -307,12 +326,47 @@ class _SearchViewState extends State<SearchView> {
         Expanded(
           child: q.length < 2
               ? Center(child: Text(t('Type at least 2 letters', 'অন্তত ২টি অক্ষর লিখুন'), style: const TextStyle(color: Colors.white54)))
-              : ListView(children: [
-                  CatalogRow(key: ValueKey('m:$q'), title: t('Movies', 'মুভি'), url: Api.catalogUrl('movie', 'janala-new', search: q), keep: false),
-                  CatalogRow(key: ValueKey('s:$q'), title: t('Series', 'সিরিজ'), url: Api.catalogUrl('series', 'janala-new', search: q), keep: false),
-                ]),
+              // the title index is one static file: searching it costs the server nothing
+              : BundleView(
+                  file: 'search.json',
+                  build: (_, rows, fallback) {
+                    if (fallback) {
+                      return ListView(children: [
+                        CatalogRow(key: ValueKey('m:$q'), title: t('Movies', 'মুভি'), url: Api.catalogUrl('movie', 'janala-new', search: q), keep: false),
+                        CatalogRow(key: ValueKey('s:$q'), title: t('Series', 'সিরিজ'), url: Api.catalogUrl('series', 'janala-new', search: q), keep: false),
+                      ]);
+                    }
+                    final all = rows?['all'];
+                    List<Meta>? hits(String type) => all == null ? null : _match(all.where((m) => m.type == type), q);
+                    final m = hits('movie'), s = hits('series');
+                    if (m != null && s != null && m.isEmpty && s.isEmpty) {
+                      return Center(child: Text(t('Nothing found for "$q"', '"$q" পাওয়া যায়নি'), style: const TextStyle(color: Colors.white54)));
+                    }
+                    return ListView(children: [
+                      CatalogRow(key: ValueKey('m:$q:${all == null}'), title: t('Movies', 'মুভি'), items: m),
+                      CatalogRow(key: ValueKey('s:$q:${all == null}'), title: t('Series', 'সিরিজ'), items: s),
+                    ]);
+                  },
+                ),
         ),
       ]);
+}
+
+String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9\u0980-\u09ff]+'), ' ').trim();
+
+/// titles whose name has every typed word; names starting with the text first
+List<Meta> _match(Iterable<Meta> list, String q) {
+  final n = _norm(q);
+  final words = n.split(' ').where((w) => w.isNotEmpty).toList();
+  if (words.isEmpty) return [];
+  final out = <(int, Meta)>[];
+  for (final m in list) {
+    final name = _norm(m.name);
+    if (words.every(name.contains)) out.add((name.startsWith(n) ? 0 : 1, m));
+    if (out.length >= 400) break;
+  }
+  out.sort((a, b) => a.$1 - b.$1);
+  return out.take(60).map((e) => e.$2).toList();
 }
 
 class SettingsView extends StatelessWidget {
