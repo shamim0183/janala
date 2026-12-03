@@ -123,23 +123,12 @@ export function SettingsPage() {
     <Zone className="mx-auto max-w-2xl space-y-8 px-4 pb-16 pt-6 md:pt-10">
       <h1 className="text-3xl font-black md:text-4xl">{t('settings')}</h1>
       <Card>
-        <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('language')}</h3>
-        <div className="flex gap-2">
-          <Chip active={s.lang === 'bn'} onPress={() => settings.set({ lang: 'bn' })}>
-            বাংলা
-          </Chip>
-          <Chip active={s.lang === 'en'} onPress={() => settings.set({ lang: 'en' })}>
-            English
-          </Chip>
-        </div>
-      </Card>
-      <Card>
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('subtitleSetting')}</h3>
         <div className="flex flex-wrap gap-2">
           {(
             [
               ['eng', 'English'],
-              ['ben', 'বাংলা'],
+              ['ben', 'Bangla'],
               ['hin', 'हिन्दी'],
               ['off', t('off')],
             ] as const
@@ -188,7 +177,7 @@ export function SettingsPage() {
           <div className="flex flex-wrap gap-2 pl-1">
             {(['vlc', 'exo'] as const).map((e) => (
               <Button key={e} variant={s.playerEngine === e ? 'primary' : 'glass'} className="text-sm" onPress={() => settings.set({ playerEngine: e })}>
-                {e === 'vlc' ? 'VLC — সব ফাইল চলে' : 'ExoPlayer — হালকা'}
+                {e === 'vlc' ? 'VLC — plays every file' : 'ExoPlayer — lighter'}
               </Button>
             ))}
           </div>

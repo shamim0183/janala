@@ -17,7 +17,7 @@ export function voiceSupported(): boolean {
 }
 
 export const VOICE_LANGS = [
-  { code: 'bn-BD', label: 'বাংলা' },
+  { code: 'bn-BD', label: 'Bangla' },
   { code: 'en-US', label: 'English' },
   { code: 'hi-IN', label: 'हिन्दी' },
 ] as const;

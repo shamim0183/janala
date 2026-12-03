@@ -166,7 +166,7 @@ export function GestureLayer({ video, uiVisible, onShowUi, onToggleFull, onBrigh
             <div className={`absolute top-1/2 -translate-y-1/2 ${hud.side === 'right' ? 'right-[12%]' : 'left-[12%]'} grid h-28 w-28 place-items-center rounded-full bg-white/15 backdrop-blur`} style={{ animation: 'popIn .25s ease-out both' }}>
               <div className="flex flex-col items-center text-sm font-bold">
                 {hud.side === 'right' ? <ChevronsRight className="h-8 w-8" /> : <ChevronsLeft className="h-8 w-8" />}
-                {hud.secs} সে
+                {hud.secs}s
               </div>
             </div>
           )}
