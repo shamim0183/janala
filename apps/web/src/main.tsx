@@ -19,7 +19,9 @@ try {
   /* no storage */
 }
 
-initSpatial({ debug: false, visualDebug: false, shouldFocusDOMNode: true, useGetBoundingClientRect: true });
+// throttle: a held-down remote key moves one step at a time instead of queueing up presses
+// (on a slow TV box a queue made the remote feel dead, then jump several cards at once)
+initSpatial({ debug: false, visualDebug: false, shouldFocusDOMNode: true, useGetBoundingClientRect: true, throttle: isOldEngine() ? 140 : 60, throttleKeypresses: true });
 if (isTV()) document.documentElement.classList.add('tv');
 if (isOldEngine()) document.documentElement.classList.add('lite');
 // Samsung (Tizen): the remote's play/pause/stop/⏩/⏪ and CH+/CH− keys reach the app only after registering them

@@ -39,9 +39,9 @@ export const isAndroid = () => platform() === 'android';
 const OLD_ENGINE = (() => {
   try {
     if (!(window.CSS && CSS.supports && CSS.supports('aspect-ratio', '1 / 1'))) return true;
-    // TV boxes (≤ 4 GB RAM, weak chips) get the lighter mode too, so menus stay quick with the remote
-    const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-    return !!mem && mem <= 4 && /Android/i.test(navigator.userAgent) && navigator.maxTouchPoints === 0;
+    // every Android TV box / stick gets the lighter mode: weak chips, and the remote must stay instant
+    const ua = navigator.userAgent;
+    return /Android/i.test(ua) && (/Android TV|AFT|BRAVIA|MiTV|GoogleTV|leanback/i.test(ua) || navigator.maxTouchPoints === 0);
   } catch {
     return true;
   }
