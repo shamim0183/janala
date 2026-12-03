@@ -730,7 +730,7 @@
     fetch(REV_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){return {s:r.status,j:j};});}).then(function(x){
       if(x.s===200){localStorage.setItem('janala:reviewed','1');form.style.display='none';document.getElementById('rdone').style.display='block';return;}
       var m={contact:'মোবাইল নম্বর (01…), ইমেইল বা ফেসবুক প্রোফাইলের লিংক ঠিকমতো লিখুন',already:'এই নম্বর/ইমেইল/ফেসবুক দিয়ে আগেই রিভিউ দেওয়া হয়েছে — ধন্যবাদ!',name:'আপনার নাম লিখুন',text:'আপনার মতামত একটু লিখুন',rating:'তারা বেছে নিন'};
-      err.textContent=m[x.j&&x.j.error]||(x.s===429?'আজ অনেক রিভিউ এসেছে, কাল আবার চেষ্টা করুন':'পাঠানো গেল না, একটু পরে আবার চেষ্টা করুন');
+      err.textContent=m[x.j&&x.j.error]||(/limit|D1/i.test((x.j&&x.j.error)||'')?'আজ সার্ভারে অনেক চাপ — কাল সকালে আবার একটু চেষ্টা করবেন, দুঃখিত!':x.s===429?'আজ অনেক রিভিউ এসেছে, কাল আবার চেষ্টা করুন':'পাঠানো গেল না, একটু পরে আবার চেষ্টা করুন');
     }).catch(function(){err.textContent='ইন্টারনেট দেখে আবার চেষ্টা করুন';}).then(function(){send.disabled=false;send.textContent='পাঠান';});
   });
 
