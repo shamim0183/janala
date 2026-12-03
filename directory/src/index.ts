@@ -57,6 +57,19 @@ function cf(req: Request) {
 }
 
 /** Fixed-window rate limit stored in D1. */
+/** Per-isolate limiter for high-volume read endpoints: costs no D1 writes (D1 free tier = 100k rows written/day). */
+const memRate = new Map<string, { count: number; reset: number }>();
+function limitedMem(key: string, max: number, windowSec: number): boolean {
+  const now = Date.now();
+  if (memRate.size > 5000) for (const [k, v] of memRate) if (v.reset < now) memRate.delete(k);
+  const r = memRate.get(key);
+  if (!r || r.reset < now) {
+    memRate.set(key, { count: 1, reset: now + windowSec * 1000 });
+    return false;
+  }
+  return ++r.count > max;
+}
+
 async function limited(env: Env, key: string, max: number, windowSec: number): Promise<boolean> {
   const now = Math.floor(Date.now() / 1000);
   const row = await env.DB.prepare('SELECT count, reset FROM rate WHERE key = ?').bind(key).first<{ count: number; reset: number }>();
@@ -261,16 +274,27 @@ async function meta(req: Request, env: Env) {
   const y = u.searchParams.get('y') ?? '';
   const t = u.searchParams.get('t') === 'series' ? 'tv' : 'movie';
   if (!q) return err(400, 'q required');
-  if (await limited(env, 'meta:' + clientIp(req), 3000, 3600)) return err(429, 'Slow down');
+  if (limitedMem('meta:' + clientIp(req), 3000, 3600)) return err(429, 'Slow down');
   const params: Record<string, string> = { query: q, include_adult: 'false' };
   if (/^\d{4}$/.test(y)) params[t === 'tv' ? 'first_air_date_year' : 'year'] = y;
-  let data = await tmdb(env, `search/${t}`, params);
-  if (!data.results?.length && params.year) {
-    delete params.year;
-    data = await tmdb(env, `search/${t}`, params);
+  const cache = (caches as unknown as { default: Cache }).default;
+  const ck = new Request(`https://meta.cache/${t}/${encodeURIComponent(q.toLowerCase())}/${y}`);
+  const hit = await cache.match(ck);
+  if (hit) return new Response(hit.body, hit);
+  let res: Response;
+  try {
+    let data = await tmdb(env, `search/${t}`, params);
+    if (!data.results?.length && params.year) {
+      delete params.year;
+      data = await tmdb(env, `search/${t}`, params);
+    }
+    const r = data.results?.[0];
+    res = json(r ? shapeMeta(r, t) : null, 200, { 'Cache-Control': 'public, max-age=604800' });
+  } catch {
+    res = json(null, 200, { 'Cache-Control': 'public, max-age=3600' });
   }
-  const r = data.results?.[0];
-  return json(r ? shapeMeta(r, t) : null, 200, { 'Cache-Control': 'public, max-age=604800' });
+  await cache.put(ck, res.clone());
+  return res;
 }
 
 async function trending(env: Env) {
@@ -424,10 +448,15 @@ async function putChannels(req: Request, env: Env) {
     seen.add(slug);
     const logo = typeof c.logo === 'string' && /^https?:\/\//.test(c.logo) && c.logo.length < 400 ? c.logo : null;
     rows.push(
-      env.DB.prepare('INSERT OR REPLACE INTO addon_channels (server_id, slug, name, logo, grp, url, updated) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, slug, cn, logo, cleanText(c.category, 40) || null, cu, now),
+      env.DB.prepare(
+        `INSERT INTO addon_channels (server_id, slug, name, logo, grp, url, updated) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(server_id, slug) DO UPDATE SET name = excluded.name, logo = excluded.logo, grp = excluded.grp, url = excluded.url, updated = excluded.updated
+         WHERE addon_channels.url IS NOT excluded.url OR addon_channels.name IS NOT excluded.name OR addon_channels.logo IS NOT excluded.logo
+           OR addon_channels.grp IS NOT excluded.grp OR addon_channels.updated < excluded.updated - 86400000`,
+      ).bind(id, slug, cn, logo, cleanText(c.category, 40) || null, cu, now),
     );
   }
-  rows.push(env.DB.prepare('DELETE FROM addon_channels WHERE server_id = ? AND updated < ?').bind(id, now));
+  rows.push(env.DB.prepare('DELETE FROM addon_channels WHERE server_id = ? AND updated < ?').bind(id, now - 3 * 86400000));
   for (let i = 0; i < rows.length; i += 90) await env.DB.batch(rows.slice(i, i + 90));
   return json({ ok: true, channels: seen.size });
 }
@@ -507,10 +536,19 @@ async function putCatalog(req: Request, env: Env) {
         `INSERT INTO addon_titles (key, type, title, year, poster, meta, cats, quality, added, hits, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(key) DO UPDATE SET title = excluded.title, year = excluded.year, poster = COALESCE(addon_titles.poster, excluded.poster),
            meta = COALESCE(excluded.meta, addon_titles.meta), cats = excluded.cats, quality = excluded.quality,
-           added = MAX(COALESCE(addon_titles.added, 0), COALESCE(excluded.added, 0)), hits = MAX(addon_titles.hits, excluded.hits), updated = excluded.updated`,
+           added = MAX(COALESCE(addon_titles.added, 0), COALESCE(excluded.added, 0)), hits = MAX(addon_titles.hits, excluded.hits), updated = excluded.updated
+         WHERE addon_titles.updated < excluded.updated - 86400000 OR addon_titles.title IS NOT excluded.title OR addon_titles.cats IS NOT excluded.cats
+           OR addon_titles.quality IS NOT excluded.quality OR excluded.added > addon_titles.added
+           OR (addon_titles.meta IS NULL AND excluded.meta IS NOT NULL) OR (addon_titles.poster IS NULL AND excluded.poster IS NOT NULL)`,
       ).bind(key, type, cleanText(t.title, 200), Number(t.year) || null, poster, meta ? JSON.stringify(meta) : null, '|' + cats.join('|') + '|', t.quality ? cleanText(t.quality, 10) : null, Number(t.addedAt) || (Number(t.year) ? Date.UTC(Number(t.year), 0, 1) : 0), Number(t.hits) || 0, now),
     );
-    stmts.push(env.DB.prepare('INSERT OR REPLACE INTO addon_streams (key, server_id, data, updated) VALUES (?, ?, ?, ?)').bind(key, id, JSON.stringify(stream), now));
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO addon_streams (key, server_id, data, updated) VALUES (?, ?, ?, ?)
+         ON CONFLICT(key, server_id) DO UPDATE SET data = excluded.data, updated = excluded.updated
+         WHERE addon_streams.data IS NOT excluded.data OR addon_streams.updated < excluded.updated - 86400000`,
+      ).bind(key, id, JSON.stringify(stream), now),
+    );
     n++;
   }
   if (stmts.length) await env.DB.batch(stmts);
