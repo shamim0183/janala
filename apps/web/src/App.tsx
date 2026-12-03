@@ -55,9 +55,25 @@ function Shell() {
       const inMenu = !!(document.activeElement as HTMLElement | null)?.closest?.('nav');
       // player, live TV and a movie's page: RETURN goes straight back (to the list / category you came from)
       const fullScreen = /^#\/(play|live|title)/.test(location.hash);
-      if (isTV() && !inMenu && !fullScreen) return setFocus('NAV');
-      if (location.hash === '#/' || location.hash === '') exitApp();
-      else navRef.current(-1);
+      const home = location.hash === '#/' || location.hash === '';
+      const goBack = () => {
+        if (home) return exitApp();
+        // nothing to go back to (app opened straight on this page) → Home instead of doing nothing
+        const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+        if (idx > 0) navRef.current(-1);
+        else navRef.current('/', { replace: true });
+      };
+      if (isTV() && !inMenu && !fullScreen) {
+        try {
+          setFocus('NAV');
+        } catch {
+          /* no side menu on this screen */
+        }
+        // the menu couldn't take focus (hidden / not on this page) → don't swallow the press, go back
+        if (!(document.activeElement as HTMLElement | null)?.closest?.('nav')) goBack();
+        return;
+      }
+      goBack();
     });
   }, []);
 

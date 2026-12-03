@@ -127,7 +127,18 @@ export function onBack(handler: () => void): () => void {
 
 export function exitApp() {
   if (isAndroid()) App.exitApp();
-  else if ((window as any).tizen) (window as any).tizen.application.getCurrentApplication().exit();
+  else if ((window as any).tizen) {
+    const app = (window as any).tizen.application?.getCurrentApplication?.();
+    try {
+      app.exit();
+    } catch {
+      try {
+        app.hide(); // some Samsung models refuse exit() → at least send the app to the background
+      } catch {
+        /* nothing else to do */
+      }
+    }
+  }
   else if ((window as any).webOS) (window as any).webOS.platformBack?.();
 }
 
