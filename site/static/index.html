@@ -47,6 +47,23 @@
   .gh{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:12px;border:1px solid var(--line2);font-weight:600;transition:.2s}
   .gh:hover{background:#fff;color:#000}
 
+  /* Telegram community: bar on top of every visit + a section with the QR code */
+  .tgbar{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;padding:9px 16px;background:linear-gradient(90deg,#1b86c9,#229ed9 50%,#1b86c9);color:#fff;font-weight:600;font-size:15px;line-height:1.35;text-align:center;overflow:hidden;z-index:51}
+  .tgbar::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 35%,#ffffff45 50%,transparent 65%);transform:translateX(-100%);animation:tgshine 4.5s ease-in-out infinite;pointer-events:none}
+  @keyframes tgshine{0%,55%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+  .tgbar svg.i{font-size:21px}
+  .tgbar b{flex:none;padding:5px 13px;border-radius:99px;background:#fff;color:#1679b8;font-size:13.5px;transition:transform .2s}
+  .tgbar:hover b{transform:scale(1.06)}
+  .tgbar .short{display:none}
+  @media (max-width:700px){.tgbar .long{display:none}.tgbar .short{display:inline}.tgbar{font-size:13.5px;gap:8px;padding:8px 12px}}
+  .tgcard{display:grid;grid-template-columns:1fr auto;gap:36px;align-items:center;padding:34px;border-radius:26px;background:radial-gradient(120% 140% at 0% 0%,#229ed933,transparent 60%),var(--card);border:1px solid #229ed955}
+  .tgcard ul{list-style:none;padding:0;margin:18px 0 24px;display:grid;gap:10px;color:var(--muted);font-size:17px}
+  .tgcard li::before{content:"✓";color:#4ade80;font-weight:800;margin-right:10px}
+  .btn.tg{background:linear-gradient(135deg,#2aabee,#1679b8);color:#fff;box-shadow:0 12px 40px -8px #229ed988}
+  .tgqr{width:190px;padding:12px;border-radius:20px;background:#fff;text-align:center;color:#111;font:600 13px 'Hind Siliguri',Inter}
+  .tgqr img{display:block;width:100%;height:auto;margin-bottom:6px}
+  @media (max-width:700px){.tgcard{grid-template-columns:1fr;padding:24px}.tgqr{display:none}.btn.tg{width:100%;justify-content:center}}
+
   /* buttons */
   .btn{position:relative;display:inline-flex;align-items:center;gap:11px;padding:15px 24px;border-radius:16px;font-weight:700;font-size:17px;border:0;cursor:pointer;font-family:inherit;transition:transform .2s,box-shadow .25s,background .2s,border-color .2s;overflow:hidden}
   .btn svg.i{font-size:21px}
@@ -302,6 +319,7 @@
   <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3z"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-5M12 8h.01"/></symbol>
+  <symbol id="i-tg" viewBox="0 0 24 24"><path d="M21.5 4.2 2.8 11.4c-.9.4-.9 1.6.1 1.9l4.6 1.5 1.8 5.5c.3.8 1.3 1 1.9.4l2.6-2.5 4.7 3.5c.7.5 1.6.1 1.8-.7l3.1-15.1c.2-1-.8-1.8-1.7-1.4ZM9.3 14.4l8.4-6.3"/></symbol>
   <symbol id="i-git" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
   <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
   <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8S10.5 3 8 3a2.5 2.5 0 0 0 0 5M12 8s1.5-5 4-5a2.5 2.5 0 0 1 0 5"/></symbol>
@@ -310,6 +328,13 @@
 
 <div class="bg"><i></i><i></i><i></i></div>
 <div class="grid-bg"></div>
+
+<a class="tgbar" href="https://t.me/+81JRX2cBNJFhNWM1" target="_blank" rel="noopener">
+  <svg class="i"><use href="#i-tg"/></svg>
+  <span class="long">জানালার Telegram গ্রুপে আসুন — সমস্যা জানান, নতুন ফিচারের আইডিয়া দিন, সবার সাথে কথা বলুন</span>
+  <span class="short">সমস্যা বা আইডিয়া? Telegram গ্রুপে বলুন</span>
+  <b>যোগ দিন →</b>
+</a>
 
 <nav class="top" id="top">
   <div class="wrap">
@@ -508,6 +533,24 @@
     <div id="rlist"></div>
     <div class="btns" style="justify-content:center;margin-top:26px">
       <button class="btn primary" type="button" id="openReview"><svg class="i"><use href="#i-star"/></svg>রিভিউ দিন</button>
+    </div>
+  </section>
+
+  <section class="s" id="community">
+    <div class="tgcard rv">
+      <div>
+        <span class="eyebrow" style="color:#5ec8f5">কমিউনিটি</span>
+        <h2>জানালার Telegram গ্রুপে যোগ দিন</h2>
+        <p class="sub">জানালা সবার জন্য, সবার মতামতে তৈরি। আপনার কথা সরাসরি আমাদের কাছে পৌঁছাবে।</p>
+        <ul>
+          <li>কোনো সমস্যা হলে জানান — দ্রুত ঠিক করা হয়</li>
+          <li>নতুন ফিচারের আইডিয়া দিন</li>
+          <li>আপনার ISP-তে কোন সার্ভার চলছে, অন্যদের সাথে শেয়ার করুন</li>
+          <li>নতুন আপডেটের খবর সবার আগে পান</li>
+        </ul>
+        <a class="btn tg" href="https://t.me/+81JRX2cBNJFhNWM1" target="_blank" rel="noopener"><svg class="i"><use href="#i-tg"/></svg><span>Telegram গ্রুপে যোগ দিন<small>ফ্রি · যে কেউ যোগ দিতে পারেন</small></span></a>
+      </div>
+      <div class="tgqr"><img src="/img/telegram-qr.png" alt="Telegram গ্রুপের QR কোড" width="190" height="190" loading="lazy" />ফোন দিয়ে স্ক্যান করুন</div>
     </div>
   </section>
 
