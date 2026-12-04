@@ -10,7 +10,8 @@ export interface Settings {
   /** Android: use the built-in ExoPlayer instead of the web player */
   nativePlayer: boolean;
   /** Android player engine: VLC plays almost everything; ExoPlayer is the lighter fallback */
-  playerEngine: 'vlc' | 'exo';
+  /** vlc / exo = Janala's own player; mx / vlcapp = that app; ask = Android's "Open with" every time */
+  playerEngine: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask';
   /** Home rows kept on top, in this order (e.g. ['animation', 'anime']) */
   pinRows: string[];
   /** subtitles: 'auto' (Bangla, else English), 'off', or a language code */
@@ -42,6 +43,8 @@ function load(): Settings {
     const saved = JSON.parse(localStorage.getItem('janala:settings') || '{}') as Partial<Settings>;
     // the old placeholder address never existed — move everyone to the live directory
     if (saved.directoryUrl === 'https://janala-directory.workers.dev') delete saved.directoryUrl;
+    // the old "external player" switch is now the "Ask every time" player choice
+    if (saved.externalPlayer) Object.assign(saved, { externalPlayer: false, nativePlayer: true, playerEngine: 'ask' });
     return { ...DEFAULTS, ...saved };
   } catch {
     return { ...DEFAULTS };

@@ -115,6 +115,14 @@ function ConnectionCheck() {
   );
 }
 
+const PLAYERS = [
+  ['vlc', 'Janala (VLC) — plays every file', 'জানালা (VLC) — সব ফাইল চলে'],
+  ['exo', 'Janala (ExoPlayer) — lighter', 'জানালা (ExoPlayer) — হালকা'],
+  ['mx', 'MX Player', 'MX Player'],
+  ['vlcapp', 'VLC app', 'VLC অ্যাপ'],
+  ['ask', 'Ask every time', 'প্রতিবার জিজ্ঞেস করুন'],
+] as const;
+
 export function SettingsPage() {
   const lang = useLang();
   const s = useSyncExternalStore(settings.subscribe, settings.get);
@@ -184,16 +192,25 @@ export function SettingsPage() {
         <Toggle on={s.bgTrailer} onPress={() => settings.set({ bgTrailer: !s.bgTrailer })} label={t('bgTrailer')} sub={t('bgTrailerSub')} />
         <Toggle on={s.introSound} onPress={() => settings.set({ introSound: !s.introSound })} label={t('introSound')} sub={t('introSoundSub')} />
         {isAndroid() && <Toggle on={s.nativePlayer} onPress={() => settings.set({ nativePlayer: !s.nativePlayer })} label={t('nativePlayer')} sub="VLC · MKV · HEVC · AC3" />}
-        {isAndroid() && s.nativePlayer && (
-          <div className="flex flex-wrap gap-2 pl-1">
-            {(['vlc', 'exo'] as const).map((e) => (
-              <Button key={e} variant={s.playerEngine === e ? 'primary' : 'glass'} className="text-sm" onPress={() => settings.set({ playerEngine: e })}>
-                {e === 'vlc' ? (lang === 'bn' ? 'VLC — সব ফাইল চলে' : 'VLC — plays every file') : lang === 'bn' ? 'ExoPlayer — হালকা' : 'ExoPlayer — lighter'}
-              </Button>
-            ))}
+        {isAndroid() && (
+          <div className="space-y-2 pl-1">
+            <p className="text-sm text-white/60">{lang === 'bn' ? 'কোন প্লেয়ারে চলবে' : 'Play videos with'}</p>
+            <div className="flex flex-wrap gap-2">
+              {PLAYERS.map(([e, en, bn]) => (
+                <Button key={e} variant={s.nativePlayer && s.playerEngine === e ? 'primary' : 'glass'} className="text-sm" onPress={() => settings.set({ playerEngine: e, nativePlayer: true })}>
+                  {lang === 'bn' ? bn : en}
+                </Button>
+              ))}
+            </div>
+            {(s.playerEngine === 'mx' || s.playerEngine === 'vlcapp') && (
+              <p className="text-xs text-white/45">
+                {lang === 'bn'
+                  ? 'অ্যাপটা ফোন/টিভিতে ইনস্টল থাকতে হবে। না থাকলে জানালার প্লেয়ারে চলবে। Continue watching ঠিকই থাকবে।'
+                  : 'The app must be installed. If it isn’t, Janala’s own player is used. Continue watching still works.'}
+              </p>
+            )}
           </div>
         )}
-        <Toggle on={s.externalPlayer} onPress={() => settings.set({ externalPlayer: !s.externalPlayer })} label={t('extPlayer')} sub="VLC · MX Player · TV player" />
       </Card>
       <Card>
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('hub')}</h3>

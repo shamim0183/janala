@@ -5,7 +5,12 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <queries><intent><action android:name="android.speech.RecognitionService" /></intent>
+    <queries>
+        <!-- Settings → Player: find MX Player / VLC on Android 11+ -->
+        <package android:name="com.mxtech.videoplayer.ad" />
+        <package android:name="com.mxtech.videoplayer.pro" />
+        <package android:name="org.videolan.vlc" />
+        <intent><action android:name="android.intent.action.VIEW" /><data android:mimeType="video/*" /></intent><intent><action android:name="android.speech.RecognitionService" /></intent>
       <intent><action android:name="android.intent.action.VIEW" /><data android:mimeType="video/*" /></intent></queries>
 <application
         android:usesCleartextTraffic="true"
