@@ -51,7 +51,7 @@ public class JanalaVlcActivity extends Activity {
     private TextView hud, timeNow, timeLen, speedBtn;
     private ImageView playBtn, unlockBtn;
     private boolean locked = false, hasNext = false;
-    private String lang = "bn";
+    private String lang = "en";
     private SeekBar bar;
     private boolean dragging = false;
     private long lengthMs = 0, lastTimeMs = 0, startMs = 0;
@@ -120,12 +120,15 @@ public class JanalaVlcActivity extends Activity {
 
         hud = new TextView(this);
         hud.setTextColor(Color.WHITE);
-        hud.setTextSize(22);
+        hud.setTextSize(18);
         hud.setGravity(Gravity.CENTER);
-        hud.setPadding(48, 28, 48, 28);
+        hud.setPadding(40, 20, 40, 20);
         hud.setBackground(round(0x99000000, 36));
         hud.setVisibility(View.GONE);
-        root.addView(hud, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        // top-centre, under the title bar — never on top of the play / ±10 buttons (YouTube puts it there too)
+        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        hlp.topMargin = Math.round(84 * getResources().getDisplayMetrics().density);
+        root.addView(hud, hlp);
 
         controls = new FrameLayout(this);
         controls.addView(buildTopBar(), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP));

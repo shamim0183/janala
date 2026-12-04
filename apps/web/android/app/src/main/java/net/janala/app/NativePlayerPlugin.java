@@ -39,7 +39,7 @@ public class NativePlayerPlugin extends Plugin {
         i.putExtra("url", url);
         i.putExtra("title", call.getString("title", ""));
         i.putExtra("hasNext", Boolean.TRUE.equals(call.getBoolean("hasNext", false)));
-        i.putExtra("lang", call.getString("lang", "bn"));
+        i.putExtra("lang", call.getString("lang", "en"));
         i.putExtra("startMs", (long) (call.getDouble("startSec", 0.0) * 1000));
         JSArray subs = call.getArray("subs", new JSArray());
         i.putExtra("subs", subs.toString());
