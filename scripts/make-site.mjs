@@ -27,7 +27,7 @@ if (!existsSync(join(web, 'index.html'))) throw new Error('build apps/web first'
 const MIN_HUB = 2;
 const MIN_NATIVE = 2;
 const HUB_LEVEL = 5;
-const ANDROID_LEVEL = 9;
+const ANDROID_LEVEL = 10;
 
 rmSync(out, { recursive: true, force: true });
 cpSync(join(root, 'site/static'), out, { recursive: true });

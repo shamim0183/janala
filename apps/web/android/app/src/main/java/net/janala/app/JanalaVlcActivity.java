@@ -66,6 +66,28 @@ public class JanalaVlcActivity extends Activity {
     private int scale = 0;
 
     private final Runnable hideHud = () -> hud.setVisibility(View.GONE);
+
+    // VLC reports "buffering" all through normal playback (tiny cache refills). Only a real stall —
+    // the picture stops moving for 1.5 s — shows the message; it goes away as soon as time moves again.
+    private boolean bufPending = false, bufShown = false;
+    private long bufAt = -1;
+    private int bufPct = 0;
+    private final Runnable stall = () -> {
+        bufPending = false;
+        if (mp != null && mp.isPlaying() && lastTimeMs == bufAt) {
+            bufShown = true;
+            showHud(L("বাফার হচ্ছে ", "Buffering ") + bufPct + "%", 0);
+        }
+    };
+
+    private void clearBuffering() {
+        ui.removeCallbacks(stall);
+        bufPending = false;
+        if (bufShown) {
+            bufShown = false;
+            if (mode == 0) ui.post(hideHud);
+        }
+    }
     private final Runnable hideControls = () -> setControls(false);
     private final Runnable resetSkip = () -> skipSecs = 0;
     private final Runnable hideUnlock = () -> { if (unlockBtn != null) unlockBtn.setVisibility(View.GONE); };
@@ -166,8 +188,14 @@ public class JanalaVlcActivity extends Activity {
                 break;
             case MediaPlayer.Event.Buffering:
                 if (started) {
-                    if (e.getBuffering() < 100f) showHud(L("বাফার হচ্ছে ", "Buffering ") + Math.round(e.getBuffering()) + "%", 0);
-                    else if (mode == 0) ui.post(hideHud);
+                    bufPct = Math.round(e.getBuffering());
+                    if (bufPct >= 100) clearBuffering();
+                    else if (bufShown) showHud(L("বাফার হচ্ছে ", "Buffering ") + bufPct + "%", 0);
+                    else if (!bufPending) {
+                        bufPending = true;
+                        bufAt = lastTimeMs;
+                        ui.postDelayed(stall, 1500);
+                    }
                 }
                 break;
             case MediaPlayer.Event.LengthChanged:
@@ -175,6 +203,10 @@ public class JanalaVlcActivity extends Activity {
                 timeLen.setText(fmt(lengthMs));
                 break;
             case MediaPlayer.Event.TimeChanged:
+                if (e.getTimeChanged() != lastTimeMs && (bufShown || bufPending)) {
+                    lastTimeMs = e.getTimeChanged();
+                    clearBuffering(); // the video is moving: it isn't really buffering
+                }
                 lastTimeMs = e.getTimeChanged();
                 if (!dragging) {
                     timeNow.setText(fmt(lastTimeMs));
