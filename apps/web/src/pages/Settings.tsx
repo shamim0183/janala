@@ -1,12 +1,12 @@
 import { Github, Heart } from 'lucide-react';
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PINNABLE_ROWS } from '@janala/core';
 import { Button, Chip, F, FocusWrap, Zone } from '../components/ui';
 import { t, useLang } from '../lib/i18n';
 import { isAndroid, platform } from '../lib/platform';
 import { openUrl } from '../lib/native';
 import { toast } from '../lib/store';
-import { nativeLevel } from '../lib/updater';
+import { nativeLevel, nativeVersion } from '../lib/updater';
 import { APP_VERSION } from '../lib/version';
 import { settings } from '../lib/settings';
 
@@ -138,6 +138,10 @@ export function SettingsPage() {
   const lang = useLang();
   const s = useSyncExternalStore(settings.subscribe, settings.get);
   const [hub, setHub] = useState(s.hubUrl);
+  const [apk, setApk] = useState<string | null>(null);
+  useEffect(() => {
+    nativeVersion().then(setApk);
+  }, []);
   return (
     <Zone className="mx-auto max-w-2xl space-y-8 px-4 pb-16 pt-6 md:pt-10">
       <h1 className="text-3xl font-black md:text-4xl">{t('settings')}</h1>
@@ -244,7 +248,8 @@ export function SettingsPage() {
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('about')}</h3>
         <div className="rounded-2xl bg-white/5 p-5 text-sm leading-relaxed text-white/70">
           <p>
-            <b className="text-white">Janala</b> v0.1.0 · free & open source (AGPL-3.0).
+            <b className="text-white">Janala</b> {APP_VERSION}
+            {apk && <> · {lang === 'bn' ? 'অ্যাপ (APK)' : 'app (APK)'} {apk}</>} · free & open source (AGPL-3.0).
           </p>
           <p className="mt-2">{t('disclaimer')}</p>
           <a href="https://github.com/shamim0183/janala" target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 font-semibold text-black">

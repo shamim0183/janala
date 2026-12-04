@@ -20,6 +20,17 @@ async function latest(): Promise<VersionInfo | null> {
   }
 }
 
+/** the installed APK's version name, e.g. "0.11.0"; null off Android */
+export async function nativeVersion(): Promise<string | null> {
+  if (!isAndroid()) return null;
+  try {
+    const { CapacitorUpdater } = await import('@capgo/capacitor-updater');
+    return (await CapacitorUpdater.current()).native || null;
+  } catch {
+    return null;
+  }
+}
+
 /** the installed APK's level (the minor number of its version: 0.11.0 → 11); 99 off Android */
 export async function nativeLevel(): Promise<number> {
   if (!isAndroid()) return 99;
