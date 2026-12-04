@@ -258,6 +258,13 @@
 
   @media (max-width:900px){
     .links{display:none}
+    /* the hidden links used to push GitHub right; now it does so itself. Smaller brand on phones */
+    .gh{margin-left:auto}
+    nav.top .wrap{height:60px}
+    .brand{gap:9px}
+    .brand img{width:32px;height:32px}
+    .brand b{font-size:21px}
+    .brand small{font-size:8.5px;letter-spacing:.32em;margin-top:2px}
     .hero{grid-template-columns:1fr;text-align:center;padding-top:40px}
     .lead{margin-left:auto;margin-right:auto}
     .btns,.trust{justify-content:center}
@@ -269,7 +276,7 @@
     .feats,.steps,.dl,.stremio{grid-template-columns:1fr}
     .steps{gap:34px}
   }
-  @media (max-width:480px){.gh span{display:none}.btn{width:100%;justify-content:center}.chip-srv{display:none}}
+  @media (max-width:480px){.gh span{display:none}.gh{padding:8px 10px}.btn{width:100%;justify-content:center}.chip-srv{display:none}}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
 </style>
 </head>
