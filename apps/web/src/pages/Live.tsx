@@ -315,7 +315,7 @@ export function Live() {
 
   return (
     <div className="px-4 pb-10 pt-5 md:px-12 md:pt-8">
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="sticky top-0 z-30 -mx-4 grid gap-6 bg-ink-950 px-4 pb-3 pt-1 md:-mx-12 md:px-12 lg:static lg:mx-0 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0">
         <div
           ref={box}
           className={full ? 'fixed inset-0 z-[80] bg-black' : 'relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10'}
@@ -353,7 +353,7 @@ export function Live() {
             {full ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
           </button>
         </div>
-        <div className="flex flex-col justify-end gap-3">
+        <div className="hidden flex-col justify-end gap-3 lg:flex">
           <h1 className="text-3xl font-black md:text-4xl">{t('live')}</h1>
           <p className="text-white/50">
             {channels.length} channels · CH+ / CH−
