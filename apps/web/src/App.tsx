@@ -8,7 +8,7 @@ import { initUpdater } from './lib/updater';
 import { t, useLang } from './lib/i18n';
 import { openUrl } from './lib/native';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { exitApp, onBack } from './lib/native';
+import { backGuard, exitApp, onBack } from './lib/native';
 import { isTV } from './lib/platform';
 import { settings } from './lib/settings';
 import { useStore } from './lib/store';
@@ -50,6 +50,7 @@ function Shell() {
     initUpdater();
     // registered once for the app's lifetime (re-registering on every page made Back jump several pages)
     return onBack(() => {
+      if (backGuard.fn?.()) return; // e.g. live TV in full screen: Back only leaves full screen
       // TV: RETURN first brings the remote to the side menu (on any normal page); from the menu it goes back.
       // Full-screen screens (player, live TV) still just go back.
       const inMenu = !!(document.activeElement as HTMLElement | null)?.closest?.('nav');

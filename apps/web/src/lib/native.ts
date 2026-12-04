@@ -101,6 +101,27 @@ export async function openExternal(url: string, title?: string): Promise<boolean
 
 // ── Back button (Android hardware back, TV remotes) ─────────────────────────
 /** Registers ONE back handler (Android back, TV remote RETURN/BACK, Esc). Returns an unsubscribe. */
+// ── Full screen (Android: hide system bars + rotate) ─────────────────────────
+interface ScreenPlugin {
+  immersive(o: { on: boolean }): Promise<void>;
+  orientation(o: { mode: 'landscape' | 'auto' }): Promise<void>;
+}
+const Screen = registerPlugin<ScreenPlugin>('Screen');
+
+/** true full screen on Android (older APKs without the plugin: the page still fills the screen) */
+export async function immersive(on: boolean, landscape = false) {
+  if (!isAndroid()) return;
+  try {
+    await Screen.immersive({ on });
+    await Screen.orientation({ mode: on && landscape ? 'landscape' : 'auto' });
+  } catch {
+    /* plugin missing (old APK) */
+  }
+}
+
+/** a screen can take the Back press first (e.g. leave full screen); return true = handled */
+export const backGuard: { fn: null | (() => boolean) } = { fn: null };
+
 export function onBack(handler: () => void): () => void {
   let last = 0;
   const fire = () => {

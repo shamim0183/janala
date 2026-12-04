@@ -1,5 +1,5 @@
 import type { Channel } from '@janala/core';
-import { Maximize2, Radio, VolumeX } from 'lucide-react';
+import { Maximize2, Minimize2, Radio, VolumeX } from 'lucide-react';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -7,7 +7,8 @@ import { Button, Chip, Empty, F, Zone } from '../components/ui';
 import { Video } from '../components/Video';
 import { freshChannelUrl } from '../lib/engine';
 import { t, useLang } from '../lib/i18n';
-import { isTV } from '../lib/platform';
+import { backGuard, immersive } from '../lib/native';
+import { isAndroid, isTV } from '../lib/platform';
 import { useStore } from '../lib/store';
 
 function ChannelLogo({ c }: { c: Channel }) {
@@ -52,6 +53,49 @@ export function Live() {
   /** which copy of the channel is playing (alt = index among its servers) and whether we already asked for a fresh session */
   const attempt = useRef({ key: '', alt: 0, again: false, n: 0 });
   const box = useRef<HTMLDivElement>(null);
+
+  // Full screen (phone): fills the screen and hides the status/navigation bars. Turning the phone
+  // sideways enters it, upright leaves it (like YouTube); the icon on the video or Back also leaves.
+  // Desktop browsers use the real Fullscreen API.
+  const [full, setFull] = useState(false);
+  const fullRef = useRef(false);
+  const enterFull = (rotate: boolean) => {
+    if (!isAndroid()) {
+      box.current?.requestFullscreen?.().catch(() => {});
+      return;
+    }
+    if (fullRef.current) return;
+    fullRef.current = true;
+    setFull(true);
+    immersive(true, rotate);
+  };
+  const exitFull = () => {
+    if (!isAndroid()) {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      return;
+    }
+    if (!fullRef.current) return;
+    fullRef.current = false;
+    setFull(false);
+    immersive(false);
+  };
+  useEffect(() => {
+    if (isTV() || !isAndroid()) return;
+    const mq = matchMedia('(orientation: landscape)');
+    const onTurn = () => (mq.matches ? enterFull(false) : exitFull());
+    mq.addEventListener('change', onTurn);
+    backGuard.fn = () => {
+      if (!fullRef.current) return false;
+      exitFull();
+      return true;
+    };
+    return () => {
+      mq.removeEventListener('change', onTurn);
+      backGuard.fn = null;
+      if (fullRef.current) immersive(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const video = useRef<HTMLVideoElement | null>(null);
 
   // Only servers that are switched on AND answer on this network. Channels saved from a server that
@@ -64,7 +108,6 @@ export function Live() {
       .forEach((s, i) => m.set(s.id, i));
     return m;
   }, [servers]);
-  const serverName = (id: string) => servers.find((s) => s.id === id)?.name;
 
   // same channel on several servers → shown once; the fastest server plays, the others are fallbacks
   const groups = useMemo(() => {
@@ -228,7 +271,6 @@ export function Live() {
           {cur && (
             <div className="mb-4 flex items-center gap-3 text-lg font-semibold">
               <span className="h-2.5 w-2.5 rounded-full bg-brand" /> LIVE · {cur.name}
-              {serverName(cur.serverId) && <span className="text-base font-normal text-white/50">· {serverName(cur.serverId)}</span>}
             </div>
           )}
           <Zone className="no-scrollbar flex gap-2 overflow-x-auto py-1">
@@ -274,7 +316,10 @@ export function Live() {
   return (
     <div className="px-4 pb-10 pt-5 md:px-12 md:pt-8">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <div ref={box} className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10">
+        <div
+          ref={box}
+          className={full ? 'fixed inset-0 z-[80] bg-black' : 'relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10'}
+        >
           {play && !down && (
             <Video key={play.n} ref={video} src={play.src} hls className="h-full w-full object-contain" onError={onStreamError} onMuted={() => setMuted(true)} onPlaying={() => setMuted(!!video.current?.muted)} />
           )}
@@ -299,21 +344,20 @@ export function Live() {
               {t('tapSound')}
             </Button>
           )}
-          {cur && (
-            <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-sm font-semibold backdrop-blur">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-brand" /> LIVE · {cur.name}
-              {serverName(cur.serverId) && <span className="font-normal text-white/50">· {serverName(cur.serverId)}</span>}
-            </div>
-          )}
+          <button
+            type="button"
+            aria-label={full ? 'Exit full screen' : 'Full screen'}
+            onClick={() => (full ? exitFull() : enterFull(true))}
+            className="absolute bottom-3 right-3 grid h-11 w-11 place-items-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm transition active:scale-90"
+          >
+            {full ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
+          </button>
         </div>
         <div className="flex flex-col justify-end gap-3">
           <h1 className="text-3xl font-black md:text-4xl">{t('live')}</h1>
           <p className="text-white/50">
             {channels.length} channels · CH+ / CH−
           </p>
-          <Button variant="glass" icon={<Maximize2 className="h-5 w-5" />} onPress={() => box.current?.requestFullscreen?.()} className="self-start">
-            Fullscreen
-          </Button>
         </div>
       </div>
       <Zone className="no-scrollbar -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:px-0">
