@@ -6,6 +6,7 @@ import { t, useLang } from '../lib/i18n';
 import { isAndroid, platform } from '../lib/platform';
 import { openUrl } from '../lib/native';
 import { toast } from '../lib/store';
+import { nativeLevel } from '../lib/updater';
 import { APP_VERSION } from '../lib/version';
 import { settings } from '../lib/settings';
 
@@ -123,6 +124,16 @@ const PLAYERS = [
   ['ask', 'Ask every time', 'প্রতিবার জিজ্ঞেস করুন'],
 ] as const;
 
+/** saved at once (no Save button) — say so; MX / VLC app need APK 0.11+, older APKs ignore them */
+async function pickPlayer(e: (typeof PLAYERS)[number][0], name: string, bn: boolean) {
+  settings.set({ playerEngine: e, nativePlayer: true });
+  if ((e === 'mx' || e === 'vlcapp' || e === 'ask') && (await nativeLevel()) < 11) {
+    toast(bn ? 'এটা চালাতে নতুন অ্যাপ (0.11) ইনস্টল করুন — ওয়েবসাইট থেকে নামান' : 'Install the new app (0.11) from the website to use this', 'err');
+    return;
+  }
+  toast(bn ? `সেভ হয়েছে ✓ এখন থেকে ${name}-এ চলবে` : `Saved ✓ Videos now play in ${name}`);
+}
+
 export function SettingsPage() {
   const lang = useLang();
   const s = useSyncExternalStore(settings.subscribe, settings.get);
@@ -197,7 +208,8 @@ export function SettingsPage() {
             <p className="text-sm text-white/60">{lang === 'bn' ? 'কোন প্লেয়ারে চলবে' : 'Play videos with'}</p>
             <div className="flex flex-wrap gap-2">
               {PLAYERS.map(([e, en, bn]) => (
-                <Button key={e} variant={s.nativePlayer && s.playerEngine === e ? 'primary' : 'glass'} className="text-sm" onPress={() => settings.set({ playerEngine: e, nativePlayer: true })}>
+                <Button key={e} variant={s.nativePlayer && s.playerEngine === e ? 'primary' : 'glass'} className="text-sm" onPress={() => pickPlayer(e, lang === 'bn' ? bn : en, lang === 'bn')}>
+                  {s.nativePlayer && s.playerEngine === e ? '✓ ' : ''}
                   {lang === 'bn' ? bn : en}
                 </Button>
               ))}
