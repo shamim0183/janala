@@ -29,6 +29,7 @@ flutter:
     - assets/intro.mp3
     - assets/telegram-qr.png
     - assets/servers.json
+    - assets/known-servers.json
   # same type as the current app: Inter for English, Hind Siliguri for Bangla (both SIL Open Font License)
   fonts:
     - family: Inter

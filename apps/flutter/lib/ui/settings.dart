@@ -8,6 +8,7 @@ import 'package:flutter/material.dart' hide Title;
 import '../core/types.dart';
 import '../engine/engine.dart';
 import 'app.dart';
+import 'whats_new.dart';
 
 const telegram = 'https://t.me/+81JRX2cBNJFhNWM1';
 
@@ -55,10 +56,13 @@ class SettingsScreen extends StatelessWidget {
                 if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) AndroidIntent(action: 'action_view', data: telegram).launch();
               },
             ),
-            const ListTile(
-              leading: Icon(Icons.info_outline),
-              title: Text('Janala Next'),
-              subtitle: Text('Flutter · beta', style: TextStyle(color: Colors.white54)),
+            // the version: tap for "what's new" (and the Telegram group from there)
+            ListTile(
+              leading: const Icon(Icons.auto_awesome_rounded, color: amber),
+              title: Text(t('Janala Next $kVersion${kBuild > 0 ? ' (build $kBuild)' : ''}', 'জানালা Next $kVersion${kBuild > 0 ? ' (বিল্ড ${bnNum(kBuild)})' : ''}')),
+              subtitle: Text(t("What's new in this update — tap to see", 'এই আপডেটে নতুন কী এসেছে — দেখতে চাপুন'), style: const TextStyle(color: Colors.white60)),
+              trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+              onTap: () => WhatsNew.show(context),
             ),
             const SizedBox(height: 24),
           ]),

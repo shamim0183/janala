@@ -17,6 +17,9 @@ import 'settings.dart' show telegram;
 
 const kNewsId = 'next-0.3.0';
 
+/// shown in Settings (keep in step with pubspec.yaml)
+const kVersion = '0.3.0';
+
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
 
@@ -43,7 +46,14 @@ class WhatsNew {
     await Future<void>.delayed(const Duration(milliseconds: 1600));
     if (!context.mounted) return;
     if (Engine.prefs.getString('news-seen') != kNewsId) {
-      await showGeneralDialog<void>(
+      await show(context);
+      Engine.prefs.setString('news-seen', kNewsId);
+    }
+    if (context.mounted) await _checkUpdate(context);
+  }
+
+  /// the "what's new" card (also from Settings → version, any time)
+  static Future<void> show(BuildContext context) => showGeneralDialog<void>(
         context: context,
         barrierDismissible: true,
         barrierLabel: 'close',
@@ -58,10 +68,6 @@ class WhatsNew {
           );
         },
       );
-      Engine.prefs.setString('news-seen', kNewsId);
-    }
-    if (context.mounted) await _checkUpdate(context);
-  }
 
   /// at most twice a day; a tiny file from GitHub, nothing from Cloudflare
   static Future<void> _checkUpdate(BuildContext context) async {

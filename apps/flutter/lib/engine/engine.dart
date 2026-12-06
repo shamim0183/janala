@@ -17,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/catalog.dart';
 import '../core/connectors.dart';
+import '../core/detect.dart';
 import '../core/http.dart';
 import '../core/net.dart';
 import '../core/search.dart' as s;
@@ -132,6 +133,13 @@ class Engine {
         // same network as last time: only servers added since then are checked
         await _check(servers.value.where((x) => x.reachable == null && x.enabled).toList());
       }
+      // the ~1000 known BDIX servers built into the app: on a first install (and on any network
+      // where nothing answers yet) the phone tries them all once and keeps what works
+      final key = 'known-done:$_asn';
+      if (!(prefs.getBool(key) ?? false) || (force && !servers.value.any((x) => x.reachable == true))) {
+        await _discoverKnown();
+        await prefs.setBool(key, true);
+      }
       await _scanStale(force: force);
       await _loadChannels();
     } finally {
@@ -187,6 +195,49 @@ class Engine {
     // a built-in list counts as old: the real one is fetched as soon as Cloudflare answers again
     if (!bundled) await prefs.setInt('servers-at', DateTime.now().millisecondsSinceEpoch);
     await _saveServers();
+  }
+
+  /// try every built-in address (16 at a time, 3 s each), recognise what answers, add it
+  static Future<void> _discoverKnown() async {
+    List known;
+    try {
+      known = jsonDecode(await rootBundle.loadString('assets/known-servers.json')) as List;
+    } catch (_) {
+      return;
+    }
+    final have = {for (final sv in servers.value) sv.id};
+    final todo = <(String, String)>[];
+    for (final k in known.whereType<Map>()) {
+      final u = '${k['u'] ?? ''}';
+      if (u.isEmpty) continue;
+      try {
+        if (have.contains(serverIdFor(u))) continue;
+      } catch (_) {
+        continue;
+      }
+      todo.add((u, '${k['n'] ?? ''}'));
+    }
+    if (todo.isEmpty) return;
+    var done = 0;
+    final found = <ServerEntry>[];
+    status.value = EngineStatus('checking', total: todo.length);
+    await pool<(String, String)>(todo, 16, (k, _) async {
+      final r = await probe(_ctx, k.$1, timeout: const Duration(seconds: 3));
+      if (r.ok) {
+        final sv = await detectServer(_ctx, k.$1, name: k.$2);
+        if (sv != null && supportedKinds.contains(sv.kind) && !found.any((x) => x.id == sv.id) && !have.contains(sv.id)) {
+          sv.reachable = true;
+          sv.latencyMs = r.ms;
+          found.add(sv);
+        }
+      }
+      status.value = EngineStatus('checking', done: ++done, total: todo.length);
+    });
+    if (found.isEmpty) return;
+    servers.value = [...servers.value, ...found];
+    await _saveServers();
+    _rememberIsp();
+    _rebuild();
   }
 
   static Future<void> _saveServers() => Store.write('servers', servers.value.map((x) => x.toJson()).toList());
