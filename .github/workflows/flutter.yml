@@ -30,7 +30,9 @@ jobs:
           flutter create --org net.janala --project-name janala_next --platforms android .
           python3 tool/patch_android.py
       - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos --no-fatal-warnings lib
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings lib test
+      # the Dart port must read BDIX servers exactly like the TypeScript app (same cases as packages/core)
+      - run: flutter test
       - name: Build APKs
         run: |
           flutter build apk --release --split-per-abi --build-number ${{ github.run_number }}
@@ -42,6 +44,16 @@ jobs:
         with:
           name: janala-next
           path: apps/flutter/out/*.apk
+      # a web build of the same app, only for automated screen checks (not shipped)
+      - name: Web preview build
+        run: |
+          flutter create --org net.janala --project-name janala_next --platforms web .
+          flutter build web --release --no-web-resources-cdn --base-href /
+          cd build/web && zip -qr ../../out-web.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janala-next-web
+          path: apps/flutter/out-web.zip
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: next-beta

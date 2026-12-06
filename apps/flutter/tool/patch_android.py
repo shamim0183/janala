@@ -40,5 +40,5 @@ for x in (web_res / 'mipmap-anydpi-v26').glob('*.xml'):
             (res / src.parent.name).mkdir(parents=True, exist_ok=True)
             shutil.copy(src, res / src.parent.name / src.name)
 
-shutil.rmtree(app / 'test', ignore_errors=True)   # flutter create's sample test
+(app / 'test/widget_test.dart').unlink(missing_ok=True)   # flutter create's sample test (ours stay)
 print(man.read_text())
