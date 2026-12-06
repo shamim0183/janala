@@ -59,7 +59,9 @@ jobs:
           tag_name: next-beta
           name: Janala Next (beta)
           prerelease: true
-          files: apps/flutter/out/*.apk
+          files: |
+            apps/flutter/out/*.apk
+            apps/flutter/out-web.zip
           body: |
             Janala Next — the new, faster Janala (Flutter, beta). Installs next to the current Janala app.
             - Most phones (2017 and newer): Janala-Next-arm64.apk
