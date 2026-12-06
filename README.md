@@ -56,6 +56,8 @@ Movies, series, anime and live TV from *all* the servers your ISP can reach, in 
 | Samsung smart TV (2018+, Tizen 4+) | Download `Janala-Samsung.wgt`, turn on Developer Mode on the TV, install it with [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) (PC, Android or iPhone). The first time, Apps2Samsung asks you to sign in to Samsung to make a certificate for your TV. Don't zip the files yourself: that opens to a blank screen ([guide](docs/INSTALL.md#samsung--lg-tv)) |
 | LG smart TV (webOS) | Download `Janala-LG.ipk` and install it with LG Developer Mode + webOS Dev Manager ([guide](docs/INSTALL.md#samsung--lg-tv)) |
 
+> 🆕 **জানালা Next (beta), the new native app for phones:** written in Flutter, same features, smoother on cheap phones. [Janala-Next-arm64.apk](https://github.com/shamim0183/janala/releases/download/next-beta/Janala-Next-arm64.apk) (most phones) · [Janala-Next-armv7.apk](https://github.com/shamim0183/janala/releases/download/next-beta/Janala-Next-armv7.apk) (older phones). It installs next to the current app. Details: [`flutter` branch](https://github.com/shamim0183/janala/tree/flutter/apps/flutter).
+
 > **Why not just a website?** BDIX servers live on private addresses (`10.x`, `172.16.x`) and don't allow other websites to read them. So the app has to run *inside your network*: on your phone or TV, or on the Hub on your PC.
 
 ## 🧠 How it works
