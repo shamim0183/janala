@@ -9,7 +9,10 @@ import { Poster } from '../components/TitleCard';
 import { Button, Empty, Zone } from '../components/ui';
 import { canBrowseServers } from '../lib/http';
 import { t, useLang } from '../lib/i18n';
+import { isOldEngine } from '../lib/platform';
 import { useStore } from '../lib/store';
+
+const LITE = isOldEngine();
 
 function Hero({ titles }: { titles: Title[] }) {
   const nav = useNavigate();
@@ -18,9 +21,9 @@ function Hero({ titles }: { titles: Title[] }) {
   // while a trailer is playing the banner waits (rotates after ~40 s instead of 9 s)
   const [moving, setMoving] = useState(false);
   const title = titles[i % titles.length];
-  // rotate every 9 s; pause while the remote/mouse is on the hero so "Play" never changes under you
+  // rotate every 9 s; pause while the remote/mouse is on the hero, and off in Lite/TV mode so scrolling never stutters
   useEffect(() => {
-    if (titles.length < 2 || hold) return;
+    if (LITE || titles.length < 2 || hold) return;
     const t = setInterval(() => document.visibilityState === 'visible' && setI((x) => (x + 1) % titles.length), moving ? 40000 : 9000);
     return () => clearInterval(t);
   }, [titles.length, hold, moving, i]);

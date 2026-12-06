@@ -1,9 +1,12 @@
 import type { Title } from '@janala/core';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { t } from '../lib/i18n';
+import { isOldEngine } from '../lib/platform';
 import { useStore } from '../lib/store';
 import { F } from './ui';
+
+const LITE = isOldEngine();
 
 const GRADS = ['from-rose-600 to-orange-500', 'from-violet-600 to-fuchsia-500', 'from-emerald-600 to-teal-500', 'from-sky-600 to-indigo-500', 'from-amber-500 to-red-600'];
 
@@ -47,9 +50,9 @@ export function Poster({ title, className = '' }: { title: Title; className?: st
   );
 }
 
-export function TitleCard({ title, wide = false, index = 0, focusKey }: { title: Title; wide?: boolean; index?: number; focusKey?: string }) {
+export const TitleCard = memo(function TitleCard({ title, wide = false, index = 0, focusKey }: { title: Title; wide?: boolean; index?: number; focusKey?: string }) {
   const nav = useNavigate();
-  const prog = useStore((s) => Object.entries(s.progress).find(([k]) => k.startsWith(title.key + '|'))?.[1]);
+  const prog = useStore((s) => s.progressByTitle[title.key]);
   const isNew = title.addedAt && Date.now() - title.addedAt < 7 * 864e5;
   return (
     <F
@@ -62,7 +65,7 @@ export function TitleCard({ title, wide = false, index = 0, focusKey }: { title:
         }
         nav('/title/' + encodeURIComponent(title.key));
       }}
-      style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
+      style={LITE ? undefined : { animationDelay: `${Math.min(index, 12) * 35}ms` }}
       className={`group relative shrink-0 animate-cardIn overflow-hidden rounded-xl bg-ink-800 shadow-card transition-[transform,box-shadow] duration-300 ease-out ${
         wide ? 'w-[16.25rem] md:w-[18.75rem]' : 'w-[7.4rem] sm:w-[8.75rem] md:w-[10rem] lg:w-[11rem]'
       } [&.is-focused]:z-10 [&.is-focused]:scale-[1.08] [&.is-focused]:shadow-focus hover:scale-[1.04]`}
@@ -85,4 +88,4 @@ export function TitleCard({ title, wide = false, index = 0, focusKey }: { title:
       )}
     </F>
   );
-}
+});

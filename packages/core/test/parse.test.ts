@@ -142,6 +142,11 @@ describe('catalog + search', () => {
     expect(search(cat, 'जेलर 2')[0].title).toBe('Jailer 2');
     expect(search(cat, 'पठान')[0].title).toBe('Pathaan');
     expect(search(cat, 'धुरंधर')[0].title).toBe('Dhurandhar The Revenge');
+    // year-only search
+    expect(search(cat, '2026').map((t) => t.title)).toEqual(['Jailer 2', 'Dhurandhar The Revenge']);
+    // TMDB meta.title search
+    const withMeta = cat.map((t) => (t.title === 'Pathaan' ? { ...t, meta: { title: 'Pathan Special Edition' } } : t));
+    expect(search(withMeta, 'Special Edition')[0].title).toBe('Pathaan');
   });
 });
 

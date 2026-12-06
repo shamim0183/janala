@@ -1,37 +1,72 @@
-import { search } from '@janala/core';
+import { banglaToLatin, search } from '@janala/core';
+import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { Mic, Radio, Search as SearchIcon, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { TitleCard } from '../components/TitleCard';
 import { F, FocusWrap, Zone } from '../components/ui';
-import { toast, useStore } from '../lib/store';
-import { banglaToLatin } from '@janala/core';
 import { t, useLang } from '../lib/i18n';
-import { isTV } from '../lib/platform';
 import { listen, setVoiceLang, voiceLang, voiceSupported, VOICE_LANGS, type VoiceLang } from '../lib/native';
+import { isOldEngine, isTV } from '../lib/platform';
+import { toast, useStore } from '../lib/store';
+
+const LITE = isOldEngine();
+const QUICK_QUERIES = ['2026', '2025', 'Bangla', 'Hindi', 'South', 'Korean', 'Anime', 'Marvel'];
+const chanKey = (name: string, serverId: string, id: string) => name.toLowerCase().replace(/[^a-z0-9ঀ-৿]/g, '') || `${serverId}|${id}`;
 
 export function Search() {
   useLang();
   const nav = useNavigate();
   const catalog = useStore((s) => s.catalog);
   const channels = useStore((s) => s.channels);
+  const busy = useStore((s) => s.scan.active || !!s.discovery?.active || !!s.probing?.active);
   const [q, setQ] = useState(() => sessionStorage.getItem('q') ?? '');
+  const [debouncedQ, setDebouncedQ] = useState(q);
   const [listening, setListening] = useState(false);
   const [vlang, setVlang] = useState<VoiceLang>(voiceLang());
   const input = useRef<HTMLInputElement>(null);
 
-  useEffect(() => sessionStorage.setItem('q', q), [q]);
-  const results = useMemo(() => search(catalog, q, 80), [catalog, q]);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('q', q);
+    } catch {
+      /* no storage */
+    }
+    if (!q.trim()) {
+      setDebouncedQ('');
+      return;
+    }
+    const id = window.setTimeout(() => setDebouncedQ(q), LITE ? 150 : 60);
+    return () => clearTimeout(id);
+  }, [q]);
+
+  const results = useMemo(() => search(catalog, debouncedQ, LITE ? 40 : 80), [catalog, debouncedQ]);
   const chans = useMemo(() => {
-    const n = banglaToLatin(q).toLowerCase().replace(/[^a-z0-9]/g, '');
-    return n.length < 2 ? [] : channels.filter((c) => c.name.toLowerCase().replace(/[^a-z0-9]/g, '').includes(n)).slice(0, 12);
-  }, [channels, q]);
+    const raw = debouncedQ.trim().toLowerCase();
+    const n = banglaToLatin(debouncedQ).toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (n.length < 2 && raw.length < 2) return [];
+    const seen = new Set<string>();
+    return channels
+      .filter((c) => {
+        const cn = banglaToLatin(c.name).toLowerCase().replace(/[^a-z0-9]/g, '');
+        const hit = (n.length >= 2 && cn.includes(n)) || c.name.toLowerCase().includes(raw);
+        if (!hit) return false;
+        const k = chanKey(c.name, c.serverId, c.id);
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .slice(0, 12);
+  }, [channels, debouncedQ]);
 
   const mic = async () => {
     setListening(true);
     try {
       const said = await listen((partial) => setQ(partial), vlang);
-      if (said) setQ(said);
+      if (said) {
+        setQ(said);
+        setDebouncedQ(said);
+      }
     } catch {
       // say so, instead of a button that seems to do nothing
       toast(t('voiceUnavailable'), 'err');
@@ -39,32 +74,61 @@ export function Search() {
       setListening(false);
     }
   };
+  const micRef = useRef(mic);
+  micRef.current = mic;
 
   // TV remotes with a search / mic key
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'BrowserSearch' || e.key === 'Search' || e.keyCode === 84) {
         e.preventDefault();
-        if (voiceSupported()) mic();
+        if (voiceSupported()) micRef.current();
         else input.current?.focus();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
-  // TV: open the keyboard straight away, and say how to speak (Samsung keyboard: hold the remote's mic)
+  // TV: open the keyboard straight away only when starting fresh (not when returning to existing results)
   useEffect(() => {
-    if (!isTV()) return;
+    if (!isTV() || q) return;
     const id = window.setTimeout(() => input.current?.focus(), 300);
     return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const jumpToResults = () => {
+    setDebouncedQ(q);
+    input.current?.blur();
+    if (chans.length || results.length) {
+      window.setTimeout(() => {
+        try {
+          setFocus('SEARCH_FIRST');
+        } catch {
+          /* ignore */
+        }
+      }, 40);
+    }
+  };
+
+  const openChannel = (c: (typeof chans)[number]) => {
+    try {
+      localStorage.setItem('janala:live-cat', 'all');
+      localStorage.setItem('janala:live-last', chanKey(c.name, c.serverId, c.id));
+    } catch {
+      /* no storage */
+    }
+    nav('/live');
+  };
+
+  const totalFound = results.length + chans.length;
 
   return (
     <div className="px-4 pb-10 pt-6 md:px-12 md:pt-10">
       {isTV() && !q && (
-        <div className="mb-5 flex items-center gap-4 rounded-2xl bg-white/10 px-6 py-4 text-2xl font-bold">
-          <Mic className="h-8 w-8 shrink-0 text-brand" />
+        <div className="mb-5 flex items-center gap-4 rounded-2xl bg-white/10 px-6 py-4 text-xl font-bold md:text-2xl">
+          <Mic className="h-7 w-7 shrink-0 text-brand" />
           {t('tvVoiceHint')}
         </div>
       )}
@@ -75,17 +139,36 @@ export function Search() {
             ref={input}
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'ArrowDown') {
+                if (q.trim() && (results.length || chans.length)) {
+                  e.preventDefault();
+                  jumpToResults();
+                } else if (e.key === 'Enter') {
+                  setDebouncedQ(q);
+                  input.current?.blur();
+                }
+              }
+            }}
             placeholder={listening ? t('listening') : isTV() ? t('searchPhTv') : t('searchPh')}
-            autoFocus
+            autoFocus={!isTV()}
             enterKeyHint="search"
-            className="w-full rounded-2xl border border-white/10 bg-white/5 py-4 pl-12 pr-12 text-lg outline-none placeholder:text-white/35 focus:border-white/40 focus:bg-white/10 md:text-xl"
+            className="w-full rounded-2xl border border-white/10 bg-white/5 py-4 pl-12 pr-4 text-lg outline-none placeholder:text-white/35 focus:border-white/40 focus:bg-white/10 md:text-xl"
           />
-          {q && (
-            <button onClick={() => setQ('')} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-white/50 hover:bg-white/10">
-              <X className="h-5 w-5" />
-            </button>
-          )}
         </FocusWrap>
+        {q && (
+          <F
+            onPress={() => {
+              setQ('');
+              setDebouncedQ('');
+              input.current?.focus();
+            }}
+            title={t('close')}
+            className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/10 text-white/70 hover:bg-white/20 [&.is-focused]:bg-white [&.is-focused]:text-black"
+          >
+            <X className="h-5 w-5" />
+          </F>
+        )}
         {voiceSupported() && (
           <F
             onPress={mic}
@@ -112,10 +195,46 @@ export function Search() {
         </Zone>
       )}
 
+      {!q && (
+        <Zone className="mt-5 flex flex-wrap gap-2">
+          {QUICK_QUERIES.map((tag) => (
+            <F
+              key={tag}
+              onPress={() => {
+                setQ(tag);
+                setDebouncedQ(tag);
+              }}
+              className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/20 [&.is-focused]:bg-white [&.is-focused]:text-black"
+            >
+              {tag}
+            </F>
+          ))}
+        </Zone>
+      )}
+
+      {debouncedQ.trim() && totalFound > 0 && (
+        <div className="mt-4 flex items-center justify-between text-xs font-medium text-white/50">
+          <span>
+            {totalFound} {t('items')}
+          </span>
+          {busy && (
+            <span className="flex items-center gap-1.5 text-emerald-400">
+              <span className="ip-signal-dot h-2 w-2 rounded-full bg-emerald-400" />
+              {t('checkingIps')}
+            </span>
+          )}
+        </div>
+      )}
+
       {chans.length > 0 && (
-        <Zone className="no-scrollbar mt-6 flex gap-2 overflow-x-auto">
-          {chans.map((c) => (
-            <F key={c.serverId + c.id} onPress={() => nav('/live')} className="flex shrink-0 items-center gap-2 rounded-full bg-white/10 py-1.5 pl-1.5 pr-4 [&.is-focused]:bg-white [&.is-focused]:text-black">
+        <Zone className="no-scrollbar mt-4 flex gap-2 overflow-x-auto">
+          {chans.map((c, idx) => (
+            <F
+              key={c.serverId + c.id}
+              focusKey={idx === 0 ? 'SEARCH_FIRST' : undefined}
+              onPress={() => openChannel(c)}
+              className="flex shrink-0 items-center gap-2 rounded-full bg-white/10 py-1.5 pl-1.5 pr-4 [&.is-focused]:bg-white [&.is-focused]:text-black"
+            >
               <span className="grid h-8 w-8 place-items-center overflow-hidden rounded-full bg-white">{c.logo ? <img src={c.logo} alt="" className="h-6 w-6 object-contain" /> : <Radio className="h-4 w-4 text-black" />}</span>
               <span className="text-sm font-semibold">{c.name}</span>
             </F>
@@ -123,10 +242,20 @@ export function Search() {
         </Zone>
       )}
 
-      {q && !results.length && !chans.length && <p className="mt-16 text-center text-white/50">{t('noResults')}</p>}
-      <Zone className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(7.4rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9.4rem,1fr))] md:gap-4">
+      {debouncedQ.trim() && !totalFound && (
+        <div className="mt-16 text-center text-white/50">
+          <p>{t('noResults')}</p>
+          {busy && (
+            <p className="mt-2 inline-flex items-center gap-2 text-sm text-emerald-400">
+              <span className="ip-signal-dot h-2 w-2 rounded-full bg-emerald-400" />
+              {t('checkingIps')}
+            </p>
+          )}
+        </div>
+      )}
+      <Zone className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(7.4rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9.4rem,1fr))] md:gap-4">
         {results.map((tt, i) => (
-          <TitleCard key={tt.key} title={tt} index={i} />
+          <TitleCard key={tt.key} title={tt} index={i} focusKey={i === 0 && !chans.length ? 'SEARCH_FIRST' : undefined} />
         ))}
       </Zone>
     </div>

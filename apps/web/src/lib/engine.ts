@@ -31,7 +31,7 @@ import { fetchMeta } from './meta';
 import { httpClient } from './http';
 import { isOldEngine } from './platform';
 import { shareChannels, shareFromPhone } from './shelf';
-import { useStore, toast, type Progress } from './store';
+import { indexProgress, useStore, toast, type Progress } from './store';
 import { t } from './i18n';
 
 const ctx = (): Ctx => ({ http: httpClient() });
@@ -96,7 +96,8 @@ function queueMeta(titles: Title[]) {
   pumpMeta();
 }
 function pumpMeta() {
-  while (metaRunning < 6 && metaQueue.length) {
+  const maxParallel = LITE ? 2 : 6;
+  while (metaRunning < maxParallel && metaQueue.length) {
     const tt = metaQueue.shift()!;
     if (metas.has(tt.key)) continue;
     metaRunning++;
@@ -105,7 +106,7 @@ function pumpMeta() {
       .then((m) => {
         if (m) {
           metas.set(tt.key, m);
-          scheduleRebuild(1500);
+          scheduleRebuild(LITE ? 4000 : 1500);
         }
       })
       .finally(() => {
@@ -191,17 +192,42 @@ export async function refresh(force = false) {
       .map<ServerEntry>((d) => ({ id: d.id, url: d.url, kind: d.kind, name: d.name, roots: d.roots, source: 'directory', enabled: true }));
     if (added.length) useStore.setState({ servers: [...mine, ...added] });
 
-    // 2) which ones work on this ISP?
+    // 2) which ones work on this ISP? (batched so weak TVs never choke or re-render per server)
     const list = enabledServers();
     const results: { id: string; ok: boolean; kind?: string }[] = [];
-    await Promise.all(
-      list.map(async (s) => {
-        const target = s.roots?.[0] ? new URL(encodeURI(s.roots[0]), s.url).toString() : s.url;
-        const r = await probe(ctx(), target, 3500);
-        patchServer(s.id, { reachable: r.ok, latencyMs: r.ms });
-        results.push({ id: s.id, ok: r.ok, kind: s.kind });
-      }),
-    );
+    const probeMap = new Map<string, { reachable: boolean; latencyMs: number }>();
+    const total = list.length;
+    let done = 0;
+    if (total) useStore.setState({ probing: { active: true, done: 0, total } });
+    let pi = 0;
+    const workers = Math.min(total, LITE ? 4 : 12);
+    try {
+      await Promise.all(
+        Array.from({ length: workers }, async () => {
+          while (pi < list.length) {
+            const s = list[pi++];
+            const target = s.roots?.[0] ? new URL(encodeURI(s.roots[0]), s.url).toString() : s.url;
+            const r = await probe(ctx(), target, 3500);
+            probeMap.set(s.id, { reachable: r.ok, latencyMs: r.ms });
+            results.push({ id: s.id, ok: r.ok, kind: s.kind });
+            done++;
+            if (done === total || done % (LITE ? 4 : 3) === 0) {
+              useStore.setState({ probing: { active: true, done, total } });
+            }
+          }
+        }),
+      );
+      if (probeMap.size) {
+        useStore.setState((st) => ({
+          servers: st.servers.map((x) => {
+            const p = probeMap.get(x.id);
+            return p ? { ...x, ...p } : x;
+          }),
+        }));
+      }
+    } finally {
+      useStore.setState({ probing: { active: false, done, total } });
+    }
     directory.reach(results);
     await saveServers();
     rebuild();
@@ -237,7 +263,8 @@ export async function init() {
   useStore.setState({ servers });
   const [m, prog] = await Promise.all([db.get<[string, Meta][]>('metas'), db.get<Record<string, Progress>>('progress')]);
   metas = new Map(m ?? []);
-  useStore.setState({ progress: prog ?? {} });
+  const progMap = prog ?? {};
+  useStore.setState({ progress: progMap, progressByTitle: indexProgress(progMap) });
   const channels: Channel[] = [];
   await Promise.all(
     servers.map(async (s) => {
@@ -449,7 +476,10 @@ export async function freshChannelUrl(c: Channel): Promise<string> {
 
 let progressTimer: ReturnType<typeof setTimeout> | null = null;
 export function saveProgress(key: string, p: Progress, flush = false) {
-  useStore.setState((s) => ({ progress: { ...s.progress, [key]: p } }));
+  useStore.setState((s) => {
+    const progress = { ...s.progress, [key]: p };
+    return { progress, progressByTitle: indexProgress(progress) };
+  });
   if (progressTimer) clearTimeout(progressTimer);
   const write = () => {
     progressTimer = null;

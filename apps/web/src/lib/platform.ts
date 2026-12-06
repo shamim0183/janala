@@ -38,9 +38,13 @@ export const isAndroid = () => platform() === 'android';
  */
 const OLD_ENGINE = (() => {
   try {
+    // all Samsung (Tizen) and LG (webOS) smart TVs have weak TV chips and tight RAM:
+    // always run Lite mode so remote navigation stays instant on both old and 2021+ TVs
+    if (window.tizen || window.webOS || window.PalmSystem) return true;
     if (!(window.CSS && CSS.supports && CSS.supports('aspect-ratio', '1 / 1'))) return true;
-    // every Android TV box / stick gets the lighter mode: weak chips, and the remote must stay instant
     const ua = navigator.userAgent;
+    if (/Tizen|SMART-TV|SmartTV|Web0S|webOS/i.test(ua)) return true;
+    // every Android TV box / stick gets the lighter mode: weak chips, and the remote must stay instant
     return /Android/i.test(ua) && (/Android TV|AFT|BRAVIA|MiTV|GoogleTV|leanback/i.test(ua) || navigator.maxTouchPoints === 0);
   } catch {
     return true;
