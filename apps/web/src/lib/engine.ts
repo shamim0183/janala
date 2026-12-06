@@ -222,9 +222,13 @@ export async function refresh(force = false, checkServers: boolean | 'new' = tru
       // 1) merge community servers (they arrive without secrets). The list lives on this device;
       //    new servers are fetched at most twice a day — checking them always uses the saved copy,
       //    so on any ISP the app works from what it already has.
+      //    The list is a free static file (no database read); asked for once a day, it brings only
+      //    what's new. A fresh install that can't reach Cloudflare uses the list built into the app.
       const lastList = Number(localStorage.getItem('janala:servers-at') || 0);
-      const dir = force || Date.now() - lastList > 12 * 3600_000 ? await directory.servers() : [];
+      let dir = force || Date.now() - lastList > 24 * 3600_000 ? await directory.servers() : [];
       if (dir.length) localStorage.setItem('janala:servers-at', String(Date.now()));
+      else if (!useStore.getState().servers.length)
+        dir = ((await import('./bundled-servers.json')) as unknown as { default: { rows: typeof dir } }).default.rows ?? [];
       const mine = useStore.getState().servers;
       const ids = new Set(mine.map((s) => s.id));
       const added = dir

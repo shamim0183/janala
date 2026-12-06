@@ -22,6 +22,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run typecheck
+      - run: node scripts/bundle-servers.mjs
       - run: npm run build -w apps/web
       - uses: actions/upload-artifact@v4
         with: { name: web, path: apps/web/dist }
@@ -36,6 +37,7 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci
+      - run: node scripts/bundle-servers.mjs
       - run: npm run build -w apps/web
       - run: node scripts/android-setup.mjs
       - run: npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#07070a' --splashBackgroundColor '#07070a'
@@ -69,6 +71,7 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 20, cache: npm }
       - run: npm ci
+      - run: node scripts/bundle-servers.mjs
       - run: npm run build -w apps/web
       - run: npm run exe -w apps/hub
       - run: |
@@ -128,6 +131,7 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 20, cache: npm }
       - run: npm ci
+      - run: node scripts/bundle-servers.mjs
       - run: npm run build -w apps/web
       - uses: actions/download-artifact@v4
         with: { path: dl, merge-multiple: true }
