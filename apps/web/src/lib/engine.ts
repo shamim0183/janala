@@ -33,13 +33,16 @@ import { settings } from './settings';
 import { knownServers, probeAll } from './discover';
 import { fetchMeta } from './meta';
 import { httpClient } from './http';
-import { isOldEngine } from './platform';
+import { isOldEngine, isTV } from './platform';
 import { shareChannels, shareFromPhone } from './shelf';
 import { useStore, toast, type Progress } from './store';
 import { t } from './i18n';
 
 const ctx = (): Ctx => ({ http: httpClient() });
 const RESCAN_AFTER = 6 * 3600_000;
+/** TVs don't move: their servers stay the same for months, so they check fully once a day */
+const FIXED = isTV();
+const FULL_EVERY = FIXED ? 24 * 3600_000 : RESCAN_AFTER;
 /** old, slow TV engine → lighter background work (see isOldEngine) */
 const LITE = isOldEngine();
 /** an old TV (often 2 GB RAM, much of it used by the TV itself) keeps only the newest titles of each server */
@@ -217,7 +220,7 @@ export async function refresh(force = false) {
     // 3) scan (fastest first, three at a time)
     const todo = useStore
       .getState()
-      .servers.filter((s) => s.enabled !== false && s.reachable && (force || !s.lastScan || Date.now() - s.lastScan > RESCAN_AFTER || isLiveKind(s.kind)))
+      .servers.filter((s) => s.enabled !== false && s.reachable && (force || !s.lastScan || Date.now() - s.lastScan > FULL_EVERY || isLiveKind(s.kind)))
       .sort((a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9));
     let i = 0;
     await Promise.all(
@@ -228,6 +231,11 @@ export async function refresh(force = false) {
     // phones feed the online Stremio addon too (PCs do it from the hub)
     shareFromPhone((id) => items.get(id) ?? []);
     shareChannels();
+    try {
+      localStorage.setItem('janala:refreshed-at', String(Date.now()));
+    } catch {
+      /* storage full */
+    }
   } finally {
     refreshing = false;
     if (refreshAgain) {
@@ -302,13 +310,28 @@ export async function init() {
   // clean up websites that an older version added as "servers"
   for (const s of servers) if (s.source === 'discovered' && s.lastScan && !isLiveKind(s.kind) && !(items.get(s.id)?.length)) removeServer(s.id);
   rebuild();
-  directory.whoami().then((w) => w && useStore.setState({ isp: w.isp }));
-  directory.trending().then((list) => {
+  daily('whoami', 24, () => directory.whoami()).then((w) => w && useStore.setState({ isp: w.isp }));
+  daily('trending', 12, () => directory.trending()).then((list) => {
     trendingIds = new Set(list.map((x) => `tmdb:${x.tmdbId}`));
     scheduleRebuild(500);
   });
-  refresh().then(() => discover());
-  setInterval(() => (refresh(), discover()), RESCAN_AFTER);
+  startupRefresh().then(() => discover());
+  setInterval(() => (refresh(), discover()), FULL_EVERY);
+}
+
+/** Phones and PCs check every server at start (they change networks). A TV checked them within
+ *  the last day: it only tries its two fastest saved servers, and checks everything again only if
+ *  those fail (e.g. the ISP changed) — no waiting for a full server check on every start. */
+async function startupRefresh() {
+  if (!FIXED) return refresh();
+  const last = Number(localStorage.getItem('janala:refreshed-at') || 0);
+  const known = useStore.getState().servers.filter((s) => s.enabled !== false && s.reachable);
+  if (!last || Date.now() - last > FULL_EVERY || !known.length) return refresh();
+  const fastest = [...known].sort((a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9)).slice(0, 2);
+  const ok = await Promise.all(
+    fastest.map((s) => probe(ctx(), s.roots?.[0] ? new URL(encodeURI(s.roots[0]), s.url).toString() : s.url, 4000).then((r) => r.ok)),
+  );
+  if (!ok.some(Boolean)) return refresh();
 }
 
 /** User typed / scanned / paired a link. Returns how many servers were added. */
@@ -505,4 +528,25 @@ export const canBrowseFolders = (s: ServerEntry) => s.kind === 'h5ai' || s.kind 
 export async function listFolder(s: ServerEntry, dirUrl: string): Promise<DirEntry[]> {
   const list = s.kind === 'h5ai' ? h5aiList : autoindexList;
   return list(ctx(), dirUrl);
+}
+
+/** a worker answer kept on the device for `hours` (fewer Cloudflare requests; works offline too) */
+async function daily<T>(name: string, hours: number, fetcher: () => Promise<T>): Promise<T> {
+  const key = 'janala:daily:' + name;
+  try {
+    const c = JSON.parse(localStorage.getItem(key) || 'null');
+    if (c && Date.now() - c.at < hours * 3600_000) return c.v as T;
+  } catch {
+    /* nothing saved */
+  }
+  const v = await fetcher();
+  const empty = v == null || (Array.isArray(v) && !v.length);
+  if (!empty) {
+    try {
+      localStorage.setItem(key, JSON.stringify({ at: Date.now(), v }));
+    } catch {
+      /* storage full */
+    }
+  }
+  return v;
 }
