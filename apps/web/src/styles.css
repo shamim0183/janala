@@ -160,7 +160,7 @@ html.lite .shadow-card {
 /* …but the remote's focus must stay obvious: a plain white ring is cheap (no blur) */
 html.lite .is-focused.shadow-card,
 html.lite .shadow-card.is-focused {
-  box-shadow: 0 0 0 4px #fff !important;
+  box-shadow: 0 0 0 4px #e50914 !important;
 }
 /* Chrome < 83 can't lay out a <button> as a grid → icons inside sat in a corner.
    Same centring with flexbox, which those engines do support on buttons. */
@@ -221,3 +221,24 @@ html.lite .jl-news-bg .blur-3xl { display: none; }
 @supports not (display: grid) {
   .grid.place-items-center { display: flex; align-items: center; justify-content: center; }
 }
+
+/* TV cards: no zoom on focus — a brand-red ring drawn inside the card that pops in and then
+   breathes softly (only opacity/transform of the ring animate: cheap even on old TVs) */
+.jl-tvcard::after {
+  content: '';
+  position: absolute;
+  top: 0; right: 0; bottom: 0; left: 0;
+  border: 3px solid #e50914;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.jl-tvcard.is-focused::after {
+  opacity: 1;
+  animation: jlRingIn 0.22s ease-out, jlRingBreathe 1.8s ease-in-out 0.22s infinite;
+}
+.jl-tvcard.is-focused { box-shadow: 0 0 0 3px #e50914, 0 0 22px rgba(229, 9, 20, 0.55); }
+html.lite .jl-tvcard.is-focused { box-shadow: 0 0 0 3px #e50914 !important; }
+@keyframes jlRingIn { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+@keyframes jlRingBreathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }

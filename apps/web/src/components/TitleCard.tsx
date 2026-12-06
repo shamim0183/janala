@@ -2,11 +2,14 @@ import type { Title } from '@janala/core';
 import { memo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { t } from '../lib/i18n';
-import { isOldEngine } from '../lib/platform';
+import { isOldEngine, isTV } from '../lib/platform';
 import { useStore } from '../lib/store';
 import { F } from './ui';
 
 const LITE = isOldEngine();
+/** TVs: the focused card keeps its size (a brand-red ring shows where the remote is). A zoomed card
+ *  overlapped its neighbours, and the remote measured the bigger card and jumped over the next one. */
+const TV = isTV();
 
 const GRADS = ['from-rose-600 to-orange-500', 'from-violet-600 to-fuchsia-500', 'from-emerald-600 to-teal-500', 'from-sky-600 to-indigo-500', 'from-amber-500 to-red-600'];
 
@@ -86,7 +89,7 @@ export const TitleCard = memo(function TitleCard({ title, wide = false, index = 
       style={LITE ? undefined : { animationDelay: `${Math.min(index, 12) * 35}ms` }}
       className={`group relative shrink-0 animate-cardIn overflow-hidden rounded-xl bg-ink-800 shadow-card transition-[transform,box-shadow] duration-300 ease-out ${
         wide ? 'w-[16.25rem] md:w-[18.75rem]' : 'w-[7.4rem] sm:w-[8.75rem] md:w-[10rem] lg:w-[11rem]'
-      } [&.is-focused]:z-10 [&.is-focused]:scale-[1.1] [&.is-focused]:shadow-focus hover:scale-[1.04]`}
+      } ${TV ? 'jl-tvcard [&.is-focused]:z-10' : '[&.is-focused]:z-10 [&.is-focused]:scale-[1.1] [&.is-focused]:shadow-focus hover:scale-[1.04]'}`}
     >
       <Poster title={title} className={`w-full ${wide ? 'aspect-video' : 'aspect-[2/3]'}`} />
       <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-between p-1.5">
