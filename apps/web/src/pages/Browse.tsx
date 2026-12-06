@@ -32,7 +32,14 @@ export function Browse() {
   // from a movie returns to the same category instead of "All"
   const [params, setParams] = useSearchParams();
   const cat = params.get('cat') || 'all';
-  const setCat = (k: string) => setParams(k === 'all' ? {} : { cat: k }, { replace: true });
+  const year = params.get('year') || 'all';
+  const setFilter = (c: string, y: string) => {
+    const p: Record<string, string> = {};
+    if (c !== 'all') p.cat = c;
+    if (y !== 'all') p.year = y;
+    setParams(p, { replace: true });
+  };
+  const setCat = (k: string) => setFilter(k, year);
   const [limit, setLimit] = useState(PAGE);
   const type = id === 'movies' ? 'movie' : id === 'series' ? 'series' : undefined;
   const row = rows.find((r) => r.id === id);
@@ -41,8 +48,22 @@ export function Browse() {
     setLimit(PAGE);
   }, [id]);
 
+  // every year this library has (newest first); the oldest ones share one "older" chip
+  const years = useMemo(() => {
+    if (!type) return [] as string[];
+    const ys = [...new Set(catalog.filter((x) => x.type === type && x.year).map((x) => x.year as number))].sort((a, b) => b - a);
+    const top = ys.slice(0, 20).map(String);
+    return ys.length > 20 ? [...top, 'older'] : top;
+  }, [catalog, type]);
+  const oldestShown = years.length > 1 && years[years.length - 1] === 'older' ? Number(years[years.length - 2]) : 0;
+
   const list = useMemo(() => {
-    if (type) return byCategory(catalog, cat, type);
+    if (type) {
+      const all = byCategory(catalog, cat, type);
+      if (year === 'all') return all;
+      if (year === 'older') return all.filter((x) => x.year && x.year < oldestShown);
+      return all.filter((x) => String(x.year) === year);
+    }
     // "See all" for a home row: same filter, whole catalog
     if (!row) return [];
     const keys = new Set(row.items.map((x) => x.key));
@@ -50,7 +71,7 @@ export function Browse() {
     const cats = sample ? sample.categories.filter((c) => row.items.every((x) => x.categories.includes(c))) : [];
     const more = cats.length ? catalog.filter((x) => cats.every((c) => x.categories.includes(c)) && !keys.has(x.key)) : [];
     return [...row.items, ...more.sort((a, b) => freshness(b) - freshness(a))];
-  }, [catalog, cat, type, row]);
+  }, [catalog, cat, type, row, year, oldestShown]);
 
   // back from a movie: the remote lands on the same card again
   useEffect(() => {
@@ -79,6 +100,15 @@ export function Browse() {
           {CATS.map(([k, en, bn]) => (
             <Chip key={k} active={cat === k} onPress={() => (setCat(k), setLimit(PAGE))}>
               {lang === 'bn' ? bn : en}
+            </Chip>
+          ))}
+        </Zone>
+      )}
+      {type && years.length > 1 && (
+        <Zone className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:px-0">
+          {['all', ...years].map((y) => (
+            <Chip key={y} active={year === y} onPress={() => (setFilter(cat, y), setLimit(PAGE))}>
+              {y === 'all' ? (lang === 'bn' ? 'সব সাল' : 'Any year') : y === 'older' ? (lang === 'bn' ? 'পুরোনো' : 'Older') : y}
             </Chip>
           ))}
         </Zone>

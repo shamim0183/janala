@@ -1,5 +1,5 @@
 import type { Episode, MediaFile } from '@janala/core';
-import { ArrowLeft, Check, ExternalLink, Play, Plus, Server, Zap } from 'lucide-react';
+import { ArrowLeft, Bookmark, BookmarkCheck, ExternalLink, Heart, Play, Server, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { norm } from '@janala/core';
@@ -11,7 +11,7 @@ import { openExternal } from '../lib/native';
 import { setPlayback, type Playback } from './Player';
 import { BackdropMotion } from '../components/BackdropMotion';
 import { useStore } from '../lib/store';
-import { toggleMyList, useMyList } from '../lib/mylist';
+import { toggleList, useList } from '../lib/mylist';
 
 function fmtSize(b?: number) {
   if (!b) return '';
@@ -19,13 +19,20 @@ function fmtSize(b?: number) {
 }
 
 /** what a copy offers, read from its file name: cam rip, two languages, subtitles */
+/** Watch later + Favourite: kept on this device */
 function MyListButton({ k }: { k: string }) {
-  const on = useMyList().includes(k);
+  const later = useList('later').includes(k);
+  const fav = useList('fav').includes(k);
   const bn = useLang() === 'bn';
   return (
-    <Button variant="glass" icon={on ? <Check className="h-5 w-5" /> : <Plus className="h-5 w-5" />} onPress={() => toggleMyList(k)}>
-      {on ? (bn ? 'তালিকায় আছে' : 'In My List') : bn ? 'আমার তালিকা' : 'My List'}
-    </Button>
+    <>
+      <Button variant="glass" icon={later ? <BookmarkCheck className="h-5 w-5" /> : <Bookmark className="h-5 w-5" />} onPress={() => toggleList('later', k)}>
+        {later ? (bn ? 'পরে দেখব ✓' : 'Watch later ✓') : bn ? 'পরে দেখব' : 'Watch later'}
+      </Button>
+      <Button variant="glass" icon={<Heart className={`h-5 w-5 ${fav ? 'fill-red-500 text-red-500' : ''}`} />} onPress={() => toggleList('fav', k)}>
+        {fav ? (bn ? 'পছন্দের ✓' : 'Favourite ✓') : bn ? 'পছন্দের' : 'Favourite'}
+      </Button>
+    </>
   );
 }
 

@@ -10,7 +10,7 @@ import { Button, Empty, Zone } from '../components/ui';
 import { canBrowseServers } from '../lib/http';
 import { t, useLang } from '../lib/i18n';
 import { useStore } from '../lib/store';
-import { useMyList } from '../lib/mylist';
+import { useList } from '../lib/mylist';
 
 function Hero({ titles }: { titles: Title[] }) {
   const nav = useNavigate();
@@ -123,15 +123,19 @@ export function Home() {
   const nav = useNavigate();
   const baseRows = useStore((s) => s.rows);
   const catalog = useStore((s) => s.catalog);
-  const mine = useMyList();
-  // My List sits right after "Continue watching" (or first)
+  const later = useList('later');
+  const favs = useList('fav');
+  // Watch later + Favourites sit right after "Continue watching" (or first)
   const rows = useMemo(() => {
-    const items = mine.map((k) => catalog.find((x) => x.key === k)).filter((x): x is Title => !!x);
-    if (!items.length) return baseRows;
-    const row = { id: 'mylist', title: 'My List', titleBn: 'আমার তালিকা', items };
+    const pick = (keys: string[]) => keys.map((k) => catalog.find((x) => x.key === k)).filter((x): x is Title => !!x);
+    const mine = [
+      { id: 'later', title: 'Watch later', titleBn: 'পরে দেখব', items: pick(later) },
+      { id: 'fav', title: 'Favourites', titleBn: 'পছন্দের', items: pick(favs) },
+    ].filter((r) => r.items.length);
+    if (!mine.length) return baseRows;
     const i = baseRows.findIndex((r) => r.id === 'continue');
-    return [...baseRows.slice(0, i + 1), row, ...baseRows.slice(i + 1)];
-  }, [baseRows, catalog, mine]);
+    return [...baseRows.slice(0, i + 1), ...mine, ...baseRows.slice(i + 1)];
+  }, [baseRows, catalog, later, favs]);
   const ready = useStore((s) => s.ready);
   const scanning = useStore((s) => s.scan.active || s.servers.some((x) => x.enabled !== false && x.reachable === undefined));
   // up to 6 featured titles: trending/new ones with artwork first
