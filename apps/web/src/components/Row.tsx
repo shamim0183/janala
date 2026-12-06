@@ -21,7 +21,7 @@ export function Row({ row }: { row: RowT }) {
           </F>
         )}
       </div>
-      <div className="no-scrollbar flex gap-2.5 overflow-x-auto scroll-smooth px-4 py-3 md:gap-3.5 md:px-12">
+      <div className="no-scrollbar flex gap-2.5 overflow-x-auto px-4 py-3 md:gap-3.5 md:px-12">
         {row.items.map((tt, i) => (
           <TitleCard key={tt.key} title={tt} index={i} />
         ))}

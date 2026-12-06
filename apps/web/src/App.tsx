@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } fro
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Splash } from './components/AnimatedLogo';
 import { BottomNav, SideNav } from './components/Nav';
-import { Spinner } from './components/ui';
+import { PageLoader } from './components/ui';
 import { init } from './lib/engine';
 import { initUpdater } from './lib/updater';
 import { t, useLang } from './lib/i18n';
@@ -98,11 +98,7 @@ function Shell() {
       {!fullscreen && <SideNav />}
       <main className={fullscreen ? '' : 'pb-20 md:pb-0 md:pl-[4.75rem]'}>
         <Suspense
-          fallback={
-            <div className="grid min-h-[60vh] place-items-center">
-              <Spinner className="h-8 w-8" />
-            </div>
-          }
+          fallback={<PageLoader />}
         >
         <div key={loc.pathname} className="animate-pageIn">
         <Routes location={loc}>

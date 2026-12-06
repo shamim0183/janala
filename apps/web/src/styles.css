@@ -130,6 +130,12 @@ html.lite .shadow-2xl,
 html.lite .shadow-lg {
   box-shadow: none !important;
 }
+/* the card's focus zoom is a transform (done by the GPU, cheap even on old TVs): keep it animated */
+html.lite .shadow-card {
+  transition-property: transform !important;
+  transition-duration: 160ms !important;
+  transition-timing-function: ease-out !important;
+}
 /* …but the remote's focus must stay obvious: a plain white ring is cheap (no blur) */
 html.lite .is-focused.shadow-card,
 html.lite .shadow-card.is-focused {
@@ -155,4 +161,18 @@ html.lite .grid.place-items-center[class*='aspect-'] > * {
   left: 50%;
   -webkit-transform: translate(-50%, -50%);
   transform: translate(-50%, -50%);
+}
+
+/* Samsung AVPlay: the picture sits behind the page → page transparent, only the player screen shows */
+html.avplay-on,
+html.avplay-on body,
+html.avplay-on #root {
+  background: transparent !important;
+}
+html.avplay-on body * {
+  visibility: hidden;
+}
+html.avplay-on .avplay-host,
+html.avplay-on .avplay-host * {
+  visibility: visible;
 }

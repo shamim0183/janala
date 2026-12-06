@@ -38,7 +38,9 @@ for (const tv of ['tizen', 'webos']) {
     .replace(/\s+crossorigin(="[^"]*")?/g, '')
     .replace(/<script type="module"[^>]*>[\s\S]*?<\/script>\s*/g, '')
     .replace(/<script nomodule>[\s\S]*?<\/script>\s*/g, '')
-    .replace(/<script nomodule /g, '<script ');
+    .replace(/<script nomodule /g, '<script ')
+    // Samsung: load the TV's web APIs (AVPlay, the hardware video player) before the app
+    .replace('<head>', tv === 'tizen' ? '<head>\n    <script src="$WEBAPIS/webapis/webapis.js"></script>' : '<head>');
   writeFileSync(`${out}/index.html`, html);
   const { readdirSync } = await import('node:fs');
   for (const f of readdirSync(`${out}/assets`).filter((f) => /^polyfills-legacy.*\.js$/.test(f))) {

@@ -6,7 +6,7 @@ import { Logo } from '../components/Nav';
 import { Row } from '../components/Row';
 import { BackdropMotion } from '../components/BackdropMotion';
 import { Poster } from '../components/TitleCard';
-import { Button, Empty, Zone } from '../components/ui';
+import { Button, Empty, PageLoader, Zone } from '../components/ui';
 import { canBrowseServers } from '../lib/http';
 import { t, useLang } from '../lib/i18n';
 import { useStore } from '../lib/store';
@@ -158,7 +158,7 @@ export function Home() {
         }
       />
     );
-  if (!rows.length) return !ready || scanning ? <Skeleton /> : <Empty icon={<Plus className="h-8 w-8" />} title={t('emptyTitle')} sub={t('emptySub')} action={<Button autoFocus onPress={() => nav('/servers')}>{t('addServer')}</Button>} />;
+  if (!rows.length) return !ready || scanning ? <PageLoader label={t('scanning')} /> : <Empty icon={<Plus className="h-8 w-8" />} title={t('emptyTitle')} sub={t('emptySub')} action={<Button autoFocus onPress={() => nav('/servers')}>{t('addServer')}</Button>} />;
 
   return (
     <div className="pb-10">

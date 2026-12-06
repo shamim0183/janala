@@ -2,7 +2,7 @@ import { fileFormat, type DirEntry } from '@janala/core';
 import { ArrowLeft, ChevronRight, Film, Folder, FolderUp } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Button, Empty, F, Spinner, Zone } from '../components/ui';
+import { Button, Empty, F, PageLoader, Zone } from '../components/ui';
 import { listFolder } from '../lib/engine';
 import { useLang } from '../lib/i18n';
 import { useStore } from '../lib/store';
@@ -81,7 +81,7 @@ export function Files() {
           </F>
         ))}
       </Zone>
-      {!entries && !error && <Spinner className="m-6 h-6 w-6" />}
+      {!entries && !error && <PageLoader />}
       {error && <p className="mt-6 text-white/60">{bn ? 'এই ফোল্ডার খোলা যাচ্ছে না।' : "This folder couldn't be opened."}</p>}
       {entries && !error && !shown.length && <p className="mt-6 text-white/60">{bn ? 'এখানে কোনো ভিডিও বা ফোল্ডার নেই।' : 'No videos or folders here.'}</p>}
     </div>
