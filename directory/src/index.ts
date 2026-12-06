@@ -112,6 +112,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS active ( day TEXT NOT NULL, dev TEXT NOT NULL, PRIMARY KEY (day, dev) )`,
   // usage per day and device type, added up from each device's once-a-day report (h0..h23 = minutes in that hour, Bangladesh time)
   `CREATE TABLE IF NOT EXISTS usage ( day TEXT NOT NULL, plat TEXT NOT NULL, devices INTEGER NOT NULL DEFAULT 0, opens INTEGER NOT NULL DEFAULT 0, minutes INTEGER NOT NULL DEFAULT 0, h0 INTEGER NOT NULL DEFAULT 0, h1 INTEGER NOT NULL DEFAULT 0, h2 INTEGER NOT NULL DEFAULT 0, h3 INTEGER NOT NULL DEFAULT 0, h4 INTEGER NOT NULL DEFAULT 0, h5 INTEGER NOT NULL DEFAULT 0, h6 INTEGER NOT NULL DEFAULT 0, h7 INTEGER NOT NULL DEFAULT 0, h8 INTEGER NOT NULL DEFAULT 0, h9 INTEGER NOT NULL DEFAULT 0, h10 INTEGER NOT NULL DEFAULT 0, h11 INTEGER NOT NULL DEFAULT 0, h12 INTEGER NOT NULL DEFAULT 0, h13 INTEGER NOT NULL DEFAULT 0, h14 INTEGER NOT NULL DEFAULT 0, h15 INTEGER NOT NULL DEFAULT 0, h16 INTEGER NOT NULL DEFAULT 0, h17 INTEGER NOT NULL DEFAULT 0, h18 INTEGER NOT NULL DEFAULT 0, h19 INTEGER NOT NULL DEFAULT 0, h20 INTEGER NOT NULL DEFAULT 0, h21 INTEGER NOT NULL DEFAULT 0, h22 INTEGER NOT NULL DEFAULT 0, h23 INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, plat) )`,
+  // devices per day, kept forever (the per-device 'active' rows are deleted after 90 days); the
+  // admin page reads one row per day instead of every device
+  `CREATE TABLE IF NOT EXISTS daily_active ( day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0 )`,
   `CREATE TABLE IF NOT EXISTS downloads ( day TEXT NOT NULL, file TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, file) )`,
   `CREATE TABLE IF NOT EXISTS servers ( id          TEXT PRIMARY KEY, url         TEXT NOT NULL UNIQUE, kind        TEXT NOT NULL, name        TEXT NOT NULL, roots       TEXT, status      TEXT NOT NULL DEFAULT 'pending', created_at  INTEGER NOT NULL, verified_at INTEGER, submitter   TEXT, reports     INTEGER NOT NULL DEFAULT 0 )`,
   `CREATE INDEX IF NOT EXISTS servers_status ON servers(status)`,
@@ -512,13 +515,16 @@ async function hello(req: Request, env: Env) {
   const day = new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10); // Bangladesh day
   const plat = PLATS.has(String(b.plat)) ? String(b.plat) : 'web';
   const n = (v: unknown, max: number) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
-  const stmts = [env.DB.prepare('INSERT OR IGNORE INTO active (day, dev) VALUES (?, ?)').bind(day, dev)];
+  // first hello of the day from this device → count it in daily_active
+  const first = await env.DB.prepare('INSERT OR IGNORE INTO active (day, dev) VALUES (?, ?)').bind(day, dev).run();
+  const stmts: D1PreparedStatement[] = [];
+  if (first.meta.changes) stmts.push(env.DB.prepare('INSERT INTO daily_active (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1').bind(day));
   for (const u of (Array.isArray(b.usage) ? b.usage : []).slice(0, 7)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(u.day)) || String(u.day) >= day) continue;
     const hours = Array.from({ length: 24 }, (_, i) => n(Array.isArray(u.hours) ? u.hours[i] : 0, 60));
     stmts.push(env.DB.prepare(usageSql).bind(u.day, plat, n(u.opens, 300), n(u.minutes, 1440), ...hours));
   }
-  await env.DB.batch(stmts);
+  if (stmts.length) await env.DB.batch(stmts);
   return json({ ok: true });
 }
 
@@ -563,13 +569,16 @@ async function admin(req: Request, env: Env, path: string) {
     return json({ ok: true });
   }
   if (req.method === 'GET' && path === '/v1/admin/stats') {
-    const days = await env.DB.prepare('SELECT day, COUNT(*) AS devices FROM active GROUP BY day ORDER BY day DESC LIMIT 60').all();
-    const rev = await env.DB.prepare('SELECT status, COUNT(*) AS n FROM reviews GROUP BY status').all();
-    const since = new Date(Date.now() + 6 * 3600_000 - 31 * 86400_000).toISOString().slice(0, 10);
-    const usage = await env.DB.prepare('SELECT * FROM usage WHERE day >= ? ORDER BY day').bind(since).all();
-    const dl = await env.DB.prepare('SELECT day, file, n FROM downloads WHERE day >= ? ORDER BY day').bind(since).all();
-    const dlTotal = await env.DB.prepare('SELECT file, SUM(n) AS n FROM downloads GROUP BY file ORDER BY n DESC').all();
-    return json({ days: days.results, reviews: rev.results, usage: usage.results, downloads: dl.results, downloadTotals: dlTotal.results });
+    // everything since launch, one small row per day (the page picks the range and groups by day/week/month)
+    const have = await env.DB.prepare('SELECT COUNT(*) AS n FROM daily_active').first<{ n: number }>();
+    if (!have?.n) await env.DB.prepare('INSERT OR REPLACE INTO daily_active (day, n) SELECT day, COUNT(*) FROM active GROUP BY day').run(); // once: from the device rows we still have
+    const [days, rev, usage, dl] = await env.DB.batch([
+      env.DB.prepare('SELECT day, n AS devices FROM daily_active ORDER BY day'),
+      env.DB.prepare('SELECT status, COUNT(*) AS n FROM reviews GROUP BY status'),
+      env.DB.prepare('SELECT * FROM usage ORDER BY day'),
+      env.DB.prepare('SELECT day, file, n FROM downloads ORDER BY day'),
+    ]);
+    return json({ at: Date.now(), days: days.results, reviews: rev.results, usage: usage.results, downloads: dl.results });
   }
   return err(404, 'Not found');
 }
