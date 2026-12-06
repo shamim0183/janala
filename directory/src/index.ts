@@ -130,11 +130,17 @@ const SCHEMA = [
 // quota ran out and every catalog failed. Now a finished answer is kept (memory, then one
 // D1 row) and re-built at most once per TTL: a hit costs 1 row read instead of thousands.
 const memCache = new Map<string, { body: string; exp: number }>();
+const inflight = new Map<string, Promise<string>>();
 async function cachedJson(env: Env, key: string, ttlSec: number, make: () => Promise<unknown>, headers: Record<string, string> = {}): Promise<Response> {
   const send = (body: string) => new Response(body, { headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...SEC, ...headers } });
   const now = Date.now();
   const m = memCache.get(key);
   if (m && m.exp > now) return send(m.body);
+  const keep = (body: string, exp: number) => {
+    if (memCache.size > 3000) for (const [k, v] of memCache) if (v.exp < now) memCache.delete(k);
+    if (memCache.size > 3000) memCache.clear();
+    memCache.set(key, { body, exp });
+  };
   let row: { body: string; expires: number } | null = null;
   try {
     row = await env.DB.prepare('SELECT body, expires FROM resp_cache WHERE key = ?').bind(key).first<{ body: string; expires: number }>();
@@ -150,30 +156,35 @@ async function cachedJson(env: Env, key: string, ttlSec: number, make: () => Pro
   } catch {
     /* quota used up: fall through, an older copy in memory may still answer */
   }
-  const keep = (body: string, exp: number) => {
-    if (memCache.size > 3000) for (const [k, v] of memCache) if (v.exp < now) memCache.delete(k);
-    if (memCache.size > 3000) memCache.clear();
-    memCache.set(key, { body, exp });
-  };
   if (row && row.expires > now) {
     keep(row.body, row.expires);
     return send(row.body);
   }
+  // coalesce concurrent cache misses in this isolate so bursts run only one D1 rebuild
+  let pending = inflight.get(key);
+  if (!pending) {
+    pending = (async () => {
+      const body = JSON.stringify(await make());
+      const exp = Date.now() + ttlSec * 1000;
+      keep(body, exp);
+      const PART = 900_000;
+      const put = (k: string, b: string) => env.DB.prepare('INSERT OR REPLACE INTO resp_cache (key, body, expires) VALUES (?, ?, ?)').bind(k, b, exp);
+      const stmts =
+        body.length <= PART
+          ? [put(key, body)]
+          : [
+              ...Array.from({ length: Math.ceil(body.length / PART) }, (_, i) => put(`${key}#${i}`, body.slice(i * PART, (i + 1) * PART))),
+              put(key, `~parts:${Math.ceil(body.length / PART)}`),
+            ];
+      await env.DB.batch(stmts).catch(() => {});
+      return body;
+    })().finally(() => {
+      inflight.delete(key);
+    });
+    inflight.set(key, pending);
+  }
   try {
-    const body = JSON.stringify(await make());
-    const exp = now + ttlSec * 1000;
-    keep(body, exp);
-    const PART = 900_000;
-    const put = (k: string, b: string) => env.DB.prepare('INSERT OR REPLACE INTO resp_cache (key, body, expires) VALUES (?, ?, ?)').bind(k, b, exp);
-    const stmts =
-      body.length <= PART
-        ? [put(key, body)]
-        : [
-            ...Array.from({ length: Math.ceil(body.length / PART) }, (_, i) => put(`${key}#${i}`, body.slice(i * PART, (i + 1) * PART))),
-            put(key, `~parts:${Math.ceil(body.length / PART)}`),
-          ];
-    await env.DB.batch(stmts).catch(() => {});
-    return send(body);
+    return send(await pending);
   } catch (e) {
     // database refused (e.g. daily limit): an expired copy is far better than an empty app
     const old = row?.body ?? m?.body;
@@ -465,11 +476,18 @@ async function addReview(req: Request, env: Env) {
   return json({ ok: true });
 }
 
-async function listReviews(env: Env) {
-  const rows = await env.DB.prepare(`SELECT id, name, isp, rating, body, created FROM reviews WHERE status = 'approved' ORDER BY created DESC LIMIT 60`).all();
-  const agg = await env.DB.prepare(`SELECT COUNT(*) AS n, AVG(rating) AS avg FROM reviews WHERE status = 'approved'`).first<{ n: number; avg: number | null }>();
-  return json({ reviews: rows.results, count: agg?.n ?? 0, average: agg?.avg ? Math.round(agg.avg * 10) / 10 : null }, 200, { 'Cache-Control': 'public, max-age=120' });
-}
+const listReviews = (env: Env) =>
+  cachedJson(
+    env,
+    'reviews',
+    600,
+    async () => {
+      const rows = await env.DB.prepare(`SELECT id, name, isp, rating, body, created FROM reviews WHERE status = 'approved' ORDER BY created DESC LIMIT 60`).all();
+      const agg = await env.DB.prepare(`SELECT COUNT(*) AS n, AVG(rating) AS avg FROM reviews WHERE status = 'approved'`).first<{ n: number; avg: number | null }>();
+      return { reviews: rows.results, count: agg?.n ?? 0, average: agg?.avg ? Math.round(agg.avg * 10) / 10 : null };
+    },
+    { 'Cache-Control': 'public, max-age=120' },
+  );
 
 /** Daily active devices: the app sends a random id once a day; nothing else about the device. */
 async function hello(req: Request, env: Env) {
@@ -928,11 +946,18 @@ async function stremioOnline(req: Request, env: Env, path: string) {
   const headers = { 'Cache-Control': 'private, max-age=300' };
   if (path === '/manifest.json') {
     // the live TV catalog only appears once Janala users have shared some channels
-    const hasTv = await env.DB.prepare('SELECT 1 FROM addon_channels LIMIT 1').first().catch(() => null);
-    const out = hasTv
-      ? { ...man, description: 'বাংলাদেশের BDIX সার্ভারের নতুন মুভি, সিরিজ ও লাইভ টিভি — আপনার ISP-তে যেগুলো চলে। Movies, series & live TV from Bangladesh BDIX servers that work on your ISP. Shared by Janala users.' }
-      : { ...man, catalogs: man.catalogs.filter((c) => c.type !== 'tv') };
-    return json(out, 200, { 'Cache-Control': 'public, max-age=300' });
+    return cachedJson(
+      env,
+      'stremio:manifest',
+      600,
+      async () => {
+        const hasTv = await env.DB.prepare('SELECT 1 FROM addon_channels LIMIT 1').first().catch(() => null);
+        return hasTv
+          ? { ...man, description: 'বাংলাদেশের BDIX সার্ভারের নতুন মুভি, সিরিজ ও লাইভ টিভি — আপনার ISP-তে যেগুলো চলে। Movies, series & live TV from Bangladesh BDIX servers that work on your ISP. Shared by Janala users.' }
+          : { ...man, catalogs: man.catalogs.filter((c) => c.type !== 'tv') };
+      },
+      { 'Cache-Control': 'public, max-age=300' },
+    );
   }
   const m = /^\/(catalog|meta|stream)\/(movie|series|tv)\/([^/]+?)(?:\/([^/]+))?\.json$/.exec(path);
   if (!m) return err(404, 'Not found');

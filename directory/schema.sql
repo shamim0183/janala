@@ -43,3 +43,10 @@ CREATE TABLE IF NOT EXISTS pairs (
   url     TEXT,
   created INTEGER NOT NULL
 );
+
+-- Cached JSON responses (avoids repeated full-table D1 reads)
+CREATE TABLE IF NOT EXISTS resp_cache (
+  key     TEXT PRIMARY KEY,
+  body    TEXT NOT NULL,
+  expires INTEGER NOT NULL
+);

@@ -14,8 +14,9 @@
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const out = join(root, 'catalog/public');
 const arg = (n) => {
   const i = process.argv.indexOf(n);
@@ -23,13 +24,24 @@ const arg = (n) => {
 };
 const DIR = arg('--dir') ?? 'https://janala-directory.janala-bd.workers.dev';
 
+async function fetchExport(url) {
+  let lastErr;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return await r.json();
+      lastErr = new Error(`export failed: HTTP ${r.status} ${(await r.text()).slice(0, 300)}`);
+    } catch (e) {
+      lastErr = e;
+    }
+    if (attempt < 3) await new Promise((res) => setTimeout(res, attempt * 5000));
+  }
+  throw lastErr;
+}
+
 let data;
 if (arg('--from')) data = JSON.parse(readFileSync(arg('--from'), 'utf8'));
-else {
-  const r = await fetch(`${DIR}/v1/export`);
-  if (!r.ok) throw new Error(`export failed: HTTP ${r.status} ${(await r.text()).slice(0, 300)}`);
-  data = await r.json();
-}
+else data = await fetchExport(`${DIR}/v1/export`);
 const titles = Array.isArray(data.titles) ? data.titles : [];
 const channels = Array.isArray(data.channels) ? data.channels : [];
 if (!titles.length) throw new Error('export has no titles — keeping the last catalog');
