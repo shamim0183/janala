@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { Button, F, Zone } from '../components/ui';
 import { Video, type Track, type Tracks } from '../components/Video';
+import { AvMovie, canAvPlay, type VideoLike } from '../components/AvMovie';
 import { GestureLayer } from '../components/GestureLayer';
 import { saveProgress } from '../lib/engine';
 import { tEn as t } from '../lib/i18n';
@@ -346,8 +347,34 @@ export function Player() {
     } else setError(true);
   };
 
+  // Samsung TV: the TV's own hardware player (MKV / HEVC / AC3 play, nothing heavy on the page)
+  const useAv = isTV() && canAvPlay();
+
   return (
-    <div className="fixed inset-0 z-50 bg-black" onMouseMove={poke} onClick={poke}>
+    <div className={`fixed inset-0 z-50 ${useAv ? 'avplay-host bg-transparent' : 'bg-black'}`} onMouseMove={poke} onClick={poke}>
+      {useAv ? (
+        <AvMovie
+          ref={v as unknown as React.Ref<VideoLike>}
+          key={file.url}
+          src={file.url}
+          startAt={startAt.current}
+          subs={allSubs}
+          autoSub={autoSub}
+          onTracks={setTracks}
+          onError={failover}
+          onEnded={() => nav(-1)}
+          onState={(p) => {
+            setPlaying(p);
+            setFlash({ id: Date.now(), playing: p });
+            if (!p && last.current && pb) saveProgress(pb.progressKey, { ...last.current, at: Date.now(), label: pb.label });
+          }}
+          onTime={(p, d) => {
+            setPos(p);
+            setDur(d);
+            if (d && p > 0) last.current = { pos: p, dur: d };
+          }}
+        />
+      ) : (
       <Video
         ref={v}
         key={file.url}
@@ -373,6 +400,7 @@ export function Player() {
           if (d && p > 0) last.current = { pos: p, dur: d };
         }}
       />
+      )}
 
       {/* tap / swipe / double-tap gestures (mouse: click = play-pause, double-click = fullscreen) */}
       <GestureLayer
@@ -435,7 +463,8 @@ export function Player() {
                 {fmt(pos)} / {fmt(dur)}
               </span>
               <div className="ml-auto flex gap-2">
-                <div className="relative">
+                {/* the TV's hardware player has no in-between speeds */}
+                {!useAv && <div className="relative">
                   <Button variant="glass" onPress={() => setSpeedMenu((x) => !x)} className="min-w-[3.5rem] text-sm font-bold tabular-nums">
                     {speed}×
                   </Button>
@@ -448,7 +477,7 @@ export function Player() {
                       ))}
                     </Zone>
                   )}
-                </div>
+                </div>}
                 <Button focusKey="TRACKS_BTN" variant="glass" icon={<Captions className="h-5 w-5" />} onPress={() => setMenu((m) => !m)} className="text-sm">
                   <span className="hidden md:inline">{t('subAudio')}</span>
                 </Button>

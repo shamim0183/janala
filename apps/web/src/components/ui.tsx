@@ -4,7 +4,7 @@
  */
 import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { Loader2 } from 'lucide-react';
-import React, { useEffect, type ReactNode } from 'react';
+import React, { useEffect, useRef, type ReactNode } from 'react';
 import { isTV } from '../lib/platform';
 
 // ── Smooth focus scrolling (our own: old TV browsers ignore scrollIntoView's options and jump the
@@ -81,19 +81,31 @@ export function F({
   disabled?: boolean;
   onFocused?: () => void;
 }) {
+  // the remote's OK must always run the latest onPress (e.g. Play once the files have loaded),
+  // not the one from when the button first appeared
+  const press = useRef(onPress);
+  press.current = onPress;
+  const focusedCb = useRef(onFocused);
+  focusedCb.current = onFocused;
   const { ref, focused, focusSelf } = useFocusable({
     focusKey,
     focusable: !disabled,
-    onEnterPress: () => onPress?.(),
+    onEnterPress: () => press.current?.(),
     onFocus: () => {
       scrollIntoViewSoft(ref.current);
-      onFocused?.();
+      focusedCb.current?.();
     },
   });
   useEffect(() => {
     // the remote is browsing the side menu (pages open as you move over it): don't pull it away
     if (autoFocus && !(document.activeElement as HTMLElement | null)?.closest?.('nav')) focusSelf();
   }, [autoFocus, focusSelf]);
+  // a button that was greyed out (e.g. Play while the files load) and already had the remote's
+  // cursor: take the focus properly once it's usable, so OK works straight away
+  useEffect(() => {
+    if (!disabled && focused) focusSelf();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disabled]);
   return (
     <button
       ref={ref}

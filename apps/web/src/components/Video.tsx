@@ -65,7 +65,7 @@ export function toVtt(text: string): string {
 
 const LANG_NAMES: Record<string, string> = { hin: 'Hindi', hi: 'Hindi', ben: 'Bangla', bn: 'Bangla', eng: 'English', en: 'English', tam: 'Tamil', tel: 'Telugu', mal: 'Malayalam', kan: 'Kannada', urd: 'Urdu', jpn: 'Japanese', kor: 'Korean', spa: 'Spanish' };
 /** "SoundHandler" / "" labels from MP4 → the language name */
-function niceAudio(label: string, lang: string, i: number) {
+export function niceAudio(label: string, lang: string, i: number) {
   const named = LANG_NAMES[(lang || '').toLowerCase()];
   if (label && !/^(soundhandler|sound media handler|audio|stereo|und|)$/i.test(label.trim())) return named && !label.includes(named) ? `${label} (${named})` : label;
   return named ?? `Audio ${i + 1}`;
