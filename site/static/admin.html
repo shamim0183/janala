@@ -72,6 +72,9 @@
 </div>
 <script>
 var API='https://janala-directory.janala-bd.workers.dev/v1/admin';
+// one-tap login: open admin.html#k=TOKEN once (bookmark it) — the token is kept in this browser
+// and wiped from the address bar right away. Never sent anywhere but the admin API.
+(function(){var m=/[#&]k=([^&]+)/.exec(location.hash);if(m){try{localStorage.setItem('janala:admin',decodeURIComponent(m[1]));}catch(e){}history.replaceState(null,'',location.pathname);}})();
 var tok=localStorage.getItem('janala:admin')||'', status='pending';
 var bn=function(n){return String(n).replace(/\d/g,function(d){return '০১২৩৪৫৬৭৮৯'[d];});};
 var esc=function(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
