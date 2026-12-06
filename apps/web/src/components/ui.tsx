@@ -230,7 +230,7 @@ export function LoaderRing({ size = 84 }: { size?: number }) {
     <div className="relative" style={{ width: size, height: size }}>
       <div className="absolute inset-0 rounded-full border-4 border-white/10" />
       <div className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-r-amber-400 border-t-brand" style={{ animationDuration: '0.9s' }} />
-      <img src="./icon.svg" alt="" className="absolute rounded-xl" style={{ inset: size * 0.22, width: size * 0.56, height: size * 0.56 }} />
+      <img src="./icon.svg" alt="" className="absolute rounded-xl" style={{ top: size * 0.22, left: size * 0.22, width: size * 0.56, height: size * 0.56 }} />
     </div>
   );
 }

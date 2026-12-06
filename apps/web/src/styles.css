@@ -216,3 +216,8 @@ html.avplay-on .avplay-host * {
 @keyframes jlNewsGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(229, 9, 20, 0.45); } 50% { box-shadow: 0 0 0 10px rgba(229, 9, 20, 0); } }
 /* old TVs: no blur, the card just appears */
 html.lite .jl-news-bg .blur-3xl { display: none; }
+
+/* Samsung 2018 and older (Chrome 56) have no CSS grid: centre with flex instead */
+@supports not (display: grid) {
+  .grid.place-items-center { display: flex; align-items: center; justify-content: center; }
+}
