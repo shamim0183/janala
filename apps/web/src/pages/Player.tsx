@@ -13,6 +13,7 @@ import { onlineSubs, type OnlineSub } from '../lib/onlineSubs';
 import { isAndroid, isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { toast, useStore } from '../lib/store';
+import { trackMinutes } from '../lib/usage';
 
 const t2 = (en: string, bn: string) => (settings.get().lang === 'en' ? en : bn);
 
@@ -254,9 +255,10 @@ export function Player() {
       // Android phone / TV: Janala's own ExoPlayer — plays MKV/HEVC and switches embedded audio & subtitles
       setNative(true);
       const withOnline = pb.imdbId ? Promise.race([onlineSubs(pb.imdbId, pb.type ?? 'movie', pb.season, pb.episode), new Promise<OnlineSub[]>((ok) => setTimeout(() => ok([]), 4000))]) : Promise.resolve([] as OnlineSub[]);
-      const run = (p: Playback, extra: OnlineSub[], from: number, engine = settings.get().playerEngine): Promise<void> =>
+      const run = (p: Playback, extra: OnlineSub[], from: number, engine = settings.get().playerEngine, t0 = Date.now()): Promise<void> =>
         playNative({ url: p.file.url, title: p.label || p.title, startSec: from, engine, subs: [...(p.file.subs ?? []), ...extra], hasNext: !!p.next?.(), lang: 'en' }).then((r) => {
           if (!r) return setNative(false); // plugin missing (old APK) → web player
+          trackMinutes(Math.round((Date.now() - t0) / 60_000)); // time spent in the native player
           if (r.reason === 'missing') {
             // the chosen player app isn't on this device → Janala's own player this time
             toast(t2('MX Player / VLC is not installed — playing in Janala', 'MX Player / VLC ইনস্টল করা নেই — জানালার প্লেয়ারে চলছে'), 'err');

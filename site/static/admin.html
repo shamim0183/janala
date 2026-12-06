@@ -22,6 +22,11 @@
   .st{color:#facc15;letter-spacing:2px}
   .bars{display:flex;align-items:flex-end;gap:4px;height:160px;margin-top:12px}
   .bars div{flex:1;max-width:48px;background:linear-gradient(#4ade80,#15803d);border-radius:4px 4px 0 0;position:relative;min-height:2px}
+  .bars.peak div{background:linear-gradient(#60a5fa,#1d4ed8)}
+  .bars.hrs div{background:linear-gradient(#f59e0b,#b45309)}
+  .hl{display:flex;justify-content:space-between;font-size:11px;color:#ffffff80;margin-top:4px}
+  .kv{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #ffffff14}
+  .kv:last-child{border:0}
   .bars div span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:11px;color:#ffffffb0}
   .big{font:800 34px/1 Inter,sans-serif}
   .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
@@ -46,6 +51,20 @@
     </div>
     <div class="card"><div class="bars" id="bars"></div><p class="muted" style="margin-top:8px">শেষ ৩০ দিন (প্রতিটা দাগ একদিন)। একই ডিভাইস দিনে একবারই গোনা হয়।</p></div>
 
+    <h2>ব্যবহার</h2>
+    <div class="grid">
+      <div class="card"><div class="muted">গতকাল অ্যাপ খোলা হয়েছে</div><div class="big" id="opensY">–</div></div>
+      <div class="card"><div class="muted">গতকাল মোট ব্যবহার (ঘণ্টা)</div><div class="big" id="hoursY">–</div></div>
+      <div class="card"><div class="muted">ওয়েবসাইট থেকে মোট ডাউনলোড</div><div class="big" id="dlAll">–</div></div>
+    </div>
+    <div class="card"><div class="muted">প্রতিদিন মোট কত ঘণ্টা ব্যবহার হয়েছে</div><div class="bars hrs" id="hoursBars"></div></div>
+    <div class="card"><div class="muted">দিনের কোন সময়ে সবচেয়ে বেশি চলে (শেষ ৩০ দিন, বাংলাদেশ সময়)</div><div class="bars peak" id="peak"></div><div class="hl"><span>রাত ১২</span><span>সকাল ৬</span><span>দুপুর ১২</span><span>সন্ধ্যা ৬</span><span>রাত ১১</span></div></div>
+    <div class="grid">
+      <div class="card"><div class="muted">কোন ডিভাইসে চলছে (শেষ ৭ দিন)</div><div id="plats" style="margin-top:8px"></div></div>
+      <div class="card"><div class="muted">কোন ফাইল কতবার ডাউনলোড</div><div id="dls" style="margin-top:8px"></div></div>
+    </div>
+    <p class="muted">ব্যবহারের হিসাব প্রতিটা ডিভাইস দিনে একবার পাঠায় (আগের দিনের), তাই আজকেরটা কাল দেখা যাবে। কে কী দেখছে, তা কখনো পাঠানো হয় না।</p>
+
     <h2>রিভিউ</h2>
     <div class="row tabs"><button class="on" data-s="pending">অপেক্ষায়</button><button data-s="approved">দেখানো হচ্ছে</button><button data-s="rejected">বাতিল</button><button id="logout" style="margin-left:auto">লগআউট</button></div>
     <div id="list"></div>
@@ -58,6 +77,27 @@ var bn=function(n){return String(n).replace(/\d/g,function(d){return '০১২�
 var esc=function(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 function api(path,opt){opt=opt||{};opt.headers={'Authorization':'Bearer '+tok,'Content-Type':'application/json'};
   return fetch(API+path,opt).then(function(r){if(r.status===401)throw new Error('401');return r.json();});}
+var PLAT={'android':'ফোন (Android)','android-tv':'Android TV','tizen':'Samsung TV','webos':'LG TV','pc':'PC','web':'ব্রাউজার'};
+function bars(el,vals,labels,fmt){var max=Math.max.apply(null,vals.concat([1]));
+  document.getElementById(el).innerHTML=vals.map(function(v,i){return '<div title="'+esc(labels[i])+'" style="height:'+(v/max*100)+'%"><span>'+(v?fmt(v):'')+'</span></div>';}).join('');}
+function usage(s){
+  var rows=s.usage||[], byDay={}, hours=[], i;
+  for(i=0;i<24;i++)hours.push(0);
+  rows.forEach(function(r){var d=byDay[r.day]||(byDay[r.day]={opens:0,minutes:0});d.opens+=r.opens;d.minutes+=r.minutes;for(var h=0;h<24;h++)hours[h]+=r['h'+h]||0;});
+  var days=Object.keys(byDay).sort().slice(-30);
+  var y=new Date(Date.now()+6*3600000-86400000).toISOString().slice(0,10), yd=byDay[y]||{opens:0,minutes:0};
+  document.getElementById('opensY').textContent=bn(yd.opens);
+  document.getElementById('hoursY').textContent=bn(Math.round(yd.minutes/60));
+  bars('hoursBars',days.map(function(d){return Math.round(byDay[d].minutes/60);}),days,bn);
+  bars('peak',hours.map(function(m){return Math.round(m/60);}),hours.map(function(_,h){return h+':00';}),function(){return '';});
+  var since=new Date(Date.now()+6*3600000-7*86400000).toISOString().slice(0,10), pl={};
+  rows.forEach(function(r){if(r.day>=since)pl[r.plat]=(pl[r.plat]||0)+r.devices;});
+  var pk=Object.keys(pl).sort(function(a,b){return pl[b]-pl[a];});
+  document.getElementById('plats').innerHTML=pk.length?pk.map(function(k){return '<div class="kv"><span>'+esc(PLAT[k]||k)+'</span><b>'+bn(pl[k])+'</b></div>';}).join(''):'<p class="muted">এখনো তথ্য আসেনি</p>';
+  var dl=s.downloadTotals||[], all=dl.reduce(function(a,x){return a+x.n;},0);
+  document.getElementById('dlAll').textContent=bn(all);
+  document.getElementById('dls').innerHTML=dl.length?dl.map(function(x){return '<div class="kv"><span>'+esc(x.file)+'</span><b>'+bn(x.n)+'</b></div>';}).join(''):'<p class="muted">এখনো কোনো ডাউনলোড গোনা হয়নি</p>';
+}
 function start(){
   api('/stats').then(function(s){
     document.getElementById('login').style.display='none';document.getElementById('main').style.display='block';
@@ -67,6 +107,7 @@ function start(){
     document.getElementById('today').textContent=bn(t?t.devices:0);
     var last7=days.slice(-7); document.getElementById('avg7').textContent=last7.length?bn(Math.round(last7.reduce(function(a,d){return a+d.devices;},0)/last7.length)):'০';
     var p=(s.reviews||[]).filter(function(x){return x.status==='pending';})[0]; document.getElementById('pend').textContent=bn(p?p.n:0);
+    usage(s);
     load();
   }).catch(function(e){document.getElementById('lerr').textContent=e.message==='401'?'টোকেন মেলেনি।':'সংযোগ হলো না: '+e.message;});
 }

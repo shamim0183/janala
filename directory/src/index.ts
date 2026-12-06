@@ -108,6 +108,9 @@ function timingSafeEqual(a: string, b: string) {
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS reviews ( id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, isp TEXT, rating INTEGER NOT NULL, body TEXT NOT NULL, contact TEXT NOT NULL, contact_key TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'pending', created INTEGER NOT NULL )`,
   `CREATE TABLE IF NOT EXISTS active ( day TEXT NOT NULL, dev TEXT NOT NULL, PRIMARY KEY (day, dev) )`,
+  // usage per day and device type, added up from each device's once-a-day report (h0..h23 = minutes in that hour, Bangladesh time)
+  `CREATE TABLE IF NOT EXISTS usage ( day TEXT NOT NULL, plat TEXT NOT NULL, devices INTEGER NOT NULL DEFAULT 0, opens INTEGER NOT NULL DEFAULT 0, minutes INTEGER NOT NULL DEFAULT 0, h0 INTEGER NOT NULL DEFAULT 0, h1 INTEGER NOT NULL DEFAULT 0, h2 INTEGER NOT NULL DEFAULT 0, h3 INTEGER NOT NULL DEFAULT 0, h4 INTEGER NOT NULL DEFAULT 0, h5 INTEGER NOT NULL DEFAULT 0, h6 INTEGER NOT NULL DEFAULT 0, h7 INTEGER NOT NULL DEFAULT 0, h8 INTEGER NOT NULL DEFAULT 0, h9 INTEGER NOT NULL DEFAULT 0, h10 INTEGER NOT NULL DEFAULT 0, h11 INTEGER NOT NULL DEFAULT 0, h12 INTEGER NOT NULL DEFAULT 0, h13 INTEGER NOT NULL DEFAULT 0, h14 INTEGER NOT NULL DEFAULT 0, h15 INTEGER NOT NULL DEFAULT 0, h16 INTEGER NOT NULL DEFAULT 0, h17 INTEGER NOT NULL DEFAULT 0, h18 INTEGER NOT NULL DEFAULT 0, h19 INTEGER NOT NULL DEFAULT 0, h20 INTEGER NOT NULL DEFAULT 0, h21 INTEGER NOT NULL DEFAULT 0, h22 INTEGER NOT NULL DEFAULT 0, h23 INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, plat) )`,
+  `CREATE TABLE IF NOT EXISTS downloads ( day TEXT NOT NULL, file TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, file) )`,
   `CREATE TABLE IF NOT EXISTS servers ( id          TEXT PRIMARY KEY, url         TEXT NOT NULL UNIQUE, kind        TEXT NOT NULL, name        TEXT NOT NULL, roots       TEXT, status      TEXT NOT NULL DEFAULT 'pending', created_at  INTEGER NOT NULL, verified_at INTEGER, submitter   TEXT, reports     INTEGER NOT NULL DEFAULT 0 )`,
   `CREATE INDEX IF NOT EXISTS servers_status ON servers(status)`,
   `CREATE TABLE IF NOT EXISTS reach ( server_id TEXT NOT NULL, asn       INTEGER NOT NULL, isp       TEXT, ok        INTEGER NOT NULL DEFAULT 0, fail      INTEGER NOT NULL DEFAULT 0, last_ok   INTEGER, PRIMARY KEY (server_id, asn) )`,
@@ -490,13 +493,41 @@ const listReviews = (env: Env) =>
   );
 
 /** Daily active devices: the app sends a random id once a day; nothing else about the device. */
+const PLATS = new Set(['android', 'android-tv', 'tizen', 'webos', 'pc', 'web']);
+const HOURS = ['h0', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8', 'h9', 'h10', 'h11', 'h12', 'h13', 'h14', 'h15', 'h16', 'h17', 'h18', 'h19', 'h20', 'h21', 'h22', 'h23'].join(', ');
+const usageSql =
+  `INSERT INTO usage (day, plat, devices, opens, minutes, ${HOURS}) VALUES (?, ?, 1, ?, ?, ${Array(24).fill('?').join(', ')})
+   ON CONFLICT(day, plat) DO UPDATE SET devices = devices + 1, opens = opens + excluded.opens, minutes = minutes + excluded.minutes, ` +
+  ['h0', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8', 'h9', 'h10', 'h11', 'h12', 'h13', 'h14', 'h15', 'h16', 'h17', 'h18', 'h19', 'h20', 'h21', 'h22', 'h23'].map((h) => `${h} = ${h} + excluded.${h}`).join(', ');
+
+/** Once a day per device: "used today" + yesterday's totals (opens, minutes, minutes per hour). No ids of
+ *  what was watched, no IP. Each report is added into one row per day and device type: one write. */
 async function hello(req: Request, env: Env) {
-  const b = await readJson<{ dev?: string }>(req);
+  const b = await readJson<{ dev?: string; plat?: string; usage?: { day?: string; opens?: number; minutes?: number; hours?: number[] }[] }>(req);
   const dev = String(b.dev ?? '');
   if (!/^[a-f0-9]{16,40}$/.test(dev)) return err(400, 'dev');
   if (limitedMem('hello:' + clientIp(req), 200, 3600)) return err(429, 'Slow down');
   const day = new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10); // Bangladesh day
-  await env.DB.prepare('INSERT OR IGNORE INTO active (day, dev) VALUES (?, ?)').bind(day, dev).run();
+  const plat = PLATS.has(String(b.plat)) ? String(b.plat) : 'web';
+  const n = (v: unknown, max: number) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
+  const stmts = [env.DB.prepare('INSERT OR IGNORE INTO active (day, dev) VALUES (?, ?)').bind(day, dev)];
+  for (const u of (Array.isArray(b.usage) ? b.usage : []).slice(0, 7)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(u.day)) || String(u.day) >= day) continue;
+    const hours = Array.from({ length: 24 }, (_, i) => n(Array.isArray(u.hours) ? u.hours[i] : 0, 60));
+    stmts.push(env.DB.prepare(usageSql).bind(u.day, plat, n(u.opens, 300), n(u.minutes, 1440), ...hours));
+  }
+  await env.DB.batch(stmts);
+  return json({ ok: true });
+}
+
+/** the website counts a download (APK, PC zip); called by the site worker */
+async function countDownload(req: Request, env: Env) {
+  const b = await readJson<{ file?: string }>(req);
+  const file = String(b.file ?? '');
+  if (!/^[\w.-]{3,60}\.(apk|zip|wgt|ipk|exe)$/.test(file)) return err(400, 'file');
+  if (limitedMem('dl:' + clientIp(req), 3000, 3600)) return err(429, 'Slow down');
+  const day = new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10);
+  await env.DB.prepare('INSERT INTO downloads (day, file, n) VALUES (?, ?, 1) ON CONFLICT(day, file) DO UPDATE SET n = n + 1').bind(day, file).run();
   return json({ ok: true });
 }
 
@@ -532,7 +563,11 @@ async function admin(req: Request, env: Env, path: string) {
   if (req.method === 'GET' && path === '/v1/admin/stats') {
     const days = await env.DB.prepare('SELECT day, COUNT(*) AS devices FROM active GROUP BY day ORDER BY day DESC LIMIT 60').all();
     const rev = await env.DB.prepare('SELECT status, COUNT(*) AS n FROM reviews GROUP BY status').all();
-    return json({ days: days.results, reviews: rev.results });
+    const since = new Date(Date.now() + 6 * 3600_000 - 31 * 86400_000).toISOString().slice(0, 10);
+    const usage = await env.DB.prepare('SELECT * FROM usage WHERE day >= ? ORDER BY day').bind(since).all();
+    const dl = await env.DB.prepare('SELECT day, file, n FROM downloads WHERE day >= ? ORDER BY day').bind(since).all();
+    const dlTotal = await env.DB.prepare('SELECT file, SUM(n) AS n FROM downloads GROUP BY file ORDER BY n DESC').all();
+    return json({ days: days.results, reviews: rev.results, usage: usage.results, downloads: dl.results, downloadTotals: dlTotal.results });
   }
   return err(404, 'Not found');
 }
@@ -1039,6 +1074,7 @@ export default {
       await ensureSchema(env);
       if (p === '/' ) return json({ name: 'Janala directory', docs: 'https://github.com/shamim0183/janala' });
       if (p === '/v1/whoami' && req.method === 'GET') return json(cf(req), 200, { 'Cache-Control': 'private, max-age=600' });
+      if (p === '/v1/dl' && req.method === 'POST') return await countDownload(req, env);
       if (p === '/v1/servers' && req.method === 'GET') return await listServers(env);
       if (p === '/v1/servers' && req.method === 'POST') return await addServer(req, env);
       if (p === '/v1/reach' && req.method === 'POST') return await reportReach(req, env);

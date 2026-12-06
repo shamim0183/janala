@@ -3,7 +3,7 @@
 const TYPES = { apk: 'application/vnd.android.package-archive', zip: 'application/zip' };
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const m = url.pathname.match(/^\/download\/([\w.-]+\.(apk|zip|wgt|ipk))$/);
     if (m) {
@@ -17,6 +17,15 @@ export default {
           'cache-control': 'no-cache',
         };
         if (request.method === 'HEAD') return new Response(null, { headers });
+        if (!request.headers.get('range')) {
+          ctx.waitUntil(
+            fetch('https://janala-directory.janala-bd.workers.dev/v1/dl', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'cf-connecting-ip': request.headers.get('cf-connecting-ip') || '' },
+              body: JSON.stringify({ file: m[1] }),
+            }).catch(() => {}),
+          );
+        }
         const { readable, writable } = new FixedLengthStream(size);
         (async () => {
           for (let i = 0; i < parts; i++) {

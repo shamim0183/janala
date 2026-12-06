@@ -11,6 +11,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { isOldEngine, isTV } from './lib/platform';
 import { sayHello } from './lib/directory';
+import { startUsageClock } from './lib/usage';
 
 // developers only: lets the app reach mock servers on 127.0.0.1 (localStorage janala:dev = 1)
 try {
@@ -60,4 +61,5 @@ window.addEventListener('resize', setScale);
 createRoot(document.getElementById('root')!).render(<App />);
 
 // anonymous daily-active count (one random id, once a day)
+startUsageClock();
 setTimeout(sayHello, 8000);
