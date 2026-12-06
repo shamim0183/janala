@@ -46,7 +46,9 @@ function scrollIntoViewSoft(el: HTMLElement | null) {
   if (row) {
     const rr = row.getBoundingClientRect();
     const pad = parseFloat(getComputedStyle(row).paddingLeft) || 0;
-    if (isTV()) glide(row, 'x', row.scrollLeft + (r.left - rr.left - pad));
+    // a row marked data-center (live TV channels) keeps the focused item in the middle instead
+    if ((row as HTMLElement).dataset.center !== undefined) glide(row, 'x', row.scrollLeft + (r.left - rr.left) - (rr.width - r.width) / 2);
+    else if (isTV()) glide(row, 'x', row.scrollLeft + (r.left - rr.left - pad));
     else if (r.left < rr.left + pad) glide(row, 'x', row.scrollLeft - (rr.left + pad - r.left));
     else if (r.right > rr.right - pad) glide(row, 'x', row.scrollLeft + (r.right - rr.right + pad));
   }
@@ -265,16 +267,20 @@ export function Chip({
   onPress,
   big,
   className = '',
+  onFocused,
 }: {
   active?: boolean;
   children: ReactNode;
   onPress: () => void;
   /** TV: large, bold, high contrast (read from the sofa) */ big?: boolean;
   className?: string;
+  /** the remote moved onto it */
+  onFocused?: () => void;
 }) {
   return (
     <F
       onPress={onPress}
+      onFocused={onFocused}
       className={`whitespace-nowrap rounded-full ${big ? 'px-6 py-2.5 text-xl font-bold' : 'px-4 py-2 text-sm font-medium'} ${
         active ? 'bg-white text-black' : big ? 'bg-black/70 text-white ring-1 ring-white/30' : 'bg-white/10 text-white/80 hover:bg-white/20'
       } [&.is-focused]:scale-105 [&.is-focused]:ring-2 [&.is-focused]:ring-white ${className}`}

@@ -209,6 +209,7 @@ export function Live() {
   const uiRef = useRef(true);
   uiRef.current = ui;
   const hideTimer = useRef<number>();
+  const catTimer = useRef<number>();
   const showUi = () => {
     setUi(true);
     clearTimeout(hideTimer.current);
@@ -341,28 +342,59 @@ export function Live() {
               <span className="h-2.5 w-2.5 rounded-full bg-brand" /> LIVE · {cur.name}
             </div>
           )}
-          <Zone className="no-scrollbar flex overflow-x-auto py-1">
+          {/* categories: moving onto one opens it straight away (one clear red style: where the
+              remote is = the category you see) */}
+          <Zone className="no-scrollbar flex overflow-x-auto py-1.5">
             {cats.map((c) => (
-              <Chip key={c} active={c === cat} big onPress={() => setCat(c)} className="mr-2 shrink-0">
-                {c === 'all' ? t('allChannels') : c}
-              </Chip>
-            ))}
-          </Zone>
-          {/* plain margins, not flex gap: old Samsung TVs (Chrome 56) have no flex gap */}
-          <Zone className="no-scrollbar mt-3 flex overflow-x-auto py-2">
-            {list.map((c) => (
               <F
-                key={c.serverId + c.id}
-                focusKey={'CH:' + keyOf(c)}
-                onPress={() => (tune(c), showUi())}
-                className={`mr-2 flex w-32 shrink-0 flex-col items-center rounded-xl p-1.5 ${cur && keyOf(cur) === keyOf(c) ? 'bg-brand/80' : 'bg-black/40'} [&.is-focused]:bg-white [&.is-focused]:text-black`}
+                key={c}
+                onPress={() => setCat(c)}
+                onFocused={() => {
+                  clearTimeout(catTimer.current);
+                  catTimer.current = window.setTimeout(() => setCat(c), 250);
+                }}
+                className={`mr-2 shrink-0 whitespace-nowrap rounded-full px-5 py-2 text-lg font-bold ${
+                  c === cat ? 'bg-white/90 text-black' : 'bg-black/60 text-white/80'
+                } [&.is-focused]:bg-brand [&.is-focused]:text-white [&.is-focused]:shadow-[0_0_0_3px_#fff]`}
               >
-                <div className="flex h-16 w-full items-center justify-center overflow-hidden rounded-lg bg-white">
-                  <ChannelLogo c={c} />
-                </div>
-                <span className="mt-1 w-full truncate text-center text-sm font-bold">{c.name}</span>
+                {c === 'all' ? t('allChannels') : c}
               </F>
             ))}
+          </Zone>
+          {/* channels: all the same size (plain margins and fixed widths — old Samsung TVs have no
+              flex gap); the one the remote is on stays in the middle; the playing one says LIVE */}
+          <Zone className="mt-2">
+            <div data-center className="no-scrollbar flex overflow-x-auto py-2">
+              {/* spacers (not padding: old engines drop a scroller's right padding) so the first
+                  and last channels can sit in the middle too */}
+              <div className="shrink-0" style={{ width: '40%', minWidth: '40%' }} />
+              {list.map((c) => {
+                const on = !!cur && keyOf(cur) === keyOf(c);
+                return (
+                  <F
+                    key={c.serverId + c.id}
+                    focusKey={'CH:' + keyOf(c)}
+                    onPress={() => (tune(c), showUi())}
+                    className="jl-chtile relative mr-3 shrink-0 overflow-hidden rounded-xl bg-black/55 p-1.5 text-left"
+                    style={{ width: '9rem', minWidth: '9rem', maxWidth: '9rem' }}
+                  >
+                    <div className="relative flex h-[4.5rem] w-full items-center justify-center overflow-hidden rounded-lg bg-white">
+                      <ChannelLogo c={c} />
+                      {on && (
+                        <span className="absolute left-1 top-1 flex items-center rounded bg-brand px-1.5 py-0.5 text-[0.625rem] font-black leading-none text-white">
+                          <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-white" />
+                          LIVE
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1.5 truncate px-0.5 text-center text-sm font-bold text-white" style={{ maxWidth: '100%' }}>
+                      {c.name}
+                    </div>
+                  </F>
+                );
+              })}
+              <div className="shrink-0" style={{ width: '40%', minWidth: '40%' }} />
+            </div>
           </Zone>
           <p className="mt-3 text-sm text-white/50">← → {t('liveHintTv')}</p>
         </Zone>

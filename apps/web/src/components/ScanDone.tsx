@@ -14,7 +14,8 @@ export function ScanDone() {
     const id = setTimeout(() => setShow(false), 3500);
     return () => clearTimeout(id);
   }, [done]);
-  if (!show || !done) return null;
+  // not over live TV or a playing video
+  if (!show || !done || /^#\/(live|play)/.test(location.hash)) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-8 z-[70] flex justify-center px-4">
       <div className="jl-done flex items-center gap-4 rounded-2xl bg-ink-900/95 px-6 py-4 shadow-2xl ring-1 ring-white/10">
