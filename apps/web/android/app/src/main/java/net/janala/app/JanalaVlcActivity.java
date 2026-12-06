@@ -20,6 +20,7 @@ import android.graphics.drawable.Drawable;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -66,6 +67,15 @@ public class JanalaVlcActivity extends Activity {
     private int scale = 0;
 
     private final Runnable hideHud = () -> hud.setVisibility(View.GONE);
+    private ProgressBar spin;
+
+    /** a spinning circle instead of "Loading / Buffering n%" text (takes the play button's place) */
+    private void showSpin(boolean on) {
+        if (Looper.myLooper() != Looper.getMainLooper()) { ui.post(() -> showSpin(on)); return; }
+        if (spin == null) return;
+        spin.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (playBtn != null) playBtn.setVisibility(on ? View.INVISIBLE : View.VISIBLE);
+    }
 
     // VLC reports "buffering" all through normal playback (tiny cache refills). Only a real stall —
     // the picture stops moving for 1.5 s — shows the message; it goes away as soon as time moves again.
@@ -76,7 +86,7 @@ public class JanalaVlcActivity extends Activity {
         bufPending = false;
         if (mp != null && mp.isPlaying() && lastTimeMs == bufAt) {
             bufShown = true;
-            showHud(L("বাফার হচ্ছে ", "Buffering ") + bufPct + "%", 0);
+            showSpin(true);
         }
     };
 
@@ -85,7 +95,7 @@ public class JanalaVlcActivity extends Activity {
         bufPending = false;
         if (bufShown) {
             bufShown = false;
-            if (mode == 0) ui.post(hideHud);
+            showSpin(false);
         }
     }
     private final Runnable hideControls = () -> setControls(false);
@@ -129,6 +139,12 @@ public class JanalaVlcActivity extends Activity {
         FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         hlp.topMargin = Math.round(84 * getResources().getDisplayMetrics().density);
         root.addView(hud, hlp);
+        spin = new ProgressBar(this);
+        spin.setIndeterminate(true);
+        spin.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        spin.setVisibility(View.GONE);
+        int sp = Math.round(64 * getResources().getDisplayMetrics().density);
+        root.addView(spin, new FrameLayout.LayoutParams(sp, sp, Gravity.CENTER));
 
         controls = new FrameLayout(this);
         controls.addView(buildTopBar(), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP));
@@ -168,7 +184,7 @@ public class JanalaVlcActivity extends Activity {
         mp.setMedia(m);
         m.release();
         mp.play();
-        showHud(L("লোড হচ্ছে…", "Loading…"), 0);
+        showSpin(true);
         setControls(true);
         // still nothing after 25 s → let ExoPlayer try
         ui.postDelayed(() -> { if (!started) handOver(); }, 25_000);
@@ -180,7 +196,7 @@ public class JanalaVlcActivity extends Activity {
             case MediaPlayer.Event.Playing:
                 if (!started) {
                     started = true;
-                    hud.setVisibility(View.GONE);
+                    showSpin(false);
                     addSubtitles();
                     preferLanguages();
                 }
@@ -193,7 +209,7 @@ public class JanalaVlcActivity extends Activity {
                 if (started) {
                     bufPct = Math.round(e.getBuffering());
                     if (bufPct >= 100) clearBuffering();
-                    else if (bufShown) showHud(L("বাফার হচ্ছে ", "Buffering ") + bufPct + "%", 0);
+                    else if (bufShown) showSpin(true);
                     else if (!bufPending) {
                         bufPending = true;
                         bufAt = lastTimeMs;
