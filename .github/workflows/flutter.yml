@@ -46,6 +46,21 @@ jobs:
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk out/Janala-Next-armv7.apk
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk out/Janala-Next-arm64.apk
           ls -la out
+      # signed with the Janala key (same as the current app), so every new version installs over the
+      # old one and keeps the lists and settings — a fresh temporary key per build forced an uninstall
+      - name: Sign with the Janala key
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_B64" ]; then echo "::warning::no Janala key secret: APKs keep the build key"; exit 0; fi
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/janala.jks"
+          AS="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          for f in out/*.apk; do
+            "$AS" sign --ks "$RUNNER_TEMP/janala.jks" --ks-key-alias janala --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEYSTORE_PASSWORD "$f"
+          done
+          "$AS" verify --print-certs out/Janala-Next-arm64.apk | head -3
+          rm -f "$RUNNER_TEMP/janala.jks"
       - uses: actions/upload-artifact@v4
         with:
           name: janala-next
