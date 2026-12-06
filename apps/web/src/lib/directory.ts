@@ -14,9 +14,10 @@ export interface DirServer {
 }
 
 const base = () => settings.get().directoryUrl.replace(/\/+$/, '');
+/** plain files on Cloudflare (scripts/make-catalog.mjs): free and unlimited, unlike the worker */
+const CATALOG = 'https://janala-catalog.janala-bd.workers.dev';
 
-async function call<T>(path: string, init?: RequestInit, timeout = 8000): Promise<T | null> {
-  const b = base();
+async function call<T>(path: string, init?: RequestInit, timeout = 8000, b = base()): Promise<T | null> {
   const first = await callOnce<T>(b, path, init, timeout);
   if (!first.network || !b.startsWith('https:')) return first.data;
   // old TVs can't check some newer https certificates → try plain http
@@ -41,13 +42,44 @@ const post = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Cont
 
 export const directory = {
   whoami: () => call<{ asn: number; isp: string; city?: string }>('/v1/whoami'),
-  servers: async () => (await call<{ servers: DirServer[] }>('/v1/servers'))?.servers ?? [],
+  /** the community server list: the free static copy first, the worker only if that fails */
+  async servers(): Promise<DirServer[]> {
+    const file = await call<{ rows: DirServer[] }>('/v1/servers.json', undefined, 10000, CATALOG);
+    if (file?.rows?.length) return file.rows;
+    return (await call<{ servers: DirServer[] }>('/v1/servers'))?.servers ?? [];
+  },
   /** Share a server. Secrets are stripped here AND again on the server. */
   submit(s: ServerEntry) {
     if (!settings.get().shareServers || s.kind === 'portal') return Promise.resolve(null);
     return call('/v1/servers', post({ url: stripSecrets(s.url), kind: s.kind, name: s.name, roots: s.roots }));
   },
-  reach: (results: { id: string; ok: boolean; kind?: string }[]) => (results.length ? call('/v1/reach', post({ results })) : Promise.resolve(null)),
+  /** Which servers work on this internet. Only what changed since the last report is sent
+   *  (plus everything once a week), not every server on every refresh. */
+  reach(results: { id: string; ok: boolean; kind?: string }[]) {
+    let sent: Record<string, boolean> = {};
+    let at = 0;
+    try {
+      const j = JSON.parse(localStorage.getItem('janala:reach') || '{}');
+      sent = j.sent ?? {};
+      at = j.at ?? 0;
+    } catch {
+      /* fresh start */
+    }
+    const weekly = Date.now() - at > 7 * 86400_000;
+    const changed = weekly ? results : results.filter((r) => sent[r.id] !== r.ok);
+    if (!changed.length) return Promise.resolve(null);
+    return call('/v1/reach', post({ results: changed })).then((r) => {
+      if (r) {
+        for (const x of changed) sent[x.id] = x.ok;
+        try {
+          localStorage.setItem('janala:reach', JSON.stringify({ sent, at: weekly ? Date.now() : at }));
+        } catch {
+          /* storage full */
+        }
+      }
+      return r;
+    });
+  },
   report: (id: string, reason: string) => call('/v1/report', post({ id, reason })),
   meta: (q: string, year: number | undefined, type: string) =>
     call<Meta | null>(`/v1/meta?q=${encodeURIComponent(q)}&y=${year ?? ''}&t=${type}`, undefined, 10000),

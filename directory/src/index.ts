@@ -754,17 +754,27 @@ const rowToTitle = (r: TitleRow): Title => ({
  */
 function exportAll(env: Env) {
   return cachedJson(env, 'export', 3300, async () => {
-    const [titles, has, ch] = await env.DB.batch([
+    const [titles, has, ch, srv] = await env.DB.batch([
       env.DB.prepare('SELECT * FROM addon_titles'),
       env.DB.prepare('SELECT DISTINCT key FROM addon_streams'),
       env.DB.prepare(
         `SELECT slug, MAX(name) AS name, MAX(logo) AS logo, MAX(grp) AS grp, COUNT(*) AS n FROM addon_channels GROUP BY slug`,
       ),
+      // the community server list: apps download it as a free static file instead of asking this worker
+      env.DB.prepare(`SELECT id, url, kind, name, roots, status FROM servers WHERE status != 'blocked' AND reports < 10 ORDER BY created_at DESC LIMIT 3000`),
     ]);
     const playable = new Set((has.results as { key: string }[]).map((r) => r.key));
     const cut = (s: unknown, n: number) => (typeof s === 'string' && s ? (s.length > n ? s.slice(0, n - 1) + '…' : s) : undefined);
     return {
       updated: Date.now(),
+      servers: (srv.results as { id: string; url: string; kind: string; name: string; roots: string | null; status: string }[]).map((r) => ({
+        id: r.id,
+        url: r.url,
+        kind: r.kind,
+        name: r.name,
+        roots: r.roots ? JSON.parse(r.roots) : undefined,
+        verified: r.status === 'verified',
+      })),
       titles: (titles.results as unknown as TitleRow[])
         .filter((r) => playable.has(r.key))
         .map((r) => {

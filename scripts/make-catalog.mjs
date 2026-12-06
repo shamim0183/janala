@@ -77,6 +77,8 @@ const files = {
   'movie.json': Object.fromEntries(GENRES.map((g) => [g, top(of('movie').filter((t) => inGenre(t, g)), byNew, 30)])),
   'series.json': Object.fromEntries(GENRES.map((g) => [g, top(of('series').filter((t) => inGenre(t, g)), byNew, 30)])),
   'tv.json': { all: tv.map(tvMeta) },
+  // community servers: apps keep their own copy and only download this now and then
+  'servers.json': Array.isArray(data.servers) ? data.servers : [],
   'search.json': { all: [...titles].sort(byHot).map((t) => ({ id: t.id, type: t.type, name: t.name, poster: t.poster, releaseInfo: t.releaseInfo })) },
 };
 
