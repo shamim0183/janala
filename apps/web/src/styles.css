@@ -130,6 +130,11 @@ html.lite .shadow-2xl,
 html.lite .shadow-lg {
   box-shadow: none !important;
 }
+/* …but the remote's focus must stay obvious: a plain white ring is cheap (no blur) */
+html.lite .is-focused.shadow-card,
+html.lite .shadow-card.is-focused {
+  box-shadow: 0 0 0 4px #fff !important;
+}
 /* Chrome < 83 can't lay out a <button> as a grid → icons inside sat in a corner.
    Same centring with flexbox, which those engines do support on buttons. */
 html.lite button.grid.place-items-center {

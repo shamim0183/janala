@@ -1,8 +1,9 @@
-import { Camera, CheckCircle2, CircleDashed, Plus, QrCode, Radar, RefreshCw, ScanLine, Smartphone, Trash2, X } from 'lucide-react';
+import { Camera, CheckCircle2, CircleDashed, FolderOpen, Plus, QrCode, Radar, RefreshCw, ScanLine, Smartphone, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, F, FocusWrap, Spinner, Zone } from '../components/ui';
 import { directory } from '../lib/directory';
-import { addServer, discover, refresh, removeServer, rescan } from '../lib/engine';
+import { addServer, canBrowseFolders, discover, refresh, removeServer, rescan } from '../lib/engine';
+import { useNavigate } from 'react-router-dom';
 import { t, useLang } from '../lib/i18n';
 import { isTV } from '../lib/platform';
 import { toast, useStore } from '../lib/store';
@@ -209,6 +210,7 @@ function Pair({ onResult, onClose }: { onResult: (v: string) => void; onClose: (
 
 export function Servers() {
   useLang();
+  const nav = useNavigate();
   const allServers = useStore((s) => s.servers);
   const servers = allServers.filter((x) => x.enabled !== false);
   const catalog = useStore((s) => s.catalog);
@@ -268,6 +270,11 @@ export function Servers() {
                 {s.reachable ? ` · ${s.latencyMs} ms · ${counts.get(s.id) ?? 0} ${t('items')}` : s.reachable === false ? ` · ${t('notReachable')}` : ''}
               </div>
             </div>
+            {canBrowseFolders(s) && s.reachable && (
+              <F onPress={() => nav('/files/' + encodeURIComponent(s.id))} title="Browse folders" className="grid h-10 w-10 place-items-center rounded-xl text-white/60 hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black">
+                <FolderOpen className="h-4 w-4" />
+              </F>
+            )}
             <F onPress={() => rescan(s.id)} title={t('rescan')} className="grid h-10 w-10 place-items-center rounded-xl text-white/60 hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black">
               <RefreshCw className="h-4 w-4" />
             </F>

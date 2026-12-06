@@ -7,7 +7,7 @@ import { Button, F, Zone } from '../components/ui';
 import { Video, type Track, type Tracks } from '../components/Video';
 import { GestureLayer } from '../components/GestureLayer';
 import { saveProgress } from '../lib/engine';
-import { t } from '../lib/i18n';
+import { tEn as t } from '../lib/i18n';
 import { openExternal, playNative } from '../lib/native';
 import { onlineSubs, type OnlineSub } from '../lib/onlineSubs';
 import { isAndroid, isTV } from '../lib/platform';
@@ -15,7 +15,6 @@ import { settings } from '../lib/settings';
 import { toast, useStore } from '../lib/store';
 import { trackMinutes } from '../lib/usage';
 
-const t2 = (en: string, bn: string) => (settings.get().lang === 'en' ? en : bn);
 
 export interface Playback {
   file: MediaFile;
@@ -261,7 +260,7 @@ export function Player() {
           trackMinutes(Math.round((Date.now() - t0) / 60_000)); // time spent in the native player
           if (r.reason === 'missing') {
             // the chosen player app isn't on this device → Janala's own player this time
-            toast(t2('MX Player / VLC is not installed — playing in Janala', 'MX Player / VLC ইনস্টল করা নেই — জানালার প্লেয়ারে চলছে'), 'err');
+            toast('MX Player / VLC is not installed — playing in Janala', 'err');
             return run(p, extra, from, 'vlc');
           }
           if (r.position > 3) saveProgress(p.progressKey, { pos: r.position, dur: r.duration, at: Date.now(), label: p.label }, true);

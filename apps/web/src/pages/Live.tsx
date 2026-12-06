@@ -59,6 +59,14 @@ export function Live() {
   // Desktop browsers use the real Fullscreen API.
   const [full, setFull] = useState(false);
   const fullRef = useRef(false);
+  // in full screen nothing covers the picture; a tap shows the exit icon for 3 seconds
+  const [chrome, setChrome] = useState(true);
+  const chromeT = useRef<ReturnType<typeof setTimeout>>();
+  const pokeChrome = () => {
+    setChrome(true);
+    clearTimeout(chromeT.current);
+    chromeT.current = setTimeout(() => fullRef.current && setChrome(false), 3000);
+  };
   const enterFull = (rotate: boolean) => {
     if (!isAndroid()) {
       box.current?.requestFullscreen?.().catch(() => {});
@@ -67,6 +75,7 @@ export function Live() {
     if (fullRef.current) return;
     fullRef.current = true;
     setFull(true);
+    pokeChrome();
     immersive(true, rotate);
   };
   const exitFull = () => {
@@ -77,6 +86,8 @@ export function Live() {
     if (!fullRef.current) return;
     fullRef.current = false;
     setFull(false);
+    clearTimeout(chromeT.current);
+    setChrome(true);
     immersive(false);
   };
   useEffect(() => {
@@ -315,10 +326,12 @@ export function Live() {
 
   return (
     <div className="px-4 pb-10 pt-5 md:px-12 md:pt-8">
-      <div className="sticky top-0 z-30 -mx-4 grid gap-6 bg-ink-950 px-4 pb-3 pt-1 md:-mx-12 md:px-12 lg:static lg:mx-0 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0">
+      {/* full screen lifts this whole block above the menus (its own layer would otherwise keep the video under them) */}
+      <div className={`sticky top-0 ${full ? 'z-[90]' : 'z-30'} -mx-4 grid gap-6 bg-ink-950 px-4 pb-3 pt-1 md:-mx-12 md:px-12 lg:static lg:mx-0 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0`}>
         <div
           ref={box}
-          className={full ? 'fixed inset-0 z-[80] bg-black' : 'relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10'}
+          className={full ? 'fixed inset-0 z-[80] flex items-center justify-center bg-black' : 'relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10'}
+          onClick={full ? pokeChrome : undefined}
         >
           {play && !down && (
             <Video key={play.n} ref={video} src={play.src} hls className="h-full w-full object-contain" onError={onStreamError} onMuted={() => setMuted(true)} onPlaying={() => setMuted(!!video.current?.muted)} />
@@ -347,8 +360,13 @@ export function Live() {
           <button
             type="button"
             aria-label={full ? 'Exit full screen' : 'Full screen'}
-            onClick={() => (full ? exitFull() : enterFull(true))}
-            className="absolute bottom-3 right-3 grid h-11 w-11 place-items-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm transition active:scale-90"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (full) exitFull();
+              else enterFull(true);
+            }}
+            className={`absolute bottom-3 right-3 grid h-11 w-11 place-items-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm transition active:scale-90 ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+            style={full ? { bottom: 'max(12px, env(safe-area-inset-bottom))', right: 'max(12px, env(safe-area-inset-right))' } : undefined}
           >
             {full ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
           </button>

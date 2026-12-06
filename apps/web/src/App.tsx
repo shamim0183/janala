@@ -19,6 +19,7 @@ const TitlePage = lazy(() => import('./pages/Title').then((m) => ({ default: m.T
 const Search = lazy(() => import('./pages/Search').then((m) => ({ default: m.Search })));
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
 const Servers = lazy(() => import('./pages/Servers').then((m) => ({ default: m.Servers })));
+const Files = lazy(() => import('./pages/Files').then((m) => ({ default: m.Files })));
 const Live = lazy(() => import('./pages/Live').then((m) => ({ default: m.Live })));
 const Player = lazy(() => import('./pages/Player').then((m) => ({ default: m.Player })));
 
@@ -112,6 +113,7 @@ function Shell() {
           <Route path="/live" element={<Live />} />
           <Route path="/search" element={<Search />} />
           <Route path="/servers" element={<Servers />} />
+          <Route path="/files/:id" element={<Files />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Routes>
         </div>

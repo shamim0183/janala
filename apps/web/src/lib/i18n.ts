@@ -41,6 +41,8 @@ const en: Dict = {
 
 export type TKey = keyof Dict;
 export const t = (k: TKey) => (settings.get().lang === 'en' ? en : bn)[k];
+/** always English (the player: short words everyone knows) */
+export const tEn = (k: TKey) => en[k];
 
 export function useLang() {
   return useSyncExternalStore(settings.subscribe, () => settings.get().lang);

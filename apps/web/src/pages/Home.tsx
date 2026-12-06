@@ -10,6 +10,7 @@ import { Button, Empty, Zone } from '../components/ui';
 import { canBrowseServers } from '../lib/http';
 import { t, useLang } from '../lib/i18n';
 import { useStore } from '../lib/store';
+import { useMyList } from '../lib/mylist';
 
 function Hero({ titles }: { titles: Title[] }) {
   const nav = useNavigate();
@@ -120,7 +121,17 @@ function Skeleton() {
 export function Home() {
   useLang();
   const nav = useNavigate();
-  const rows = useStore((s) => s.rows);
+  const baseRows = useStore((s) => s.rows);
+  const catalog = useStore((s) => s.catalog);
+  const mine = useMyList();
+  // My List sits right after "Continue watching" (or first)
+  const rows = useMemo(() => {
+    const items = mine.map((k) => catalog.find((x) => x.key === k)).filter((x): x is Title => !!x);
+    if (!items.length) return baseRows;
+    const row = { id: 'mylist', title: 'My List', titleBn: 'আমার তালিকা', items };
+    const i = baseRows.findIndex((r) => r.id === 'continue');
+    return [...baseRows.slice(0, i + 1), row, ...baseRows.slice(i + 1)];
+  }, [baseRows, catalog, mine]);
   const ready = useStore((s) => s.ready);
   const scanning = useStore((s) => s.scan.active || s.servers.some((x) => x.enabled !== false && x.reachable === undefined));
   // up to 6 featured titles: trending/new ones with artwork first

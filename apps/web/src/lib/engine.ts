@@ -22,6 +22,10 @@ import {
   type RawItem,
   type ServerEntry,
   type Title,
+  serverIdFor,
+  autoindexList,
+  h5aiList,
+  type DirEntry,
 } from '@janala/core';
 import { db } from './db';
 import { directory } from './directory';
@@ -234,10 +238,42 @@ export async function refresh(force = false) {
 }
 
 let initialised = false;
+/** Public TV for everyone, whatever the ISP: iptv-org's playlists on GitHub (public, updated by
+ *  their bots; live servers are re-read on every refresh, so channel changes arrive by themselves).
+ *  Added once; a user who removes one doesn't get it back. */
+const PUBLIC_TV = [
+  { url: 'https://iptv-org.github.io/iptv/countries/bd.m3u', name: 'Public TV · Bangladesh' },
+  { url: 'https://iptv-org.github.io/iptv/languages/ben.m3u', name: 'Public TV · Bengali' },
+];
+function withPublicTv(servers: ServerEntry[]): ServerEntry[] {
+  let seen: string[] = [];
+  try {
+    seen = JSON.parse(localStorage.getItem('janala:public-tv') || '[]');
+  } catch {
+    /* first run */
+  }
+  const add = PUBLIC_TV.filter((p) => !seen.includes(p.url)).map<ServerEntry>((p) => ({
+    id: serverIdFor(p.url),
+    url: p.url,
+    kind: 'm3u',
+    name: p.name,
+    source: 'directory',
+    enabled: true,
+  }));
+  if (!add.length) return servers;
+  try {
+    localStorage.setItem('janala:public-tv', JSON.stringify(PUBLIC_TV.map((p) => p.url)));
+  } catch {
+    /* storage full */
+  }
+  const ids = new Set(servers.map((s) => s.id));
+  return [...servers, ...add.filter((a) => !ids.has(a.id))];
+}
+
 export async function init() {
   if (initialised) return; // must only ever run once per app start
   initialised = true;
-  const servers = (await db.get<ServerEntry[]>('servers')) ?? [];
+  const servers = withPublicTv((await db.get<ServerEntry[]>('servers')) ?? []);
   useStore.setState({ servers });
   const [m, prog] = await Promise.all([db.get<[string, Meta][]>('metas'), db.get<Record<string, Progress>>('progress')]);
   metas = new Map(m ?? []);
@@ -462,4 +498,11 @@ export function saveProgress(key: string, p: Progress, flush = false) {
   };
   if (flush) write();
   else progressTimer = setTimeout(write, 1500);
+}
+
+/** Browse a server's folders by hand (Servers → Browse): only plain folder servers can be walked. */
+export const canBrowseFolders = (s: ServerEntry) => s.kind === 'h5ai' || s.kind === 'autoindex';
+export async function listFolder(s: ServerEntry, dirUrl: string): Promise<DirEntry[]> {
+  const list = s.kind === 'h5ai' ? h5aiList : autoindexList;
+  return list(ctx(), dirUrl);
 }

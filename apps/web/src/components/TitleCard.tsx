@@ -47,6 +47,24 @@ export function Poster({ title, className = '' }: { title: Title; className?: st
   );
 }
 
+/** CAM only when every copy is a cam rip; otherwise the best copy: 4K / FHD / HD / SD */
+export function qualityLabel(title: Title): { text: string; cam: boolean } | null {
+  if (title.sources.length && title.sources.every((s) => s.tags?.includes('CAM'))) return { text: 'CAM', cam: true };
+  const q = title.quality;
+  if (!q) return null;
+  return { text: q === '2160p' ? '4K' : q === '1080p' ? 'FHD' : q === '720p' ? 'HD' : 'SD', cam: false };
+}
+
+function QualityBadge({ title }: { title: Title }) {
+  const l = qualityLabel(title);
+  if (!l) return null;
+  return (
+    <span className={`rounded-md px-1.5 py-0.5 text-[0.625rem] font-bold tracking-wide ${l.cam ? 'bg-red-600 text-white' : l.text === '4K' ? 'bg-amber-400 text-black' : 'bg-black/75 text-white'}`}>
+      {l.text}
+    </span>
+  );
+}
+
 export function TitleCard({ title, wide = false, index = 0, focusKey }: { title: Title; wide?: boolean; index?: number; focusKey?: string }) {
   const nav = useNavigate();
   const prog = useStore((s) => Object.entries(s.progress).find(([k]) => k.startsWith(title.key + '|'))?.[1]);
@@ -65,12 +83,12 @@ export function TitleCard({ title, wide = false, index = 0, focusKey }: { title:
       style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
       className={`group relative shrink-0 animate-cardIn overflow-hidden rounded-xl bg-ink-800 shadow-card transition-[transform,box-shadow] duration-300 ease-out ${
         wide ? 'w-[16.25rem] md:w-[18.75rem]' : 'w-[7.4rem] sm:w-[8.75rem] md:w-[10rem] lg:w-[11rem]'
-      } [&.is-focused]:z-10 [&.is-focused]:scale-[1.08] [&.is-focused]:shadow-focus hover:scale-[1.04]`}
+      } [&.is-focused]:z-10 [&.is-focused]:scale-[1.1] [&.is-focused]:shadow-focus hover:scale-[1.04]`}
     >
       <Poster title={title} className={`w-full ${wide ? 'aspect-video' : 'aspect-[2/3]'}`} />
       <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-between p-1.5">
         {isNew ? <span className="rounded-md bg-brand px-1.5 py-0.5 text-[0.625rem] font-bold tracking-wide">{t('newBadge')}</span> : <span />}
-        {title.quality && <span className="rounded-md bg-black/70 px-1.5 py-0.5 text-[0.625rem] font-semibold">{title.quality === '2160p' ? '4K' : title.quality.replace('p', 'P')}</span>}
+        <QualityBadge title={title} />
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-2 pt-8 text-left opacity-0 transition group-hover:opacity-100 group-[.is-focused]:opacity-100">
         <div className="line-clamp-2 text-sm font-semibold leading-tight">{title.title}</div>

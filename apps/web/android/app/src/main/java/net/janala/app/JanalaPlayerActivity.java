@@ -213,7 +213,7 @@ public class JanalaPlayerActivity extends Activity {
                     boolean fwd = x > w * 0.65f;
                     skipSecs += 10;
                     if (fwd) player.seekForward(); else player.seekBack();
-                    showHud((fwd ? "⏩ " : "⏪ ") + skipSecs + " সে", 700);
+                    showHud((fwd ? "⏩ " : "⏪ ") + skipSecs + "s", 700);
                     ui.removeCallbacks(resetSkip);
                     ui.postDelayed(resetSkip, 800);
                 } else {
@@ -250,7 +250,7 @@ public class JanalaPlayerActivity extends Activity {
         if (player.isCurrentMediaItemLive()) return;
         if (!player.isCurrentMediaItemSeekable()) {
             handedOver = true;
-            showHud("এই ফাইলে টানা যায় না\nজানালার প্লেয়ারে খুলছি…", 0);
+            showHud("Can't seek in this file\nOpening in Janala player…", 0);
             ui.postDelayed(() -> finishWith("unseekable"), 1200);
         }
     };
@@ -298,18 +298,18 @@ public class JanalaPlayerActivity extends Activity {
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         bar.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        bar.addView(chip("🔊 অডিও", v -> chooseTrack(C.TRACK_TYPE_AUDIO, "অডিও / ভাষা")));
-        bar.addView(chip("💬 সাবটাইটেল", v -> chooseTrack(C.TRACK_TYPE_TEXT, "সাবটাইটেল")));
+        bar.addView(chip("Audio", v -> chooseTrack(C.TRACK_TYPE_AUDIO, "Audio / language")));
+        bar.addView(chip("Subtitles", v -> chooseTrack(C.TRACK_TYPE_TEXT, "Subtitles")));
         speedBtn = chip("⏩ 1×", v -> chooseSpeed());
         bar.addView(speedBtn);
-        bar.addView(chip("⛶ স্ক্রিন", v -> cycleResize()));
+        bar.addView(chip("Fit", v -> cycleResize()));
         return bar;
     }
 
     private static String langName(String code) {
         if (code == null || code.isEmpty() || code.equals("und")) return null;
         switch (code) {
-            case "bn": case "ben": return "বাংলা";
+            case "bn": case "ben": return "Bangla";
             case "hi": case "hin": return "हिन्दी";
             case "en": case "eng": return "English";
             default:
@@ -331,7 +331,7 @@ public class JanalaPlayerActivity extends Activity {
                 Format f = g.getTrackFormat(i);
                 n++;
                 String lang = langName(f.language);
-                String label = f.label != null && !f.label.isEmpty() ? f.label + (lang != null && !f.label.contains(lang) ? " (" + lang + ")" : "") : lang != null ? lang : (type == C.TRACK_TYPE_AUDIO ? "অডিও " : "সাবটাইটেল ") + n;
+                String label = f.label != null && !f.label.isEmpty() ? f.label + (lang != null && !f.label.contains(lang) ? " (" + lang + ")" : "") : lang != null ? lang : (type == C.TRACK_TYPE_AUDIO ? "Audio " : "Subtitle ") + n;
                 if (type == C.TRACK_TYPE_AUDIO && f.channelCount > 0) label += f.channelCount >= 6 ? "  · 5.1" : f.channelCount == 2 ? "  · Stereo" : "";
                 boolean on = g.isTrackSelected(i);
                 anyOn |= on;
@@ -345,11 +345,11 @@ public class JanalaPlayerActivity extends Activity {
             }
         }
         if (type == C.TRACK_TYPE_TEXT) {
-            labels.add(0, (anyOn ? "     " : "✓  ") + "বন্ধ");
+            labels.add(0, (anyOn ? "     " : "✓  ") + "Off");
             actions.add(0, () -> player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()));
         }
         if (labels.isEmpty() || (type == C.TRACK_TYPE_TEXT && labels.size() == 1)) {
-            showHud(type == C.TRACK_TYPE_AUDIO ? "এই ভিডিওতে একটাই অডিও" : "এই ভিডিওতে সাবটাইটেল নেই", 1500);
+            showHud(type == C.TRACK_TYPE_AUDIO ? "Only one audio track" : "No subtitles in this video", 1500);
             return;
         }
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -364,7 +364,7 @@ public class JanalaPlayerActivity extends Activity {
         float cur = player == null ? 1f : player.getPlaybackParameters().speed;
         for (int i = 0; i < speeds.length; i++) labels[i] = (Math.abs(speeds[i] - cur) < 0.01 ? "✓  " : "     ") + fmtSpeed(speeds[i]);
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("স্পিড")
+                .setTitle("Speed")
                 .setItems(labels, (d, w) -> {
                     player.setPlaybackSpeed(speeds[w]);
                     speedBtn.setText("⏩ " + fmtSpeed(speeds[w]));
@@ -379,7 +379,7 @@ public class JanalaPlayerActivity extends Activity {
     private void cycleResize() {
         resize = (resize + 1) % 3;
         int[] modes = { AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL };
-        String[] names = { "পুরো ছবি", "স্ক্রিন জুড়ে (জুম)", "টেনে ভরানো" };
+        String[] names = { "Fit", "Zoom to fill", "Stretch" };
         view.setResizeMode(modes[resize]);
         showHud(names[resize], 900);
     }

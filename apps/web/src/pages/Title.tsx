@@ -1,5 +1,5 @@
 import type { Episode, MediaFile } from '@janala/core';
-import { ArrowLeft, ExternalLink, Play, Server, Zap } from 'lucide-react';
+import { ArrowLeft, Check, ExternalLink, Play, Plus, Server, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { norm } from '@janala/core';
@@ -11,10 +11,31 @@ import { openExternal } from '../lib/native';
 import { setPlayback, type Playback } from './Player';
 import { BackdropMotion } from '../components/BackdropMotion';
 import { useStore } from '../lib/store';
+import { toggleMyList, useMyList } from '../lib/mylist';
 
 function fmtSize(b?: number) {
   if (!b) return '';
   return b > 1e9 ? (b / 1073741824).toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB';
+}
+
+/** what a copy offers, read from its file name: cam rip, two languages, subtitles */
+function MyListButton({ k }: { k: string }) {
+  const on = useMyList().includes(k);
+  const bn = useLang() === 'bn';
+  return (
+    <Button variant="glass" icon={on ? <Check className="h-5 w-5" /> : <Plus className="h-5 w-5" />} onPress={() => toggleMyList(k)}>
+      {on ? (bn ? 'তালিকায় আছে' : 'In My List') : bn ? 'আমার তালিকা' : 'My List'}
+    </Button>
+  );
+}
+
+function fileTags(name: string): string[] {
+  const n = name.replace(/[._]/g, ' ');
+  const out: string[] = [];
+  if (/\b(hd-?cam|cam-?rip|camrip|hdts|hdtc|telesync|predvd)\b/i.test(n)) out.push('CAM');
+  if (/\b(dual[ -]?audio|multi[ -]?audio)\b/i.test(n) || /\b(hindi|bangla|bengali|tamil|telugu)\b.*\b(english|eng)\b|\b(english|eng)\b.*\b(hindi|bangla|bengali|tamil|telugu)\b/i.test(n)) out.push('Dual Audio');
+  if (/\b(e-?subs?|m-?subs?|subbed|with subs?)\b/i.test(n)) out.push('Subtitles');
+  return out;
 }
 
 export function TitlePage() {
@@ -130,6 +151,7 @@ export function TitlePage() {
                   </Button>
                 )
               )}
+              <MyListButton k={title.key} />
               {cur?.files[0] && (
                 <Button variant="glass" icon={<ExternalLink className="h-5 w-5" />} onPress={() => openExternal(cur.files[0].url, title.title)}>
                   {t('openExternal')}
@@ -166,6 +188,11 @@ export function TitlePage() {
                   >
                     <Play className="h-4 w-4 shrink-0" />
                     <span className="min-w-0 flex-1 truncate text-sm">{f.format === 'web' ? t('openSite') : f.name}</span>
+                    {fileTags(f.name).map((x) => (
+                      <span key={x} className={`shrink-0 rounded px-1.5 py-0.5 text-[0.625rem] font-bold ${x === 'CAM' ? 'bg-red-600 text-white' : 'bg-white/15'}`}>
+                        {x}
+                      </span>
+                    ))}
                     <span className="shrink-0 text-xs opacity-60">{[f.quality, fmtSize(f.size)].filter(Boolean).join(' · ')}</span>
                   </F>
                 ))}
