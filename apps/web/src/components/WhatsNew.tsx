@@ -12,18 +12,18 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-07';
+const NEWS_ID = '2026-12-07b';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 
 const POINTS = [
-  'টিভিতে রিমোট এখন একবারে একটা করে কার্ডে যায় — মাঝের মুভি আর বাদ পড়ে না, বাছাই করা কার্ডে লাল বর্ডার',
-  'লাইভ টিভিতে রিমোট: ← → চ্যানেল বদল, ↑ ক্যাটাগরি, ↓ চ্যানেলের সারি — মেনু আর নিজে নিজে নড়বে না',
-  'মেনুতে গেলে যে পেজে আছেন সেখানেই থাকে, আর রিমোট কখনো অকেজো হয়ে যাবে না',
-  'পুরনো Samsung টিভিতে লাইভ টিভির চ্যানেল আইকন আর লোডিং লোগো এখন ঠিকঠাক দেখায়',
-  'Samsung টিভিতে মুভি, সিরিজ ও লাইভ টিভি টিভির নিজস্ব প্লেয়ারে চলে — MKV, HEVC ফাইলও আটকাবে না',
-  'সার্ভার একবার খুঁজে আপনার ইন্টারনেটের (ISP) নামে সেভ থাকে — বাসা, অফিস, বন্ধুর বাসা সব মনে রাখে',
-  'সার্চে সাল (যেমন 2025) বা Bangla, Hindi, Korean দিয়ে খুঁজুন, আর Watch later ও Favourite তালিকা',
+  'নতুন "আমার তালিকা" — টিভির মেনুতে Watch later আর Favourite এক জায়গায়',
+  'লাইভ টিভি নতুন করে সাজানো: ক্যাটাগরিতে গেলেই খোলে, সব চ্যানেল সমান মাপে, যেটা চলছে তাতে LIVE লেখা',
+  'টিভিতে রিমোট একবারে একটা করে কার্ডে যায়, বাছাই করা কার্ডে লাল বর্ডার — ক্যাটাগরি আর সালেও একই রং',
+  'মুভির পেজে লেখা আর পোস্টারের মাঝে সুন্দর ফাঁকা জায়গা (পুরনো Samsung টিভিতেও)',
+  'মেনু আর রিমোট কখনো আটকে যাবে না — লাইভ টিভিতে মেনু নিজে নড়বে না',
+  'Samsung টিভিতে মুভি ও লাইভ টিভি টিভির নিজস্ব প্লেয়ারে — MKV, HEVC আটকাবে না',
+  'সার্ভার একবার খুঁজে আপনার ইন্টারনেটের (ISP) নামে সেভ থাকে — বারবার স্ক্যান নেই',
 ];
 
 export function WhatsNew({ hidden }: { hidden?: boolean }) {
@@ -108,20 +108,20 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
                 <p className="text-sm text-white/55">আপনাদের মতামত থেকেই এই আপডেট ❤️</p>
               </div>
             </div>
-            <ul className="mt-4 space-y-1">
+            <ul className="mt-3 space-y-1">
               {POINTS.map((p, i) => (
-                <li key={p} className="jl-news-li flex gap-3 rounded-xl px-3 py-1.5 text-[0.95rem] leading-snug text-white/90 odd:bg-white/[0.03]" style={{ animationDelay: `${250 + i * 90}ms` }}>
+                <li key={p} className="jl-news-li flex gap-3 rounded-xl px-3 py-1 text-[0.95rem] leading-snug text-white/90 odd:bg-white/[0.03]" style={{ animationDelay: `${250 + i * 90}ms` }}>
                   <span className="mt-[0.45rem] h-2 w-2 shrink-0 rounded-full bg-gradient-to-br from-brand to-amber-400 shadow-[0_0_8px] shadow-brand/70" />
                   <span>{p}</span>
                 </li>
               ))}
             </ul>
-            <div className="mt-4 flex flex-col gap-4 md:flex-row md:items-center">
+            <div className="mt-3">
               <div
-                className="jl-news-li flex min-w-0 flex-1 items-center gap-4 rounded-2xl border border-sky-400/25 bg-gradient-to-r from-sky-500/15 to-sky-500/5 p-3"
+                className="jl-news-li flex min-w-0 items-center gap-4 rounded-2xl border border-sky-400/25 bg-gradient-to-r from-sky-500/15 to-sky-500/5 p-3"
                 style={{ animationDelay: `${300 + POINTS.length * 90}ms` }}
               >
-                <img src="telegram-qr.png" alt="Telegram QR" width={tv ? 100 : 84} height={tv ? 100 : 84} className="shrink-0 rounded-xl bg-white p-1.5 shadow-lg" />
+                <img src="telegram-qr.png" alt="Telegram QR" width={tv ? 88 : 84} height={tv ? 88 : 84} className="shrink-0 rounded-xl bg-white p-1.5 shadow-lg" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 font-bold text-white">
                     <Send className="h-4 w-4 shrink-0 text-sky-400" />
@@ -131,12 +131,13 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
                   <p className="mt-1 truncate text-sm font-semibold text-sky-400">t.me/+81JRX2cBNJFhNWM1</p>
                 </div>
               </div>
-              <div className="flex shrink-0 flex-wrap gap-3 md:flex-col">
-                <Button autoFocus focusKey="NEWS_OK" variant="danger" onPress={close} className="justify-center px-10 text-base font-bold">
+              {/* the buttons get their own row under the Telegram box (they touched it before) */}
+              <div className="mt-4 flex flex-wrap items-center justify-center border-t border-white/10 pt-4">
+                <Button autoFocus focusKey="NEWS_OK" variant="danger" onPress={close} className="mx-1.5 min-w-[11rem] justify-center px-10 text-base font-bold">
                   ঠিক আছে
                 </Button>
                 {!tv && (
-                  <Button variant="glass" icon={<Send className="h-4 w-4" />} onPress={() => (openUrl(TELEGRAM), close())}>
+                  <Button variant="glass" icon={<Send className="h-4 w-4" />} onPress={() => (openUrl(TELEGRAM), close())} className="mx-1.5">
                     Telegram গ্রুপে যান
                   </Button>
                 )}

@@ -106,8 +106,9 @@ export function TitlePage() {
         <Button variant="ghost" icon={<ArrowLeft className="h-5 w-5" />} onPress={() => nav(-1)} className="-ml-3 px-3">
           {t('back')}
         </Button>
-        <div className="mt-6 flex flex-col gap-6 md:flex-row md:gap-10">
-          <Poster title={title} className="aspect-[2/3] w-40 shrink-0 animate-cardIn rounded-2xl shadow-2xl ring-1 ring-white/10 md:w-64" />
+        {/* poster and text spaced with margins (old Samsung TVs have no flex gap: the text touched the poster) */}
+        <div className="mt-6 flex flex-col md:flex-row">
+          <Poster title={title} className="mb-6 aspect-[2/3] w-40 shrink-0 animate-cardIn rounded-2xl shadow-2xl ring-1 ring-white/10 md:mb-0 md:mr-10 md:w-64" />
           <div className="min-w-0 max-w-3xl flex-1 animate-fadeUp">
             <h1 className="text-3xl font-black leading-tight md:text-5xl">{m?.title ?? title.title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-white/75">

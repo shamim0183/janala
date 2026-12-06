@@ -1,4 +1,4 @@
-import { Clapperboard, Home, Radio, Search, Server, Settings, Tv } from 'lucide-react';
+import { Bookmark, Clapperboard, Home, Radio, Search, Server, Settings, Tv } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { t, useLang, type TKey } from '../lib/i18n';
 import { useStore } from '../lib/store';
@@ -10,6 +10,7 @@ const ITEMS: { to: string; icon: typeof Home; label: TKey }[] = [
   { to: '/browse/movies', icon: Clapperboard, label: 'movies' },
   { to: '/browse/series', icon: Tv, label: 'series' },
   { to: '/live', icon: Radio, label: 'live' },
+  { to: '/mylist', icon: Bookmark, label: 'myList' },
   { to: '/servers', icon: Server, label: 'servers' },
   { to: '/settings', icon: Settings, label: 'settings' },
 ];
@@ -131,7 +132,8 @@ export function BottomNav() {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const sig = useIpSignal();
-  const items = ITEMS; // all 7, Settings included, so it's one tap away on phones
+  // phones: My List lives on Home as rows (8 icons would be too tight); Settings one tap away
+  const items = ITEMS.filter((i) => i.to !== '/mylist');
   return (
     <>
       {sig.busy && (

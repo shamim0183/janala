@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { settings } from './settings';
 
 const bn = {
-  home: 'হোম', movies: 'মুভি', series: 'সিরিজ', live: 'লাইভ টিভি', search: 'খুঁজুন', servers: 'সার্ভার', settings: 'সেটিংস',
+  home: 'হোম', movies: 'মুভি', series: 'সিরিজ', live: 'লাইভ টিভি', myList: 'আমার তালিকা', search: 'খুঁজুন', servers: 'সার্ভার', settings: 'সেটিংস',
   play: 'দেখুন', resume: 'চালিয়ে যান', moreInfo: 'বিস্তারিত', back: 'ফিরে যান', seeAll: 'সব দেখুন',
   searchPh: 'মুভি, সিরিজ বা চ্যানেলের নাম লিখুন বা বলুন…', speak: 'বলুন…', listening: 'শুনছি… এখন বলুন', noResults: 'কিছু পাওয়া যায়নি',
   addServer: 'সার্ভার যোগ করুন', addServerHint: 'সার্ভারের লিংক লিখুন (যেমন 172.16.50.4)', add: 'যোগ করুন', checking: 'পরীক্ষা করা হচ্ছে…',
@@ -21,7 +21,7 @@ const bn = {
 };
 type Dict = typeof bn;
 const en: Dict = {
-  home: 'Home', movies: 'Movies', series: 'Series', live: 'Live TV', search: 'Search', servers: 'Servers', settings: 'Settings',
+  home: 'Home', movies: 'Movies', series: 'Series', live: 'Live TV', myList: 'My List', search: 'Search', servers: 'Servers', settings: 'Settings',
   play: 'Play', resume: 'Resume', moreInfo: 'More info', back: 'Back', seeAll: 'See all',
   searchPh: 'Type or say a movie, series or channel…', speak: 'Speak…', listening: 'Listening… speak now', noResults: 'Nothing found',
   addServer: 'Add server', addServerHint: 'Server link (e.g. 172.16.50.4)', add: 'Add', checking: 'Checking…',

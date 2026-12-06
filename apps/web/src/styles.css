@@ -248,3 +248,7 @@ html.lite .jl-tvcard.is-focused { box-shadow: 0 0 0 3px #e50914 !important; }
 .jl-chtile { opacity: 0.82; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08); }
 .jl-chtile.is-focused { opacity: 1; background: rgba(229, 9, 20, 0.85); box-shadow: 0 0 0 3px #e50914, 0 0 24px rgba(229, 9, 20, 0.6) !important; }
 html.lite .jl-chtile.is-focused { box-shadow: 0 0 0 3px #e50914 !important; }
+
+/* chips (category, year, season, language): same look as the live TV categories — where the
+   remote is: brand red with a white ring (no zoom); the chosen one stays white */
+.jl-chip.is-focused { background: #e50914 !important; color: #fff !important; box-shadow: 0 0 0 3px #fff !important; }

@@ -37,8 +37,8 @@ export function AddServerBox({ compact = false }: { compact?: boolean }) {
     <div className={`rounded-3xl border border-white/10 bg-gradient-to-br from-white/[.07] to-white/[.02] ${compact ? 'p-4' : 'p-5 md:p-7'}`}>
       {!compact && <h2 className="mb-1 text-xl font-bold">{t('addServer')}</h2>}
       {!compact && <p className="mb-4 text-sm text-white/55">{t('addServerHint')}</p>}
-      <Zone className="flex flex-col gap-3 sm:flex-row">
-        <FocusWrap className="min-w-0 flex-1 rounded-2xl">
+      <Zone className="flex flex-col sm:flex-row">
+        <FocusWrap className="mb-3 min-w-0 flex-1 rounded-2xl sm:mb-0 sm:mr-3">
         <input
           value={url}
           onChange={(e) => setUrl(e.target.value)}
