@@ -56,7 +56,8 @@ export function Search() {
   // TV: open the keyboard straight away, and say how to speak (Samsung keyboard: hold the remote's mic)
   useEffect(() => {
     if (!isTV()) return;
-    const id = window.setTimeout(() => input.current?.focus(), 300);
+    // …but not while the remote is still moving down the side menu (pages open as it passes)
+    const id = window.setTimeout(() => !(document.activeElement as HTMLElement | null)?.closest?.('nav') && input.current?.focus(), 300);
     return () => clearTimeout(id);
   }, []);
 

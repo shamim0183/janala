@@ -15,6 +15,8 @@ interface State {
   rows: Row[];
   channels: Channel[];
   scan: { active: boolean; server?: string; items: number };
+  /** a scan run just finished (shows the "scan complete" card) */
+  scanDone?: { at: number; servers: number; titles: number };
   isp?: string;
   discovery?: { active: boolean; done: number; total: number; found: number };
   nativeUpdate?: { url: string; kind: 'android' | 'pc' };

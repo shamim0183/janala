@@ -26,17 +26,17 @@ import {
   autoindexList,
   h5aiList,
   type DirEntry,
-} from "@janala/core";
-import { db } from "./db";
-import { directory } from "./directory";
-import { settings } from "./settings";
-import { knownServers, probeAll } from "./discover";
-import { fetchMeta } from "./meta";
-import { httpClient } from "./http";
-import { isOldEngine, isTV } from "./platform";
-import { shareChannels, shareFromPhone } from "./shelf";
-import { useStore, toast, type Progress } from "./store";
-import { t } from "./i18n";
+} from '@janala/core';
+import { db } from './db';
+import { directory } from './directory';
+import { settings } from './settings';
+import { knownServers, probeAll } from './discover';
+import { fetchMeta } from './meta';
+import { httpClient } from './http';
+import { isOldEngine, isTV } from './platform';
+import { shareChannels, shareFromPhone } from './shelf';
+import { useStore, toast, type Progress } from './store';
+import { t } from './i18n';
 
 const ctx = (): Ctx => ({ http: httpClient() });
 const RESCAN_AFTER = 6 * 3600_000;
@@ -50,12 +50,7 @@ const CHECK_EVERY = FIXED ? 7 * 24 * 3600_000 : RESCAN_AFTER;
 const LITE = isOldEngine();
 /** an old TV (often 2 GB RAM, much of it used by the TV itself) keeps only the newest titles of each server */
 const LITE_PER_SERVER = 2000;
-const newestFirst = (list: RawItem[]) =>
-  LITE && list.length > LITE_PER_SERVER
-    ? [...list]
-        .sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0))
-        .slice(0, LITE_PER_SERVER)
-    : list;
+const newestFirst = (list: RawItem[]) => (LITE && list.length > LITE_PER_SERVER ? [...list].sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)).slice(0, LITE_PER_SERVER) : list);
 
 const items = new Map<string, RawItem[]>();
 let metas = new Map<string, Meta | null>();
@@ -73,8 +68,7 @@ function rebuild() {
       .map((s) => s.id),
   );
   const all: RawItem[] = [];
-  for (const [id, list] of items)
-    if (live.has(id)) for (const it of list) all.push(it);
+  for (const [id, list] of items) if (live.has(id)) for (const it of list) all.push(it);
   const known = new Map<string, Meta>();
   for (const [k, v] of metas) if (v) known.set(k, v);
   const catalog = buildCatalog(all, known);
@@ -82,10 +76,10 @@ function rebuild() {
   const continueKeys = Object.entries(p)
     .filter(([, v]) => v.pos > 60 && v.pos < v.dur * 0.93)
     .sort((a, b) => b[1].at - a[1].at)
-    .map(([k]) => k.split("|")[0]);
+    .map(([k]) => k.split('|')[0]);
   const watched = Object.entries(p)
     .filter(([, v]) => v.pos > 120)
-    .map(([k]) => k.split("|")[0]);
+    .map(([k]) => k.split('|')[0]);
   const rows = buildRows(catalog, {
     trending: trendingIds,
     continueKeys: [...new Set(continueKeys)],
@@ -105,7 +99,7 @@ function scheduleRebuild(ms = 800) {
 }
 
 async function saveServers() {
-  await db.set("servers", useStore.getState().servers);
+  await db.set('servers', useStore.getState().servers);
 }
 
 function patchServer(id: string, patch: Partial<ServerEntry>) {
@@ -118,8 +112,7 @@ function patchServer(id: string, patch: Partial<ServerEntry>) {
 const metaQueue: Title[] = [];
 let metaRunning = 0;
 function queueMeta(titles: Title[]) {
-  for (const t of titles)
-    if (!metas.has(t.key) && !metaQueue.includes(t)) metaQueue.push(t);
+  for (const t of titles) if (!metas.has(t.key) && !metaQueue.includes(t)) metaQueue.push(t);
   pumpMeta();
 }
 function pumpMeta() {
@@ -139,7 +132,7 @@ function pumpMeta() {
         metaRunning--;
         if (!metaQueue.length)
           db.set(
-            "metas",
+            'metas',
             [...metas].filter(([, v]) => v),
           );
         pumpMeta();
@@ -157,23 +150,16 @@ async function scanServer(s: ServerEntry) {
   if (isLiveKind(s.kind)) {
     try {
       const ch = await conn.channels!(ctx(), s);
-      const others = useStore
-        .getState()
-        .channels.filter((c) => c.serverId !== s.id);
+      const others = useStore.getState().channels.filter((c) => c.serverId !== s.id);
       useStore.setState({ channels: [...others, ...ch] });
-      await db.set("channels:" + s.id, ch);
+      await db.set('channels:' + s.id, ch);
     } catch {
       /* offline */
     }
     return;
   }
   // found automatically and never scanned: make sure it's a media server before a full crawl
-  if (
-    s.source === "discovered" &&
-    !s.lastScan &&
-    !items.get(s.id)?.length &&
-    !(await hasContent(s))
-  ) {
+  if (s.source === 'discovered' && !s.lastScan && !items.get(s.id)?.length && !(await hasContent(s))) {
     removeServer(s.id);
     return;
   }
@@ -197,7 +183,7 @@ async function scanServer(s: ServerEntry) {
         scheduleRebuild(LITE ? 15000 : 1200);
       }
     }
-    if (!fresh.length && s.source === "discovered") {
+    if (!fresh.length && s.source === 'discovered') {
       // found automatically but holds nothing playable → drop it quietly
       removeServer(s.id);
       return;
@@ -205,10 +191,10 @@ async function scanServer(s: ServerEntry) {
     const kept = newestFirst(fresh);
     items.set(s.id, kept);
     patchServer(s.id, { lastScan: Date.now(), secret: s.secret });
-    await db.set("items:" + s.id, kept);
+    await db.set('items:' + s.id, kept);
     await saveServers();
   } catch (e) {
-    console.warn("scan failed", s.name, e);
+    console.warn('scan failed', s.name, e);
   } finally {
     useStore.setState({ scan: { active: false, items: 0 } });
     scheduleRebuild(100);
@@ -231,13 +217,9 @@ export async function refresh(force = false, checkServers = true) {
       // 1) merge community servers (they arrive without secrets). The list lives on this device;
       //    new servers are fetched at most twice a day — checking them always uses the saved copy,
       //    so on any ISP the app works from what it already has.
-      const lastList = Number(localStorage.getItem("janala:servers-at") || 0);
-      const dir =
-        force || Date.now() - lastList > 12 * 3600_000
-          ? await directory.servers()
-          : [];
-      if (dir.length)
-        localStorage.setItem("janala:servers-at", String(Date.now()));
+      const lastList = Number(localStorage.getItem('janala:servers-at') || 0);
+      const dir = force || Date.now() - lastList > 12 * 3600_000 ? await directory.servers() : [];
+      if (dir.length) localStorage.setItem('janala:servers-at', String(Date.now()));
       const mine = useStore.getState().servers;
       const ids = new Set(mine.map((s) => s.id));
       const added = dir
@@ -248,7 +230,7 @@ export async function refresh(force = false, checkServers = true) {
           kind: d.kind,
           name: d.name,
           roots: d.roots,
-          source: "directory",
+          source: 'directory',
           enabled: true,
         }));
       if (added.length) useStore.setState({ servers: [...mine, ...added] });
@@ -258,9 +240,7 @@ export async function refresh(force = false, checkServers = true) {
       const results: { id: string; ok: boolean; kind?: string }[] = [];
       await Promise.all(
         list.map(async (s) => {
-          const target = s.roots?.[0]
-            ? new URL(encodeURI(s.roots[0]), s.url).toString()
-            : s.url;
+          const target = s.roots?.[0] ? new URL(encodeURI(s.roots[0]), s.url).toString() : s.url;
           const r = await probe(ctx(), target, 3500);
           patchServer(s.id, { reachable: r.ok, latencyMs: r.ms });
           results.push({ id: s.id, ok: r.ok, kind: s.kind });
@@ -274,15 +254,7 @@ export async function refresh(force = false, checkServers = true) {
     // 3) scan (fastest first, three at a time)
     const todo = useStore
       .getState()
-      .servers.filter(
-        (s) =>
-          s.enabled !== false &&
-          s.reachable &&
-          (force ||
-            !s.lastScan ||
-            Date.now() - s.lastScan > FULL_EVERY ||
-            isLiveKind(s.kind)),
-      )
+      .servers.filter((s) => s.enabled !== false && s.reachable && (force || !s.lastScan || Date.now() - s.lastScan > FULL_EVERY || isLiveKind(s.kind)))
       .sort((a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9));
     let i = 0;
     await Promise.all(
@@ -290,13 +262,16 @@ export async function refresh(force = false, checkServers = true) {
         while (i < todo.length) await scanServer(todo[i++]);
       }),
     );
+    if (todo.length) {
+      const st = useStore.getState();
+      useStore.setState({ scanDone: { at: Date.now(), servers: st.servers.filter((x) => x.enabled !== false && x.reachable).length, titles: st.catalog.length } });
+    }
     // phones feed the online Stremio addon too (PCs do it from the hub)
     shareFromPhone((id) => items.get(id) ?? []);
     shareChannels();
     try {
-      if (checkServers)
-        localStorage.setItem("janala:refreshed-at", String(Date.now()));
-      localStorage.setItem("janala:scanned-at", String(Date.now()));
+      if (checkServers) localStorage.setItem('janala:refreshed-at', String(Date.now()));
+      localStorage.setItem('janala:scanned-at', String(Date.now()));
     } catch {
       /* storage full */
     }
@@ -315,37 +290,32 @@ let initialised = false;
  *  Added once; a user who removes one doesn't get it back. */
 const PUBLIC_TV = [
   {
-    url: "https://iptv-org.github.io/iptv/countries/bd.m3u",
-    name: "Public TV · Bangladesh",
+    url: 'https://iptv-org.github.io/iptv/countries/bd.m3u',
+    name: 'Public TV · Bangladesh',
   },
   {
-    url: "https://iptv-org.github.io/iptv/languages/ben.m3u",
-    name: "Public TV · Bengali",
+    url: 'https://iptv-org.github.io/iptv/languages/ben.m3u',
+    name: 'Public TV · Bengali',
   },
 ];
 function withPublicTv(servers: ServerEntry[]): ServerEntry[] {
   let seen: string[] = [];
   try {
-    seen = JSON.parse(localStorage.getItem("janala:public-tv") || "[]");
+    seen = JSON.parse(localStorage.getItem('janala:public-tv') || '[]');
   } catch {
     /* first run */
   }
-  const add = PUBLIC_TV.filter((p) => !seen.includes(p.url)).map<ServerEntry>(
-    (p) => ({
-      id: serverIdFor(p.url),
-      url: p.url,
-      kind: "m3u",
-      name: p.name,
-      source: "directory",
-      enabled: true,
-    }),
-  );
+  const add = PUBLIC_TV.filter((p) => !seen.includes(p.url)).map<ServerEntry>((p) => ({
+    id: serverIdFor(p.url),
+    url: p.url,
+    kind: 'm3u',
+    name: p.name,
+    source: 'directory',
+    enabled: true,
+  }));
   if (!add.length) return servers;
   try {
-    localStorage.setItem(
-      "janala:public-tv",
-      JSON.stringify(PUBLIC_TV.map((p) => p.url)),
-    );
+    localStorage.setItem('janala:public-tv', JSON.stringify(PUBLIC_TV.map((p) => p.url)));
   } catch {
     /* storage full */
   }
@@ -356,24 +326,16 @@ function withPublicTv(servers: ServerEntry[]): ServerEntry[] {
 export async function init() {
   if (initialised) return; // must only ever run once per app start
   initialised = true;
-  const servers = withPublicTv((await db.get<ServerEntry[]>("servers")) ?? []);
+  const servers = withPublicTv((await db.get<ServerEntry[]>('servers')) ?? []);
   useStore.setState({ servers });
-  const [m, prog] = await Promise.all([
-    db.get<[string, Meta][]>("metas"),
-    db.get<Record<string, Progress>>("progress"),
-  ]);
+  const [m, prog] = await Promise.all([db.get<[string, Meta][]>('metas'), db.get<Record<string, Progress>>('progress')]);
   metas = new Map(m ?? []);
   useStore.setState({ progress: prog ?? {} });
   const channels: Channel[] = [];
   await Promise.all(
     servers.map(async (s) => {
-      if (isLiveKind(s.kind))
-        channels.push(...((await db.get<Channel[]>("channels:" + s.id)) ?? []));
-      else
-        items.set(
-          s.id,
-          newestFirst((await db.get<RawItem[]>("items:" + s.id)) ?? []),
-        );
+      if (isLiveKind(s.kind)) channels.push(...((await db.get<Channel[]>('channels:' + s.id)) ?? []));
+      else items.set(s.id, newestFirst((await db.get<RawItem[]>('items:' + s.id)) ?? []));
     }),
   );
   useStore.setState({ channels, ready: true });
@@ -381,8 +343,7 @@ export async function init() {
   let lastShare: boolean | undefined;
   const syncPrefs = () => {
     const share = settings.get().shareServers;
-    if (share !== lastShare)
-      db.set("prefs", { shareServers: (lastShare = share) });
+    if (share !== lastShare) db.set('prefs', { shareServers: (lastShare = share) });
   };
   syncPrefs();
   settings.subscribe(syncPrefs);
@@ -392,26 +353,17 @@ export async function init() {
     if (now !== pins) ((pins = now), scheduleRebuild(50));
   });
   // clean up websites that an older version added as "servers"
-  for (const s of servers)
-    if (
-      s.source === "discovered" &&
-      s.lastScan &&
-      !isLiveKind(s.kind) &&
-      !items.get(s.id)?.length
-    )
-      removeServer(s.id);
+  for (const s of servers) if (s.source === 'discovered' && s.lastScan && !isLiveKind(s.kind) && !items.get(s.id)?.length) removeServer(s.id);
   rebuild();
-  daily("whoami", 24, () => directory.whoami()).then(
-    (w) => w && useStore.setState({ isp: w.isp }),
-  );
-  daily("trending", 12, () => directory.trending()).then((list) => {
+  daily('whoami', 24, () => directory.whoami()).then((w) => w && useStore.setState({ isp: w.isp }));
+  daily('trending', 12, () => directory.trending()).then((list) => {
     trendingIds = new Set(list.map((x) => `tmdb:${x.tmdbId}`));
     scheduleRebuild(500);
   });
   startupRefresh().then(() => discover());
   // TVs: once a day look for new titles on the saved servers; a full server check only weekly
   setInterval(() => {
-    const last = Number(localStorage.getItem("janala:refreshed-at") || 0);
+    const last = Number(localStorage.getItem('janala:refreshed-at') || 0);
     refresh(false, !FIXED || Date.now() - last > CHECK_EVERY);
     discover();
   }, FULL_EVERY);
@@ -422,45 +374,27 @@ export async function init() {
  *  those fail (e.g. the ISP changed) — no waiting for a full server check on every start. */
 async function startupRefresh() {
   if (!FIXED) return refresh();
-  const last = Number(localStorage.getItem("janala:refreshed-at") || 0);
-  const known = useStore
-    .getState()
-    .servers.filter((s) => s.enabled !== false && s.reachable);
-  if (!last || Date.now() - last > CHECK_EVERY || !known.length)
-    return refresh();
-  const fastest = [...known]
-    .sort((a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9))
-    .slice(0, 2);
-  const ok = await Promise.all(
-    fastest.map((s) =>
-      probe(
-        ctx(),
-        s.roots?.[0] ? new URL(encodeURI(s.roots[0]), s.url).toString() : s.url,
-        4000,
-      ).then((r) => r.ok),
-    ),
-  );
+  const last = Number(localStorage.getItem('janala:refreshed-at') || 0);
+  const known = useStore.getState().servers.filter((s) => s.enabled !== false && s.reachable);
+  if (!last || Date.now() - last > CHECK_EVERY || !known.length) return refresh();
+  const fastest = [...known].sort((a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9)).slice(0, 2);
+  const ok = await Promise.all(fastest.map((s) => probe(ctx(), s.roots?.[0] ? new URL(encodeURI(s.roots[0]), s.url).toString() : s.url, 4000).then((r) => r.ok)));
   if (!ok.some(Boolean)) return refresh();
   // saved servers answer: just look for new titles on them (if a day has passed), no server check
-  const scanned = Number(localStorage.getItem("janala:scanned-at") || 0);
+  const scanned = Number(localStorage.getItem('janala:scanned-at') || 0);
   if (Date.now() - scanned > FULL_EVERY) return refresh(false, false);
 }
 
 /** User typed / scanned / paired a link. Returns how many servers were added. */
-export async function addServer(
-  input: string,
-): Promise<{ added: ServerEntry[] }> {
+export async function addServer(input: string): Promise<{ added: ServerEntry[] }> {
   const d = await detectServer(ctx(), input);
-  const found =
-    d.kind === "portal" ? await expandDiscovered(ctx(), d.discovered) : [d];
-  if (d.kind !== "portal" && d.discovered.length) {
+  const found = d.kind === 'portal' ? await expandDiscovered(ctx(), d.discovered) : [d];
+  if (d.kind !== 'portal' && d.discovered.length) {
     // partner servers listed on the page ("Partner FTP", portals)
-    expandDiscovered(ctx(), d.discovered).then((more) =>
-      more.forEach((x) => upsert(toServerEntry(x, "discovered"))),
-    );
+    expandDiscovered(ctx(), d.discovered).then((more) => more.forEach((x) => upsert(toServerEntry(x, 'discovered'))));
   }
-  if (!found.length) throw new Error(t("notReachable"));
-  const added = found.map((x) => upsert(toServerEntry(x, "user")));
+  if (!found.length) throw new Error(t('notReachable'));
+  const added = found.map((x) => upsert(toServerEntry(x, 'user')));
   return { added };
 }
 
@@ -471,29 +405,22 @@ function upsert(s: ServerEntry, opts: { scan?: boolean } = {}): ServerEntry {
     ? {
         ...prev,
         ...s,
-        name: prev.source === "user" ? prev.name : s.name,
+        name: prev.source === 'user' ? prev.name : s.name,
         roots: [...new Set([...(prev.roots ?? []), ...(s.roots ?? [])])],
         secret: s.secret ?? prev.secret,
-        enabled:
-          prev.enabled === false && s.source === "discovered" ? false : true,
+        enabled: prev.enabled === false && s.source === 'discovered' ? false : true,
         reachable: true,
       }
     : { ...s, reachable: true };
   useStore.setState({
-    servers: prev
-      ? list.map((x) => (x.id === s.id ? merged : x))
-      : [merged, ...list],
+    servers: prev ? list.map((x) => (x.id === s.id ? merged : x)) : [merged, ...list],
   });
   saveServers();
   directory.submit(merged);
   if (opts.scan !== false) scanServer(merged);
   if (merged.latencyMs === undefined) {
-    const target = merged.roots?.[0]
-      ? new URL(encodeURI(merged.roots[0]), merged.url).toString()
-      : merged.url;
-    probe(ctx(), target, 5000).then((r) =>
-      patchServer(merged.id, { latencyMs: r.ms }),
-    );
+    const target = merged.roots?.[0] ? new URL(encodeURI(merged.roots[0]), merged.url).toString() : merged.url;
+    probe(ctx(), target, 5000).then((r) => patchServer(merged.id, { latencyMs: r.ms }));
   }
   return merged;
 }
@@ -505,8 +432,7 @@ async function hasContent(e: ServerEntry, ms = 25000): Promise<boolean> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
   try {
-    if (isLiveKind(e.kind))
-      return ((await conn.channels?.(ctx(), e)) ?? []).length > 0;
+    if (isLiveKind(e.kind)) return ((await conn.channels?.(ctx(), e)) ?? []).length > 0;
     for await (const it of conn.scan(ctx(), e, {
       concurrency: 4,
       maxItems: 3,
@@ -529,17 +455,12 @@ let discovering = false;
 export async function discover(force = false) {
   if (discovering) return;
   // QA / dev runs against mock servers: don't probe the real internet unless asked
-  if (!force && localStorage.getItem("janala:dev") === "1") return;
-  const last = (await db.get<number>("discoveredAt")) ?? 0;
+  if (!force && localStorage.getItem('janala:dev') === '1') return;
+  const last = (await db.get<number>('discoveredAt')) ?? 0;
   // an app update that brings new known servers checks again right away, not after 3 days
   const knownCount = (await knownServers()).length;
-  const checkedCount = (await db.get<number>("discoveredCount")) ?? 0;
-  if (
-    !force &&
-    Date.now() - last < DISCOVER_EVERY &&
-    knownCount <= checkedCount
-  )
-    return;
+  const checkedCount = (await db.get<number>('discoveredCount')) ?? 0;
+  if (!force && Date.now() - last < DISCOVER_EVERY && knownCount <= checkedCount) return;
   discovering = true;
   try {
     const known = await knownServers();
@@ -570,17 +491,11 @@ export async function discover(force = false) {
           const h = hits[i++];
           try {
             const d = await detectServer(ctx(), h.url);
-            if (d.kind === "portal") continue; // portals are just link pages
-            const entry = toServerEntry(d, "discovered");
+            if (d.kind === 'portal') continue; // portals are just link pages
+            const entry = toServerEntry(d, 'discovered');
             if (have.has(entry.id)) continue;
             const k = byUrl.get(h.url);
-            if (
-              k?.n &&
-              (!entry.name ||
-                /^(index|h5ai|home|welcome|directory|ftp)/i.test(entry.name) ||
-                entry.name === new URL(entry.url).host)
-            )
-              entry.name = k.n;
+            if (k?.n && (!entry.name || /^(index|h5ai|home|welcome|directory|ftp)/i.test(entry.name) || entry.name === new URL(entry.url).host)) entry.name = k.n;
             entry.latencyMs = h.ms;
             if (!(await hasContent(entry))) continue; // a website, not a media server
             upsert(entry, { scan: false });
@@ -595,11 +510,11 @@ export async function discover(force = false) {
         }
       }),
     );
-    await db.set("discoveredAt", Date.now());
-    await db.set("discoveredCount", total);
+    await db.set('discoveredAt', Date.now());
+    await db.set('discoveredCount', total);
     useStore.setState({ discovery: { active: false, done, total, found } });
     if (found) {
-      toast(`${found} ${t("newServersFound")}`);
+      toast(`${found} ${t('newServersFound')}`);
       refresh();
     }
   } finally {
@@ -616,7 +531,7 @@ export async function removeServer(id: string) {
     channels: s.channels.filter((c) => c.serverId !== id),
   }));
   items.delete(id);
-  await db.del("items:" + id);
+  await db.del('items:' + id);
   await saveServers();
   rebuild();
 }
@@ -626,7 +541,7 @@ export async function rescan(id: string) {
   if (s) {
     patchServer(id, { enabled: true });
     await scanServer({ ...s, enabled: true });
-    toast(`${s.name}: ${items.get(id)?.length ?? 0} ${t("items")}`);
+    toast(`${s.name}: ${items.get(id)?.length ?? 0} ${t('items')}`);
   }
 }
 
@@ -640,17 +555,11 @@ export interface SourceOption {
 }
 
 /** Resolve every server that has this title, fastest first. */
-export async function resolveTitle(
-  title: Title,
-  onEach?: (o: SourceOption) => void,
-): Promise<SourceOption[]> {
+export async function resolveTitle(title: Title, onEach?: (o: SourceOption) => void): Promise<SourceOption[]> {
   const servers = new Map(useStore.getState().servers.map((s) => [s.id, s]));
   const srcs = title.sources
     .map((it) => ({ it, s: servers.get(it.serverId) }))
-    .filter(
-      (x): x is { it: RawItem; s: ServerEntry } =>
-        !!x.s && x.s.reachable !== false,
-    )
+    .filter((x): x is { it: RawItem; s: ServerEntry } => !!x.s && x.s.reachable !== false)
     .sort((a, b) => (a.s.latencyMs ?? 9e9) - (b.s.latencyMs ?? 9e9));
   const out: SourceOption[] = [];
   await Promise.all(
@@ -672,9 +581,7 @@ export async function resolveTitle(
       }
     }),
   );
-  return out.sort(
-    (a, b) => (a.server.latencyMs ?? 9e9) - (b.server.latencyMs ?? 9e9),
-  );
+  return out.sort((a, b) => (a.server.latencyMs ?? 9e9) - (b.server.latencyMs ?? 9e9));
 }
 
 export async function freshChannelUrl(c: Channel): Promise<string> {
@@ -694,7 +601,7 @@ export function saveProgress(key: string, p: Progress, flush = false) {
   if (progressTimer) clearTimeout(progressTimer);
   const write = () => {
     progressTimer = null;
-    db.set("progress", useStore.getState().progress);
+    db.set('progress', useStore.getState().progress);
     scheduleRebuild(100);
   };
   if (flush) write();
@@ -702,25 +609,17 @@ export function saveProgress(key: string, p: Progress, flush = false) {
 }
 
 /** Browse a server's folders by hand (Servers → Browse): only plain folder servers can be walked. */
-export const canBrowseFolders = (s: ServerEntry) =>
-  s.kind === "h5ai" || s.kind === "autoindex";
-export async function listFolder(
-  s: ServerEntry,
-  dirUrl: string,
-): Promise<DirEntry[]> {
-  const list = s.kind === "h5ai" ? h5aiList : autoindexList;
+export const canBrowseFolders = (s: ServerEntry) => s.kind === 'h5ai' || s.kind === 'autoindex';
+export async function listFolder(s: ServerEntry, dirUrl: string): Promise<DirEntry[]> {
+  const list = s.kind === 'h5ai' ? h5aiList : autoindexList;
   return list(ctx(), dirUrl);
 }
 
 /** a worker answer kept on the device for `hours` (fewer Cloudflare requests; works offline too) */
-async function daily<T>(
-  name: string,
-  hours: number,
-  fetcher: () => Promise<T>,
-): Promise<T> {
-  const key = "janala:daily:" + name;
+async function daily<T>(name: string, hours: number, fetcher: () => Promise<T>): Promise<T> {
+  const key = 'janala:daily:' + name;
   try {
-    const c = JSON.parse(localStorage.getItem(key) || "null");
+    const c = JSON.parse(localStorage.getItem(key) || 'null');
     if (c && Date.now() - c.at < hours * 3600_000) return c.v as T;
   } catch {
     /* nothing saved */

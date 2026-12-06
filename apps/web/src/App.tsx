@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } fro
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Splash } from './components/AnimatedLogo';
 import { BottomNav, SideNav } from './components/Nav';
+import { ScanDone } from './components/ScanDone';
 import { PageLoader } from './components/ui';
 import { init } from './lib/engine';
 import { initUpdater } from './lib/updater';
@@ -96,6 +97,7 @@ function Shell() {
     <div className="min-h-screen">
       {splashEl}
       {!fullscreen && <SideNav />}
+      {!fullscreen && <ScanDone />}
       <main className={fullscreen ? '' : 'pb-20 md:pb-0 md:pl-[4.75rem]'}>
         <Suspense
           fallback={<PageLoader />}

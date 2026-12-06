@@ -4,8 +4,8 @@
  * The picture is drawn on a layer *behind* the web page, so while it plays everything else
  * on the page is hidden (html.avplay-on, see styles.css) and only `.avplay-host` stays visible.
  */
-import { useEffect, useState } from "react";
-import { LoaderRing } from "./ui";
+import { useEffect, useState } from 'react';
+import { LoaderRing } from './ui';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AvPlay = any;
@@ -28,7 +28,7 @@ function start(
 ) {
   const av = avplay();
   if (!av) {
-    cb.error("no avplay");
+    cb.error('no avplay');
     return () => {};
   }
   try {
@@ -37,20 +37,15 @@ function start(
   } catch {
     /* nothing was open */
   }
-  document.documentElement.classList.add("avplay-on");
+  document.documentElement.classList.add('avplay-on');
   let done = false;
   try {
     av.open(url);
     // AVPlay counts in a 1920×1080 screen whatever the page's size
     const k = 1920 / window.innerWidth;
-    av.setDisplayRect(
-      0,
-      0,
-      Math.round(window.innerWidth * k),
-      Math.round(window.innerHeight * k),
-    );
+    av.setDisplayRect(0, 0, Math.round(window.innerWidth * k), Math.round(window.innerHeight * k));
     try {
-      av.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX"); // whole picture, never cut
+      av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX'); // whole picture, never cut
     } catch {
       /* older firmware */
     }
@@ -90,17 +85,11 @@ function start(
     } catch {
       /* already closed */
     }
-    document.documentElement.classList.remove("avplay-on");
+    document.documentElement.classList.remove('avplay-on');
   };
 }
 
-export function AvVideo({
-  src,
-  onError,
-}: {
-  src: string;
-  onError?: (m: string) => void;
-}) {
+export function AvVideo({ src, onError }: { src: string; onError?: (m: string) => void }) {
   const [buffering, setBuffering] = useState(true);
   useEffect(
     () =>
@@ -117,11 +106,11 @@ export function AvVideo({
       <object
         type="application/avplayer"
         style={{
-          position: "absolute",
+          position: 'absolute',
           left: 0,
           top: 0,
-          width: "100%",
-          height: "100%",
+          width: '100%',
+          height: '100%',
         }}
       />
       {buffering && (

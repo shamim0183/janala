@@ -2,25 +2,19 @@
  * Focus-aware building blocks. Every interactive element works with:
  * touch, mouse, keyboard and TV remote (arrow keys + OK) via Norigin spatial navigation.
  */
-import {
-  FocusContext,
-  useFocusable,
-} from "@noriginmedia/norigin-spatial-navigation";
-import { Loader2 } from "lucide-react";
-import React, { useEffect, type ReactNode } from "react";
-import { isTV } from "../lib/platform";
+import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
+import { Loader2 } from 'lucide-react';
+import React, { useEffect, type ReactNode } from 'react';
+import { isTV } from '../lib/platform';
 
 // ── Smooth focus scrolling (our own: old TV browsers ignore scrollIntoView's options and jump the
 // card to the top-left corner) ────────────────────────────────────────────────────────────────
 const anims = new WeakMap<Element, number>();
-function glide(box: Element, axis: "x" | "y", to: number) {
+function glide(box: Element, axis: 'x' | 'y', to: number) {
   const prev = anims.get(box);
   if (prev) cancelAnimationFrame(prev);
-  const key = axis === "x" ? "scrollLeft" : "scrollTop";
-  const max =
-    axis === "x"
-      ? box.scrollWidth - box.clientWidth
-      : box.scrollHeight - box.clientHeight;
+  const key = axis === 'x' ? 'scrollLeft' : 'scrollTop';
+  const max = axis === 'x' ? box.scrollWidth - box.clientWidth : box.scrollHeight - box.clientHeight;
   const from = box[key];
   const end = Math.max(0, Math.min(max, Math.round(to)));
   if (Math.abs(end - from) < 2) return;
@@ -34,59 +28,42 @@ function glide(box: Element, axis: "x" | "y", to: number) {
   };
   anims.set(box, requestAnimationFrame(step));
 }
-function scrollParent(el: HTMLElement, axis: "x" | "y"): Element | null {
+function scrollParent(el: HTMLElement, axis: 'x' | 'y'): Element | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
     const s = getComputedStyle(p);
-    const o = axis === "x" ? s.overflowX : s.overflowY;
-    if (
-      (o === "auto" || o === "scroll") &&
-      (axis === "x"
-        ? p.scrollWidth > p.clientWidth
-        : p.scrollHeight > p.clientHeight)
-    )
-      return p;
+    const o = axis === 'x' ? s.overflowX : s.overflowY;
+    if ((o === 'auto' || o === 'scroll') && (axis === 'x' ? p.scrollWidth > p.clientWidth : p.scrollHeight > p.clientHeight)) return p;
   }
   return null;
 }
 
 function scrollIntoViewSoft(el: HTMLElement | null) {
-  if (!el || el.closest("nav")) return; // the side menu is fixed, never scroll the page for it
+  if (!el || el.closest('nav')) return; // the side menu is fixed, never scroll the page for it
   const r = el.getBoundingClientRect();
   // across: on a TV the focused card stays put and the row slides under it (Netflix); elsewhere
   // the row only moves when the card would be cut off
-  const row = scrollParent(el, "x");
+  const row = scrollParent(el, 'x');
   if (row) {
     const rr = row.getBoundingClientRect();
     const pad = parseFloat(getComputedStyle(row).paddingLeft) || 0;
-    if (isTV()) glide(row, "x", row.scrollLeft + (r.left - rr.left - pad));
-    else if (r.left < rr.left + pad)
-      glide(row, "x", row.scrollLeft - (rr.left + pad - r.left));
-    else if (r.right > rr.right - pad)
-      glide(row, "x", row.scrollLeft + (r.right - rr.right + pad));
+    if (isTV()) glide(row, 'x', row.scrollLeft + (r.left - rr.left - pad));
+    else if (r.left < rr.left + pad) glide(row, 'x', row.scrollLeft - (rr.left + pad - r.left));
+    else if (r.right > rr.right - pad) glide(row, 'x', row.scrollLeft + (r.right - rr.right + pad));
   }
   // up/down: keep the focused row in the middle of the screen
-  const block = (el.closest(".row-section") as HTMLElement | null) ?? el;
+  const block = (el.closest('.row-section') as HTMLElement | null) ?? el;
   const b = block.getBoundingClientRect();
-  const page =
-    scrollParent(el, "y") ??
-    document.scrollingElement ??
-    document.documentElement;
-  const view =
-    page === document.scrollingElement || page === document.documentElement
-      ? window.innerHeight
-      : page.clientHeight;
-  const top =
-    page === document.scrollingElement || page === document.documentElement
-      ? 0
-      : page.getBoundingClientRect().top;
+  const page = scrollParent(el, 'y') ?? document.scrollingElement ?? document.documentElement;
+  const view = page === document.scrollingElement || page === document.documentElement ? window.innerHeight : page.clientHeight;
+  const top = page === document.scrollingElement || page === document.documentElement ? 0 : page.getBoundingClientRect().top;
   const off = b.top - top + b.height / 2 - view / 2;
-  if (Math.abs(off) > 8) glide(page, "y", page.scrollTop + off);
+  if (Math.abs(off) > 8) glide(page, 'y', page.scrollTop + off);
 }
 
 export function F({
   onPress,
   children,
-  className = "",
+  className = '',
   focusKey,
   autoFocus,
   title,
@@ -115,11 +92,7 @@ export function F({
   });
   useEffect(() => {
     // the remote is browsing the side menu (pages open as you move over it): don't pull it away
-    if (
-      autoFocus &&
-      !(document.activeElement as HTMLElement | null)?.closest?.("nav")
-    )
-      focusSelf();
+    if (autoFocus && !(document.activeElement as HTMLElement | null)?.closest?.('nav')) focusSelf();
   }, [autoFocus, focusSelf]);
   return (
     <button
@@ -131,7 +104,7 @@ export function F({
       data-focused={focused || undefined}
       style={style}
       onClick={() => onPress?.()}
-      className={`outline-none transition duration-200 ${focused ? "is-focused" : ""} ${className}`}
+      className={`outline-none transition duration-200 ${focused ? 'is-focused' : ''} ${className}`}
     >
       {children}
     </button>
@@ -142,25 +115,16 @@ export function F({
  * A text box the remote can reach: ← → ↑ ↓ land on it (white ring), OK opens the keyboard.
  * A bare <input> is invisible to the remote's navigation, so it was skipped over.
  */
-export function FocusWrap({
-  children,
-  className = "",
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+export function FocusWrap({ children, className = '' }: { children: ReactNode; className?: string }) {
   const { ref, focused } = useFocusable({
     onEnterPress: () => {
-      const el = (ref.current as HTMLElement | null)?.querySelector("input");
+      const el = (ref.current as HTMLElement | null)?.querySelector('input');
       el?.focus();
     },
     onFocus: () => scrollIntoViewSoft(ref.current),
   });
   return (
-    <div
-      ref={ref}
-      className={`${className} ${focused ? "is-focused ring-4 ring-white" : ""}`}
-    >
+    <div ref={ref} className={`${className} ${focused ? 'is-focused ring-4 ring-white' : ''}`}>
       {children}
     </div>
   );
@@ -169,16 +133,16 @@ export function FocusWrap({
 /** Groups children so the remote remembers where you were inside a row. */
 export function Zone({
   children,
-  className = "",
+  className = '',
   focusKey,
-  as = "div",
+  as = 'div',
   trapVertical = false,
   trap = false,
 }: {
   children: ReactNode;
   className?: string;
   focusKey?: string;
-  as?: "div" | "section" | "nav";
+  as?: 'div' | 'section' | 'nav';
   /** keep ↑/↓ inside this zone (side menu) */
   trapVertical?: boolean;
   /** keep the remote inside this zone in every direction (full-screen overlays) */
@@ -193,19 +157,12 @@ export function Zone({
     trackChildren: true,
     saveLastFocusedChild: true,
     isFocusBoundary: trap || trapVertical,
-    focusBoundaryDirections: trap
-      ? undefined
-      : trapVertical
-        ? ["up", "down"]
-        : undefined,
+    focusBoundaryDirections: trap ? undefined : trapVertical ? ['up', 'down'] : undefined,
   });
-  const Tag = as as "div";
+  const Tag = as as 'div';
   return (
     <FocusContext.Provider value={key}>
-      <Tag
-        ref={ref}
-        className={`${className}${hasFocusedChild ? " has-focus" : ""}`}
-      >
+      <Tag ref={ref} className={`${className}${hasFocusedChild ? ' has-focus' : ''}`}>
         {children}
       </Tag>
     </FocusContext.Provider>
@@ -215,16 +172,16 @@ export function Zone({
 export function Button({
   children,
   onPress,
-  variant = "primary",
+  variant = 'primary',
   icon,
   autoFocus,
-  className = "",
+  className = '',
   focusKey,
   disabled,
 }: {
   children?: ReactNode;
   onPress?: () => void;
-  variant?: "primary" | "glass" | "ghost" | "danger";
+  variant?: 'primary' | 'glass' | 'ghost' | 'danger';
   icon?: ReactNode;
   autoFocus?: boolean;
   className?: string;
@@ -232,14 +189,10 @@ export function Button({
   disabled?: boolean;
 }) {
   const styles = {
-    primary:
-      "bg-white text-black hover:bg-white/90 [&.is-focused]:bg-white [&.is-focused]:shadow-focus",
-    glass:
-      "bg-white/15 text-white backdrop-blur hover:bg-white/25 [&.is-focused]:bg-white [&.is-focused]:text-black",
-    ghost:
-      "text-white/80 hover:bg-white/10 [&.is-focused]:bg-white/15 [&.is-focused]:text-white",
-    danger:
-      "bg-brand text-white hover:bg-brand-400 [&.is-focused]:shadow-focus",
+    primary: 'bg-white text-black hover:bg-white/90 [&.is-focused]:bg-white [&.is-focused]:shadow-focus',
+    glass: 'bg-white/15 text-white backdrop-blur hover:bg-white/25 [&.is-focused]:bg-white [&.is-focused]:text-black',
+    ghost: 'text-white/80 hover:bg-white/10 [&.is-focused]:bg-white/15 [&.is-focused]:text-white',
+    danger: 'bg-brand text-white hover:bg-brand-400 [&.is-focused]:shadow-focus',
   }[variant];
   return (
     <F
@@ -261,16 +214,8 @@ export function LoaderRing({ size = 84 }: { size?: number }) {
   return (
     <div className="relative" style={{ width: size, height: size }}>
       <div className="absolute inset-0 rounded-full border-4 border-white/10" />
-      <div
-        className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-r-amber-400 border-t-brand"
-        style={{ animationDuration: "0.9s" }}
-      />
-      <img
-        src="./icon.svg"
-        alt=""
-        className="absolute rounded-xl"
-        style={{ inset: size * 0.22, width: size * 0.56, height: size * 0.56 }}
-      />
+      <div className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-r-amber-400 border-t-brand" style={{ animationDuration: '0.9s' }} />
+      <img src="./icon.svg" alt="" className="absolute rounded-xl" style={{ inset: size * 0.22, width: size * 0.56, height: size * 0.56 }} />
     </div>
   );
 }
@@ -287,35 +232,17 @@ export function PageLoader({ label }: { label?: string }) {
   );
 }
 
-export function Spinner({ className = "h-6 w-6" }: { className?: string }) {
+export function Spinner({ className = 'h-6 w-6' }: { className?: string }) {
   // a colour passed in (text-black on the white pairing card) replaces the default one
-  return (
-    <Loader2
-      className={`animate-spin ${/\btext-/.test(className) ? "" : "text-white/70"} ${className}`}
-    />
-  );
+  return <Loader2 className={`animate-spin ${/\btext-/.test(className) ? '' : 'text-white/70'} ${className}`} />;
 }
 
-export function Chip({
-  active,
-  children,
-  onPress,
-  big,
-}: {
-  active?: boolean;
-  children: ReactNode;
-  onPress: () => void;
-  /** TV: large, bold, high contrast (read from the sofa) */ big?: boolean;
-}) {
+export function Chip({ active, children, onPress, big }: { active?: boolean; children: ReactNode; onPress: () => void; /** TV: large, bold, high contrast (read from the sofa) */ big?: boolean }) {
   return (
     <F
       onPress={onPress}
-      className={`whitespace-nowrap rounded-full ${big ? "px-6 py-2.5 text-xl font-bold" : "px-4 py-2 text-sm font-medium"} ${
-        active
-          ? "bg-white text-black"
-          : big
-            ? "bg-black/70 text-white ring-1 ring-white/30"
-            : "bg-white/10 text-white/80 hover:bg-white/20"
+      className={`whitespace-nowrap rounded-full ${big ? 'px-6 py-2.5 text-xl font-bold' : 'px-4 py-2 text-sm font-medium'} ${
+        active ? 'bg-white text-black' : big ? 'bg-black/70 text-white ring-1 ring-white/30' : 'bg-white/10 text-white/80 hover:bg-white/20'
       } [&.is-focused]:scale-105 [&.is-focused]:ring-2 [&.is-focused]:ring-white`}
     >
       {children}
@@ -323,22 +250,10 @@ export function Chip({
   );
 }
 
-export function Empty({
-  icon,
-  title,
-  sub,
-  action,
-}: {
-  icon: ReactNode;
-  title: string;
-  sub?: string;
-  action?: ReactNode;
-}) {
+export function Empty({ icon, title, sub, action }: { icon: ReactNode; title: string; sub?: string; action?: ReactNode }) {
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-6 py-24 text-center animate-fadeUp">
-      <div className="grid h-16 w-16 animate-float place-items-center rounded-2xl bg-white/5 text-white/70">
-        {icon}
-      </div>
+      <div className="grid h-16 w-16 animate-float place-items-center rounded-2xl bg-white/5 text-white/70">{icon}</div>
       <h2 className="text-xl font-semibold">{title}</h2>
       {sub && <p className="text-white/60">{sub}</p>}
       {action}
