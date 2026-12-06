@@ -20,6 +20,8 @@ interface Env {
   SALT?: string;
   /** local testing only: accept 127.0.0.1 links */
   DEV_LOOPBACK?: string;
+  /** the static catalog worker (service binding): free files, no database reads */
+  CATALOG?: Fetcher;
 }
 
 const KINDS = new Set(['h5ai', 'autoindex', 'emby', 'jellyfin', 'livetv', 'm3u', 'cms', 'flixhub', 'softin', 'portal']);
@@ -958,8 +960,68 @@ function tvPoster(name: string) {
   return new Response(svg, { headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=604800', 'Access-Control-Allow-Origin': '*' } });
 }
 
+/** a file from the static catalog worker (built every 6 h), or null */
+async function staticFile(env: Env, path: string): Promise<string | null> {
+  if (!env.CATALOG) return null;
+  try {
+    const r = await env.CATALOG.fetch('https://catalog' + path);
+    return r.ok ? await r.text() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** the static search index, kept in this isolate for 10 minutes */
+let searchIndex: { at: number; list: { id: string; type: string; name: string; poster?: string; releaseInfo?: string }[] } | null = null;
+const norm = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+async function staticSearch(env: Env, type: string, q: string, skip: number) {
+  if (!searchIndex || Date.now() - searchIndex.at > 600_000) {
+    const body = await staticFile(env, '/v1/search.json');
+    if (body) searchIndex = { at: Date.now(), list: (JSON.parse(body) as { rows: { all: NonNullable<typeof searchIndex>['list'] } }).rows.all };
+  }
+  if (!searchIndex) return null;
+  const words = norm(q).split(' ').filter(Boolean);
+  if (!words.length) return { metas: [] };
+  const hits = searchIndex.list.filter((t) => t.type === type && words.every((w) => norm(t.name).includes(w)));
+  return { metas: hits.slice(skip, skip + 100) };
+}
+
+/**
+ * Stremio addon. The busy lists (New, Trending, every genre, search) come from the free static
+ * catalog, so they cost no database reads and keep working even when the database's daily free
+ * limit is used up. Anything that still fails answers with an empty list instead of an error,
+ * so Stremio never shows "Failed to fetch".
+ */
 async function stremioOnline(req: Request, env: Env, path: string) {
-  const { asn } = cf(req);
+  const headers = { 'Cache-Control': 'public, max-age=900' };
+  const cm = /^\/catalog\/(movie|series)\/(janala-new|janala-trending)(?:\/([^/]+))?\.json$/.exec(path);
+  if (cm) {
+    const [, type, id, rawExtra] = cm;
+    const extra = parseExtra(rawExtra);
+    const skip = Math.max(0, Number(extra.skip) || 0);
+    if (extra.search) {
+      const r = await staticSearch(env, type, extra.search, skip).catch(() => null);
+      if (r) return json(r, 200, headers);
+    } else if (skip % 100 === 0 && skip < 1000) {
+      const g = extra.genre ? extra.genre.replace(/[^A-Za-z0-9]+/g, '-') : 'all';
+      const body = await staticFile(env, `/stremio/${type}/${id}/${g}/${skip}.json`);
+      if (body) return new Response(body, { headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...SEC, ...headers } });
+    }
+  }
+  try {
+    const r = await stremioDb(req, env, path);
+    if (r.status < 400) return r;
+  } catch {
+    /* database unavailable (daily limit) — answer softly below */
+  }
+  if (path === '/manifest.json') return json(stremioManifest(), 200, { 'Cache-Control': 'public, max-age=300' });
+  if (path.startsWith('/catalog/')) return json({ metas: [] }, 200, { 'Cache-Control': 'public, max-age=120' });
+  if (path.startsWith('/meta/')) return json({ meta: null }, 200, { 'Cache-Control': 'public, max-age=120' });
+  if (path.startsWith('/stream/')) return json({ streams: [] }, 200, { 'Cache-Control': 'public, max-age=120' });
+  return err(404, 'Not found');
+}
+
+function stremioManifest() {
   const man0 = manifest({
     id: 'net.janala.bdix',
     version: '1.3.0',
@@ -968,7 +1030,7 @@ async function stremioOnline(req: Request, env: Env, path: string) {
     logo: 'https://janala.janala-bd.workers.dev/icon.svg',
   });
   // streams also for IMDb ids (tt…): Janala links show up on any movie/series page in Stremio
-  const man = {
+  return {
     ...man0,
     // proves to stremio-addons.net that this addon's listing belongs to the Janala developer (public, not a secret)
     stremioAddonsConfig: {
@@ -988,6 +1050,11 @@ async function stremioOnline(req: Request, env: Env, path: string) {
       ...man0.catalogs,
     ],
   };
+}
+
+async function stremioDb(req: Request, env: Env, path: string) {
+  const { asn } = cf(req);
+  const man = stremioManifest();
   const headers = { 'Cache-Control': 'private, max-age=300' };
   if (path === '/manifest.json') {
     // the live TV catalog only appears once Janala users have shared some channels
@@ -1070,6 +1137,12 @@ export default {
     netPolicy.allowLoopback = env.DEV_LOOPBACK === '1'; // local testing only
     const url = new URL(req.url);
     const p = url.pathname.replace(/\/+$/, '') || '/';
+    // Stremio first: its lists come from the free static catalog and must keep answering even
+    // when the database is unavailable (daily free limit used up)
+    if (p.startsWith('/stremio/')) {
+      await ensureSchema(env).catch(() => {});
+      return await stremioOnline(req, env, url.pathname.slice(8)).catch(() => json({}, 200));
+    }
     try {
       await ensureSchema(env);
       if (p === '/' ) return json({ name: 'Janala directory', docs: 'https://github.com/shamim0183/janala' });
@@ -1089,7 +1162,6 @@ export default {
       if (p === '/v1/catalog' && req.method === 'POST') return await putCatalog(req, env);
       if (p === '/v1/channels' && req.method === 'POST') return await putChannels(req, env);
       if (p.startsWith('/v1/tvposter/')) return tvPoster(decodeURIComponent(p.slice(13).replace(/\.svg$/, '')));
-      if (p.startsWith('/stremio/')) return await stremioOnline(req, env, url.pathname.slice(8));
       const pm = p.match(/^\/(v1\/)?pair\/(\d{6})$/);
       if (pm && pm[1] && req.method === 'GET') return await getPair(env, pm[2]);
       if (pm && !pm[1] && req.method === 'GET') return pairPage(pm[2]);

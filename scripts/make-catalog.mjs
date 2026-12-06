@@ -85,9 +85,35 @@ const files = {
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'v1'), { recursive: true });
 for (const [name, rows] of Object.entries(files)) writeFileSync(join(out, 'v1', name), JSON.stringify({ updated, rows }));
+// Stremio catalogs as plain files: the directory worker hands these out for the New / Trending
+// lists (and each genre), so Stremio never needs a database read for them.
+//   /stremio/<type>/<janala-new|janala-trending>/<genre-slug|all>/<skip>.json
+const slug = (g) => (g ? g.replace(/[^A-Za-z0-9]+/g, '-') : 'all');
+const PAGE = 100;
+const PAGES = 10;
+let stremioFiles = 0;
+for (const type of ['movie', 'series']) {
+  const list = of(type);
+  const lists = {
+    'janala-new': { '': [...list].sort(byNew), ...Object.fromEntries(GENRES.map((g) => [g, list.filter((t) => inGenre(t, g)).sort(byNew)])) },
+    'janala-trending': { '': [...list].sort(byHot) },
+  };
+  for (const [id, byGenre] of Object.entries(lists))
+    for (const [g, sorted] of Object.entries(byGenre)) {
+      const dir = join(out, 'stremio', type, id, slug(g));
+      mkdirSync(dir, { recursive: true });
+      for (let p = 0; p < PAGES; p++) {
+        const metas = sorted.slice(p * PAGE, (p + 1) * PAGE).map(meta);
+        if (p > 0 && !metas.length) break;
+        writeFileSync(join(dir, `${p * PAGE}.json`), JSON.stringify({ metas }));
+        stremioFiles++;
+      }
+    }
+}
+
 writeFileSync(join(out, 'index.html'), '<!doctype html><meta charset="utf-8"><title>Janala catalog</title><p>Janala static catalog. See <a href="https://github.com/shamim0183/janala">github.com/shamim0183/janala</a>.');
 writeFileSync(
   join(out, '_headers'),
-  '/v1/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=600\n',
+  '/v1/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=600\n/stremio/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: public, max-age=900\n',
 );
-console.log(`catalog: ${titles.length} titles, ${channels.length} channels`);
+console.log(`catalog: ${titles.length} titles, ${channels.length} channels, ${stremioFiles} stremio pages`);

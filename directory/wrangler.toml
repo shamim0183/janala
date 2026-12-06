@@ -13,5 +13,10 @@ database_id = "69e52423-7ce9-4bfc-a6f6-6e3650cb24f5"   # npx wrangler d1 create 
 #   npx wrangler secret put ADMIN_TOKEN   (long random string, for moderation)
 #   npx wrangler secret put SALT          (long random string, for hashing IPs)
 
+# the static catalog (free files): the Stremio addon serves its lists from it, no database reads
+[[services]]
+binding = "CATALOG"
+service = "janala-catalog"
+
 [triggers]
 crons = ["17 3 * * *"]   # daily cleanup of expired rate/pair rows
