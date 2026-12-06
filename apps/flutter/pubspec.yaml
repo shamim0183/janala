@@ -27,3 +27,27 @@ flutter:
   assets:
     - assets/icon.png
     - assets/intro.mp3
+  # same type as the current app: Inter for English, Hind Siliguri for Bangla (both SIL Open Font License)
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-400.ttf
+        - asset: assets/fonts/Inter-500.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-600.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-700.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-800.ttf
+          weight: 800
+        - asset: assets/fonts/Inter-900.ttf
+          weight: 900
+    - family: HindSiliguri
+      fonts:
+        - asset: assets/fonts/HindSiliguri-400.ttf
+        - asset: assets/fonts/HindSiliguri-500.ttf
+          weight: 500
+        - asset: assets/fonts/HindSiliguri-600.ttf
+          weight: 600
+        - asset: assets/fonts/HindSiliguri-700.ttf
+          weight: 700

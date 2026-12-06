@@ -47,6 +47,8 @@ class _JanalaAppState extends State<JanalaApp> {
         theme: ThemeData(
           brightness: Brightness.dark,
           useMaterial3: true,
+          fontFamily: 'Inter',
+          fontFamilyFallback: const ['HindSiliguri'],
           scaffoldBackgroundColor: bg,
           colorScheme: const ColorScheme.dark(primary: brand, secondary: amber, surface: ink900),
           snackBarTheme: const SnackBarThemeData(backgroundColor: ink700, contentTextStyle: TextStyle(color: Colors.white)),
