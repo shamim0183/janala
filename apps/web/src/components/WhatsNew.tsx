@@ -5,6 +5,7 @@
  * keep the biggest older ones too, for people who skipped an update).
  */
 import { Send, Sparkles } from 'lucide-react';
+import { getCurrentFocusKey, ROOT_FOCUS_KEY, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useState } from 'react';
 import { backGuard, openUrl } from '../lib/native';
 import { isTV } from '../lib/platform';
@@ -45,10 +46,38 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
   }, []);
   useEffect(() => {
     if (!open) return;
+    // the remote's cursor goes onto "ঠিক আছে" even if it was in the side menu (Android TV / Samsung)
+    const before = getCurrentFocusKey();
+    const grab = () => {
+      try {
+        setFocus('NEWS_OK');
+      } catch {
+        /* not mounted yet */
+      }
+    };
+    const t1 = window.setTimeout(grab, 30);
+    const t2 = window.setTimeout(grab, 400);
     const prev = backGuard.fn;
     backGuard.fn = () => (close(), true);
     return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
       backGuard.fn = prev;
+      // closed: the cursor goes back where it was (or onto the page), never left on a vanished button
+      window.setTimeout(() => {
+        try {
+          setFocus(before && before !== 'NEWS_OK' ? before : ROOT_FOCUS_KEY);
+        } catch {
+          /* ignore */
+        }
+        // nothing focused before (or it's gone): the side menu, on the page you are on
+        if (!document.querySelector('.is-focused'))
+          try {
+            setFocus(isTV() ? 'NAV' : ROOT_FOCUS_KEY);
+          } catch {
+            /* ignore */
+          }
+      }, 30);
     };
   }, [open]);
   function close() {
@@ -63,7 +92,7 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
   const tv = isTV();
   return (
     <div className="jl-news-bg fixed inset-0 z-[95] grid place-items-center bg-black/80 p-4" onClick={close}>
-      <Zone trapVertical className="jl-news jl-modal relative max-h-[94vh] w-full max-w-3xl overflow-auto rounded-3xl bg-ink-900 shadow-2xl ring-1 ring-white/10">
+      <Zone trap className="jl-news jl-modal relative max-h-[94vh] w-full max-w-3xl overflow-auto rounded-3xl bg-ink-900 shadow-2xl ring-1 ring-white/10">
         <div onClick={(e) => e.stopPropagation()}>
           {/* brand stripe + soft glow */}
           <div className="h-1.5 w-full bg-gradient-to-r from-brand via-amber-400 to-bd-green" />
@@ -103,7 +132,7 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
                 </div>
               </div>
               <div className="flex shrink-0 flex-wrap gap-3 md:flex-col">
-                <Button autoFocus variant="danger" onPress={close} className="justify-center px-10 text-base font-bold">
+                <Button autoFocus focusKey="NEWS_OK" variant="danger" onPress={close} className="justify-center px-10 text-base font-bold">
                   ঠিক আছে
                 </Button>
                 {!tv && (
