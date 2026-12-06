@@ -82,8 +82,10 @@ export function SideNav() {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const sig = useIpSignal();
+  // coming into the menu, the remote lands on the page you are on (not whichever icon is nearest)
+  const here = ITEMS.find(({ to }) => (to === '/' ? pathname === '/' : pathname.startsWith(to)))?.to ?? '/';
   return (
-    <Zone as="nav" focusKey="NAV" trapVertical className="group/nav fixed inset-y-0 left-0 z-40 hidden w-[4.75rem] flex-col items-center gap-1 bg-gradient-to-r from-black via-black/80 to-transparent py-6 md:flex">
+    <Zone as="nav" focusKey="NAV" menu preferred={'NAV:' + here} className="group/nav fixed inset-y-0 left-0 z-40 hidden w-[4.75rem] flex-col items-center gap-1 bg-gradient-to-r from-black via-black/80 to-transparent py-6 md:flex">
       <div className="mb-6">
         <Logo small />
       </div>
@@ -92,6 +94,7 @@ export function SideNav() {
         return (
           <F
             key={to}
+            focusKey={'NAV:' + to}
             onPress={() => (clearTimeout(peek), nav(to))}
             onFocused={() => {
               clearTimeout(peek);

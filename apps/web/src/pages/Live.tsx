@@ -223,6 +223,16 @@ export function Live() {
       const back = e.keyCode === 10009 || e.keyCode === 461 || e.key === 'Escape' || e.key === 'Backspace';
       const left = e.key === 'ArrowLeft' || e.keyCode === 37;
       const right = e.key === 'ArrowRight' || e.keyCode === 39;
+      // Live TV covers the whole screen: the side menu behind it must never take the remote
+      // (it only comes back after RETURN leaves Live TV)
+      if (!back && document.querySelector('nav .is-focused')) {
+        e.preventDefault();
+        e.stopPropagation();
+        const c = curRef.current;
+        if (c) setFocus('CH:' + keyOf(c));
+        showUi();
+        return;
+      }
       if (!uiRef.current) {
         if (back) return; // let the app go back
         e.preventDefault();
@@ -260,10 +270,17 @@ export function Live() {
   const curRef = useRef(cur);
   curRef.current = cur;
   // when the bar appears, the remote starts on the channel that is playing
+  // (also once the first channel is ready: opening Live TV from the menu leaves the cursor there)
+  const curKey = cur ? keyOf(cur) : '';
+  const placed = useRef(false);
   useEffect(() => {
-    if (tv && ui && cur) setTimeout(() => setFocus('CH:' + keyOf(cur)), 0);
+    if (!tv || !cur) return;
+    if (ui || !placed.current) {
+      placed.current = true;
+      setTimeout(() => setFocus('CH:' + keyOf(cur)), 0);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ui]);
+  }, [ui, !!curKey]);
 
   if (!channels.length)
     return (
@@ -324,25 +341,26 @@ export function Live() {
               <span className="h-2.5 w-2.5 rounded-full bg-brand" /> LIVE · {cur.name}
             </div>
           )}
-          <Zone className="no-scrollbar flex gap-2 overflow-x-auto py-1">
+          <Zone className="no-scrollbar flex overflow-x-auto py-1">
             {cats.map((c) => (
-              <Chip key={c} active={c === cat} big onPress={() => setCat(c)}>
+              <Chip key={c} active={c === cat} big onPress={() => setCat(c)} className="mr-2 shrink-0">
                 {c === 'all' ? t('allChannels') : c}
               </Chip>
             ))}
           </Zone>
-          <Zone className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto py-2">
+          {/* plain margins, not flex gap: old Samsung TVs (Chrome 56) have no flex gap */}
+          <Zone className="no-scrollbar mt-3 flex overflow-x-auto py-2">
             {list.map((c) => (
               <F
                 key={c.serverId + c.id}
                 focusKey={'CH:' + keyOf(c)}
                 onPress={() => (tune(c), showUi())}
-                className={`flex w-32 shrink-0 flex-col items-center gap-1 rounded-xl p-1.5 ${cur && keyOf(cur) === keyOf(c) ? 'bg-brand/80' : 'bg-black/40'} [&.is-focused]:bg-white [&.is-focused]:text-black`}
+                className={`mr-2 flex w-32 shrink-0 flex-col items-center rounded-xl p-1.5 ${cur && keyOf(cur) === keyOf(c) ? 'bg-brand/80' : 'bg-black/40'} [&.is-focused]:bg-white [&.is-focused]:text-black`}
               >
                 <div className="flex h-16 w-full items-center justify-center overflow-hidden rounded-lg bg-white">
                   <ChannelLogo c={c} />
                 </div>
-                <span className="w-full truncate text-center text-sm font-bold">{c.name}</span>
+                <span className="mt-1 w-full truncate text-center text-sm font-bold">{c.name}</span>
               </F>
             ))}
           </Zone>

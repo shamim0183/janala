@@ -51,6 +51,20 @@ function Shell() {
   useEffect(() => {
     init();
     initUpdater();
+    // safety net: if the remote's cursor is ever lost (its button vanished with a page), the next
+    // arrow key brings it back to the side menu instead of doing nothing
+    const lost = (e: KeyboardEvent) => {
+      if (!isTV() || !/^Arrow/.test(e.key) || document.querySelector('.is-focused')) return;
+      if (!(document.activeElement as HTMLElement | null)?.closest?.('nav')) return; // first press on a page wakes the cursor as usual
+      e.preventDefault();
+      e.stopPropagation();
+      try {
+        setFocus('NAV');
+      } catch {
+        /* no menu on this screen */
+      }
+    };
+    document.addEventListener('keydown', lost, true);
     // registered once for the app's lifetime (re-registering on every page made Back jump several pages)
     return onBack(() => {
       if (backGuard.fn?.()) return; // e.g. live TV in full screen: Back only leaves full screen

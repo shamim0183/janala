@@ -153,6 +153,8 @@ export function Zone({
   as = 'div',
   trapVertical = false,
   trap = false,
+  menu = false,
+  preferred,
 }: {
   children: ReactNode;
   className?: string;
@@ -162,6 +164,10 @@ export function Zone({
   trapVertical?: boolean;
   /** keep the remote inside this zone in every direction (full-screen overlays) */
   trap?: boolean;
+  /** the side menu: ↑ ↓ ← stay inside (only → leaves it) */
+  menu?: boolean;
+  /** coming into this zone, land on this child (e.g. the menu item of the page you are on) */
+  preferred?: string;
 }) {
   const {
     ref,
@@ -170,9 +176,10 @@ export function Zone({
   } = useFocusable({
     focusKey,
     trackChildren: true,
-    saveLastFocusedChild: true,
-    isFocusBoundary: trap || trapVertical,
-    focusBoundaryDirections: trap ? undefined : trapVertical ? ['up', 'down'] : undefined,
+    saveLastFocusedChild: !preferred,
+    preferredChildFocusKey: preferred,
+    isFocusBoundary: trap || trapVertical || menu,
+    focusBoundaryDirections: trap ? undefined : menu ? ['up', 'down', 'left'] : trapVertical ? ['up', 'down'] : undefined,
   });
   const Tag = as as 'div';
   return (
@@ -252,13 +259,25 @@ export function Spinner({ className = 'h-6 w-6' }: { className?: string }) {
   return <Loader2 className={`animate-spin ${/\btext-/.test(className) ? '' : 'text-white/70'} ${className}`} />;
 }
 
-export function Chip({ active, children, onPress, big }: { active?: boolean; children: ReactNode; onPress: () => void; /** TV: large, bold, high contrast (read from the sofa) */ big?: boolean }) {
+export function Chip({
+  active,
+  children,
+  onPress,
+  big,
+  className = '',
+}: {
+  active?: boolean;
+  children: ReactNode;
+  onPress: () => void;
+  /** TV: large, bold, high contrast (read from the sofa) */ big?: boolean;
+  className?: string;
+}) {
   return (
     <F
       onPress={onPress}
       className={`whitespace-nowrap rounded-full ${big ? 'px-6 py-2.5 text-xl font-bold' : 'px-4 py-2 text-sm font-medium'} ${
         active ? 'bg-white text-black' : big ? 'bg-black/70 text-white ring-1 ring-white/30' : 'bg-white/10 text-white/80 hover:bg-white/20'
-      } [&.is-focused]:scale-105 [&.is-focused]:ring-2 [&.is-focused]:ring-white`}
+      } [&.is-focused]:scale-105 [&.is-focused]:ring-2 [&.is-focused]:ring-white ${className}`}
     >
       {children}
     </F>
