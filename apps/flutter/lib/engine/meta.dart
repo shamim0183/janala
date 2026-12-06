@@ -9,7 +9,7 @@ import 'package:http/http.dart' as http;
 import '../core/parse.dart' show fold;
 import '../core/types.dart';
 
-const cinemeta = 'https://v3-cinemeta.strem.io';
+String cinemeta = 'https://v3-cinemeta.strem.io';
 
 Future<dynamic> _json(String url) async {
   try {

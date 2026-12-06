@@ -23,8 +23,8 @@ import '../core/types.dart';
 import 'meta.dart';
 import 'store.dart';
 
-const directoryUrl = 'https://janala-directory.janala-bd.workers.dev';
-const catalogUrl = 'https://janala-catalog.janala-bd.workers.dev';
+String directoryUrl = 'https://janala-directory.janala-bd.workers.dev';
+String catalogUrl = 'https://janala-catalog.janala-bd.workers.dev';
 
 class EngineStatus {
   /// idle | checking (servers) | scanning (titles)
@@ -55,6 +55,16 @@ class Engine {
   static Timer? _rebuildT, _metaSaveT;
 
   static Future<void> init() async {
+    // web preview / automated checks only: ?dir=http://127.0.0.1:19087 points at local test servers
+    if (kIsWeb) {
+      final d = Uri.base.queryParameters['dir'];
+      if (d != null) {
+        directoryUrl = d;
+        catalogUrl = d;
+        cinemeta = d;
+        NetPolicy.allowLoopback = true;
+      }
+    }
     prefs = await SharedPreferences.getInstance();
     await Store.init();
     final sv = await Store.read('servers');
