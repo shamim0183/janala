@@ -43,9 +43,9 @@ const RESCAN_AFTER = 6 * 3600_000;
 /** TVs don't move: their servers stay the same for months, so they check fully once a day */
 const FIXED = isTV();
 const FULL_EVERY = FIXED ? 24 * 3600_000 : RESCAN_AFTER;
-/** a TV saves its servers after the first full check; it checks every server again only weekly
- *  (or right away if its saved servers stop answering, e.g. a new ISP) */
-const CHECK_EVERY = FIXED ? 7 * 24 * 3600_000 : RESCAN_AFTER;
+/** servers are saved per ISP after the first full check; on a known network every server is
+ *  checked again only weekly (a new ISP is checked right away, see startupRefresh) */
+const CHECK_EVERY = 7 * 24 * 3600_000;
 /** old, slow TV engine → lighter background work (see isOldEngine) */
 const LITE = isOldEngine();
 /** an old TV (often 2 GB RAM, much of it used by the TV itself) keeps only the newest titles of each server */
@@ -207,7 +207,11 @@ let refreshAgain = false;
 /** Probe everything, update the community stats, scan stale servers. */
 /** `checkServers: false` (a TV's daily job): skip asking for the server list and re-checking every
  *  server — only look inside the saved working servers for new titles. */
-export async function refresh(force = false, checkServers = true) {
+/**
+ * @param checkServers true = check every server; 'new' = only servers never checked on this ISP
+ *   (e.g. one somebody just added); false = no checking, only look for new titles
+ */
+export async function refresh(force = false, checkServers: boolean | 'new' = true) {
   if (refreshing) {
     refreshAgain = true;
     return;
@@ -237,7 +241,7 @@ export async function refresh(force = false, checkServers = true) {
       if (added.length) useStore.setState({ servers: [...mine, ...added] });
 
       // 2) which ones work on this ISP? (batched so weak TVs never choke or re-render per server)
-      const list = enabledServers();
+      const list = checkServers === 'new' ? enabledServers().filter((s) => s.reachable === undefined) : enabledServers();
       const results: { id: string; ok: boolean; kind?: string }[] = [];
       const probeMap = new Map<string, { reachable: boolean; latencyMs: number }>();
       const total = list.length;
@@ -272,8 +276,9 @@ export async function refresh(force = false, checkServers = true) {
       } finally {
         useStore.setState({ probing: { active: false, done, total } });
       }
-      directory.reach(results);
+      if (results.length) directory.reach(results);
       await saveServers();
+      rememberIsp();
       rebuild();
     }
 
@@ -296,7 +301,7 @@ export async function refresh(force = false, checkServers = true) {
     shareFromPhone((id) => items.get(id) ?? []);
     shareChannels();
     try {
-      if (checkServers) localStorage.setItem('janala:refreshed-at', String(Date.now()));
+      if (checkServers === true) localStorage.setItem('janala:refreshed-at', String(Date.now()));
       localStorage.setItem('janala:scanned-at', String(Date.now()));
     } catch {
       /* storage full */
@@ -382,7 +387,6 @@ export async function init() {
   // clean up websites that an older version added as "servers"
   for (const s of servers) if (s.source === 'discovered' && s.lastScan && !isLiveKind(s.kind) && !items.get(s.id)?.length) removeServer(s.id);
   rebuild();
-  daily('whoami', 24, () => directory.whoami()).then((w) => w && useStore.setState({ isp: w.isp }));
   daily('trending', 12, () => directory.trending()).then((list) => {
     trendingIds = new Set(list.map((x) => `tmdb:${x.tmdbId}`));
     scheduleRebuild(500);
@@ -391,25 +395,112 @@ export async function init() {
   // TVs: once a day look for new titles on the saved servers; a full server check only weekly
   setInterval(() => {
     const last = Number(localStorage.getItem('janala:refreshed-at') || 0);
-    refresh(false, !FIXED || Date.now() - last > CHECK_EVERY);
+    refresh(false, Date.now() - last > CHECK_EVERY ? true : 'new');
     discover();
   }, FULL_EVERY);
 }
 
-/** Phones and PCs check every server at start (they change networks). A TV checked them within
- *  the last day: it only tries its two fastest saved servers, and checks everything again only if
- *  those fail (e.g. the ISP changed) — no waiting for a full server check on every start. */
-async function startupRefresh() {
-  if (!FIXED) return refresh();
-  const last = Number(localStorage.getItem('janala:refreshed-at') || 0);
+/**
+ * Every ISP this device has been on, and which servers answer there (server id → ms, -1 = no).
+ * Home, office, a friend's house: each is checked once, then remembered — coming back to a
+ * network the app already knows needs no server check at all, and no request to Cloudflare.
+ */
+type IspProfile = { isp?: string; at: number; reach: Record<string, number> };
+const PROFILES = 'janala:isp-profiles';
+function profiles(): Record<string, IspProfile> {
+  try {
+    return JSON.parse(localStorage.getItem(PROFILES) || '{}');
+  } catch {
+    return {};
+  }
+}
+/** the network the app is on now (its ASN), once known */
+let currentAsn = Number(localStorage.getItem('janala:asn') || 0) || 0;
+function rememberIsp() {
+  if (!currentAsn) return;
+  const reach: Record<string, number> = {};
+  for (const s of useStore.getState().servers) if (s.reachable !== undefined) reach[s.id] = s.reachable ? Math.round(s.latencyMs ?? 999) : -1;
+  const all = profiles();
+  all[currentAsn] = { isp: useStore.getState().isp, at: Date.now(), reach };
+  // keep the 20 most recent networks
+  const keep = Object.entries(all)
+    .sort((a, b) => b[1].at - a[1].at)
+    .slice(0, 20);
+  try {
+    localStorage.setItem(PROFILES, JSON.stringify(Object.fromEntries(keep)));
+  } catch {
+    /* storage full */
+  }
+}
+/** switch every server to what is known about it on this network (unknown → checked later) */
+function applyProfile(p: IspProfile) {
+  useStore.setState((st) => ({
+    isp: p.isp ?? st.isp,
+    servers: st.servers.map((x) => {
+      const r = p.reach[x.id];
+      return r === undefined ? { ...x, reachable: undefined, latencyMs: undefined } : { ...x, reachable: r >= 0, latencyMs: r >= 0 ? r : undefined };
+    }),
+  }));
+}
+const urlOf = (s: ServerEntry) => (s.roots?.[0] ? new URL(encodeURI(s.roots[0]), s.url).toString() : s.url);
+/** do the two fastest working servers still answer? (no Cloudflare request) */
+async function sameNetwork(): Promise<boolean> {
   const known = useStore.getState().servers.filter((s) => s.enabled !== false && s.reachable);
-  if (!last || Date.now() - last > CHECK_EVERY || !known.length) return refresh();
+  if (!known.length) return false;
   const fastest = [...known].sort((a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9)).slice(0, 2);
-  const ok = await Promise.all(fastest.map((s) => probe(ctx(), s.roots?.[0] ? new URL(encodeURI(s.roots[0]), s.url).toString() : s.url, 4000).then((r) => r.ok)));
-  if (!ok.some(Boolean)) return refresh();
-  // saved servers answer: just look for new titles on them (if a day has passed), no server check
-  const scanned = Number(localStorage.getItem('janala:scanned-at') || 0);
-  if (Date.now() - scanned > FULL_EVERY) return refresh(false, false);
+  const ok = await Promise.all(fastest.map((s) => probe(ctx(), urlOf(s), 4000).then((r) => r.ok)));
+  return ok.some(Boolean);
+}
+
+/**
+ * Start: try the two fastest saved servers. They answer → same network as last time: no server
+ * check (only servers added since then are tried). They don't → the network changed: ask once
+ * which ISP this is. Known ISP → its saved list, no check. New ISP → check everything once and
+ * remember it.
+ */
+async function startupRefresh() {
+  const last = Number(localStorage.getItem('janala:refreshed-at') || 0);
+  if (last && (await sameNetwork())) {
+    const known = currentAsn ? profiles()[currentAsn] : undefined;
+    if (known?.isp) useStore.setState({ isp: known.isp });
+    // devices from before ISPs were remembered: learn this network's name once
+    else if (!currentAsn)
+      directory.whoami().then(
+        (w) => (noteAsn(w), rememberIsp()),
+        () => {},
+      );
+    // a weekly quiet re-check keeps the list honest (servers do come and go)
+    return refresh(false, Date.now() - last > CHECK_EVERY ? true : 'new');
+  }
+  // the network changed: until we know which one this is, nothing is saved under the old ISP
+  currentAsn = 0;
+  try {
+    localStorage.removeItem('janala:asn');
+  } catch {
+    /* no storage */
+  }
+  const w = await directory.whoami().catch(() => null);
+  noteAsn(w);
+  const p = w?.asn ? profiles()[w.asn] : undefined;
+  if (p) {
+    applyProfile(p);
+    await saveServers();
+    rebuild();
+    if (await sameNetwork()) return refresh(false, 'new');
+  }
+  // a network this device hasn't seen: check every server once (and look for more on it)
+  await refresh();
+  if (!p) discover(localStorage.getItem('janala:dev') !== '1');
+}
+function noteAsn(w: { asn: number; isp: string } | null | undefined) {
+  if (!w?.asn) return;
+  currentAsn = w.asn;
+  useStore.setState({ isp: w.isp });
+  try {
+    localStorage.setItem('janala:asn', String(w.asn));
+  } catch {
+    /* storage full */
+  }
 }
 
 /** User typed / scanned / paired a link. Returns how many servers were added. */
