@@ -1,0 +1,251 @@
+/// "What's new" (once per update, in Bangla / English) and "a new version is out" — the same
+/// system as the current Janala app: what changed, then the Telegram group to report problems.
+///
+/// To show a new list after the next update: change [kNewsId] and [_points] (newest first).
+library;
+
+import 'dart:convert';
+
+import 'package:android_intent_plus/android_intent.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' hide Title;
+import 'package:http/http.dart' as http;
+
+import '../engine/engine.dart';
+import 'app.dart';
+import 'settings.dart' show telegram;
+
+const kNewsId = 'next-0.3.0';
+
+/// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
+const kBuild = int.fromEnvironment('BUILD');
+
+/// written by CI next to the APKs on the next-beta release: {"build": 42, "version": "0.3.0"}
+const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
+const _downloadPage = 'https://github.com/shamim0183/janala/releases/tag/next-beta';
+
+List<(String, String)> get _points => const [
+      ('Brand-new Janala Next: native, much faster on phones', 'একদম নতুন জানালা Next — ফোনে আগের চেয়ে অনেক দ্রুত'),
+      ('Servers are found once and saved per internet (ISP) — no scanning every time', 'সার্ভার একবার খুঁজে আপনার ইন্টারনেটের (ISP) নামে সেভ থাকে — বারবার স্ক্যান নেই'),
+      ('Movies, series and live TV lists open instantly', 'মুভি, সিরিজ আর লাইভ টিভির তালিকা সাথে সাথে খুলে যায়'),
+      ('Built-in player plays MKV, HEVC and every sound format; or pick MX Player / VLC', 'নিজস্ব প্লেয়ারে MKV, HEVC সব চলে — চাইলে MX Player / VLC বেছে নিন'),
+      ('Watch later, Favourites and Continue watching', 'Watch later, Favourite আর যেখানে থেমেছিলেন সেখান থেকে দেখা'),
+      ('Search by name, year (e.g. 2025) or Bangla, Hindi, Korean…', 'নাম, সাল (যেমন 2025) বা Bangla, Hindi, Korean দিয়ে খুঁজুন'),
+    ];
+
+void _open(String url) {
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) AndroidIntent(action: 'action_view', data: url).launch();
+}
+
+class WhatsNew {
+  /// call once the home screen is up: the update note first (once), then a quiet check for a newer build
+  static Future<void> run(BuildContext context) async {
+    await Future<void>.delayed(const Duration(milliseconds: 1600));
+    if (!context.mounted) return;
+    if (Engine.prefs.getString('news-seen') != kNewsId) {
+      await showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: 'close',
+        barrierColor: Colors.black.withValues(alpha: 0.8),
+        transitionDuration: const Duration(milliseconds: 420),
+        pageBuilder: (_, __, ___) => const _NewsCard(),
+        transitionBuilder: (_, a, __, child) {
+          final c = CurvedAnimation(parent: a, curve: Curves.easeOutBack);
+          return FadeTransition(
+            opacity: a,
+            child: SlideTransition(position: Tween(begin: const Offset(0, 0.06), end: Offset.zero).animate(c), child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(c), child: child)),
+          );
+        },
+      );
+      Engine.prefs.setString('news-seen', kNewsId);
+    }
+    if (context.mounted) await _checkUpdate(context);
+  }
+
+  /// at most twice a day; a tiny file from GitHub, nothing from Cloudflare
+  static Future<void> _checkUpdate(BuildContext context) async {
+    if (kBuild <= 0 || kIsWeb) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - (Engine.prefs.getInt('update-checked') ?? 0) < 12 * 3600 * 1000) return;
+    try {
+      final r = await http.get(Uri.parse(_latestUrl)).timeout(const Duration(seconds: 10));
+      if (r.statusCode != 200) return;
+      Engine.prefs.setInt('update-checked', now);
+      final j = jsonDecode(r.body) as Map<String, dynamic>;
+      final latest = (j['build'] as num?)?.toInt() ?? 0;
+      if (latest <= kBuild || Engine.prefs.getInt('update-skipped') == latest) return;
+      if (!context.mounted) return;
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          backgroundColor: ink900,
+          icon: const Icon(Icons.system_update_rounded, color: brand, size: 36),
+          title: Text(t('A new version is out', 'নতুন ভার্সন এসেছে')),
+          content: Text(t('Download it and install over this one — your lists and settings stay.', 'নামিয়ে এটার উপরেই ইনস্টল করুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(t('Later', 'পরে'))),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(t('Download', 'ডাউনলোড'))),
+          ],
+        ),
+      );
+      if (go == true) {
+        _open(_downloadPage);
+      } else {
+        Engine.prefs.setInt('update-skipped', latest);
+      }
+    } catch (_) {
+      // offline / GitHub unreachable: try again next time
+    }
+  }
+}
+
+class _NewsCard extends StatefulWidget {
+  const _NewsCard();
+  @override
+  State<_NewsCard> createState() => _NewsCardState();
+}
+
+class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixin {
+  // the points appear one after another
+  late final _a = AnimationController(vsync: this, duration: Duration(milliseconds: 300 + 90 * (_points.length + 1)))..forward();
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  Widget _stagger(int i, Widget child) {
+    final n = _points.length + 1;
+    final start = (i / (n + 2)).clamp(0.0, 1.0);
+    final anim = CurvedAnimation(parent: _a, curve: Interval(start, (start + 0.35).clamp(0.0, 1.0), curve: Curves.easeOut));
+    return FadeTransition(opacity: anim, child: SlideTransition(position: Tween(begin: const Offset(-0.04, 0), end: Offset.zero).animate(anim), child: child));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.of(context).size.width;
+    return Center(
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          width: w < 640 ? w - 28 : 600,
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
+          decoration: BoxDecoration(
+            color: ink900,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+            boxShadow: [BoxShadow(color: brand.withValues(alpha: 0.25), blurRadius: 60, spreadRadius: -10)],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            // brand stripe
+            Container(height: 5, decoration: const BoxDecoration(gradient: LinearGradient(colors: [brand, amber, bdGreen]))),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [brand, amber]),
+                        boxShadow: [BoxShadow(color: brand.withValues(alpha: 0.4), blurRadius: 16)],
+                      ),
+                      child: const Icon(Icons.auto_awesome_rounded, color: Colors.white),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(t('NEW UPDATE', 'নতুন আপডেট'), style: const TextStyle(color: amber, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.6)),
+                        Text(t("What's new in Janala", 'জানালায় নতুন যা এসেছে'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+                        Text(t('Made from your feedback ❤️', 'আপনাদের মতামত থেকেই এই আপডেট ❤️'), style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                      ]),
+                    ),
+                  ]),
+                  const SizedBox(height: 14),
+                  for (var i = 0; i < _points.length; i++)
+                    _stagger(
+                      i,
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(color: i.isEven ? Colors.white.withValues(alpha: 0.035) : null, borderRadius: BorderRadius.circular(12)),
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Container(
+                            margin: const EdgeInsets.only(top: 7, right: 10),
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: const LinearGradient(colors: [brand, amber]),
+                              boxShadow: [BoxShadow(color: brand.withValues(alpha: 0.7), blurRadius: 6)],
+                            ),
+                          ),
+                          Expanded(child: Text(t(_points[i].$1, _points[i].$2), style: const TextStyle(fontSize: 14.5, height: 1.4, color: Colors.white))),
+                        ]),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  _stagger(
+                    _points.length,
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.3)),
+                        gradient: LinearGradient(colors: [const Color(0xFF0EA5E9).withValues(alpha: 0.16), const Color(0xFF0EA5E9).withValues(alpha: 0.05)]),
+                      ),
+                      child: Row(children: [
+                        Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                          child: Image.asset('assets/telegram-qr.png', width: 76, height: 76, filterQuality: FilterQuality.none),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(t('Problem? Tell us on Telegram', 'কোনো সমস্যা হলে Telegram গ্রুপে জানান'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 3),
+                            Text(t('Tap the button below, or scan the QR', 'নিচের বাটনে চাপুন, অথবা QR কোড স্ক্যান করুন'), style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                            const SizedBox(height: 2),
+                            const Text('t.me/+81JRX2cBNJFhNWM1', style: TextStyle(color: Color(0xFF38BDF8), fontWeight: FontWeight.w700, fontSize: 12.5)),
+                          ]),
+                        ),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(children: [
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: brand, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(t('OK', 'ঠিক আছে'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          _open(telegram);
+                        },
+                        icon: const Icon(Icons.send_rounded, size: 18, color: Color(0xFF38BDF8)),
+                        label: Text(t('Telegram group', 'Telegram গ্রুপ')),
+                      ),
+                    ),
+                  ]),
+                ]),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}

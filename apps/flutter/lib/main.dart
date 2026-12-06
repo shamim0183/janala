@@ -8,6 +8,7 @@ import 'ui/browse.dart';
 import 'ui/home.dart';
 import 'ui/live.dart';
 import 'ui/logo.dart';
+import 'ui/whats_new.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -81,6 +82,10 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     Engine.scanDone.addListener(_done);
+    // what's new in this update (once), then a quiet check for a newer version
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) WhatsNew.run(context);
+    });
   }
 
   @override
