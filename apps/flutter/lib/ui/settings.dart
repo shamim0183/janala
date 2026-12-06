@@ -24,7 +24,7 @@ class SettingsScreen extends StatelessWidget {
         final busy = Engine.status.value.busy;
         return Scaffold(
           backgroundColor: bg,
-          appBar: AppBar(backgroundColor: bg, surfaceTintColor: Colors.transparent, title: Text(t('Settings', 'সেটিংস'))),
+          appBar: AppBar(backgroundColor: bg, surfaceTintColor: Colors.transparent, automaticallyImplyLeading: false, title: Text(t('Settings', 'সেটিংস'))),
           body: ListView(children: [
             _Head(t('Language', 'ভাষা')),
             _Choice(options: const [('bn', 'বাংলা'), ('en', 'English')], value: AppState.lang.value, onPick: AppState.setLang),

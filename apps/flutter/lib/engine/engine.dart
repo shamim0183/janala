@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -154,6 +155,15 @@ class Engine {
         if (r.statusCode == 200) rows = (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['servers'] as List?;
       } catch (_) {}
     }
+    // Cloudflare unreachable / over its daily limit, and nothing saved yet (first install): the list
+    // built into the app (refreshed on every build), so a new phone still finds servers
+    var bundled = false;
+    if ((rows == null || rows.isEmpty) && servers.value.isEmpty) {
+      try {
+        rows = (jsonDecode(await rootBundle.loadString('assets/servers.json')) as Map)['rows'] as List?;
+        bundled = true;
+      } catch (_) {}
+    }
     if (rows == null || rows.isEmpty) return;
     final mine = {for (final sv in servers.value) sv.id: sv};
     final merged = <ServerEntry>[];
@@ -174,7 +184,8 @@ class Engine {
     // servers the user added by hand stay
     merged.addAll(mine.values.where((x) => x.source == 'user'));
     servers.value = merged;
-    await prefs.setInt('servers-at', DateTime.now().millisecondsSinceEpoch);
+    // a built-in list counts as old: the real one is fetched as soon as Cloudflare answers again
+    if (!bundled) await prefs.setInt('servers-at', DateTime.now().millisecondsSinceEpoch);
     await _saveServers();
   }
 

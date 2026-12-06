@@ -8,6 +8,7 @@ import 'ui/browse.dart';
 import 'ui/home.dart';
 import 'ui/live.dart';
 import 'ui/logo.dart';
+import 'ui/settings.dart';
 import 'ui/whats_new.dart';
 
 Future<void> main() async {
@@ -53,10 +54,14 @@ class _JanalaAppState extends State<JanalaApp> {
           scaffoldBackgroundColor: bg,
           colorScheme: const ColorScheme.dark(primary: brand, secondary: amber, surface: ink900),
           snackBarTheme: const SnackBarThemeData(backgroundColor: ink700, contentTextStyle: TextStyle(color: Colors.white)),
+          // bottom menu in Janala's colours: the chosen tab is a solid brand-red pill with a white icon
           navigationBarTheme: NavigationBarThemeData(
             backgroundColor: ink900,
-            indicatorColor: brand.withValues(alpha: 0.22),
-            labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 11.5, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500)),
+            indicatorColor: brand,
+            iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? Colors.white : Colors.white60, size: 24)),
+            labelTextStyle: WidgetStateProperty.resolveWith(
+              (s) => TextStyle(fontSize: 11, color: s.contains(WidgetState.selected) ? Colors.white : Colors.white60, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500),
+            ),
           ),
         ),
         home: AnimatedSwitcher(
@@ -76,7 +81,7 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int tab = 0;
-  final _pages = const [HomeScreen(), BrowseScreen(type: 'movie'), BrowseScreen(type: 'series'), LiveScreen(), SearchScreen()];
+  final _pages = const [HomeScreen(), BrowseScreen(type: 'movie'), BrowseScreen(type: 'series'), LiveScreen(), SearchScreen(), SettingsScreen()];
 
   @override
   void initState() {
@@ -126,6 +131,7 @@ class _ShellState extends State<Shell> {
             NavigationDestination(icon: const Icon(Icons.tv_outlined), selectedIcon: const Icon(Icons.tv_rounded), label: t('Series', 'সিরিজ')),
             NavigationDestination(icon: const Icon(Icons.live_tv_outlined), selectedIcon: const Icon(Icons.live_tv_rounded), label: t('Live TV', 'লাইভ')),
             NavigationDestination(icon: const Icon(Icons.search_rounded), selectedIcon: const Icon(Icons.search_rounded), label: t('Search', 'খুঁজুন')),
+            NavigationDestination(icon: const Icon(Icons.settings_outlined), selectedIcon: const Icon(Icons.settings_rounded), label: t('Settings', 'সেটিংস')),
           ],
         ),
       ),

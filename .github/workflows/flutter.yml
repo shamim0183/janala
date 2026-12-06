@@ -29,6 +29,10 @@ jobs:
         run: |
           flutter create --org net.janala --project-name janala_next --platforms android .
           python3 tool/patch_android.py
+      # the server list built into the app (used on a first install when Cloudflare can't answer):
+      # the latest community list; if both sources fail, the committed copy stays
+      - name: Bundle the current server list
+        run: python3 tool/bundle_servers.py
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings lib test
       # the Dart port must read BDIX servers exactly like the TypeScript app (same cases as packages/core)

@@ -22,23 +22,13 @@ if 'LEANBACK_LAUNCHER' not in s:
                r'\1\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>', s, count=1)
     man.write_text(s)
 
-# icons + TV banner from the current app
-for d in web_res.iterdir():
-    if d.name.startswith('mipmap'):
-        shutil.copytree(d, res / d.name, dirs_exist_ok=True)
+# launcher icons: made from the 1024px Janala artwork and kept in tool/res (the current app's
+# res folder only has Capacitor's placeholder — its real icons are generated at build time)
+for d in (app / 'tool/res').iterdir():
+    shutil.copytree(d, res / d.name, dirs_exist_ok=True)
+# TV banner from the current app
 (res / 'drawable').mkdir(parents=True, exist_ok=True)
 shutil.copy(web_res / 'drawable-xhdpi/banner.png', res / 'drawable/banner.png')
-bgc = web_res / 'values/ic_launcher_background.xml'
-if bgc.exists():
-    (res / 'values').mkdir(parents=True, exist_ok=True)
-    shutil.copy(bgc, res / 'values/ic_launcher_background.xml')
-
-# drawables the adaptive icon points at (foreground layers)
-for x in (web_res / 'mipmap-anydpi-v26').glob('*.xml'):
-    for ref in re.findall(r'@drawable/([\w_]+)', x.read_text()):
-        for src in web_res.glob(f'drawable*/{ref}.*'):
-            (res / src.parent.name).mkdir(parents=True, exist_ok=True)
-            shutil.copy(src, res / src.parent.name / src.name)
 
 (app / 'test/widget_test.dart').unlink(missing_ok=True)   # flutter create's sample test (ours stay)
 print(man.read_text())

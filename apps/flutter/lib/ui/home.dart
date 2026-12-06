@@ -9,7 +9,6 @@ import '../core/catalog.dart';
 import '../engine/engine.dart';
 import 'app.dart';
 import 'browse.dart';
-import 'settings.dart';
 import 'widgets.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -40,13 +39,6 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(width: 10),
                 const Text('জানালা', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22)),
               ]),
-              actions: [
-                IconButton(
-                  tooltip: t('Settings', 'সেটিংস'),
-                  icon: const Icon(Icons.settings_outlined),
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
-                ),
-              ],
             ),
             const SliverToBoxAdapter(child: StatusStrip()),
             if (cat.isEmpty)
