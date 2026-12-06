@@ -204,3 +204,15 @@ html.avplay-on .avplay-host * {
 .jl-done-p { stroke-dasharray: 36; stroke-dashoffset: 36; animation: jlDraw 0.3s ease-out 0.6s forwards; }
 @keyframes jlDoneIn { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 @keyframes jlDraw { to { stroke-dashoffset: 0; } }
+
+/* "what's new" card: dims in, card rises with a little spring, points appear one by one */
+.jl-news-bg { animation: jlNewsBg 0.3s ease-out both; }
+.jl-news { animation: jlNewsIn 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+.jl-news-li { animation: jlNewsLi 0.4s ease-out both; }
+.jl-news-icon { animation: jlNewsGlow 2.4s ease-in-out infinite; }
+@keyframes jlNewsBg { from { opacity: 0; } to { opacity: 1; } }
+@keyframes jlNewsIn { from { opacity: 0; transform: translateY(36px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes jlNewsLi { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+@keyframes jlNewsGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(229, 9, 20, 0.45); } 50% { box-shadow: 0 0 0 10px rgba(229, 9, 20, 0); } }
+/* old TVs: no blur, the card just appears */
+html.lite .jl-news-bg .blur-3xl { display: none; }

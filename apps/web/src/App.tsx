@@ -3,6 +3,7 @@ import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-route
 import { Splash } from './components/AnimatedLogo';
 import { BottomNav, SideNav } from './components/Nav';
 import { ScanDone } from './components/ScanDone';
+import { WhatsNew } from './components/WhatsNew';
 import { PageLoader } from './components/ui';
 import { init } from './lib/engine';
 import { initUpdater } from './lib/updater';
@@ -98,6 +99,7 @@ function Shell() {
       {splashEl}
       {!fullscreen && <SideNav />}
       {!fullscreen && <ScanDone />}
+      <WhatsNew hidden={fullscreen} />
       <main className={fullscreen ? '' : 'pb-20 md:pb-0 md:pl-[4.75rem]'}>
         <Suspense
           fallback={<PageLoader />}

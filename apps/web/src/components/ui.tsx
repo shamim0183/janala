@@ -98,6 +98,9 @@ export function F({
   });
   useEffect(() => {
     // the remote is browsing the side menu (pages open as you move over it): don't pull it away
+    // …and not out of an open pop-up (e.g. "what's new") when the page behind it finishes loading
+    const modal = document.querySelector('.jl-modal');
+    if (modal && !modal.contains(ref.current)) return;
     if (autoFocus && !(document.activeElement as HTMLElement | null)?.closest?.('nav')) focusSelf();
   }, [autoFocus, focusSelf]);
   // a button that was greyed out (e.g. Play while the files load) and already had the remote's
