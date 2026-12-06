@@ -15,7 +15,6 @@ export function ScanDone() {
     return () => clearTimeout(id);
   }, [done]);
   if (!show || !done) return null;
-  const n = (x: number) => x.toLocaleString(bn ? 'bn-BD' : 'en-US');
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-8 z-[70] flex justify-center px-4">
       <div className="jl-done flex items-center gap-4 rounded-2xl bg-ink-900/95 px-6 py-4 shadow-2xl ring-1 ring-white/10">
@@ -24,10 +23,8 @@ export function ScanDone() {
           <path className="jl-done-p" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" d="M15 27l7 7 15-16" />
         </svg>
         <div>
-          <div className="text-lg font-bold">{bn ? 'সার্ভার স্ক্যান শেষ' : 'Server scan complete'}</div>
-          <div className="text-sm text-white/60">
-            {bn ? `${n(done.servers)}টা সার্ভার · ${n(done.titles)}টা টাইটেল তৈরি` : `${n(done.servers)} servers · ${n(done.titles)} titles ready`}
-          </div>
+          <div className="text-lg font-bold">{bn ? 'স্ক্যান শেষ' : 'Scan complete'}</div>
+          <div className="text-sm text-white/60">{bn ? 'নতুন মুভি আর সিরিজ দেখার জন্য তৈরি' : 'New movies & series are ready to watch'}</div>
         </div>
       </div>
     </div>
