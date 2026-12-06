@@ -74,13 +74,22 @@ function lev(a: string, b: string, max: number): number {
 interface Prepared {
   n: string;
   sk: string;
+  mn?: string;
+  msk?: string;
 }
 // each title is normalised once, not on every keystroke
 const cache = new WeakMap<Title, Prepared>();
 function prep(t: Title): Prepared {
   let c = cache.get(t);
   if (!c) {
-    c = { n: norm(t.title), sk: skeleton(t.title) };
+    const n = norm(t.title);
+    const mn = t.meta?.title ? norm(t.meta.title) : '';
+    c = {
+      n,
+      sk: skeleton(t.title),
+      mn: mn && mn !== n ? mn : undefined,
+      msk: mn && mn !== n ? skeleton(t.meta!.title!) : undefined,
+    };
     cache.set(t, c);
   }
   return c;
@@ -100,9 +109,9 @@ function prepareQuery(raw: string): Query | null {
   return { q, year: year ? +year : undefined, words: q.split(' ').filter((w) => w.length > 1), sk: skeleton(q) };
 }
 
-function scorePrepared(Q: Query, t: Title): number {
-  const { n: nt, sk: st } = prep(t);
+function scoreText(Q: Query, nt: string, st: string): number {
   const { q } = Q;
+  if (!q) return 0;
   let s = 0;
   if (nt === q) s = 100;
   else if (nt.startsWith(q)) s = 80;
@@ -126,6 +135,15 @@ function scorePrepared(Q: Query, t: Title): number {
       if (d <= 2) s = Math.max(s, 45 - d * 5);
     }
   }
+  return s;
+}
+
+function scorePrepared(Q: Query, t: Title): number {
+  const { n: nt, sk: st, mn, msk } = prep(t);
+  // year-only search (e.g. "2026") matches titles from that year
+  if (!Q.q && Q.year) return t.year === Q.year ? 60 + Math.min(5, t.sources.length) : 0;
+  let s = scoreText(Q, nt, st);
+  if (mn && msk) s = Math.max(s, scoreText(Q, mn, msk));
   if (s && Q.year && t.year === Q.year) s += 15;
   if (s) s += Math.min(5, t.sources.length);
   return s;

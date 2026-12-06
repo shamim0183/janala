@@ -17,12 +17,24 @@ interface State {
   scan: { active: boolean; server?: string; items: number };
   /** a scan run just finished (shows the "scan complete" card) */
   scanDone?: { at: number; servers: number; titles: number };
+  probing?: { active: boolean; done: number; total: number };
   isp?: string;
   discovery?: { active: boolean; done: number; total: number; found: number };
   nativeUpdate?: { url: string; kind: 'android' | 'pc' };
   uiUpdateReady?: boolean;
   progress: Record<string, Progress>;
+  /** O(1) lookup by title key (avoids scanning Object.entries in every TitleCard) */
+  progressByTitle: Record<string, Progress>;
   toast?: { text: string; kind?: 'ok' | 'err'; id: number };
+}
+
+export function indexProgress(progress: Record<string, Progress>): Record<string, Progress> {
+  const byTitle: Record<string, Progress> = {};
+  for (const [k, v] of Object.entries(progress)) {
+    const tk = k.split('|')[0];
+    if (!byTitle[tk] || v.at > byTitle[tk].at) byTitle[tk] = v;
+  }
+  return byTitle;
 }
 
 export const useStore = create<State>(() => ({
@@ -33,6 +45,7 @@ export const useStore = create<State>(() => ({
   channels: [],
   scan: { active: false, items: 0 },
   progress: {},
+  progressByTitle: {},
 }));
 
 export function toast(text: string, kind: 'ok' | 'err' = 'ok') {

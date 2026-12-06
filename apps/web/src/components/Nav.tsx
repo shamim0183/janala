@@ -33,11 +33,55 @@ export function Logo({ small }: { small?: boolean }) {
 let peek: ReturnType<typeof setTimeout> | undefined;
 const OPEN_ON_FOCUS = (to: string) => to !== '/live';
 
+function useIpSignal() {
+  const scan = useStore((s) => s.scan);
+  const probing = useStore((s) => s.probing);
+  const discovery = useStore((s) => s.discovery);
+  const onlineCount = useStore((s) => s.servers.filter((x) => x.enabled !== false && x.reachable).length);
+
+  if (discovery?.active) {
+    const pct = discovery.total ? `${discovery.done}/${discovery.total}` : '';
+    return {
+      busy: true,
+      tag: 'IP',
+      counter: pct,
+      tooltip: `${t('discovering')}${pct ? ` (${pct})` : ''}`,
+      onlineCount,
+    };
+  }
+  if (probing?.active) {
+    const pct = probing.total ? `${probing.done}/${probing.total}` : '';
+    return {
+      busy: true,
+      tag: 'IP',
+      counter: pct,
+      tooltip: `${t('checkingIps')}${pct ? ` (${pct})` : ''}`,
+      onlineCount,
+    };
+  }
+  if (scan.active) {
+    return {
+      busy: true,
+      tag: 'SCAN',
+      counter: scan.items ? String(scan.items) : '…',
+      tooltip: `${t('scanning')}${scan.server ? `: ${scan.server}` : ''}${scan.items ? ` (${scan.items})` : ''}`,
+      onlineCount,
+    };
+  }
+  return {
+    busy: false,
+    tag: 'OK',
+    counter: onlineCount ? String(onlineCount) : '',
+    tooltip: onlineCount ? `${onlineCount} ${t('serversOnline')}` : '',
+    onlineCount,
+  };
+}
+
 export function SideNav() {
   useLang();
   const nav = useNavigate();
   const { pathname } = useLocation();
-  const scan = useStore((s) => s.scan);
+  const sig = useIpSignal();
   return (
     <Zone as="nav" focusKey="NAV" trapVertical className="group/nav fixed inset-y-0 left-0 z-40 hidden w-[4.75rem] flex-col items-center gap-1 bg-gradient-to-r from-black via-black/80 to-transparent py-6 md:flex">
       <div className="mb-6">
@@ -64,11 +108,15 @@ export function SideNav() {
           </F>
         );
       })}
-      {/* scanning: a small turning green ring with the count, at the bottom of the menu */}
-      {scan.active && (
-        <div className="relative mt-auto grid h-10 w-10 place-items-center" title={`${t('scanning')}: ${scan.server}`}>
-          <span className="absolute h-10 w-10 animate-spin rounded-full border-[3px] border-bd-green/20 border-t-bd-green" style={{ animationDuration: '1.1s' }} />
-          <span className="text-[0.625rem] font-bold text-bd-green">{scan.items > 999 ? '1k+' : scan.items || ''}</span>
+      {/* busy signal: one small turning green ring at the bottom of the menu, with what it is doing
+          underneath (IP 12/40 while checking servers, the title count while scanning) */}
+      {sig.busy && (
+        <div className="relative mt-auto flex flex-col items-center gap-1" title={sig.tooltip}>
+          <div className="relative grid h-10 w-10 place-items-center">
+            <span className="absolute h-10 w-10 animate-spin rounded-full border-[3px] border-bd-green/20 border-t-bd-green" style={{ animationDuration: '1.1s' }} />
+            <span className="text-[0.5625rem] font-bold text-bd-green">{sig.tag}</span>
+          </div>
+          {sig.counter && <span className="max-w-[4.5rem] truncate text-[0.5625rem] font-semibold leading-none text-bd-green/90">{sig.counter}</span>}
         </div>
       )}
     </Zone>
@@ -79,18 +127,38 @@ export function BottomNav() {
   useLang();
   const nav = useNavigate();
   const { pathname } = useLocation();
+  const sig = useIpSignal();
   const items = ITEMS; // all 7, Settings included, so it's one tap away on phones
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-white/5 bg-ink-950/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
-      {items.map(({ to, icon: Icon, label }) => {
-        const active = to === '/' ? pathname === '/' : pathname.startsWith(to);
-        return (
-          <button key={to} onClick={() => nav(to)} className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-[0.625rem] ${active ? 'text-white' : 'text-white/45'}`}>
-            <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 1.8} />
-            <span className="w-full truncate text-center">{t(label)}</span>
-          </button>
-        );
-      })}
-    </nav>
+    <>
+      {sig.busy && (
+        <button
+          type="button"
+          onClick={() => nav('/servers')}
+          className="fixed bottom-[4.1rem] right-3 z-40 flex items-center gap-2 rounded-full border border-emerald-400/35 bg-ink-950/95 px-3 py-1.5 text-[0.6875rem] font-semibold text-emerald-300 shadow-lg md:hidden"
+        >
+          <span className="relative flex h-2 w-2 items-center justify-center">
+            <span className="ip-signal-ring absolute inset-0 rounded-full bg-emerald-400" />
+            <span className="ip-signal-dot relative h-2 w-2 rounded-full bg-emerald-400" />
+          </span>
+          <span>{sig.tooltip}</span>
+        </button>
+      )}
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-white/5 bg-ink-950/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+        {items.map(({ to, icon: Icon, label }) => {
+          const active = to === '/' ? pathname === '/' : pathname.startsWith(to);
+          const showDot = to === '/settings' && (sig.busy || sig.onlineCount > 0);
+          return (
+            <button key={to} onClick={() => nav(to)} className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-[0.625rem] ${active ? 'text-white' : 'text-white/45'}`}>
+              <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 1.8} />
+              <span className="flex items-center justify-center gap-1 truncate text-center">
+                {showDot && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${sig.busy ? 'ip-signal-dot bg-emerald-400' : 'bg-emerald-500/80'}`} />}
+                <span className="truncate">{t(label)}</span>
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+    </>
   );
 }
