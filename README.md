@@ -14,7 +14,10 @@ Movies, series, anime and live TV from *all* the servers your ISP can reach, in 
 ![Platforms](https://img.shields.io/badge/Android%20%7C%20Android%20TV%20%7C%20Samsung%20%7C%20LG%20%7C%20Windows%20%7C%20Web-e50914)
 [![Stars](https://img.shields.io/github/stars/shamim0183/janala?style=social)](https://github.com/shamim0183/janala/stargazers)
 
-### [⬇️ Download](https://github.com/shamim0183/janala/releases/latest) · [📖 বাংলা গাইড](docs/INSTALL.md) · [🐞 Report a server](https://github.com/shamim0183/janala/issues/new?template=server.md)
+<a href="https://janala.janala-bd.workers.dev"><img src="https://img.shields.io/badge/🌐_Website-janala.janala--bd.workers.dev-e50914?style=for-the-badge" alt="Janala website" /></a>
+<a href="https://t.me/+81JRX2cBNJFhNWM1"><img src="https://img.shields.io/badge/Telegram-Join_the_group-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram group" /></a>
+
+### [🌐 Website](https://janala.janala-bd.workers.dev) · [⬇️ Download](https://github.com/shamim0183/janala/releases/latest) · [📖 বাংলা গাইড](docs/INSTALL.md) · [🐞 Report a server](https://github.com/shamim0183/janala/issues/new?template=server.md)
 
 <img src="docs/screenshots/desktop-home.png" width="860" alt="Janala on a laptop" />
 
