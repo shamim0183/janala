@@ -134,7 +134,11 @@ class _TitlePageState extends State<TitlePage> {
                         const SizedBox(height: 6),
                         Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                           if (s.year != null) Text(bnNum(s.year!), style: const TextStyle(color: Colors.white70)),
-                          if (m?.rating != null) Text('★ ${m!.rating}', style: const TextStyle(color: amber, fontWeight: FontWeight.w700)),
+                          if (m?.rating != null)
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              const Icon(Icons.star_rounded, size: 17, color: amber),
+                              Text(' ${m!.rating}', style: const TextStyle(color: amber, fontWeight: FontWeight.w700)),
+                            ]),
                           if (m?.runtime != null) Text(m!.runtime!, style: const TextStyle(color: Colors.white70)),
                           if (qualityLabel(s) != null) Tag(qualityLabel(s)!),
                           Text(s.type == 'series' ? t('Series', 'সিরিজ') : t('Movie', 'মুভি'), style: const TextStyle(color: Colors.white54)),
@@ -193,6 +197,7 @@ class _TitlePageState extends State<TitlePage> {
                           selected: se == season,
                           onSelected: (_) => setState(() => season = se),
                           selectedColor: brand,
+                          labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
                           backgroundColor: ink700,
                           side: BorderSide.none,
                           showCheckmark: false,

@@ -103,7 +103,14 @@ class Engine {
   }
 
   static Title? byKey(String key) => catalog.value.where((t) => t.key == key).firstOrNull;
-  static List<Title> find(String q) => s.search(catalog.value, q);
+  /// title search; a category word ("Bangla", "হিন্দি", "Anime") shows that whole category
+  static List<Title> find(String q) {
+    final w = q.trim().toLowerCase();
+    for (final (id, en, bn) in browseCats) {
+      if (id != 'all' && (w == en.toLowerCase() || w == bn || w == id.toLowerCase())) return byCategory(catalog.value, id);
+    }
+    return s.search(catalog.value, q);
+  }
   static ServerEntry? server(String id) => servers.value.where((x) => x.id == id).firstOrNull;
 
   // ── start-up ──────────────────────────────────────────────────────────────

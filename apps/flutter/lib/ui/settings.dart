@@ -91,6 +91,7 @@ class _Choice extends StatelessWidget {
               selected: value == id,
               onSelected: (_) => onPick(id),
               selectedColor: brand,
+              labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
               backgroundColor: ink700,
               side: BorderSide.none,
               showCheckmark: false,

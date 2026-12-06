@@ -127,10 +127,14 @@ class _Hero extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, height: 1.1)),
               const SizedBox(height: 6),
-              Text(
-                [if (title.year != null) '${title.year}', if (m?.rating != null) '★ ${m!.rating}', if (m?.genres.isNotEmpty ?? false) m!.genres.take(2).join(' · ')].join('   '),
-                style: const TextStyle(color: Colors.white70, fontSize: 13),
-              ),
+              Row(children: [
+                if (title.year != null) Text('${title.year}   ', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                if (m?.rating != null) ...[
+                  const Icon(Icons.star_rounded, size: 16, color: amber),
+                  Text(' ${m!.rating}   ', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                ],
+                if (m?.genres.isNotEmpty ?? false) Flexible(child: Text(m!.genres.take(2).join(' · '), overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 13))),
+              ]),
               const SizedBox(height: 10),
               Row(children: [
                 FilledButton.icon(
