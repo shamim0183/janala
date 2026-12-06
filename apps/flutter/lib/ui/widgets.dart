@@ -1,0 +1,302 @@
+/// Pieces every screen uses: poster cards, rows, the loader ring, the scan status strip.
+library;
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart' hide Title;
+
+import '../core/catalog.dart';
+import '../engine/engine.dart';
+import 'app.dart';
+import 'title_page.dart';
+
+/// Turning brand ring with the logo in the middle (same as the current app).
+class LoaderRing extends StatefulWidget {
+  const LoaderRing({super.key, this.size = 72});
+  final double size;
+  @override
+  State<LoaderRing> createState() => _LoaderRingState();
+}
+
+class _LoaderRingState extends State<LoaderRing> with SingleTickerProviderStateMixin {
+  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.size;
+    return SizedBox(
+      width: s,
+      height: s,
+      child: Stack(alignment: Alignment.center, children: [
+        Container(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white10, width: 4))),
+        RotationTransition(
+          turns: c,
+          child: CustomPaint(size: Size.square(s), painter: _Arc()),
+        ),
+        ClipRRect(borderRadius: BorderRadius.circular(s * 0.14), child: Image.asset('assets/icon.png', width: s * 0.5, height: s * 0.5)),
+      ]),
+    );
+  }
+}
+
+class _Arc extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Rect.fromLTWH(2, 2, size.width - 4, size.height - 4);
+    canvas.drawArc(
+      r,
+      -1.57,
+      1.9,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.round
+        ..shader = const SweepGradient(colors: [brand, amber]).createShader(r),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_) => false;
+}
+
+/// "4K / FHD / HD / SD / CAM"
+String? qualityLabel(Title t) {
+  if (t.tags.contains('CAM') && t.sources.every((s) => s.tags.contains('CAM'))) return 'CAM';
+  return switch (t.quality) { '2160p' => '4K', '1080p' => 'FHD', '720p' => 'HD', null => null, _ => 'SD' };
+}
+
+/// A poster that tries the next guess when one doesn't load (DhakaFlix a_AL_.jpg, poster.jpg …).
+class Poster extends StatefulWidget {
+  const Poster({super.key, required this.title, this.fit = BoxFit.cover});
+  final Title title;
+  final BoxFit fit;
+  @override
+  State<Poster> createState() => _PosterState();
+}
+
+class _PosterState extends State<Poster> {
+  int i = 0;
+  List<String> get urls => [if (widget.title.poster != null) widget.title.poster!, ...widget.title.posterCandidates];
+
+  @override
+  Widget build(BuildContext context) {
+    final l = urls;
+    if (i >= l.length) return _Placeholder(widget.title);
+    return CachedNetworkImage(
+      key: ValueKey(l[i]),
+      imageUrl: l[i],
+      fit: widget.fit,
+      fadeInDuration: const Duration(milliseconds: 200),
+      memCacheWidth: 360,
+      placeholder: (_, __) => Container(color: ink800),
+      errorWidget: (_, __, ___) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() => i++);
+        });
+        return Container(color: ink800);
+      },
+    );
+  }
+}
+
+class _Placeholder extends StatelessWidget {
+  const _Placeholder(this.tt);
+  final Title tt;
+  @override
+  Widget build(BuildContext context) {
+    final hue = (tt.key.hashCode % 360).abs().toDouble();
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [HSLColor.fromAHSL(1, hue, .45, .28).toColor(), HSLColor.fromAHSL(1, (hue + 40) % 360, .5, .12).toColor()]),
+      ),
+      padding: const EdgeInsets.all(10),
+      alignment: Alignment.bottomLeft,
+      child: Text(tt.name, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, height: 1.15)),
+    );
+  }
+}
+
+class Tag extends StatelessWidget {
+  const Tag(this.text, {super.key, this.color});
+  final String text;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+        decoration: BoxDecoration(color: color ?? Colors.black.withValues(alpha: 0.72), borderRadius: BorderRadius.circular(5)),
+        child: Text(text, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.3)),
+      );
+}
+
+void openTitle(BuildContext context, Title t) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TitlePage(titleKey: t.key, initial: t)));
+
+/// A poster card: tap opens the title.
+class TitleCard extends StatelessWidget {
+  const TitleCard(this.title, {super.key, this.width = 118, this.showProgress = false});
+  final Title title;
+  final double width;
+  final bool showProgress;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = title;
+    Engine.wantMeta(tt);
+    final q = qualityLabel(tt);
+    final isNew = tt.addedAt != null && DateTime.now().millisecondsSinceEpoch - tt.addedAt! < 7 * 86400000;
+    final frac = showProgress ? Progress.fraction(tt.key) : null;
+    return SizedBox(
+      width: width,
+      child: GestureDetector(
+        onTap: () => openTitle(context, tt),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          AspectRatio(
+            aspectRatio: 2 / 3,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Stack(fit: StackFit.expand, children: [
+                Poster(title: tt),
+                Positioned(
+                  top: 5,
+                  left: 5,
+                  right: 5,
+                  child: Row(children: [
+                    if (isNew) Tag(t('NEW', 'নতুন'), color: brand),
+                    const Spacer(),
+                    if (q != null) Tag(q, color: q == 'CAM' ? const Color(0xFFB45309) : null),
+                  ]),
+                ),
+                if (frac != null)
+                  Positioned(left: 0, right: 0, bottom: 0, child: LinearProgressIndicator(value: frac, minHeight: 3, color: brand, backgroundColor: Colors.black54)),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// A titled horizontal row of cards.
+class ShelfView extends StatelessWidget {
+  const ShelfView({super.key, required this.shelf, this.onAll});
+  final Shelf shelf;
+  final VoidCallback? onAll;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(children: [
+            Expanded(child: Text(t(shelf.title, shelf.titleBn), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+            if (onAll != null)
+              GestureDetector(
+                onTap: onAll,
+                child: Row(children: [
+                  Text(t('See all', 'সব দেখুন'), style: const TextStyle(fontSize: 13, color: Colors.white60)),
+                  const Icon(Icons.chevron_right, size: 18, color: Colors.white60),
+                ]),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 118 * 1.5,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: shelf.items.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (_, i) => TitleCard(shelf.items[i], showProgress: shelf.id == 'continue'),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// "Checking servers 12/40" / "Looking for new movies…" — a slim strip under the top bar.
+class StatusStrip extends StatelessWidget {
+  const StatusStrip({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<EngineStatus>(
+      valueListenable: Engine.status,
+      builder: (_, s, __) {
+        if (!s.busy) return const SizedBox.shrink();
+        final text = s.phase == 'checking'
+            ? t('Checking servers on your internet  ${s.done}/${s.total}', 'আপনার ইন্টারনেটে সার্ভার চেক হচ্ছে  ${bnNum(s.done)}/${bnNum(s.total)}')
+            : t('Looking for new movies & series…  ${s.titles}', 'নতুন মুভি-সিরিজ খোঁজা হচ্ছে…  ${bnNum(s.titles)}');
+        return Container(
+          margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(color: bdGreen.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12), border: Border.all(color: bdGreen.withValues(alpha: 0.3))),
+          child: Row(children: [
+            const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2.4, color: bdGreen)),
+            const SizedBox(width: 10),
+            Expanded(child: Text(text, style: const TextStyle(fontSize: 13, color: Color(0xFFBBF7D0), fontWeight: FontWeight.w600))),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+/// A grid of posters (Movies / Series / Search / See all).
+class PosterGrid extends StatelessWidget {
+  const PosterGrid({super.key, required this.items, this.controller, this.header});
+  final List<Title> items;
+  final ScrollController? controller;
+  final Widget? header;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(controller: controller, slivers: [
+      if (header != null) SliverToBoxAdapter(child: header),
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+        sliver: SliverGrid(
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 130, childAspectRatio: 2 / 3, crossAxisSpacing: 10, mainAxisSpacing: 12),
+          delegate: SliverChildBuilderDelegate((_, i) => TitleCard(items[i], width: double.infinity), childCount: items.length),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Shown when the phone hasn't found any working server yet.
+class EmptyHint extends StatelessWidget {
+  const EmptyHint({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<EngineStatus>(
+      valueListenable: Engine.status,
+      builder: (_, s, __) => Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (s.busy) const LoaderRing() else const Icon(Icons.wifi_find_rounded, size: 56, color: Colors.white38),
+          const SizedBox(height: 18),
+          Text(
+            s.busy
+                ? t('Finding the movie servers your internet can open…', 'আপনার ইন্টারনেটে কোন মুভি সার্ভার চলে, খোঁজা হচ্ছে…')
+                : t('No movie server answered on this internet. Janala works on BDIX internet (most home broadband in Bangladesh).',
+                    'এই ইন্টারনেটে কোনো মুভি সার্ভার পাওয়া যায়নি। জানালা BDIX ইন্টারনেটে চলে (বাংলাদেশের বেশিরভাগ বাসার ব্রডব্যান্ড)।'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, height: 1.5),
+          ),
+          if (!s.busy) ...[
+            const SizedBox(height: 16),
+            FilledButton.icon(onPressed: () => Engine.start(force: true), icon: const Icon(Icons.refresh), label: Text(t('Check again', 'আবার চেক করুন'))),
+          ],
+        ]),
+      ),
+    );
+  }
+}

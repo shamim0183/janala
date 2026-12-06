@@ -1,0 +1,215 @@
+/// Movies / Series pages: category chips, year chips, a poster grid (newest first). Also "See all".
+library;
+
+import 'package:flutter/material.dart' hide Title;
+
+import '../core/catalog.dart';
+import '../engine/engine.dart';
+import 'app.dart';
+import 'widgets.dart';
+
+class BrowseScreen extends StatefulWidget {
+  const BrowseScreen({super.key, required this.type});
+  final String type; // movie | series
+  @override
+  State<BrowseScreen> createState() => _BrowseScreenState();
+}
+
+class _BrowseScreenState extends State<BrowseScreen> {
+  String cat = 'all';
+  int? year;
+  bool older = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([Engine.catalog, AppState.lang]),
+      builder: (context, _) {
+        final all = Engine.catalog.value.where((x) => x.type == widget.type).toList();
+        // years that actually have titles, newest first (top 20, then "Older")
+        final counts = <int, int>{};
+        for (final x in all) {
+          if (x.year != null) counts[x.year!] = (counts[x.year!] ?? 0) + 1;
+        }
+        final years = counts.keys.toList()..sort((a, b) => b.compareTo(a));
+        final shown = years.take(20).toList();
+        final items = byCategory(all, cat, year: year, older: older);
+        final heading = widget.type == 'series' ? t('TV & Web Series', 'টিভি ও ওয়েব সিরিজ') : t('Movies', 'মুভি');
+        return Scaffold(
+          backgroundColor: bg,
+          body: SafeArea(
+            bottom: false,
+            child: all.isEmpty
+                ? Column(children: [_Head(heading, 0), const StatusStrip(), const Expanded(child: Center(child: EmptyHint()))])
+                : PosterGrid(
+                    items: items,
+                    header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      _Head(heading, items.length),
+                      const StatusStrip(),
+                      _Chips(
+                        options: [for (final (id, en, bn) in browseCats) (id, t(en, bn))],
+                        selected: cat,
+                        onPick: (v) => setState(() => cat = v),
+                      ),
+                      _Chips(
+                        options: [('any', t('Any year', 'যেকোনো সাল')), for (final y in shown) ('$y', bnNum(y)), if (years.length > 20) ('older', t('Older', 'পুরনো'))],
+                        selected: older ? 'older' : (year == null ? 'any' : '$year'),
+                        onPick: (v) => setState(() {
+                          older = v == 'older';
+                          year = v == 'any' ? null : (older ? shown.last : int.parse(v));
+                        }),
+                      ),
+                      if (items.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(32),
+                          child: Center(child: Text(t('Nothing here yet', 'এখানে এখনো কিছু নেই'), style: const TextStyle(color: Colors.white54))),
+                        ),
+                    ]),
+                  ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Head extends StatelessWidget {
+  const _Head(this.text, this.count);
+  final String text;
+  final int count;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(text, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+          if (count > 0) Text(t('${bnNum(count)} titles · newest first', '${bnNum(count)}টি · নতুনগুলো আগে'), style: const TextStyle(color: Colors.white54, fontSize: 13)),
+        ]),
+      );
+}
+
+class _Chips extends StatelessWidget {
+  const _Chips({required this.options, required this.selected, required this.onPick});
+  final List<(String, String)> options;
+  final String selected;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 46,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        itemCount: options.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final (id, label) = options[i];
+          final on = id == selected;
+          return GestureDetector(
+            onTap: () => onPick(id),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: on ? Colors.white : ink700, borderRadius: BorderRadius.circular(20)),
+              child: Text(label, style: TextStyle(color: on ? Colors.black : Colors.white, fontWeight: FontWeight.w600, fontSize: 13.5)),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// "See all" from a Home row
+class SeeAll extends StatelessWidget {
+  const SeeAll({super.key, required this.title, required this.category, this.type});
+  final String title, category;
+  final String? type;
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: AppBar(backgroundColor: bg, surfaceTintColor: Colors.transparent, title: Text(title)),
+      body: ListenableBuilder(
+        listenable: Engine.catalog,
+        builder: (_, __) => PosterGrid(items: byCategory(Engine.catalog.value, category, type: type)),
+      ),
+    );
+  }
+}
+
+/// Search: type (or speak) in Bangla or English; a year alone works too ("2025").
+class SearchScreen extends StatefulWidget {
+  const SearchScreen({super.key});
+  @override
+  State<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends State<SearchScreen> {
+  final ctrl = TextEditingController();
+  String q = '';
+
+  @override
+  void dispose() {
+    ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: bg,
+      body: SafeArea(
+        bottom: false,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            child: TextField(
+              controller: ctrl,
+              autofocus: false,
+              textInputAction: TextInputAction.search,
+              onChanged: (v) => setState(() => q = v),
+              style: const TextStyle(fontSize: 16),
+              decoration: InputDecoration(
+                hintText: t('Movie, series or year…', 'মুভি, সিরিজ বা সাল লিখুন…'),
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: q.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => q = (ctrl..clear()).text)),
+                filled: true,
+                fillColor: ink800,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: Engine.catalog,
+              builder: (_, __) {
+                if (q.trim().isEmpty) return _Suggest(onPick: (v) => setState(() => q = (ctrl..text = v).text));
+                final r = Engine.find(q);
+                if (r.isEmpty) return Center(child: Text(t('Nothing found', 'কিছু পাওয়া যায়নি'), style: const TextStyle(color: Colors.white54)));
+                return PosterGrid(items: r);
+              },
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Suggest extends StatelessWidget {
+  const _Suggest({required this.onPick});
+  final ValueChanged<String> onPick;
+  @override
+  Widget build(BuildContext context) {
+    final y = DateTime.now().year;
+    final quick = ['$y', '${y - 1}', 'Bangla', 'Hindi', 'Korean', 'Anime', 'Marvel', 'Avengers'];
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final w in quick) ActionChip(label: Text(w), onPressed: () => onPick(w), backgroundColor: ink700, side: BorderSide.none),
+      ]),
+    );
+  }
+}

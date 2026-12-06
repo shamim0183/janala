@@ -1,24 +1,46 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
-import 'core.dart';
-import 'home.dart';
+import 'engine/engine.dart';
+import 'ui/app.dart';
+import 'ui/browse.dart';
+import 'ui/home.dart';
+import 'ui/live.dart';
+import 'ui/logo.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  await App.init();
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, systemNavigationBarColor: bg));
   runApp(const JanalaApp());
 }
 
-class JanalaApp extends StatelessWidget {
+class JanalaApp extends StatefulWidget {
   const JanalaApp({super.key});
+  @override
+  State<JanalaApp> createState() => _JanalaAppState();
+}
+
+class _JanalaAppState extends State<JanalaApp> {
+  final ready = ValueNotifier<bool>(false);
+  bool splash = true;
+
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      await Engine.init();
+      AppState.load();
+      ready.value = true;
+      Engine.start();
+    }();
+  }
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
-      valueListenable: App.lang,
+      valueListenable: AppState.lang,
       builder: (_, __, ___) => MaterialApp(
         title: 'Janala',
         debugShowCheckedModeBanner: false,
@@ -26,17 +48,79 @@ class JanalaApp extends StatelessWidget {
           brightness: Brightness.dark,
           useMaterial3: true,
           scaffoldBackgroundColor: bg,
-          colorScheme: const ColorScheme.dark(primary: accent, surface: bg),
+          colorScheme: const ColorScheme.dark(primary: brand, secondary: amber, surface: ink900),
+          snackBarTheme: const SnackBarThemeData(backgroundColor: ink700, contentTextStyle: TextStyle(color: Colors.white)),
+          navigationBarTheme: NavigationBarThemeData(
+            backgroundColor: ink900,
+            indicatorColor: brand.withValues(alpha: 0.22),
+            labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 11.5, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500)),
+          ),
         ),
-        // TV remotes: OK / Enter / gamepad A press the focused item
-        shortcuts: {
-          ...WidgetsApp.defaultShortcuts,
-          const SingleActivator(LogicalKeyboardKey.select): const ActivateIntent(),
-          const SingleActivator(LogicalKeyboardKey.enter): const ActivateIntent(),
-          const SingleActivator(LogicalKeyboardKey.numpadEnter): const ActivateIntent(),
-          const SingleActivator(LogicalKeyboardKey.gameButtonA): const ActivateIntent(),
-        },
-        home: const HomeScreen(),
+        home: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 450),
+          child: splash ? Splash(key: const ValueKey('splash'), ready: ready, onDone: () => setState(() => splash = false)) : const Shell(key: ValueKey('shell')),
+        ),
+      ),
+    );
+  }
+}
+
+class Shell extends StatefulWidget {
+  const Shell({super.key});
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  int tab = 0;
+  final _pages = const [HomeScreen(), BrowseScreen(type: 'movie'), BrowseScreen(type: 'series'), LiveScreen(), SearchScreen()];
+
+  @override
+  void initState() {
+    super.initState();
+    Engine.scanDone.addListener(_done);
+  }
+
+  @override
+  void dispose() {
+    Engine.scanDone.removeListener(_done);
+    super.dispose();
+  }
+
+  void _done() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      content: Row(children: [
+        const Icon(Icons.check_circle_rounded, color: bdGreen),
+        const SizedBox(width: 10),
+        Expanded(child: Text(t('Scan complete — new movies & series are ready', 'স্ক্যান শেষ — নতুন মুভি আর সিরিজ দেখার জন্য তৈরি'))),
+      ]),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      // Back on another tab goes Home first, then leaves the app
+      canPop: tab == 0,
+      onPopInvokedWithResult: (did, _) {
+        if (!did) setState(() => tab = 0);
+      },
+      child: Scaffold(
+        body: IndexedStack(index: tab, children: _pages),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: tab,
+          height: 66,
+          onDestinationSelected: (i) => setState(() => tab = i),
+          destinations: [
+            NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home_rounded), label: t('Home', 'হোম')),
+            NavigationDestination(icon: const Icon(Icons.movie_outlined), selectedIcon: const Icon(Icons.movie_rounded), label: t('Movies', 'মুভি')),
+            NavigationDestination(icon: const Icon(Icons.tv_outlined), selectedIcon: const Icon(Icons.tv_rounded), label: t('Series', 'সিরিজ')),
+            NavigationDestination(icon: const Icon(Icons.live_tv_outlined), selectedIcon: const Icon(Icons.live_tv_rounded), label: t('Live TV', 'লাইভ')),
+            NavigationDestination(icon: const Icon(Icons.search_rounded), selectedIcon: const Icon(Icons.search_rounded), label: t('Search', 'খুঁজুন')),
+          ],
+        ),
       ),
     );
   }

@@ -1,0 +1,121 @@
+/// Settings: language, which player, servers on this internet (check again / turn off), Telegram.
+library;
+
+import 'package:android_intent_plus/android_intent.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' hide Title;
+
+import '../core/types.dart';
+import '../engine/engine.dart';
+import 'app.dart';
+
+const telegram = 'https://t.me/+81JRX2cBNJFhNWM1';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([AppState.lang, Engine.servers, Engine.status, Engine.isp]),
+      builder: (context, _) {
+        final sv = Engine.servers.value.where((x) => x.enabled).toList();
+        final ok = sv.where((x) => x.reachable == true).toList()..sort((a, b) => (a.latencyMs ?? 9999).compareTo(b.latencyMs ?? 9999));
+        final busy = Engine.status.value.busy;
+        return Scaffold(
+          backgroundColor: bg,
+          appBar: AppBar(backgroundColor: bg, surfaceTintColor: Colors.transparent, title: Text(t('Settings', 'সেটিংস'))),
+          body: ListView(children: [
+            _Head(t('Language', 'ভাষা')),
+            _Choice(options: const [('bn', 'বাংলা'), ('en', 'English')], value: AppState.lang.value, onPick: AppState.setLang),
+            _Head(t('Player', 'প্লেয়ার')),
+            StatefulBuilder(
+              builder: (context, set) => _Choice(
+                options: [('app', t('Janala (built in)', 'জানালা (নিজস্ব)')), ('mx', 'MX Player'), ('vlc', 'VLC')],
+                value: AppState.player,
+                onPick: (v) => set(() => AppState.player = v),
+              ),
+            ),
+            _Head(t('Servers on this internet', 'এই ইন্টারনেটের সার্ভার')),
+            ListTile(
+              leading: const Icon(Icons.router_outlined),
+              title: Text(Engine.isp.value ?? t('Your internet', 'আপনার ইন্টারনেট')),
+              subtitle: Text(t('${ok.length} of ${sv.length} servers work here', '${bnNum(sv.length)}টার মধ্যে ${bnNum(ok.length)}টা সার্ভার এখানে চলে'), style: const TextStyle(color: Colors.white60)),
+              trailing: busy
+                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: bdGreen))
+                  : TextButton(onPressed: () => Engine.start(force: true), child: Text(t('Check again', 'আবার চেক'))),
+            ),
+            for (final s in ok) _ServerTile(s),
+            _Head(t('Help', 'সাহায্য')),
+            ListTile(
+              leading: const Icon(Icons.send_rounded, color: Color(0xFF38BDF8)),
+              title: Text(t('Problem? Tell us on Telegram', 'কোনো সমস্যা? Telegram গ্রুপে জানান')),
+              subtitle: const Text('t.me/+81JRX2cBNJFhNWM1', style: TextStyle(color: Color(0xFF38BDF8))),
+              onTap: () {
+                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) AndroidIntent(action: 'action_view', data: telegram).launch();
+              },
+            ),
+            const ListTile(
+              leading: Icon(Icons.info_outline),
+              title: Text('Janala Next'),
+              subtitle: Text('Flutter · beta', style: TextStyle(color: Colors.white54)),
+            ),
+            const SizedBox(height: 24),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+class _Head extends StatelessWidget {
+  const _Head(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) =>
+      Padding(padding: const EdgeInsets.fromLTRB(16, 22, 16, 6), child: Text(text, style: const TextStyle(color: amber, fontWeight: FontWeight.w800, fontSize: 13, letterSpacing: 0.5)));
+}
+
+class _Choice extends StatelessWidget {
+  const _Choice({required this.options, required this.value, required this.onPick});
+  final List<(String, String)> options;
+  final String value;
+  final ValueChanged<String> onPick;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Wrap(spacing: 8, children: [
+          for (final (id, label) in options)
+            ChoiceChip(
+              label: Text(label),
+              selected: value == id,
+              onSelected: (_) => onPick(id),
+              selectedColor: brand,
+              backgroundColor: ink700,
+              side: BorderSide.none,
+              showCheckmark: false,
+            ),
+        ]),
+      );
+}
+
+class _ServerTile extends StatelessWidget {
+  const _ServerTile(this.s);
+  final ServerEntry s;
+  @override
+  Widget build(BuildContext context) {
+    final ms = s.latencyMs;
+    final color = ms == null ? Colors.white38 : (ms < 300 ? bdGreen : (ms < 900 ? amber : brand));
+    return ListTile(
+      dense: true,
+      leading: Icon(s.isLive ? Icons.live_tv_rounded : Icons.dns_outlined, color: Colors.white54),
+      title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(Uri.tryParse(s.url)?.host ?? s.url, style: const TextStyle(color: Colors.white38)),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 6),
+        Text(ms == null ? '' : '$ms ms', style: TextStyle(color: color, fontSize: 12)),
+      ]),
+    );
+  }
+}

@@ -1,0 +1,383 @@
+/// The brain of the app (port of apps/web/src/lib/engine.ts):
+///  1. show what was saved last time at once (titles, posters, live channels)
+///  2. get the community server list (a free static file, at most twice a day)
+///  3. which servers work on THIS internet? Each ISP the phone has been on is remembered —
+///     home, office, a friend's house: checked once, never again (and no Cloudflare request)
+///  4. scan the working servers for new titles (local network only), save them on the phone
+///  5. fetch posters / story for what's on screen (Cinemeta)
+library;
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../core/catalog.dart';
+import '../core/connectors.dart';
+import '../core/http.dart';
+import '../core/net.dart';
+import '../core/search.dart' as s;
+import '../core/types.dart';
+import 'meta.dart';
+import 'store.dart';
+
+const directoryUrl = 'https://janala-directory.janala-bd.workers.dev';
+const catalogUrl = 'https://janala-catalog.janala-bd.workers.dev';
+
+class EngineStatus {
+  /// idle | checking (servers) | scanning (titles)
+  final String phase;
+  final int done, total, titles;
+  const EngineStatus(this.phase, {this.done = 0, this.total = 0, this.titles = 0});
+  bool get busy => phase != 'idle';
+}
+
+class Engine {
+  static const _ctx = Ctx();
+  static late SharedPreferences prefs;
+
+  static final servers = ValueNotifier<List<ServerEntry>>([]);
+  static final catalog = ValueNotifier<List<Title>>([]);
+  static final channels = ValueNotifier<List<Channel>>([]);
+  static final status = ValueNotifier<EngineStatus>(const EngineStatus('idle'));
+  static final isp = ValueNotifier<String?>(null);
+
+  /// bumped when a poster/story arrives or progress/lists change (rows re-read)
+  static final changed = ValueNotifier<int>(0);
+
+  /// one-shot "scan finished" signal for the little done card
+  static final scanDone = ValueNotifier<int>(0);
+
+  static final _items = <String, List<RawItem>>{};
+  static final _metas = <String, Meta?>{};
+  static Timer? _rebuildT, _metaSaveT;
+
+  static Future<void> init() async {
+    prefs = await SharedPreferences.getInstance();
+    await Store.init();
+    final sv = await Store.read('servers');
+    if (sv is List) servers.value = sv.whereType<Map>().map((m) => ServerEntry.fromJson(Map<String, dynamic>.from(m))).toList();
+    for (final sv in servers.value) {
+      final items = await Store.read('items-${sv.id}');
+      if (items is List) _items[sv.id] = items.whereType<Map>().map((m) => RawItem.fromJson(Map<String, dynamic>.from(m))).toList();
+    }
+    final m = await Store.read('metas');
+    if (m is Map) {
+      for (final e in m.entries) {
+        if (e.value is Map) _metas['${e.key}'] = Meta.fromJson(Map<String, dynamic>.from(e.value as Map));
+      }
+    }
+    final ch = await Store.read('channels');
+    if (ch is List) channels.value = ch.whereType<Map>().map((c) => Channel.fromJson(Map<String, dynamic>.from(c))).toList();
+    _asn = prefs.getInt('asn') ?? 0;
+    isp.value = prefs.getString('isp');
+    _rebuild();
+  }
+
+  // ── catalog ───────────────────────────────────────────────────────────────
+
+  static void _rebuild() {
+    final ok = {for (final sv in servers.value) if (sv.enabled && sv.reachable != false) sv.id};
+    final all = <RawItem>[];
+    for (final e in _items.entries) {
+      if (ok.contains(e.key)) all.addAll(e.value);
+    }
+    catalog.value = buildCatalog(all, {for (final e in _metas.entries) if (e.value != null) e.key: e.value!});
+  }
+
+  static void _rebuildSoon() {
+    _rebuildT?.cancel();
+    _rebuildT = Timer(const Duration(milliseconds: 600), _rebuild);
+  }
+
+  static Title? byKey(String key) => catalog.value.where((t) => t.key == key).firstOrNull;
+  static List<Title> find(String q) => s.search(catalog.value, q);
+  static ServerEntry? server(String id) => servers.value.where((x) => x.id == id).firstOrNull;
+
+  // ── start-up ──────────────────────────────────────────────────────────────
+
+  static bool _running = false;
+
+  /// Called once when the app opens (and by "Check again").
+  static Future<void> start({bool force = false}) async {
+    if (_running) return;
+    _running = true;
+    try {
+      await _fetchServerList(force: force);
+      if (force) {
+        await _checkAll();
+      } else if (!await _sameNetwork()) {
+        await _networkChanged();
+      } else {
+        // same network as last time: only servers added since then are checked
+        await _check(servers.value.where((x) => x.reachable == null && x.enabled).toList());
+      }
+      await _scanStale(force: force);
+      await _loadChannels();
+    } finally {
+      _running = false;
+      status.value = const EngineStatus('idle');
+    }
+  }
+
+  /// the community list, at most every 12 hours (a free static file first, the worker only if that fails)
+  static Future<void> _fetchServerList({bool force = false}) async {
+    final last = prefs.getInt('servers-at') ?? 0;
+    if (!force && servers.value.isNotEmpty && DateTime.now().millisecondsSinceEpoch - last < 12 * 3600 * 1000) return;
+    List? rows;
+    try {
+      final r = await http.get(Uri.parse('$catalogUrl/v1/servers.json')).timeout(const Duration(seconds: 10));
+      if (r.statusCode == 200) rows = (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['rows'] as List?;
+    } catch (_) {}
+    if (rows == null || rows.isEmpty) {
+      try {
+        final r = await http.get(Uri.parse('$directoryUrl/v1/servers')).timeout(const Duration(seconds: 10));
+        if (r.statusCode == 200) rows = (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['servers'] as List?;
+      } catch (_) {}
+    }
+    if (rows == null || rows.isEmpty) return;
+    final mine = {for (final sv in servers.value) sv.id: sv};
+    final merged = <ServerEntry>[];
+    for (final r in rows.whereType<Map>()) {
+      final kind = '${r['kind']}';
+      if (!supportedKinds.contains(kind)) continue;
+      final id = '${r['id']}';
+      final old = mine.remove(id);
+      merged.add(old ??
+          ServerEntry(
+            id: id,
+            url: '${r['url']}',
+            kind: kind,
+            name: '${r['name'] ?? r['url']}',
+            roots: (r['roots'] as List?)?.map((e) => '$e').toList(),
+          ));
+    }
+    // servers the user added by hand stay
+    merged.addAll(mine.values.where((x) => x.source == 'user'));
+    servers.value = merged;
+    await prefs.setInt('servers-at', DateTime.now().millisecondsSinceEpoch);
+    await _saveServers();
+  }
+
+  static Future<void> _saveServers() => Store.write('servers', servers.value.map((x) => x.toJson()).toList());
+
+  static String _probeUrl(ServerEntry s) => s.roots.isNotEmpty ? resolveUrl(s.url, encodeUri(s.roots.first)) : s.url;
+
+  /// check servers 6 at a time (never all at once: phones on weak Wi-Fi choke)
+  static Future<void> _check(List<ServerEntry> list) async {
+    if (list.isEmpty) return;
+    var done = 0;
+    status.value = EngineStatus('checking', total: list.length);
+    await pool<ServerEntry>(list, 6, (sv, _) async {
+      final r = await probe(_ctx, _probeUrl(sv), timeout: const Duration(seconds: 4));
+      sv.reachable = r.ok;
+      sv.latencyMs = r.ok ? r.ms : null;
+      done++;
+      status.value = EngineStatus('checking', done: done, total: list.length);
+    });
+    servers.value = [...servers.value];
+    await _saveServers();
+    _rememberIsp();
+    _rebuild();
+  }
+
+  static Future<void> _checkAll() => _check(servers.value.where((x) => x.enabled).toList());
+
+  // ── each ISP remembered ───────────────────────────────────────────────────
+
+  static int _asn = 0;
+
+  static Map<String, dynamic> _profiles() {
+    try {
+      return Map<String, dynamic>.from(jsonDecode(prefs.getString('isp-profiles') ?? '{}') as Map);
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static void _rememberIsp() {
+    if (_asn == 0) return;
+    final reach = <String, int>{};
+    for (final sv in servers.value) {
+      if (sv.reachable != null) reach[sv.id] = sv.reachable! ? (sv.latencyMs ?? 999) : -1;
+    }
+    final all = _profiles();
+    all['$_asn'] = {'isp': isp.value, 'at': DateTime.now().millisecondsSinceEpoch, 'reach': reach};
+    // keep the 20 most recent networks
+    final keep = all.entries.toList()..sort((a, b) => ((b.value as Map)['at'] as num).compareTo((a.value as Map)['at'] as num));
+    prefs.setString('isp-profiles', jsonEncode(Map.fromEntries(keep.take(20))));
+  }
+
+  /// do the two fastest working servers still answer? (no Cloudflare request)
+  static Future<bool> _sameNetwork() async {
+    final known = servers.value.where((x) => x.enabled && x.reachable == true).toList()..sort((a, b) => (a.latencyMs ?? 1 << 30).compareTo(b.latencyMs ?? 1 << 30));
+    if (known.isEmpty) return false;
+    final ok = await Future.wait(known.take(2).map((x) => probe(_ctx, _probeUrl(x), timeout: const Duration(seconds: 4)).then((r) => r.ok)));
+    return ok.any((x) => x);
+  }
+
+  /// A different network: ask once which ISP this is. Known → its saved list (no checks).
+  /// New → check every server once and remember it.
+  static Future<void> _networkChanged() async {
+    _asn = 0; // nothing is saved under the old ISP until we know this one
+    await prefs.remove('asn');
+    try {
+      final r = await http.get(Uri.parse('$directoryUrl/v1/whoami')).timeout(const Duration(seconds: 8));
+      if (r.statusCode == 200) {
+        final j = jsonDecode(r.body) as Map;
+        _asn = (j['asn'] as num?)?.toInt() ?? 0;
+        isp.value = j['isp'] as String?;
+        await prefs.setInt('asn', _asn);
+        if (isp.value != null) await prefs.setString('isp', isp.value!);
+      }
+    } catch (_) {}
+    final p = _asn != 0 ? _profiles()['$_asn'] : null;
+    if (p is Map && p['reach'] is Map) {
+      final reach = p['reach'] as Map;
+      for (final sv in servers.value) {
+        final v = reach[sv.id];
+        sv.reachable = v == null ? null : (v as num) >= 0;
+        sv.latencyMs = v != null && (v as num) >= 0 ? v.toInt() : null;
+      }
+      servers.value = [...servers.value];
+      _rebuild();
+      if (await _sameNetwork()) {
+        await _check(servers.value.where((x) => x.reachable == null && x.enabled).toList());
+        return;
+      }
+    }
+    await _checkAll();
+  }
+
+  // ── scanning ──────────────────────────────────────────────────────────────
+
+  static bool _cancel = false;
+
+  /// re-read a server's titles every 6 hours (only working servers; newest folders first)
+  static Future<void> _scanStale({bool force = false}) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final due = servers.value
+        .where((x) => x.enabled && x.reachable == true && !x.isLive && supportedKinds.contains(x.kind) && (force || now - (x.lastScan ?? 0) > 6 * 3600 * 1000))
+        .toList()
+      ..sort((a, b) => (a.latencyMs ?? 9999).compareTo(b.latencyMs ?? 9999));
+    if (due.isEmpty) return;
+    var titles = 0;
+    var done = 0;
+    status.value = EngineStatus('scanning', total: due.length);
+    _cancel = false;
+    // two servers at a time
+    await pool<ServerEntry>(due, 2, (sv, _) async {
+      final got = <RawItem>[];
+      try {
+        await for (final it in scanServer(_ctx, sv, cancelled: () => _cancel)) {
+          got.add(it);
+          titles++;
+          if (titles % 50 == 0) status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
+        }
+      } catch (_) {
+        // keep what we had for this server
+      }
+      done++;
+      if (got.isNotEmpty) {
+        _items[sv.id] = got;
+        sv.lastScan = DateTime.now().millisecondsSinceEpoch;
+        await Store.write('items-${sv.id}', got.map((e) => e.toJson()).toList());
+        _rebuildSoon();
+      }
+      status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
+    });
+    servers.value = [...servers.value];
+    await _saveServers();
+    _rebuild();
+    if (titles > 0) scanDone.value++;
+  }
+
+  static Future<void> _loadChannels() async {
+    final live = servers.value.where((x) => x.enabled && x.reachable == true && x.isLive).toList();
+    if (live.isEmpty) return;
+    final all = <Channel>[];
+    await pool<ServerEntry>(live, 4, (sv, _) async {
+      all.addAll(await channelsOf(_ctx, sv));
+    });
+    if (all.isEmpty) return;
+    // one entry per channel name (the fastest server's copy first)
+    final seen = <String>{};
+    final order = {for (final (i, sv) in live.indexed) sv.id: sv.latencyMs ?? 9999 + i};
+    all.sort((a, b) => (order[a.serverId] ?? 9999).compareTo(order[b.serverId] ?? 9999));
+    channels.value = [for (final c in all) if (seen.add(c.name.toLowerCase().replaceAll(RegExp(r'\s+|hd$'), ''))) c];
+    await Store.write('channels', channels.value.map((c) => c.toJson()).toList());
+  }
+
+  static Future<String> channelUrl(Channel c) async {
+    final sv = server(c.serverId);
+    return sv == null ? c.url : freshChannelUrl(_ctx, sv, c);
+  }
+
+  // ── opening a title ───────────────────────────────────────────────────────
+
+  /// Every playable copy of a title, fastest server first.
+  static Future<List<(ServerEntry, Resolved)>> resolve(Title t) async {
+    final out = <(ServerEntry, Resolved)>[];
+    final srcs = t.sources.where((r) => server(r.serverId)?.reachable == true).toList()
+      ..sort((a, b) => (server(a.serverId)?.latencyMs ?? 9999).compareTo(server(b.serverId)?.latencyMs ?? 9999));
+    await Future.wait(srcs.map((r) async {
+      final sv = server(r.serverId)!;
+      try {
+        final res = await resolveItem(_ctx, sv, r).timeout(const Duration(seconds: 20));
+        if (res.files.isNotEmpty || (res.episodes?.isNotEmpty ?? false)) out.add((sv, res));
+        if (res.poster != null && t.poster == null) {
+          t.poster = res.poster;
+          changed.value++;
+        }
+      } catch (_) {}
+    }));
+    out.sort((a, b) => (a.$1.latencyMs ?? 9999).compareTo(b.$1.latencyMs ?? 9999));
+    return out;
+  }
+
+  // ── posters & story ───────────────────────────────────────────────────────
+
+  static final _metaQueue = <Title>[];
+  static int _metaRunning = 0;
+
+  /// Ask for details of titles that are on screen (4 at a time, each title once).
+  static void wantMeta(Title t) {
+    if (_metas.containsKey(t.key) || _metaQueue.contains(t)) return;
+    _metaQueue.add(t);
+    _pumpMeta();
+  }
+
+  static void _pumpMeta() {
+    while (_metaRunning < 4 && _metaQueue.isNotEmpty) {
+      final t = _metaQueue.removeAt(0);
+      if (_metas.containsKey(t.key)) continue;
+      _metaRunning++;
+      _metas[t.key] = null;
+      fetchMeta(t.title, t.year, t.type).then((m) {
+        if (m != null) {
+          _metas[t.key] = m;
+          applyMeta(t, m);
+          changed.value++;
+        }
+      }).whenComplete(() {
+        _metaRunning--;
+        _metaSaveT?.cancel();
+        _metaSaveT = Timer(const Duration(seconds: 3), () => Store.write('metas', {for (final e in _metas.entries) if (e.value != null) e.key: e.value!.toJson()}));
+        _pumpMeta();
+      });
+    }
+  }
+
+  // ── adding a server by hand ───────────────────────────────────────────────
+
+  static Future<void> setEnabled(ServerEntry sv, bool on) async {
+    sv.enabled = on;
+    servers.value = [...servers.value];
+    await _saveServers();
+    _rebuild();
+  }
+
+  static void stopScan() => _cancel = true;
+}

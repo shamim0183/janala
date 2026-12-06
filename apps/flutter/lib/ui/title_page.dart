@@ -1,0 +1,323 @@
+/// One movie or series: backdrop, story, every copy on every working server, seasons & episodes.
+library;
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart' hide Title;
+
+import '../core/catalog.dart';
+import '../core/types.dart';
+import '../engine/engine.dart';
+import 'app.dart';
+import 'player.dart';
+import 'widgets.dart';
+
+class TitlePage extends StatefulWidget {
+  const TitlePage({super.key, required this.titleKey, this.initial});
+  final String titleKey;
+  final Title? initial;
+  @override
+  State<TitlePage> createState() => _TitlePageState();
+}
+
+class _TitlePageState extends State<TitlePage> {
+  late Title? show = Engine.byKey(widget.titleKey) ?? widget.initial;
+  List<(ServerEntry, Resolved)>? copies;
+  int season = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final s = show;
+    if (s == null) return;
+    Engine.wantMeta(s);
+    final r = await Engine.resolve(s);
+    if (!mounted) return;
+    setState(() {
+      copies = r;
+      final eps = _episodes();
+      if (eps.isNotEmpty) {
+        final last = Progress.lastEpisode(s.key);
+        season = last != null ? int.tryParse(last.split(':').first) ?? eps.first.season : eps.first.season;
+        if (!eps.any((e) => e.season == season)) season = eps.first.season;
+      }
+    });
+  }
+
+  /// every episode, one entry per season+episode (several servers → several files)
+  List<Episode> _episodes() {
+    final by = <String, Episode>{};
+    for (final (_, r) in copies ?? const <(ServerEntry, Resolved)>[]) {
+      for (final e in r.episodes ?? const <Episode>[]) {
+        final k = '${e.season}:${e.episode}';
+        final have = by[k];
+        by[k] = have == null ? Episode(season: e.season, episode: e.episode, title: e.title, files: [...e.files]) : (have..files.addAll(e.files));
+      }
+    }
+    final l = by.values.toList()..sort((a, b) => a.season != b.season ? a.season - b.season : a.episode - b.episode);
+    return l;
+  }
+
+  List<(ServerEntry, MediaFile)> _files() => [
+        for (final (sv, r) in copies ?? const <(ServerEntry, Resolved)>[])
+          for (final f in r.files) (sv, f),
+      ];
+
+  void _play(MediaFile f, {String? label, Episode? ep, List<Episode>? eps}) {
+    final s = show!;
+    if (ep != null) Progress.setLastEpisode(s.key, ep.season, ep.episode);
+    PlayItem? nextOf(Episode e) {
+      final l = eps ?? const <Episode>[];
+      final i = l.indexWhere((x) => x.season == e.season && x.episode == e.episode);
+      if (i < 0 || i + 1 >= l.length) return null;
+      final n = l[i + 1];
+      return PlayItem(
+        title: '${s.name} · S${n.season} E${n.episode}',
+        file: n.files.first,
+        titleKey: s.key,
+        onStart: () => Progress.setLastEpisode(s.key, n.season, n.episode),
+        next: () => nextOf(n),
+      );
+    }
+
+    playFile(
+      context,
+      PlayItem(
+        title: label ?? s.name,
+        file: f,
+        titleKey: s.key,
+        next: ep == null ? null : () => nextOf(ep),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([Engine.changed, AppState.lang]),
+      builder: (context, _) {
+        final s = show;
+        if (s == null) return Scaffold(backgroundColor: bg, appBar: AppBar(backgroundColor: bg), body: Center(child: Text(t('Not found', 'পাওয়া যায়নি'))));
+        final m = s.meta;
+        final w = MediaQuery.of(context).size.width;
+        final eps = _episodes();
+        final files = _files();
+        final seasons = eps.map((e) => e.season).toSet().toList()..sort();
+        return Scaffold(
+          backgroundColor: bg,
+          body: CustomScrollView(slivers: [
+            SliverAppBar(
+              pinned: true,
+              expandedHeight: w * 0.62,
+              backgroundColor: bg,
+              surfaceTintColor: Colors.transparent,
+              flexibleSpace: FlexibleSpaceBar(
+                background: Stack(fit: StackFit.expand, children: [
+                  if (m?.backdrop != null) CachedNetworkImage(imageUrl: m!.backdrop!, fit: BoxFit.cover) else Poster(title: s),
+                  const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.black26, bg], stops: [0.4, 1]))),
+                ]),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    SizedBox(width: 92, child: AspectRatio(aspectRatio: 2 / 3, child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Poster(title: s)))),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(s.name, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, height: 1.1)),
+                        const SizedBox(height: 6),
+                        Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                          if (s.year != null) Text(bnNum(s.year!), style: const TextStyle(color: Colors.white70)),
+                          if (m?.rating != null) Text('★ ${m!.rating}', style: const TextStyle(color: amber, fontWeight: FontWeight.w700)),
+                          if (m?.runtime != null) Text(m!.runtime!, style: const TextStyle(color: Colors.white70)),
+                          if (qualityLabel(s) != null) Tag(qualityLabel(s)!),
+                          Text(s.type == 'series' ? t('Series', 'সিরিজ') : t('Movie', 'মুভি'), style: const TextStyle(color: Colors.white54)),
+                        ]),
+                      ]),
+                    ),
+                  ]),
+                  const SizedBox(height: 16),
+                  _PlayButton(
+                    loading: copies == null,
+                    none: copies != null && files.isEmpty && eps.isEmpty,
+                    label: _resumeLabel(s, eps),
+                    onPressed: () {
+                      if (eps.isNotEmpty) {
+                        final last = Progress.lastEpisode(s.key);
+                        final e = eps.firstWhere((x) => '${x.season}:${x.episode}' == last, orElse: () => eps.first);
+                        _play(e.files.first, label: '${s.name} · S${e.season} E${e.episode}', ep: e, eps: eps);
+                      } else if (files.isNotEmpty) {
+                        _play(files.first.$2);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    _ListButton(list: 'later', titleKey: s.key, on: Icons.bookmark_added_rounded, off: Icons.bookmark_add_outlined, label: t('Watch later', 'পরে দেখব')),
+                    const SizedBox(width: 10),
+                    _ListButton(list: 'fav', titleKey: s.key, on: Icons.favorite_rounded, off: Icons.favorite_border_rounded, label: t('Favourite', 'প্রিয়')),
+                  ]),
+                  if (m?.overview != null) ...[
+                    const SizedBox(height: 16),
+                    Text(m!.overview!, style: const TextStyle(color: Colors.white70, height: 1.5)),
+                  ],
+                  if (m?.genres.isNotEmpty ?? false) ...[
+                    const SizedBox(height: 10),
+                    Text(m!.genres.join(' · '), style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                  ],
+                  if (m?.cast.isNotEmpty ?? false) ...[
+                    const SizedBox(height: 6),
+                    Text('${t('Cast', 'অভিনয়ে')}: ${m!.cast.join(', ')}', style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                  ],
+                ]),
+              ),
+            ),
+            if (copies == null)
+              const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(32), child: Center(child: LoaderRing(size: 56))))
+            else if (eps.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 56,
+                  child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(16, 14, 16, 4), children: [
+                    for (final se in seasons)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(t('Season $se', 'সিজন ${bnNum(se)}')),
+                          selected: se == season,
+                          onSelected: (_) => setState(() => season = se),
+                          selectedColor: brand,
+                          backgroundColor: ink700,
+                          side: BorderSide.none,
+                          showCheckmark: false,
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
+              SliverList.builder(
+                itemCount: eps.where((e) => e.season == season).length,
+                itemBuilder: (_, i) {
+                  final e = eps.where((x) => x.season == season).elementAt(i);
+                  final key = e.files.first.url;
+                  final done = Progress.pos(key);
+                  final last = Progress.lastEpisode(s.key) == '${e.season}:${e.episode}';
+                  return ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                    leading: CircleAvatar(backgroundColor: last ? brand : ink700, child: Text(bnNum(e.episode), style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white))),
+                    title: Text(t('Episode ${e.episode}', 'পর্ব ${bnNum(e.episode)}'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(
+                      [if (e.title.isNotEmpty && !RegExp(r'^\d+$').hasMatch(e.title)) e.title, if (done > 0) t('stopped at ${fmtTime(done)}', '${fmtTime(done)}-এ থেমেছিলেন')].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white54),
+                    ),
+                    trailing: const Icon(Icons.play_circle_fill_rounded, color: Colors.white70, size: 32),
+                    onTap: () => _play(e.files.first, label: '${s.name} · S${e.season} E${e.episode}', ep: e, eps: eps),
+                  );
+                },
+              ),
+            ] else if (files.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 22, 16, 6),
+                  child: Text(t('All copies (${files.length})', 'সব কপি (${bnNum(files.length)})'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                ),
+              ),
+              SliverList.builder(
+                itemCount: files.length,
+                itemBuilder: (_, i) {
+                  final (sv, f) = files[i];
+                  final tags = fileTags(f.name);
+                  return ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                    leading: const Icon(Icons.movie_outlined, color: Colors.white54),
+                    title: Text(
+                      [if (f.quality != null) f.quality!, if (f.size != null) fmtSize(f.size), ...tags].join(' · '),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(sv.name, style: const TextStyle(color: Colors.white54)),
+                    trailing: const Icon(Icons.play_arrow_rounded),
+                    onTap: () => _play(f),
+                  );
+                },
+              ),
+            ],
+            const SliverToBoxAdapter(child: SizedBox(height: 40)),
+          ]),
+        );
+      },
+    );
+  }
+
+  String _resumeLabel(Title s, List<Episode> eps) {
+    if (eps.isNotEmpty) {
+      final last = Progress.lastEpisode(s.key);
+      if (last != null) {
+        final p = last.split(':');
+        return t('Continue S${p[0]} E${p[1]}', 'চালিয়ে যান · সিজন ${bnNum(p[0])} পর্ব ${bnNum(p[1])}');
+      }
+      return t('Play S${eps.first.season} E${eps.first.episode}', 'দেখুন · সিজন ${bnNum(eps.first.season)} পর্ব ${bnNum(eps.first.episode)}');
+    }
+    return (Progress.fraction(s.key) ?? 0) > 0 ? t('Continue', 'যেখানে থেমেছিলেন সেখান থেকে') : t('Play', 'দেখুন');
+  }
+}
+
+/// CAM / Dual Audio / Subtitles labels from a file name
+List<String> fileTags(String name) => [
+      if (RegExp(r'\b(cam-?rip|hdcam|hdts|camrip|predvd)\b', caseSensitive: false).hasMatch(name)) 'CAM',
+      if (RegExp(r'dual[ .-]?audio', caseSensitive: false).hasMatch(name)) 'Dual Audio',
+      if (RegExp(r'\b(esub|msub|subs?)\b', caseSensitive: false).hasMatch(name)) 'Sub',
+    ];
+
+class _PlayButton extends StatelessWidget {
+  const _PlayButton({required this.loading, required this.none, required this.label, required this.onPressed});
+  final bool loading, none;
+  final String label;
+  final VoidCallback onPressed;
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 50,
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+        onPressed: loading || none ? null : onPressed,
+        icon: loading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white)) : const Icon(Icons.play_arrow_rounded, size: 28),
+        label: Text(
+          loading ? t('Finding copies…', 'কপি খোঁজা হচ্ছে…') : (none ? t('Not reachable on this internet', 'এই ইন্টারনেটে চলছে না') : label),
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+  }
+}
+
+class _ListButton extends StatelessWidget {
+  const _ListButton({required this.list, required this.titleKey, required this.on, required this.off, required this.label});
+  final String list, titleKey, label;
+  final IconData on, off;
+  @override
+  Widget build(BuildContext context) {
+    final has = MyLists.has(list, titleKey);
+    return Expanded(
+      child: OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: has ? brand : Colors.white,
+          side: BorderSide(color: has ? brand : Colors.white24),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        onPressed: () => MyLists.toggle(list, titleKey),
+        icon: Icon(has ? on : off),
+        label: Text(label),
+      ),
+    );
+  }
+}
