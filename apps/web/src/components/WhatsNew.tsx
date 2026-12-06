@@ -1,7 +1,8 @@
 /**
  * "What's new" card, in Bangla, shown once after each update. Ends with where to report a
  * problem: the Telegram group (a button on phones, a QR code on TVs — point the phone camera at it).
- * To show a new list after the next update, change NEWS_ID and the points below.
+ * To show a new list after the next update, change NEWS_ID and the points below (newest first;
+ * keep the biggest older ones too, for people who skipped an update).
  */
 import { Send, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -10,18 +11,18 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-06';
+const NEWS_ID = '2026-12-07';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 
 const POINTS = [
-  'Samsung টিভিতে মুভি, সিরিজ ও লাইভ টিভি এখন টিভির নিজস্ব প্লেয়ারে চলে — MKV, HEVC ফাইলও আর আটকাবে না',
-  'সার্ভার একবার খুঁজে আপনার ইন্টারনেটের (ISP) নামে সেভ থাকে — বাসা, অফিস, বন্ধুর বাসা সব মনে রাখে, বারবার স্ক্যান করতে হয় না',
-  'টিভিতে রিমোট আরও দ্রুত — মেনুতে গেলেই পেজ খুলে যায়, সারি মসৃণভাবে সরে',
-  'মুভির পেজে Play বাটনে OK চাপলে কাজ না করার সমস্যা ঠিক করা হয়েছে',
-  'সার্চ আরও দ্রুত — সাল (যেমন 2025) বা Bangla, Hindi, Korean দিয়েও খুঁজুন',
-  'Watch later ও Favourite তালিকা, আর সাল অনুযায়ী মুভি-সিরিজ বাছাই',
-  'সার্ভারের ফোল্ডার নিজে ঘুরে দেখে যেকোনো ভিডিও চালানোর সুবিধা',
+  'টিভিতে রিমোট এখন একবারে একটা করে কার্ডে যায় — মাঝের মুভি আর বাদ পড়ে না, বাছাই করা কার্ডে লাল বর্ডার',
+  'লাইভ টিভিতে রিমোট: ← → চ্যানেল বদল, ↑ ক্যাটাগরি, ↓ চ্যানেলের সারি — মেনু আর নিজে নিজে নড়বে না',
+  'মেনুতে গেলে যে পেজে আছেন সেখানেই থাকে, আর রিমোট কখনো অকেজো হয়ে যাবে না',
+  'পুরনো Samsung টিভিতে লাইভ টিভির চ্যানেল আইকন আর লোডিং লোগো এখন ঠিকঠাক দেখায়',
+  'Samsung টিভিতে মুভি, সিরিজ ও লাইভ টিভি টিভির নিজস্ব প্লেয়ারে চলে — MKV, HEVC ফাইলও আটকাবে না',
+  'সার্ভার একবার খুঁজে আপনার ইন্টারনেটের (ISP) নামে সেভ থাকে — বাসা, অফিস, বন্ধুর বাসা সব মনে রাখে',
+  'সার্চে সাল (যেমন 2025) বা Bangla, Hindi, Korean দিয়ে খুঁজুন, আর Watch later ও Favourite তালিকা',
 ];
 
 export function WhatsNew({ hidden }: { hidden?: boolean }) {
