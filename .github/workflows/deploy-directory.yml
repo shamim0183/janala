@@ -16,6 +16,17 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 20
+      # the Stremio addon reads its lists from the static catalog worker (service binding), so that
+      # worker must exist first. It's normally made by the catalog job; if it has never been deployed,
+      # put up an empty placeholder (the catalog job fills it on its next run)
+      - name: Make sure the static catalog worker exists
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then exit 0; fi
+          if npx --yes wrangler@3 deployments list --name janala-catalog >/dev/null 2>&1; then echo "catalog worker exists"; exit 0; fi
+          mkdir -p catalog/public && echo '<!doctype html><title>Janala catalog</title>' > catalog/public/index.html
+          npx --yes wrangler@3 deploy -c catalog/wrangler.toml
       - name: Deploy
         working-directory: directory
         env:
