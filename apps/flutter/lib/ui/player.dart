@@ -34,7 +34,7 @@ const _external = {
 Future<void> playFile(BuildContext context, PlayItem item) async {
   final choice = AppState.player;
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android && choice != 'app') {
-    final pkgs = _external[choice] ?? const [null];
+    final List<String?> pkgs = _external[choice] ?? const <String?>[null];
     for (final pkg in pkgs) {
       try {
         await AndroidIntent(action: 'action_view', data: item.file.url, type: 'video/*', package: pkg, arguments: {'title': item.title}).launch();
@@ -78,10 +78,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
         pos = p;
         if (tick && mounted && ui) setState(() {});
       }),
-      player.stream.duration.listen((d) => mounted ? setState(() => dur = d) : null),
-      player.stream.playing.listen((v) => mounted ? setState(() => playing = v) : null),
-      player.stream.buffering.listen((v) => mounted ? setState(() => buffering = v) : null),
-      player.stream.completed.listen((c) => c ? _ended() : null),
+      player.stream.duration.listen((d) {
+        if (mounted) setState(() => dur = d);
+      }),
+      player.stream.playing.listen((v) {
+        if (mounted) setState(() => playing = v);
+      }),
+      player.stream.buffering.listen((v) {
+        if (mounted) setState(() => buffering = v);
+      }),
+      player.stream.completed.listen((c) {
+        if (c) _ended();
+      }),
       player.stream.error.listen((e) {
         if (mounted) toast(context, t('Could not play this copy', 'এই কপিটা চালানো গেল না'));
       }),
@@ -157,10 +165,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
+  void _toggleUi() {
+    if (ui) {
+      setState(() => ui = false);
+    } else {
+      _poke();
+    }
+  }
+
   void _flash(String s) {
     flashT?.cancel();
     setState(() => flash = s);
-    flashT = Timer(const Duration(milliseconds: 1400), () => mounted ? setState(() => flash = null) : null);
+    flashT = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) setState(() => flash = null);
+    });
   }
 
   void _jump(int sec) {
@@ -188,26 +206,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ListTile(
                 title: Text(_trackName(a.title, a.language, t('Audio ${i + 1}', 'অডিও ${bnNum(i + 1)}'))),
                 trailing: player.state.track.audio.id == a.id ? const Icon(Icons.check, color: brand) : null,
-                onTap: () => (player.setAudioTrack(a), Navigator.pop(context)),
+                onTap: () {
+              player.setAudioTrack(a);
+              Navigator.pop(context);
+            },
               ),
           ],
           ListTile(title: Text(t('Subtitles', 'সাবটাইটেল'), style: const TextStyle(fontWeight: FontWeight.w800, color: amber))),
           ListTile(
             title: Text(t('Off', 'বন্ধ')),
             trailing: player.state.track.subtitle.id == 'no' ? const Icon(Icons.check, color: brand) : null,
-            onTap: () => (player.setSubtitleTrack(SubtitleTrack.no()), Navigator.pop(context)),
+            onTap: () {
+              player.setSubtitleTrack(SubtitleTrack.no());
+              Navigator.pop(context);
+            },
           ),
           for (final (i, s) in text.where((s) => s.id != 'no').indexed)
             ListTile(
               title: Text(_trackName(s.title, s.language, t('Subtitle ${i + 1}', 'সাবটাইটেল ${bnNum(i + 1)}'))),
               trailing: player.state.track.subtitle.id == s.id ? const Icon(Icons.check, color: brand) : null,
-              onTap: () => (player.setSubtitleTrack(s), Navigator.pop(context)),
+              onTap: () {
+              player.setSubtitleTrack(s);
+              Navigator.pop(context);
+            },
             ),
           for (final s in extra)
             ListTile(
               title: Text(s.label),
               subtitle: Text(t('file next to the video', 'ভিডিওর পাশের ফাইল'), style: const TextStyle(color: Colors.white38)),
-              onTap: () => (player.setSubtitleTrack(SubtitleTrack.uri(s.url, title: s.label)), Navigator.pop(context)),
+              onTap: () {
+              player.setSubtitleTrack(SubtitleTrack.uri(s.url, title: s.label));
+              Navigator.pop(context);
+            },
             ),
         ]),
       ),
@@ -232,8 +262,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         Video(controller: vc, controls: NoVideoControls, fit: fill ? BoxFit.cover : BoxFit.contain),
         // gestures: tap = controls, double-tap a side = jump
         Row(children: [
-          Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => ui ? setState(() => ui = false) : _poke(), onDoubleTap: () => _jump(-10))),
-          Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => ui ? setState(() => ui = false) : _poke(), onDoubleTap: () => _jump(10))),
+          Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggleUi, onDoubleTap: () => _jump(-10))),
+          Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggleUi, onDoubleTap: () => _jump(10))),
         ]),
         if (buffering) const Center(child: IgnorePointer(child: LoaderRing(size: 72))),
         if (flash != null)
@@ -271,16 +301,28 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       IconButton(
                         tooltip: t('Fill screen', 'পুরো স্ক্রিন'),
                         icon: Icon(fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded),
-                        onPressed: () => (setState(() => fill = !fill), _poke()),
+                        onPressed: () {
+              setState(() => fill = !fill);
+              _poke();
+            },
                       ),
                     ]),
                     const Spacer(),
                     Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      if (!item.live) _Round(icon: Icons.replay_10_rounded, size: 34, onTap: () => (_jump(-10), _poke())),
+                      if (!item.live) _Round(icon: Icons.replay_10_rounded, size: 34, onTap: () {
+              _jump(-10);
+              _poke();
+            }),
                       const SizedBox(width: 36),
-                      _Round(icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 54, onTap: () => (player.playOrPause(), _poke())),
+                      _Round(icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 54, onTap: () {
+              player.playOrPause();
+              _poke();
+            }),
                       const SizedBox(width: 36),
-                      if (!item.live) _Round(icon: Icons.forward_10_rounded, size: 34, onTap: () => (_jump(10), _poke())),
+                      if (!item.live) _Round(icon: Icons.forward_10_rounded, size: 34, onTap: () {
+              _jump(10);
+              _poke();
+            }),
                     ]),
                     const Spacer(),
                     if (!item.live)
