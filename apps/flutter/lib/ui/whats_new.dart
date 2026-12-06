@@ -162,7 +162,7 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(t('NEW UPDATE', 'নতুন আপডেট'), style: const TextStyle(color: amber, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.6)),
                         Text(t("What's new in Janala", 'জানালায় নতুন যা এসেছে'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
-                        Text(t('Made from your feedback ❤️', 'আপনাদের মতামত থেকেই এই আপডেট ❤️'), style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                        Text(t('Made from your feedback', 'আপনাদের মতামত থেকেই এই আপডেট'), style: const TextStyle(color: Colors.white54, fontSize: 13)),
                       ]),
                     ),
                   ]),
@@ -222,7 +222,7 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
                   Row(children: [
                     Expanded(
                       child: FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: brand, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                        style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                         onPressed: () => Navigator.of(context).pop(),
                         child: Text(t('OK', 'ঠিক আছে'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                       ),
@@ -230,7 +230,7 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
                     const SizedBox(width: 10),
                     Expanded(
                       child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                        style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white24), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                         onPressed: () {
                           Navigator.of(context).pop();
                           _open(telegram);
