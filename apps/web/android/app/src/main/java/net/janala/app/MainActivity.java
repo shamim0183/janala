@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ExternalPlayerPlugin.class);
         registerPlugin(NativePlayerPlugin.class);
         registerPlugin(ScreenPlugin.class);
+        registerPlugin(ApkUpdatePlugin.class);
         super.onCreate(savedInstanceState);
         // intro sound + auto-play next video without an extra tap
         WebSettings ws = this.bridge.getWebView().getSettings();

@@ -4,14 +4,14 @@ import { Splash } from './components/AnimatedLogo';
 import { BottomNav, SideNav } from './components/Nav';
 import { ScanDone } from './components/ScanDone';
 import { WhatsNew } from './components/WhatsNew';
-import { PageLoader } from './components/ui';
+import { Button, PageLoader, Zone } from './components/ui';
 import { init } from './lib/engine';
 import { initUpdater } from './lib/updater';
 import { t, useLang } from './lib/i18n';
 import { openUrl } from './lib/native';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { backGuard, exitApp, onBack } from './lib/native';
-import { isTV } from './lib/platform';
+import { isAndroid, isTV } from './lib/platform';
 import { settings } from './lib/settings';
 import { useStore } from './lib/store';
 import { Home } from './pages/Home';
@@ -151,23 +151,77 @@ function Shell() {
   );
 }
 
-/** "A new Janala is ready" — reload (PC) or download a new APK / exe when the installed one is too old. */
+/** "A new Janala is ready": reload (PC); on Android the new APK downloads inside the app with a
+ *  progress bar, then Android's own install screen opens (no browser, no download page). */
+type ApkUpdate = {
+  download(o: { url: string }): Promise<{ path: string }>;
+  install(): Promise<{ needsPermission: boolean }>;
+  addListener(e: 'progress', f: (p: { percent: number }) => void): Promise<{ remove(): void }>;
+};
 function UpdateBar() {
-  useLang();
+  const bn = useLang() === 'bn';
   const ui = useStore((s) => s.uiUpdateReady);
   const nat = useStore((s) => s.nativeUpdate);
   const [hidden, setHidden] = useState(false);
+  const [pct, setPct] = useState<number | null>(null);
+  const [ready, setReady] = useState(false);
+  const [perm, setPerm] = useState(false);
   if (hidden || (!ui && !nat)) return null;
+
+  async function apk(): Promise<ApkUpdate | null> {
+    if (!isAndroid()) return null;
+    const { registerPlugin } = await import('@capacitor/core');
+    return registerPlugin<ApkUpdate>('ApkUpdate');
+  }
+  async function install() {
+    const p = await apk();
+    const r = await p!.install();
+    setPerm(r.needsPermission); // first time: Android asks to allow installs from Janala, then tap again
+  }
+  async function update() {
+    if (!nat) return location.reload();
+    try {
+      const p = await apk();
+      if (!p || nat.kind !== 'android') throw new Error('no in-app update');
+      const h = await p.addListener('progress', (e) => setPct(e.percent));
+      setPct(0);
+      await p.download({ url: nat.url });
+      h.remove();
+      setPct(100);
+      setReady(true);
+      await install();
+    } catch {
+      // an older app without in-app update (or no internet): the old way, through the browser
+      setPct(null);
+      openUrl(nat.url);
+    }
+  }
+  const label = !nat
+    ? t('reloadNow')
+    : ready
+      ? bn ? 'ইনস্টল করুন' : 'Install'
+      : pct !== null
+        ? `${bn ? 'নামানো হচ্ছে' : 'Downloading'} ${pct >= 0 ? pct + '%' : '…'}`
+        : bn ? 'আপডেট করুন' : 'Update';
   return (
-    <div className="fixed bottom-24 left-1/2 z-40 flex w-[min(34rem,92vw)] -translate-x-1/2 animate-toastIn items-center gap-3 rounded-2xl bg-bd-green px-4 py-3 text-sm font-semibold text-black shadow-2xl md:bottom-6">
-      <span className="flex-1">{nat ? t('newAppVersion') : t('updateReady')}</span>
-      <button className="rounded-xl bg-black px-3 py-2 text-white" onClick={() => (nat ? openUrl(nat.url) : location.reload())}>
-        {nat ? t('download') : t('reloadNow')}
-      </button>
-      <button className="px-2 text-black/60" aria-label="close" onClick={() => setHidden(true)}>
-        ✕
-      </button>
-    </div>
+    <Zone className="fixed bottom-24 left-1/2 z-40 w-[min(36rem,92vw)] -translate-x-1/2 animate-toastIn overflow-hidden rounded-2xl bg-ink-900 text-sm shadow-2xl ring-1 ring-white/15 md:bottom-6">
+      <div className="flex items-center px-4 py-3">
+        <span className="mr-3 flex-1 font-semibold text-white">
+          {nat ? (perm ? (bn ? 'Janala-কে ইনস্টলের অনুমতি দিন, তারপর আবার "ইনস্টল করুন" চাপুন' : 'Allow installs from Janala, then tap Install again') : t('newAppVersion')) : t('updateReady')}
+        </span>
+        <Button autoFocus variant="danger" disabled={pct !== null && !ready} onPress={() => (ready ? install() : update())} className="mr-2 whitespace-nowrap px-4 py-2">
+          {label}
+        </Button>
+        <Button variant="ghost" onPress={() => setHidden(true)} className="px-2 py-2 text-white/60">
+          ✕
+        </Button>
+      </div>
+      {pct !== null && !ready && (
+        <div className="h-1.5 w-full bg-white/10">
+          <div className="h-full bg-brand transition-[width] duration-300" style={{ width: `${Math.max(3, pct)}%` }} />
+        </div>
+      )}
+    </Zone>
   );
 }
 
