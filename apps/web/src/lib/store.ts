@@ -20,7 +20,7 @@ interface State {
   probing?: { active: boolean; done: number; total: number };
   isp?: string;
   discovery?: { active: boolean; done: number; total: number; found: number };
-  nativeUpdate?: { url: string; kind: 'android' | 'pc' };
+  nativeUpdate?: { url: string; kind: 'android' | 'pc'; to?: string };
   uiUpdateReady?: boolean;
   progress: Record<string, Progress>;
   /** O(1) lookup by title key (avoids scanning Object.entries in every TitleCard) */

@@ -154,7 +154,8 @@ function Shell() {
 }
 
 /** "A new Janala is ready": reload (PC); on Android the new APK downloads inside the app with a
- *  progress bar, then Android's own install screen opens (no browser, no download page). */
+ *  progress bar, then Android's own install screen opens. Older APKs without that (or no internet
+ *  on the way) fall back to the browser download. Phone, Android TV and the PC hub all use this card. */
 type ApkUpdate = {
   download(o: { url: string }): Promise<{ path: string }>;
   install(): Promise<{ needsPermission: boolean }>;
@@ -162,67 +163,110 @@ type ApkUpdate = {
 };
 function UpdateBar() {
   const bn = useLang() === 'bn';
+  const L = (en: string, b: string) => (bn ? b : en);
   const ui = useStore((s) => s.uiUpdateReady);
   const nat = useStore((s) => s.nativeUpdate);
   const [hidden, setHidden] = useState(false);
   const [pct, setPct] = useState<number | null>(null);
   const [ready, setReady] = useState(false);
   const [perm, setPerm] = useState(false);
+  const [browser, setBrowser] = useState(false);
   if (hidden || (!ui && !nat)) return null;
 
   async function apk(): Promise<ApkUpdate | null> {
     if (!isAndroid()) return null;
-    const { registerPlugin } = await import('@capacitor/core');
+    const { Capacitor, registerPlugin } = await import('@capacitor/core');
+    if (!Capacitor.isPluginAvailable('ApkUpdate')) return null; // APKs before 0.16 don't have it
     return registerPlugin<ApkUpdate>('ApkUpdate');
   }
   async function install() {
     const p = await apk();
-    const r = await p!.install();
+    if (!p) return;
+    const r = await p.install();
     setPerm(r.needsPermission); // first time: Android asks to allow installs from Janala, then tap again
+  }
+  function viaBrowser() {
+    setPct(null);
+    setBrowser(true);
+    openUrl(nat!.url);
   }
   async function update() {
     if (!nat) return applyUpdateNow();
+    const p = nat.kind === 'android' ? await apk().catch(() => null) : null;
+    if (!p) return viaBrowser();
+    let moved = false;
+    // nothing at all after 20 s (blocked download, no internet): use the browser instead
+    const guard = window.setTimeout(() => !moved && viaBrowser(), 20000);
     try {
-      const p = await apk();
-      if (!p || nat.kind !== 'android') throw new Error('no in-app update');
-      const h = await p.addListener('progress', (e) => setPct(e.percent));
+      const h = await p.addListener('progress', (e) => {
+        moved = true;
+        setPct(e.percent);
+      });
       setPct(0);
       await p.download({ url: nat.url });
+      moved = true;
       h.remove();
       setPct(100);
       setReady(true);
       await install();
     } catch {
-      // an older app without in-app update (or no internet): the old way, through the browser
-      setPct(null);
-      openUrl(nat.url);
+      if (!browser) viaBrowser();
+    } finally {
+      clearTimeout(guard);
     }
   }
-  const label = !nat
-    ? t('reloadNow')
+
+  const busy = pct !== null && !ready;
+  const title = !nat
+    ? L('Janala has been updated ✨', 'জানালা আপডেট হয়েছে ✨')
     : ready
-      ? bn ? 'ইনস্টল করুন' : 'Install'
-      : pct !== null
-        ? `${bn ? 'নামানো হচ্ছে' : 'Downloading'} ${pct >= 0 ? pct + '%' : '…'}`
-        : bn ? 'আপডেট করুন' : 'Update';
+      ? L('Ready to install', 'ইনস্টলের জন্য তৈরি')
+      : busy
+        ? L('Downloading the update', 'আপডেট নামানো হচ্ছে')
+        : L(`New version${nat.to ? ' ' + nat.to : ''} available`, `নতুন ভার্সন${nat.to ? ' ' + nat.to : ''} এসেছে`);
+  const sub = !nat
+    ? L('Tap to see the new version now.', 'নতুন ভার্সন এখনই দেখতে চাপুন।')
+    : perm
+      ? L('Allow installs from Janala in the screen that opened, then tap Install again.', 'যে পেজটা খুলেছে সেখানে Janala-কে অনুমতি দিন, তারপর আবার "ইনস্টল" চাপুন।')
+      : browser
+        ? L('The download opened in your browser. When it finishes, open the file and tap Install. Nothing opened? Get it from janala.janala-bd.workers.dev', 'ব্রাউজারে ডাউনলোড শুরু হয়েছে। শেষ হলে ফাইলটা খুলে Install চাপুন। কিছু না খুললে janala.janala-bd.workers.dev থেকে নামান।')
+        : ready
+          ? L('Android will ask you to confirm. Your servers and lists stay as they are.', 'Android একবার নিশ্চিত করতে বলবে। সার্ভার আর তালিকা যেমন আছে তেমনই থাকবে।')
+          : busy
+            ? (pct! >= 0 ? `${pct}%` : '…') + L(' · keep Janala open', ' · জানালা খোলা রাখুন')
+            : nat.kind === 'pc'
+              ? L('Download the new Janala Hub and run it in place of the old one.', 'নতুন Janala Hub নামিয়ে পুরনোটার জায়গায় চালান।')
+              : L('New player look and fixes. Your servers and lists stay as they are.', 'নতুন প্লেয়ার আর অনেক ঠিকঠাক। সার্ভার আর তালিকা যেমন আছে তেমনই থাকবে।');
+  const action = !nat ? L('Show now', 'এখনই দেখুন') : ready ? L('Install', 'ইনস্টল') : browser ? L('Try again', 'আবার চেষ্টা') : L('Update', 'আপডেট');
+
   return (
-    <Zone className="fixed bottom-24 left-1/2 z-40 w-[min(36rem,92vw)] -translate-x-1/2 animate-toastIn overflow-hidden rounded-2xl bg-ink-900 text-sm shadow-2xl ring-1 ring-white/15 md:bottom-6">
-      <div className="flex items-center px-4 py-3">
-        <span className="mr-3 flex-1 font-semibold text-white">
-          {nat ? (perm ? (bn ? 'Janala-কে ইনস্টলের অনুমতি দিন, তারপর আবার "ইনস্টল করুন" চাপুন' : 'Allow installs from Janala, then tap Install again') : t('newAppVersion')) : t('updateReady')}
-        </span>
-        <Button autoFocus variant="danger" disabled={pct !== null && !ready} onPress={() => (ready ? install() : update())} className="mr-2 whitespace-nowrap px-4 py-2">
-          {label}
-        </Button>
-        <Button variant="ghost" onPress={() => setHidden(true)} className="px-2 py-2 text-white/60">
-          ✕
-        </Button>
+    <Zone className="fixed bottom-24 left-1/2 z-40 w-[min(30rem,calc(100vw-1.5rem))] -translate-x-1/2 animate-toastIn overflow-hidden rounded-3xl bg-ink-900/95 shadow-2xl ring-1 ring-white/15 backdrop-blur md:bottom-6">
+      <div className="flex items-start gap-3.5 p-4 pb-3">
+        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand to-red-800 shadow-lg shadow-brand/30">
+          <svg viewBox="0 0 24 24" className="h-6 w-6 text-white" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            {nat ? <path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14" /> : <path d="M5 12.5l4.5 4.5L19 7.5" />}
+          </svg>
+        </div>
+        <div className="min-w-0 flex-1 pt-0.5">
+          <p className="text-[15px] font-bold leading-snug text-white">{title}</p>
+          <p className="mt-1 text-[13px] leading-relaxed text-white/60">{sub}</p>
+        </div>
       </div>
-      {pct !== null && !ready && (
-        <div className="h-1.5 w-full bg-white/10">
-          <div className="h-full bg-brand transition-[width] duration-300" style={{ width: `${Math.max(3, pct)}%` }} />
+      {busy && (
+        <div className="mx-4 mb-3 h-1.5 overflow-hidden rounded-full bg-white/10">
+          <div className="h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: `${Math.max(3, pct! < 0 ? 30 : pct!)}%` }} />
         </div>
       )}
+      <div className="flex justify-end gap-2 px-4 pb-4">
+        <Button variant="ghost" onPress={() => setHidden(true)} className="rounded-xl px-4 py-2.5 text-sm text-white/70">
+          {busy ? L('Hide', 'লুকান') : L('Later', 'পরে')}
+        </Button>
+        {!busy && (
+          <Button autoFocus={isTV()} variant="danger" onPress={() => (ready ? install() : update())} className="whitespace-nowrap rounded-xl px-6 py-2.5 text-sm font-bold">
+            {action}
+          </Button>
+        )}
+      </div>
     </Zone>
   );
 }

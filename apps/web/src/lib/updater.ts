@@ -63,7 +63,7 @@ async function androidUpdate(v: VersionInfo) {
   const { CapacitorUpdater } = await import('@capgo/capacitor-updater');
   const cur = await CapacitorUpdater.current();
   const nativeLevel = Number((cur.native || '0.0.0').split('.')[1]) || 0;
-  if (nativeLevel < v.android.level) useStore.setState({ nativeUpdate: { url: v.android.url, kind: 'android' } });
+  if (nativeLevel < v.android.level) useStore.setState({ nativeUpdate: { url: v.android.url, kind: 'android', to: `0.${v.android.level}` } });
   if (nativeLevel < v.minNative) return; // this APK is too old for the new bundle → needs a new APK
   const running = cur.bundle.version === 'builtin' ? APP_VERSION : cur.bundle.version;
   if (vnum(v.version) <= vnum(running)) return;

@@ -167,6 +167,12 @@ export function exitApp() {
 
 /** Open a web page outside the app (Android: system browser; PC/TV: new tab). */
 export function openUrl(url: string) {
+  // Android app: window.open does nothing inside the app's WebView. Going to an outside address
+  // instead makes Capacitor hand the link to Android, which opens the browser (or Telegram, …).
+  if (window.Capacitor?.isNativePlatform?.()) {
+    location.href = url;
+    return;
+  }
   try {
     window.open(url, '_blank', 'noopener');
   } catch {
