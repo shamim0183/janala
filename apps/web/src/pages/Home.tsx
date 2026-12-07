@@ -1,5 +1,5 @@
 import type { Title } from '@janala/core';
-import { Bookmark, Info, Laptop, Play, Plus } from 'lucide-react';
+import { Bookmark, BookmarkCheck, BookmarkPlus, Info, Laptop, Play, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Nav';
@@ -11,7 +11,7 @@ import { canBrowseServers } from '../lib/http';
 import { t, useLang } from '../lib/i18n';
 import { isOldEngine } from '../lib/platform';
 import { useStore } from '../lib/store';
-import { useList } from '../lib/mylist';
+import { toggleList, useList } from '../lib/mylist';
 
 const LITE = isOldEngine();
 
@@ -102,6 +102,52 @@ function Hero({ titles }: { titles: Title[] }) {
   );
 }
 
+/** Phones: one banner card like Janala Next — picture, name, year · rating · genres, Play and Watch later */
+function PhoneHero({ titles }: { titles: Title[] }) {
+  const nav = useNavigate();
+  const later = useList('later');
+  const title = titles.find((x) => x.meta?.backdrop) ?? titles[0];
+  if (!title) return null;
+  const m = title.meta;
+  const go = () => nav('/title/' + encodeURIComponent(title.key));
+  const saved = later.includes(title.key);
+  return (
+    <div className="mx-4 mt-3 md:hidden">
+      <div role="button" tabIndex={-1} onClick={go} className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-ink-800 shadow-card">
+        {m?.backdrop ? <img src={m.backdrop} alt="" className="h-full w-full object-cover" /> : <Poster title={title} className="h-full w-full" />}
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent from-35% to-black/90" />
+        <div className="absolute inset-x-4 bottom-3.5">
+          <h1 className="line-clamp-2 text-2xl font-black leading-[1.1]">{m?.title ?? title.title}</h1>
+          <div className="mt-1.5 flex items-center gap-3 text-[13px] text-white/70">
+            {title.year && <span>{title.year}</span>}
+            {m?.rating && (
+              <span className="inline-flex items-center gap-1">
+                <span className="text-[#f5b301]">★</span>
+                {m.rating}
+              </span>
+            )}
+            {m?.genres?.length ? <span className="truncate">{m.genres.slice(0, 2).join(' · ')}</span> : null}
+          </div>
+          <div className="mt-2.5 flex gap-2.5" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={go} className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-extrabold text-black active:scale-95">
+              <Play className="h-4 w-4 fill-current" />
+              {t('play')}
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleList('later', title.key)}
+              className="flex items-center gap-1.5 rounded-full border border-white/40 px-4 py-2 text-sm font-semibold text-white active:scale-95"
+            >
+              {saved ? <BookmarkCheck className="h-4 w-4" /> : <BookmarkPlus className="h-4 w-4" />}
+              {saved ? (t('myList') === 'আমার তালিকা' ? 'যোগ হয়েছে' : 'Added') : t('myList') === 'আমার তালিকা' ? 'পরে দেখব' : 'Watch later'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Skeleton() {
   return (
     <div className="space-y-10 px-4 pt-[50vh] md:px-12">
@@ -165,18 +211,22 @@ export function Home() {
 
   return (
     <div className="relative pb-10">
-      {/* phones: My List (Watch later + Favourites) one tap from Home; TVs have it in the side menu */}
-      <button
-        type="button"
-        onClick={() => nav('/mylist')}
-        aria-label={t('myList')}
-        className="absolute right-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-30 flex items-center rounded-full border border-white/15 bg-ink-950/70 px-3 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md active:scale-95 md:hidden"
-      >
-        <Bookmark className="mr-1.5 h-4 w-4 text-brand" />
-        {t('myList')}
-      </button>
-      {heroes.length > 0 && <Hero titles={heroes} />}
-      <div className="relative z-10 mt-2 md:-mt-32">
+      {/* phones: logo + My List on top, then one banner card like Janala Next (no rotating banner) */}
+      <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] md:hidden">
+        <Logo />
+        <button
+          type="button"
+          onClick={() => nav('/mylist')}
+          aria-label={t('myList')}
+          className="flex items-center rounded-full border border-white/15 bg-ink-900 px-3 py-2 text-xs font-semibold text-white active:scale-95"
+        >
+          <Bookmark className="mr-1.5 h-4 w-4 text-brand" />
+          {t('myList')}
+        </button>
+      </div>
+      {heroes.length > 0 && <PhoneHero titles={heroes} />}
+      <div className="hidden md:block">{heroes.length > 0 && <Hero titles={heroes} />}</div>
+      <div className="relative z-10 mt-5 md:-mt-32">
         {rows.map((r) => (
           <Row key={r.id} row={r} />
         ))}

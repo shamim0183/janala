@@ -171,6 +171,8 @@ function UpdateBar() {
   const [ready, setReady] = useState(false);
   const [perm, setPerm] = useState(false);
   const [browser, setBrowser] = useState(false);
+  const [stuck, setStuck] = useState(false);
+  const [copied, setCopied] = useState(false);
   if (hidden || (!ui && !nat)) return null;
 
   async function apk(): Promise<ApkUpdate | null> {
@@ -188,11 +190,38 @@ function UpdateBar() {
   function viaBrowser() {
     setPct(null);
     setBrowser(true);
+    setStuck(false);
+    let left = false;
+    const gone = () => document.visibilityState === 'hidden' && (left = true);
+    document.addEventListener('visibilitychange', gone);
     openUrl(nat!.url);
+    // the app never went to the background = no browser opened (TV boxes often have none)
+    window.setTimeout(() => {
+      document.removeEventListener('visibilitychange', gone);
+      if (!left && isAndroid()) setStuck(true);
+    }, 3000);
+  }
+  function copyLink() {
+    const u = nat!.url;
+    const ta = document.createElement('textarea');
+    ta.value = u;
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+    } catch {
+      /* not allowed */
+    }
+    ta.remove();
+    navigator.clipboard?.writeText(u).catch(() => {});
+    setCopied(true);
   }
   async function update() {
     if (!nat) return applyUpdateNow();
-    const p = nat.kind === 'android' ? await apk().catch(() => null) : null;
+    // decided right away, inside the tap: Android only opens a link straight from a tap
+    const cap = (window as unknown as { Capacitor?: { isPluginAvailable?: (n: string) => boolean } }).Capacitor;
+    if (nat.kind !== 'android' || !cap?.isPluginAvailable?.('ApkUpdate')) return viaBrowser();
+    const p = await apk().catch(() => null);
     if (!p) return viaBrowser();
     let moved = false;
     // nothing at all after 20 s (blocked download, no internet): use the browser instead
@@ -228,7 +257,9 @@ function UpdateBar() {
     ? L('Tap to see the new version now.', 'নতুন ভার্সন এখনই দেখতে চাপুন।')
     : perm
       ? L('Allow installs from Janala in the screen that opened, then tap Install again.', 'যে পেজটা খুলেছে সেখানে Janala-কে অনুমতি দিন, তারপর আবার "ইনস্টল" চাপুন।')
-      : browser
+      : stuck
+        ? L('No browser opened on this device. Copy the link and open it in a browser, or download from janala.janala-bd.workers.dev on a phone or PC.', 'এই ডিভাইসে ব্রাউজার খোলেনি। লিংকটা কপি করে ব্রাউজারে খুলুন, অথবা ফোন/PC থেকে janala.janala-bd.workers.dev থেকে নামান।')
+        : browser
         ? L('The download opened in your browser. When it finishes, open the file and tap Install. Nothing opened? Get it from janala.janala-bd.workers.dev', 'ব্রাউজারে ডাউনলোড শুরু হয়েছে। শেষ হলে ফাইলটা খুলে Install চাপুন। কিছু না খুললে janala.janala-bd.workers.dev থেকে নামান।')
         : ready
           ? L('Android will ask you to confirm. Your servers and lists stay as they are.', 'Android একবার নিশ্চিত করতে বলবে। সার্ভার আর তালিকা যেমন আছে তেমনই থাকবে।')
@@ -261,6 +292,11 @@ function UpdateBar() {
         <Button variant="ghost" onPress={() => setHidden(true)} className="rounded-xl px-4 py-2.5 text-sm text-white/70">
           {busy ? L('Hide', 'লুকান') : L('Later', 'পরে')}
         </Button>
+        {stuck && (
+          <Button variant="glass" onPress={copyLink} className="whitespace-nowrap rounded-xl px-4 py-2.5 text-sm">
+            {copied ? L('Copied ✓', 'কপি হয়েছে ✓') : L('Copy link', 'লিংক কপি')}
+          </Button>
+        )}
         {!busy && (
           <Button autoFocus={isTV()} variant="danger" onPress={() => (ready ? install() : update())} className="whitespace-nowrap rounded-xl px-6 py-2.5 text-sm font-bold">
             {action}

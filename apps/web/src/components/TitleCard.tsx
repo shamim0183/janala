@@ -71,7 +71,7 @@ function QualityBadge({ title }: { title: Title }) {
   );
 }
 
-export const TitleCard = memo(function TitleCard({ title, wide = false, index = 0, focusKey }: { title: Title; wide?: boolean; index?: number; focusKey?: string }) {
+export const TitleCard = memo(function TitleCard({ title, wide = false, fill = false, index = 0, focusKey }: { title: Title; wide?: boolean; fill?: boolean; index?: number; focusKey?: string }) {
   const nav = useNavigate();
   const prog = useStore((s) => s.progressByTitle[title.key]);
   const isNew = title.addedAt && Date.now() - title.addedAt < 7 * 864e5;
@@ -88,8 +88,9 @@ export const TitleCard = memo(function TitleCard({ title, wide = false, index = 
       }}
       style={LITE ? undefined : { animationDelay: `${Math.min(index, 12) * 35}ms` }}
       className={`group relative shrink-0 animate-cardIn overflow-hidden rounded-xl bg-ink-800 shadow-card transition-[transform,box-shadow] duration-300 ease-out ${
-        wide ? 'w-[16.25rem] md:w-[18.75rem]' : 'w-[7.4rem] sm:w-[8.75rem] md:w-[10rem] lg:w-[11rem]'
-      } ${TV ? 'jl-tvcard [&.is-focused]:z-10' : '[&.is-focused]:z-10 [&.is-focused]:scale-[1.1] [&.is-focused]:shadow-focus hover:scale-[1.04]'}`}
+        // in a grid the card fills its cell (no gaps beside it); in a row it has its own width
+        fill ? 'w-full' : wide ? 'w-[16.25rem] md:w-[18.75rem]' : 'w-[7.4rem] sm:w-[8.75rem] md:w-[10rem] lg:w-[11rem]'
+      } ${TV ? 'jl-tvcard [&.is-focused]:z-10' : '[&.is-focused]:z-10 [@media(hover:hover)]:[&.is-focused]:scale-[1.1] [@media(hover:hover)]:[&.is-focused]:shadow-focus [@media(hover:hover)]:hover:scale-[1.04]'}`}
     >
       <Poster title={title} className={`w-full ${wide ? 'aspect-video' : 'aspect-[2/3]'}`} />
       <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-between p-1.5">

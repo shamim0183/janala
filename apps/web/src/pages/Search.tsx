@@ -254,9 +254,9 @@ export function Search() {
           )}
         </div>
       )}
-      <Zone className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(7.4rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9.4rem,1fr))] md:gap-4">
+      <Zone className="mt-5 grid grid-cols-3 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(9.4rem,1fr))] sm:gap-3 md:gap-4">
         {results.map((tt, i) => (
-          <TitleCard key={tt.key} title={tt} index={i} focusKey={i === 0 && !chans.length ? 'SEARCH_FIRST' : undefined} />
+          <TitleCard key={tt.key} title={tt} index={i} focusKey={i === 0 && !chans.length ? 'SEARCH_FIRST' : undefined} fill />
         ))}
       </Zone>
     </div>

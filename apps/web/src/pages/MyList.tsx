@@ -35,9 +35,9 @@ export function MyList() {
         </Chip>
       </Zone>
       {items.length ? (
-        <Zone className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(7.4rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(9.4rem,1fr))] md:gap-4">
+        <Zone className="mt-6 grid grid-cols-3 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(9.4rem,1fr))] sm:gap-3 md:gap-4">
           {items.map((tt, i) => (
-            <TitleCard key={tt.key} title={tt} index={i} focusKey={'L:' + tt.key} />
+            <TitleCard key={tt.key} title={tt} index={i} focusKey={'L:' + tt.key} fill />
           ))}
         </Zone>
       ) : (
