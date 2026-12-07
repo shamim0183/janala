@@ -105,7 +105,7 @@ npm run build -w apps/web && BDIX_DEV=1 npm run hub   # app + hub on http://loca
 | `apps/web/android` | Capacitor Android project (phone + Android TV, native HTTP, VLC/MX hand-off, voice) |
 | `apps/hub` | PC Hub: serves the app to every TV/phone browser and fetches BDIX listings safely |
 | `apps/tv` | Samsung Tizen & LG webOS packaging |
-| `directory` | Community directory: Cloudflare Worker + D1 ([deploy guide](docs/DIRECTORY.md)) |
+| (private) | The Janala servers (Cloudflare directory, admin, Insights) live in a private repository; the apps talk to them at `janala-directory.janala-bd.workers.dev` |
 
 **Add a new server type?** Write a `Connector` in `packages/core/src/connectors/`, add a mock in `scripts/mock-servers.mjs`, add a test. PRs welcome! See [CONTRIBUTING.md](CONTRIBUTING.md).
 
