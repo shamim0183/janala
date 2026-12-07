@@ -177,6 +177,36 @@
   .next-r .btn{justify-content:flex-start;text-align:left;padding:14px 18px}
   .next-r .btn span{display:flex;flex-direction:column;line-height:1.3}
   .next-r .btn small{font-weight:500;opacity:.75;font-size:12.5px}
+  /* which app: Janala Next vs Janala */
+  .pick{margin-top:34px;padding:28px;border-radius:26px;border:1px solid var(--line2);background:var(--card)}
+  .pick>h3{font-size:26px;font-weight:900;margin:0 0 6px}
+  .pick>p{color:var(--muted);font-size:15.5px;margin:0}
+  .pick-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px}
+  .pick-c{position:relative;display:flex;flex-direction:column;gap:12px;padding:22px;border-radius:20px;background:var(--card2);border:1px solid var(--line)}
+  .pick-c.nx{border-color:#e5091466;background:radial-gradient(420px circle at 0 0,#e509141f,transparent 60%),var(--card2)}
+  .pick-c.cl{border-color:#22c55e55;background:radial-gradient(420px circle at 0 0,#22c55e17,transparent 60%),var(--card2)}
+  .pick-c .tg{align-self:flex-start;font-size:12px;font-weight:800;letter-spacing:.08em;border-radius:99px;padding:3px 10px}
+  .pick-c.nx .tg{color:#fbbf24;background:#f59e0b1f;border:1px solid #f59e0b55}
+  .pick-c.cl .tg{color:#86efac;background:#22c55e1a;border:1px solid #22c55e55}
+  .pick-c h4{font-size:22px;font-weight:900;margin:0}
+  .pick-c h4 small{display:block;font-size:14px;font-weight:600;color:var(--dim);margin-top:3px}
+  .pick-c ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.5}
+  .pick-c li{position:relative;padding-left:29px;color:#ffffffde}
+  .pick-c li::before{position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:99px;display:grid;place-items:center;font-size:12px;font-weight:900}
+  .pick-c li.y::before{content:"✓";background:#22c55e26;color:#4ade80}
+  .pick-c li.n{color:var(--muted)}
+  .pick-c li.n::before{content:"–";background:#ffffff14;color:var(--dim)}
+  .pick-for{margin-top:auto;padding:12px 14px;border-radius:14px;background:#ffffff0a;border:1px dashed var(--line2);font-size:14.5px;line-height:1.55}
+  .pick-for b{color:#fff}
+  .pick-c .btn{justify-content:center}
+  .pick-q{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}
+  .pick-q a{display:flex;flex-direction:column;gap:4px;padding:13px 14px;border-radius:14px;border:1px solid var(--line);background:#ffffff08;color:#fff;text-decoration:none;font-size:14px;line-height:1.4;transition:border-color .2s,background .2s}
+  .pick-q a:hover{border-color:#22c55e;background:#22c55e14}
+  .pick-q a span{color:var(--dim);font-size:12.5px}
+  .pick-q a b{font-size:14.5px}
+  .pick-note{margin-top:14px!important;font-size:14px!important;color:var(--dim)!important;text-align:center}
+  @media (max-width:900px){.pick-q{grid-template-columns:1fr 1fr}}
+  @media (max-width:700px){.pick{padding:20px}.pick-grid{grid-template-columns:1fr}.pick>h3{font-size:22px}}
   .dl{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:34px}
   .dl .card{display:flex;flex-direction:column;gap:14px}
   .dl .card .btn{justify-content:center;margin-top:auto}
@@ -437,6 +467,46 @@
     <span class="eyebrow rv">ডাউনলোড</span>
     <h2 class="rv">আপনার ডিভাইস বেছে নিন</h2>
     <p class="sub rv">সবুজ দাগ দেওয়াটা আপনার এই ডিভাইসের জন্য।</p>
+    <!-- which app to take: Janala Next or Janala -->
+    <div class="pick rv" id="which">
+      <h3>কোনটা নেবেন?</h3>
+      <p>জানালার এখন দুটো অ্যাপ। দুটোই ফ্রি আর একই সার্ভারের মুভি দেখায়। পার্থক্য শুধু কোন ডিভাইসে, কীভাবে দেখবেন।</p>
+      <div class="pick-grid">
+        <div class="pick-c nx">
+          <span class="tg">নতুন · বেটা</span>
+          <h4>Janala Next<small>নিজের ফোন বা কম্পিউটারে দেখার জন্য</small></h4>
+          <ul>
+            <li class="y">Android ফোন আর Windows PC-তে চলে</li>
+            <li class="y">আরও দ্রুত আর হালকা</li>
+            <li class="y">নিজস্ব প্লেয়ার: MKV/HEVC সরাসরি চলে, Quality বাটন</li>
+            <li class="y">PC-তে সাধারণ অ্যাপের মতো খোলে, মাউস আর কীবোর্ডে চলে</li>
+            <li class="n">Smart TV আর TV রিমোটের জন্য এখনো না</li>
+            <li class="n">বেটা: মাঝে মাঝে ছোটখাটো সমস্যা হতে পারে</li>
+          </ul>
+          <div class="pick-for"><b>এটা নিন যদি:</b> শুধু নিজের ফোনে বা অফিস/বাসার PC-তে বসে দেখবেন।</div>
+          <a class="btn primary" href="#next"><svg class="i"><use href="#i-down"/></svg>Janala Next নামান</a>
+        </div>
+        <div class="pick-c cl">
+          <span class="tg">স্থির · সব ডিভাইসে</span>
+          <h4>Janala<small>TV আর পুরো পরিবারের জন্য</small></h4>
+          <ul>
+            <li class="y">Android ফোন, Android TV আর TV বক্সে রিমোট দিয়ে চলে</li>
+            <li class="y">Samsung আর LG Smart TV-তে চলে</li>
+            <li class="y">Windows/Mac-এ <b>Janala Hub</b>: PC চালু রাখলে বাসার TV, iPhone আর ফোনের ব্রাউজারেও দেখা যায়</li>
+            <li class="y">পুরনো ও পরীক্ষিত, বেশিরভাগ মানুষ এটাই চালান</li>
+          </ul>
+          <div class="pick-for"><b>এটা নিন যদি:</b> TV-তে দেখবেন, iPhone আছে, বা বাসার এক PC থেকে সবাই দেখবেন।</div>
+          <a class="btn outline" href="#android"><svg class="i"><use href="#i-down"/></svg>Janala নামান</a>
+        </div>
+      </div>
+      <div class="pick-q">
+        <a href="#next"><span>শুধু ফোনে দেখব</span><b>→ Janala Next</b></a>
+        <a href="#next"><span>অফিস বা নিজের PC-তে দেখব</span><b>→ Janala Next</b></a>
+        <a href="#tv"><span>Smart TV / Android TV-তে দেখব</span><b>→ Janala</b></a>
+        <a href="#iphone"><span>iPhone বা বাসার সবাই মিলে</span><b>→ Janala Hub (PC)</b></a>
+      </div>
+      <p class="pick-note">দুটো আলাদা অ্যাপ, একসাথে দুটোই রাখতে পারেন।</p>
+    </div>
     <!-- Janala Next (beta): the new Flutter app, installs next to the current one -->
     <div class="next rv" id="next">
       <div class="next-l">
@@ -452,7 +522,7 @@
       <div class="next-r">
         <a class="btn primary" href="/download/next/Janala-Next-arm64.apk"><svg class="i"><use href="#i-down"/></svg><span>Android ফোন<small>বেশিরভাগ ফোন (২০১৭ ও পরের)</small></span></a>
         <a class="btn outline" href="/download/next/Janala-Next-armv7.apk"><svg class="i"><use href="#i-down"/></svg><span>পুরনো ফোন / TV বক্স<small>arm64 না চললে এটা</small></span></a>
-        <a class="btn outline" href="/download/next/Janala-Next-Windows.zip"><svg class="i"><use href="#i-pc"/></svg><span>Windows PC<small>Windows 10 / 11 · ZIP খুলে Janala Next চালান</small></span></a>
+        <a class="btn outline" href="/download/next/Janala-Next-Windows.zip"><svg class="i"><use href="#i-pc"/></svg><span>Windows PC — নিজে দেখার অ্যাপ<small>Windows 10 / 11 · ZIP খুলে Janala Next চালান</small></span></a>
       </div>
     </div>
     <div class="dl">
@@ -469,13 +539,14 @@
       </div>
       <div class="card rv" id="windows" data-os="windows">
         <span class="rec-tag">আপনার জন্য</span>
-        <div class="head"><div class="ico g5"><svg class="i"><use href="#i-pc"/></svg></div><div><h3>Windows PC</h3><small>Windows 10 / 11</small></div></div>
+        <div class="head"><div class="ico g5"><svg class="i"><use href="#i-pc"/></svg></div><div><h3>Windows PC — Janala Hub</h3><small>Windows 10 / 11 · বাসার TV, iPhone-এ PC থেকে দেখাতে</small></div></div>
         <ol>
           <li>ZIP নামিয়ে Extract করুন</li>
           <li><b>Janala-Windows.exe</b>-এ ডাবল-ক্লিক</li>
           <li>নীল সতর্কবার্তা এলে → More info → <b>Run anyway</b></li>
           <li>বাসার TV / ফোনের ব্রাউজারেও PC-র দেখানো লিংক খুলে দেখা যাবে</li>
         </ol>
+        <p style="margin:0;font-size:14px;color:var(--dim)">শুধু এই PC-তে দেখবেন? <a href="#next" style="color:#86efac">Janala Next</a> বেশি সহজ।</p>
         <a class="btn primary" href="/download/Janala-Windows.zip"><svg class="i"><use href="#i-down"/></svg>Janala-Windows.zip</a>
       </div>
       <div class="card rv" id="mac" data-os="mac">
