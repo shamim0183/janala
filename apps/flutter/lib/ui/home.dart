@@ -34,7 +34,8 @@ class HomeScreen extends StatelessWidget {
               backgroundColor: bg.withValues(alpha: 0.92),
               surfaceTintColor: Colors.transparent,
               titleSpacing: 16,
-              title: Row(children: [
+              // wide windows already show the logo in the side menu: no second one here
+              title: MediaQuery.sizeOf(context).width >= 900 ? null : Row(children: [
                 ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/icon.png', width: 30, height: 30)),
                 const SizedBox(width: 10),
                 const Text('জানালা', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22)),
