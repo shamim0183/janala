@@ -110,9 +110,10 @@
   </div>
 
   <h2>Visitors <span class="tag">each device counted once a day · no IPs or device ids kept</span></h2>
-  <div class="grid g3">
+  <div class="grid g2">
     <div class="card"><div class="k" style="margin-bottom:10px">Countries</div><div id="countries"></div></div>
-    <div class="card"><div class="k" style="margin-bottom:10px">Cities</div><div id="cities"></div></div>
+    <div class="card"><div class="k" style="margin-bottom:10px">Cities / districts</div><div id="cities"></div></div>
+    <div class="card"><div class="k" style="margin-bottom:10px">Divisions / states</div><div id="regions"></div></div>
     <div class="card"><div class="k" style="margin-bottom:10px">Internet providers (ISP)</div><div id="isps"></div></div>
   </div>
   <div class="card" style="margin-top:12px"><div class="k" style="margin-bottom:10px">Website downloads</div><div id="dls"></div></div>
@@ -223,7 +224,7 @@ $('xlsx').onclick=async function(){var b=$('xlsx');b.textContent='…';
       var u={};(a.usage||[]).forEach(function(r){var k=r.day;u[k]=u[k]||{Date:k,Opens:0,Minutes:0};u[k].Opens+=r.opens;u[k].Minutes+=r.minutes});add('Watch time per day',Object.keys(u).sort().map(function(k){u[k].Hours=+(u[k].Minutes/60).toFixed(1);return u[k]}));
       var pl={};(a.usage||[]).forEach(function(r){var k=PLAT[r.plat]||r.plat;pl[k]=(pl[k]||0)+r.devices});add('Device types',Object.keys(pl).map(function(k){return {Type:k,'Device-days':pl[k]}}));
       var g=function(key,lab){var m={};(a.geo||[]).forEach(function(r){var k=key==='country'?(CN[r.country]||r.country):r[key];if(k)m[k]=(m[k]||0)+r.n});return Object.keys(m).sort(function(x,y){return m[y]-m[x]}).map(function(k){var o={};o[lab]=k;o.Visits=m[k];return o})};
-      add('Countries',g('country','Country'));add('Cities',g('city','City'));add('ISPs',g('isp','ISP'));
+      add('Countries',g('country','Country'));var rr={};(a.regions||[]).forEach(function(r){if(r.region){var k=r.region+'|'+r.country;rr[k]=(rr[k]||0)+r.n}});add('Divisions',Object.keys(rr).map(function(k){var q=k.split('|');return {Division:q[0],Country:CN[q[1]]||q[1],Visits:rr[k]}}).sort(function(x,y){return y.Visits-x.Visits}));add('Cities',g('city','City'));add('ISPs',g('isp','ISP'));
       add('Downloads',(a.downloads||[]).map(function(r){return {Date:r.day,File:r.file,Downloads:r.n}}))}
     add('Device models',(S.modelRows||[]).map(function(r){return {Model:r.m,Brand:r.b,Type:r.p,Devices:r.n,'Last 7 days':r.d7,'Last 30 days':r.d30,'Last seen':r.last}}));
     var cf=JSON.parse(localStorage.getItem('insights:cf')||'null');
@@ -290,7 +291,8 @@ function drawApp(s){var to=bdDay(0),all=(s.days||[]).map(function(d){return d.da
   hbars($('plats'),plat,8);
   S.devs=s.devices||[];drawModels();
   var cc={},city={},isp={};(s.geo||[]).forEach(function(g){if(!inR(g.day))return;var c=FLAG(g.country)+' '+(CN[g.country]||g.country);cc[c]=(cc[c]||0)+g.n;if(g.city)city[g.city]=(city[g.city]||0)+g.n;isp[g.isp]=(isp[g.isp]||0)+g.n});
-  hbars($('countries'),cc,8);hbars($('cities'),city,10);hbars($('isps'),isp,10);
+  var rg={};(s.regions||[]).forEach(function(g){if(!inR(g.day)||!g.region)return;var k=g.region+(g.country&&g.country!=='BD'?' ('+(CN[g.country]||g.country)+')':'');rg[k]=(rg[k]||0)+g.n});hbars($('regions'),rg,10);
+  hbars($('countries'),cc,8);hbars($('cities'),city,30);hbars($('isps'),isp,10);
   var dl={};(s.downloads||[]).forEach(function(d){if(inR(d.day))dl[d.file]=(dl[d.file]||0)+d.n});hbars($('dls'),dl,8);
   $('updated').textContent='Updated: '+new Date(s.at||Date.now()).toLocaleString('en-GB')}
 

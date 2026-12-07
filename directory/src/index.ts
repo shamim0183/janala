@@ -54,8 +54,8 @@ function clientIp(req: Request) {
 }
 
 function cf(req: Request) {
-  const c = (req as unknown as { cf?: { asn?: number; asOrganization?: string; country?: string; city?: string } }).cf ?? {};
-  return { asn: Number(c.asn ?? 0), isp: String(c.asOrganization ?? 'Unknown ISP').slice(0, 80), country: c.country, city: c.city };
+  const c = (req as unknown as { cf?: { asn?: number; asOrganization?: string; country?: string; city?: string; region?: string } }).cf ?? {};
+  return { asn: Number(c.asn ?? 0), isp: String(c.asOrganization ?? 'Unknown ISP').slice(0, 80), country: c.country, city: c.city, region: c.region };
 }
 
 /** Fixed-window rate limit stored in D1. */
@@ -119,6 +119,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS geo_daily ( day TEXT NOT NULL, country TEXT NOT NULL, city TEXT NOT NULL, isp TEXT NOT NULL, plat TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, country, city, isp, plat) )`,
   // one row per device (random id): which kind of device and model, first and last day seen
   `CREATE TABLE IF NOT EXISTS devices ( dev TEXT PRIMARY KEY, plat TEXT NOT NULL, model TEXT NOT NULL DEFAULT '', first_day TEXT NOT NULL, last_day TEXT NOT NULL )`,
+  // division / state per day (Cloudflare's IP region, e.g. "Dhaka Division") — city level at most, never an exact place
+  `CREATE TABLE IF NOT EXISTS region_daily ( day TEXT NOT NULL, country TEXT NOT NULL, region TEXT NOT NULL, city TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, country, region, city) )`,
   `CREATE TABLE IF NOT EXISTS downloads ( day TEXT NOT NULL, file TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, file) )`,
   `CREATE TABLE IF NOT EXISTS servers ( id          TEXT PRIMARY KEY, url         TEXT NOT NULL UNIQUE, kind        TEXT NOT NULL, name        TEXT NOT NULL, roots       TEXT, status      TEXT NOT NULL DEFAULT 'pending', created_at  INTEGER NOT NULL, verified_at INTEGER, submitter   TEXT, reports     INTEGER NOT NULL DEFAULT 0 )`,
   `CREATE INDEX IF NOT EXISTS servers_status ON servers(status)`,
@@ -545,6 +547,14 @@ async function hello(req: Request, env: Env) {
         plat,
       ),
     );
+    stmts.push(
+      env.DB.prepare('INSERT INTO region_daily (day, country, region, city, n) VALUES (?, ?, ?, ?, 1) ON CONFLICT(day, country, region, city) DO UPDATE SET n = n + 1').bind(
+        day,
+        String(g.country ?? '??').slice(0, 2),
+        String(g.region ?? '').slice(0, 60),
+        String(g.city ?? '').slice(0, 60),
+      ),
+    );
   }
   for (const u of (Array.isArray(b.usage) ? b.usage : []).slice(0, 7)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(u.day)) || String(u.day) >= day) continue;
@@ -604,7 +614,7 @@ async function admin(req: Request, env: Env, path: string) {
     if (!have?.n || (oldest?.d && (!first?.d || oldest.d < first.d)))
       await env.DB.prepare('INSERT OR REPLACE INTO daily_active (day, n) SELECT day, COUNT(*) FROM active GROUP BY day').run();
     const ago = (d: number) => new Date(Date.now() + 6 * 3600_000 - d * 86400_000).toISOString().slice(0, 10);
-    const [days, rev, usage, dl, geo, devs] = await env.DB.batch([
+    const [days, rev, usage, dl, geo, devs, regions] = await env.DB.batch([
       env.DB.prepare('SELECT day, n AS devices FROM daily_active ORDER BY day'),
       env.DB.prepare('SELECT status, COUNT(*) AS n FROM reviews GROUP BY status'),
       env.DB.prepare('SELECT * FROM usage ORDER BY day'),
@@ -615,8 +625,9 @@ async function admin(req: Request, env: Env, path: string) {
       env.DB.prepare(
         'SELECT plat, model, COUNT(*) AS n, SUM(last_day >= ?) AS d7, SUM(last_day >= ?) AS d30, MIN(first_day) AS first, MAX(last_day) AS last FROM devices GROUP BY plat, model ORDER BY n DESC LIMIT 500',
       ).bind(ago(6), ago(29)),
+      env.DB.prepare('SELECT day, country, region, city, n FROM region_daily ORDER BY day'),
     ]);
-    return json({ at: Date.now(), days: days.results, reviews: rev.results, usage: usage.results, downloads: dl.results, geo: geo.results, devices: devs.results });
+    return json({ at: Date.now(), days: days.results, reviews: rev.results, usage: usage.results, downloads: dl.results, geo: geo.results, devices: devs.results, regions: regions.results });
   }
   return err(404, 'Not found');
 }
