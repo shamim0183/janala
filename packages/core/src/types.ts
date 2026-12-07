@@ -28,6 +28,8 @@ export interface ServerEntry {
   reachable?: boolean;
   latencyMs?: number;
   lastScan?: number;
+  /** when a title scan last started (a scan cut short by closing the app isn't retried for 6 hours) */
+  lastTry?: number;
   source?: 'user' | 'directory' | 'discovered';
   enabled?: boolean;
 }

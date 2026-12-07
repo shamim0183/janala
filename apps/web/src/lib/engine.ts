@@ -167,6 +167,10 @@ async function scanServer(s: ServerEntry) {
     return;
   }
   useStore.setState({ scan: { active: true, server: s.name, items: 0 } });
+  // a big server takes minutes; if the app is closed half-way, it isn't started again on the next
+  // open (only after 6 hours), and what was found so far is kept
+  patchServer(s.id, { lastTry: Date.now() });
+  await saveServers();
   const fresh: RawItem[] = [];
   const old = items.get(s.id) ?? [];
   try {
@@ -184,6 +188,7 @@ async function scanServer(s: ServerEntry) {
           scan: { active: true, server: s.name, items: fresh.length },
         });
         scheduleRebuild(LITE ? 15000 : 1200);
+        if (fresh.length % 1000 === 0) void db.set('items:' + s.id, items.get(s.id));
       }
     }
     if (!fresh.length && s.source === 'discovered') {
@@ -291,7 +296,12 @@ export async function refresh(force = false, checkServers: boolean | 'new' = tru
     // 3) scan (fastest first, three at a time)
     const todo = useStore
       .getState()
-      .servers.filter((s) => s.enabled !== false && s.reachable && (force || !s.lastScan || Date.now() - s.lastScan > FULL_EVERY || isLiveKind(s.kind)))
+      .servers.filter(
+        (s) =>
+          s.enabled !== false &&
+          s.reachable &&
+          (force || isLiveKind(s.kind) || ((!s.lastScan || Date.now() - s.lastScan > FULL_EVERY) && (!s.lastTry || Date.now() - s.lastTry > FULL_EVERY))),
+      )
       .sort((a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9));
     let i = 0;
     await Promise.all(
@@ -451,7 +461,7 @@ function applyProfile(p: IspProfile) {
 const urlOf = (s: ServerEntry) => (s.roots?.[0] ? new URL(encodeURI(s.roots[0]), s.url).toString() : s.url);
 /** do the two fastest working servers still answer? (no Cloudflare request) */
 async function sameNetwork(): Promise<boolean> {
-  const known = useStore.getState().servers.filter((s) => s.enabled !== false && s.reachable);
+  const known = useStore.getState().servers.filter((s) => s.enabled !== false && s.reachable && !isLiveKind(s.kind));
   if (!known.length) return false;
   const fastest = [...known].sort((a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9)).slice(0, 2);
   const ok = await Promise.all(fastest.map((s) => probe(ctx(), urlOf(s), 4000).then((r) => r.ok)));
@@ -470,9 +480,18 @@ async function startupRefresh() {
     const known = currentAsn ? profiles()[currentAsn] : undefined;
     if (known?.isp) useStore.setState({ isp: known.isp });
     // devices from before ISPs were remembered: learn this network's name once
-    else if (!currentAsn)
+    if (!currentAsn)
       directory.whoami().then(
         (w) => (noteAsn(w), rememberIsp()),
+        () => {},
+      );
+    // websites on the open internet answer on every network and can fool the quick test above:
+    // confirm which ISP this is in the background (one tiny request, no database) and switch if it changed
+    else
+      directory.whoami().then(
+        (w) => {
+          if (w?.asn && currentAsn && w.asn !== currentAsn) void onNetwork(w, currentAsn);
+        },
         () => {},
       );
     // a weekly quiet re-check keeps the list honest (servers do come and go)
@@ -487,6 +506,19 @@ async function startupRefresh() {
     /* no storage */
   }
   const w = await directory.whoami().catch(() => null);
+  return onNetwork(w, prevAsn);
+}
+
+/** the app is on network `w` (null = Cloudflare didn't say): use what's known about it, else check */
+async function onNetwork(w: { asn: number; isp: string } | null, prevAsn: number) {
+  if (w?.asn && w.asn !== prevAsn) {
+    toast(t('networkChanged').replace('{isp}', w.isp || ''));
+    try {
+      localStorage.removeItem('janala:asn');
+    } catch {
+      /* no storage */
+    }
+  }
   noteAsn(w);
   // Cloudflare didn't answer: assume the network we were on before (it usually is)
   if (!w && prevAsn) noteAsn({ asn: prevAsn, isp: profiles()[prevAsn]?.isp ?? '' });
