@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="robots" content="noindex,nofollow" />
+<title>Insights — Cloudflare ও অ্যাপের হিসাব</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet" />
+<style>
+  /* dark surface; categorical slots = the validated dark palette (blue, orange, aqua, yellow, magenta, green, violet, red) */
+  :root{--bg:#07070a;--surface:#111117;--surface-2:#17171f;--line:#ffffff14;--text:#efefef;--text-2:#9c9c9c;--brand:#e50914;
+    --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263;
+    --good:#0aac23;--warn:#d28e05;--crit:#eb6263}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font:15px/1.55 Inter,'Hind Siliguri',system-ui,sans-serif;padding:22px}
+  .wrap{max-width:1180px;margin:0 auto}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  h1{font-size:26px;font-weight:800;letter-spacing:-.01em}
+  h1 small{font-size:14px;color:var(--text-2);font-weight:600;margin-left:6px}
+  h2{font-size:19px;font-weight:700;margin:34px 0 12px;display:flex;align-items:center;gap:10px}
+  h2 .tag{font-size:12px;font-weight:600;color:var(--text-2);background:var(--surface-2);border-radius:999px;padding:2px 10px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+  .grid{display:grid;gap:12px}
+  .g4{grid-template-columns:repeat(4,1fr)} .g3{grid-template-columns:repeat(3,1fr)} .g2{grid-template-columns:repeat(2,1fr)}
+  @media(max-width:900px){.g4,.g3{grid-template-columns:repeat(2,1fr)}.g2{grid-template-columns:1fr}}
+  @media(max-width:520px){.g4,.g3{grid-template-columns:1fr}}
+  .k{color:var(--text-2);font-size:13px}
+  .big{font:800 30px/1.15 Inter,sans-serif;margin-top:4px}
+  .sub{color:var(--text-2);font-size:12.5px;margin-top:2px}
+  .bar{height:8px;border-radius:99px;background:#ffffff12;margin-top:10px;overflow:hidden}
+  .bar>i{display:block;height:100%;border-radius:99px}
+  .st{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;margin-top:8px}
+  .st b{width:8px;height:8px;border-radius:50%}
+  button,select,input{font:inherit;color:var(--text);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:7px 12px}
+  button{cursor:pointer;font-weight:600}
+  button.on{background:var(--text);color:#000}
+  button.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{border:0;border-radius:0}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--text-2);margin-bottom:8px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+  svg text{fill:var(--text-2);font:11px Inter,sans-serif}
+  .tip{position:fixed;pointer-events:none;background:#000e;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;z-index:9;display:none;min-width:140px}
+  .tip .t{font-weight:700;margin-bottom:4px}
+  .tip .r{display:flex;justify-content:space-between;gap:16px}
+  .hb{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:6px 10px;align-items:center;font-size:13.5px}
+  .hb .n{color:var(--text-2);text-align:right;font-variant-numeric:tabular-nums}
+  .hb .track{height:10px;border-radius:0 4px 4px 0;background:#ffffff08}
+  .hb .track i{display:block;height:100%;border-radius:0 4px 4px 0;background:var(--s1)}
+  .hb .lab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+  th{color:var(--text-2);font-weight:600} td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+  .muted{color:var(--text-2);font-size:13px}
+  .err{color:var(--crit);font-size:13.5px;margin-top:6px}
+  dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:22px;max-width:560px;width:92vw}
+  dialog::backdrop{background:#000a}
+  dialog label{display:block;font-size:13px;color:var(--text-2);margin:12px 0 4px}
+  dialog input{width:100%}
+  .empty{color:var(--text-2);font-size:13.5px;padding:18px 0;text-align:center}
+</style>
+</head>
+<body><div class="wrap">
+  <header>
+    <h1>Insights <small id="acctName"></small></h1>
+    <div class="row" style="margin-left:auto">
+      <div class="seg" id="range">
+        <button data-d="1">আজ</button><button data-d="7">৭ দিন</button><button data-d="30" class="on">৩০ দিন</button><button data-d="90">৯০ দিন</button><button data-d="0">সব সময়</button>
+      </div>
+      <button id="refresh">↻ রিফ্রেশ</button>
+      <button id="openSettings">⚙ সেটিংস</button>
+    </div>
+  </header>
+  <p class="muted" id="updated" style="margin-top:6px"></p>
+
+  <h2>Cloudflare খরচ ও ফ্রি লিমিট <span class="tag">আজ (UTC দিন) · লিমিট রাত ১২টা UTC = সকাল ৬টায় নতুন</span></h2>
+  <div class="grid g4" id="limits"></div>
+  <p class="err" id="cfErr"></p>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="card"><div class="k">প্রতিদিন Worker request (কোন worker কত)</div><div class="legend" id="reqLegend"></div><div id="reqChart"></div></div>
+    <div class="card"><div class="k">প্রতিদিন D1 ডেটাবেসে row পড়া (read) — ফ্রি লিমিট দিনে ৫০ লাখ</div><div class="legend" id="d1Legend"></div><div id="d1Chart"></div></div>
+  </div>
+  <div class="card" style="margin-top:12px"><div class="k" style="margin-bottom:6px">Worker অনুযায়ী (বাছাই করা সময়ে)</div><div id="workerTable"></div></div>
+
+  <h2 id="appTitle">অ্যাপ <span class="tag" id="appTag"></span></h2>
+  <div class="grid g4" id="appKpis"></div>
+  <p class="err" id="appErr"></p>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="card"><div class="k">প্রতিদিন কতগুলো ডিভাইসে অ্যাপ খোলা হয়েছে</div><div id="devChart"></div></div>
+    <div class="card"><div class="k">প্রতিদিন মোট ব্যবহার (ঘণ্টা)</div><div id="hrsChart"></div></div>
+  </div>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="card"><div class="k">দিনের কোন সময়ে বেশি চলে (বাংলাদেশ সময়)</div><div id="peakChart"></div></div>
+    <div class="card"><div class="k" style="margin-bottom:10px">কোন ডিভাইসে চলছে</div><div id="plats"></div></div>
+  </div>
+
+  <h2>ভিজিটর <span class="tag">একটা ডিভাইস দিনে একবার গোনা · IP বা ডিভাইস আইডি রাখা হয় না</span></h2>
+  <div class="grid g3">
+    <div class="card"><div class="k" style="margin-bottom:10px">দেশ</div><div id="countries"></div></div>
+    <div class="card"><div class="k" style="margin-bottom:10px">শহর</div><div id="cities"></div></div>
+    <div class="card"><div class="k" style="margin-bottom:10px">ইন্টারনেট (ISP)</div><div id="isps"></div></div>
+  </div>
+  <div class="card" style="margin-top:12px"><div class="k" style="margin-bottom:10px">ওয়েবসাইট থেকে ডাউনলোড</div><div id="dls"></div></div>
+  <p class="muted" style="margin:26px 0 8px">Cloudflare-এর হিসাব আসে তাদের Analytics API থেকে (প্রায় ৩১ দিন পর্যন্ত রাখে)। টোকেন শুধু এই ব্রাউজারে থাকে।</p>
+</div>
+
+<div class="tip" id="tip"></div>
+
+<dialog id="settings">
+  <h3 style="font-size:19px">সেটিংস</h3>
+  <p class="muted" style="margin-top:6px">একবার দিলেই এই ব্রাউজারে থেকে যাবে। অন্য কোনো Cloudflare প্রজেক্টেও একই পেজ চলবে — শুধু টোকেন আর অ্যাকাউন্ট বদলান।</p>
+  <label>Cloudflare API token (শুধু পড়ার অনুমতি: Account Analytics: Read)</label>
+  <input id="cfToken" type="password" placeholder="Cloudflare token" />
+  <label>Cloudflare Account ID</label>
+  <div class="row"><select id="acct" style="flex:1"></select><input id="acctId" placeholder="account id" style="flex:1" /></div>
+  <label>অ্যাপের হিসাবের ঠিকানা (admin stats URL)</label>
+  <input id="appUrl" placeholder="https://…/v1/admin/stats" />
+  <label>অ্যাপের ADMIN_TOKEN</label>
+  <input id="appToken" type="password" placeholder="ADMIN_TOKEN" />
+  <div class="row" style="margin-top:18px;justify-content:flex-end"><button id="cancel">বাতিল</button><button class="primary" id="save">সেভ করুন</button></div>
+</dialog>
+
+<script>
+'use strict';
+// ── settings (this browser only) ── one-tap link: #cf=TOKEN&acct=ID&app=ADMIN_TOKEN
+var S=JSON.parse(localStorage.getItem('insights')||'{}');
+S.appUrl=S.appUrl||'https://janala-directory.janala-bd.workers.dev/v1/admin/stats';
+S.appName=S.appName||'জানালা';
+S.acct=S.acct||'2954e7e3c811a4d2d0022d086f1aeee8';
+(function(){var h=new URLSearchParams(location.hash.slice(1));var ch=false;
+  if(h.get('cf')){S.cf=h.get('cf');ch=true}if(h.get('acct')){S.acct=h.get('acct');ch=true}if(h.get('app')){S.app=h.get('app');ch=true}
+  if(ch){localStorage.setItem('insights',JSON.stringify(S));history.replaceState(null,'',location.pathname)}})();
+function save(){localStorage.setItem('insights',JSON.stringify(S))}
+var DAYS=30;
+
+// ── helpers ──
+var $=function(id){return document.getElementById(id)};
+var bn=function(n){return String(n).replace(/\d/g,function(d){return '০১২৩৪৫৬৭৮৯'[d]})};
+var fmt=function(n){n=Math.round(n||0);return bn(n>=1e6?(n/1e6).toFixed(n>=1e7?0:1)+' মি.':n>=1e4?(n/1e3).toFixed(n>=1e5?0:1)+' হা.':n.toLocaleString('en-US'))};
+var esc=function(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var SER=['var(--s1)','var(--s2)','var(--s3)','var(--s4)','var(--s5)','var(--s6)','var(--s7)','var(--s8)'];
+var MON=['জানু','ফেব্রু','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টে','অক্টো','নভে','ডিসে'];
+var dlabel=function(d){var p=d.split('-');return bn(+p[2])+' '+MON[+p[1]-1]};
+function isoDay(off){return new Date(Date.now()-off*86400000).toISOString().slice(0,10)}
+function bdDay(off){return new Date(Date.now()+6*3600000-off*86400000).toISOString().slice(0,10)}
+function daysBetween(a,b){var out=[],d=new Date(a+'T00:00:00Z');var e=new Date(b+'T00:00:00Z');while(d<=e){out.push(d.toISOString().slice(0,10));d=new Date(d.getTime()+86400000)}return out}
+var tip=$('tip');
+function showTip(e,title,rows){tip.innerHTML='<div class="t">'+esc(title)+'</div>'+rows.map(function(r){return '<div class="r"><span>'+(r[2]?'<i style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:'+r[2]+'"></i>':'')+esc(r[0])+'</span><b>'+esc(r[1])+'</b></div>'}).join('');
+  tip.style.display='block';var x=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8),y=Math.min(e.clientY+14,innerHeight-tip.offsetHeight-8);tip.style.left=x+'px';tip.style.top=y+'px'}
+function hideTip(){tip.style.display='none'}
+
+// stacked bars (one per day), 4px rounded top, 2px gap between segments, hover = whole day
+function bars(el,labels,series,opts){
+  opts=opts||{};var W=el.clientWidth||520,H=opts.h||190,P={l:44,r:8,t:10,b:22};
+  if(!labels.length){el.innerHTML='<div class="empty">এখনো তথ্য নেই</div>';return}
+  var tot=labels.map(function(_,i){return series.reduce(function(a,s){return a+(s.v[i]||0)},0)});
+  var max=Math.max.apply(null,tot.concat([opts.limit||0,1]));var nice=Math.pow(10,Math.floor(Math.log10(max)));max=Math.ceil(max/nice)*nice;
+  var iw=W-P.l-P.r,ih=H-P.t-P.b,bw=Math.max(2,Math.min(28,iw/labels.length-3));
+  var s='<svg width="'+W+'" height="'+H+'" role="img">';
+  for(var g=0;g<=4;g++){var y=P.t+ih-ih*g/4;s+='<line x1="'+P.l+'" x2="'+(W-P.r)+'" y1="'+y+'" y2="'+y+'" stroke="#ffffff10"/><text x="'+(P.l-6)+'" y="'+(y+4)+'" text-anchor="end">'+fmt(max*g/4)+'</text>'}
+  if(opts.limit){var ly=P.t+ih-ih*opts.limit/max;s+='<line x1="'+P.l+'" x2="'+(W-P.r)+'" y1="'+ly+'" y2="'+ly+'" stroke="var(--crit)" stroke-dasharray="4 4"/><text x="'+(W-P.r)+'" y="'+(ly-4)+'" text-anchor="end" style="fill:var(--crit)">ফ্রি লিমিট '+fmt(opts.limit)+'</text>'}
+  labels.forEach(function(l,i){var x=P.l+iw*(i+.5)/labels.length-bw/2,y0=P.t+ih;
+    series.forEach(function(sr,k){var v=sr.v[i]||0;if(!v)return;var h=ih*v/max;y0-=h;var top=k===series.length-1||series.slice(k+1).every(function(z){return !z.v[i]});
+      s+='<path d="'+(top?'M'+x+','+(y0+h)+'V'+(y0+4)+'q0,-4 4,-4h'+(bw-8)+'q4,0 4,4V'+(y0+h)+'Z':'M'+x+','+(y0+h)+'V'+(y0+1)+'h'+bw+'V'+(y0+h)+'Z')+'" fill="'+sr.c+'"/>';y0-=0});
+    s+='<rect class="hit" data-i="'+i+'" x="'+(P.l+iw*i/labels.length)+'" y="'+P.t+'" width="'+(iw/labels.length)+'" height="'+ih+'" fill="transparent"/>';
+    var every=Math.ceil(labels.length/8);if(i%every===0&&(labels.length-1-i>=every/2||i===labels.length-1)||i===labels.length-1)s+='<text x="'+(x+bw/2)+'" y="'+(H-6)+'" text-anchor="middle">'+esc(opts.xl?opts.xl(l):dlabel(l))+'</text>'});
+  el.innerHTML=s+'</svg>';
+  el.querySelectorAll('.hit').forEach(function(r){r.addEventListener('mousemove',function(e){var i=+r.dataset.i;
+    showTip(e,opts.xl?opts.xl(labels[i]):dlabel(labels[i]),series.filter(function(sr){return sr.v[i]}).map(function(sr){return [sr.n,(opts.unit?opts.unit(sr.v[i]):fmt(sr.v[i])),sr.c]}).concat(series.length>1?[['মোট',fmt(tot[i])]]:[]))});r.addEventListener('mouseleave',hideTip)})}
+function legend(el,series){el.innerHTML=series.length>1?series.map(function(s){return '<span><i style="background:'+s.c+'"></i>'+esc(s.n)+'</span>'}).join(''):''}
+// horizontal bars: top N, rest folded into "অন্যান্য"
+function hbars(el,map,n){var rows=Object.keys(map).map(function(k){return [k,map[k]]}).sort(function(a,b){return b[1]-a[1]});
+  if(!rows.length){el.innerHTML='<div class="empty">এখনো তথ্য নেই — আজ থেকে জমা হচ্ছে</div>';return}
+  n=n||8;if(rows.length>n){var rest=rows.slice(n-1).reduce(function(a,r){return a+r[1]},0);rows=rows.slice(0,n-1).concat([['অন্যান্য',rest]])}
+  var max=rows[0][1]||1,tot=rows.reduce(function(a,r){return a+r[1]},0);
+  el.innerHTML='<div class="hb">'+rows.map(function(r){return '<span class="lab" title="'+esc(r[0])+'">'+esc(r[0])+'</span><span class="track"><i style="width:'+(r[1]/max*100)+'%"></i></span><span class="n">'+fmt(r[1])+' · '+bn(Math.round(r[1]/tot*100))+'%</span>'}).join('')+'</div>'}
+function kpi(k,v,sub,extra){return '<div class="card"><div class="k">'+k+'</div><div class="big">'+v+'</div>'+(sub?'<div class="sub">'+sub+'</div>':'')+(extra||'')+'</div>'}
+function limitCard(k,used,limit){var p=used/limit*100,c=p>=90?'var(--crit)':p>=70?'var(--warn)':'var(--good)',lab=p>=90?'⛔ প্রায় শেষ':p>=70?'⚠ সাবধান':'✓ ঠিক আছে';
+  return kpi(k,fmt(used),'লিমিট '+fmt(limit)+' · '+bn(p.toFixed(p<10?1:0))+'% ব্যবহার','<div class="bar"><i style="width:'+Math.min(100,p)+'%;background:'+c+'"></i></div><div class="st" style="color:'+c+'"><b style="background:'+c+'"></b>'+lab+'</div>')}
+var FLAG=function(cc){return cc&&cc.length===2&&cc!=='??'?String.fromCodePoint.apply(null,cc.toUpperCase().split('').map(function(c){return 127397+c.charCodeAt(0)})):'🌐'};
+var CN={BD:'বাংলাদেশ',IN:'ভারত',US:'যুক্তরাষ্ট্র',GB:'যুক্তরাজ্য',SA:'সৌদি আরব',AE:'আরব আমিরাত',MY:'মালয়েশিয়া',SG:'সিঙ্গাপুর',QA:'কাতার',KW:'কুয়েত',OM:'ওমান',IT:'ইতালি',CA:'কানাডা',AU:'অস্ট্রেলিয়া',DE:'জার্মানি',JP:'জাপান',NP:'নেপাল'};
+var PLAT={'android':'ফোন (Android)','android-tv':'Android TV','tizen':'Samsung TV','webos':'LG TV','pc':'PC','web':'ব্রাউজার','next':'জানালা Next'};
+
+// ── Cloudflare ──
+var FREE={requests:100000,read:5000000,write:100000};
+async function cf(){var el=$('cfErr');el.textContent='';
+  if(!S.cf){$('limits').innerHTML=kpi('Cloudflare','—','সেটিংসে Cloudflare token দিন');return}
+  var days=Math.min(DAYS||31,31),from=isoDay(days-1),to=isoDay(0);
+  var q='query($a:String!,$f:Date!,$t:Date!){viewer{accounts(filter:{accountTag:$a}){'+
+    'w:workersInvocationsAdaptive(limit:10000,filter:{date_geq:$f,date_leq:$t}){sum{requests errors subrequests}quantiles{cpuTimeP50}dimensions{date scriptName}}'+
+    'd:d1AnalyticsAdaptiveGroups(limit:10000,filter:{date_geq:$f,date_leq:$t}){sum{readQueries writeQueries rowsRead rowsWritten}dimensions{date databaseId}}'+
+    's:d1StorageAdaptiveGroups(limit:100,filter:{date_geq:$f,date_leq:$t}){max{databaseSizeBytes}dimensions{date databaseId}}}}}';
+  try{var r=await fetch('/cf/graphql',{method:'POST',headers:{'X-CF-Token':S.cf},body:JSON.stringify({query:q,variables:{a:S.acct,f:from,t:to}})});
+    var j=await r.json();if(j.errors&&j.errors.length)throw new Error(j.errors[0].message);
+    var a=j.data.viewer.accounts[0]||{w:[],d:[],s:[]};
+    localStorage.setItem('insights:cf',JSON.stringify({at:Date.now(),a:a,from:from,to:to}));drawCf(a,from,to)}
+  catch(e){var c=JSON.parse(localStorage.getItem('insights:cf')||'null');
+    el.textContent='Cloudflare থেকে আনা গেল না ('+e.message+')'+(c?' — সর্বশেষ সেভ করা হিসাব দেখাচ্ছি ('+new Date(c.at).toLocaleString('bn-BD')+')':'');if(c)drawCf(c.a,c.from,c.to)}}
+function drawCf(a,from,to){var labels=daysBetween(from,to),today=to;
+  var scripts={};(a.w||[]).forEach(function(x){var s=x.dimensions.scriptName;(scripts[s]=scripts[s]||{req:0,err:0,sub:0,cpu:[],by:{}});scripts[s].req+=x.sum.requests;scripts[s].err+=x.sum.errors;scripts[s].sub+=x.sum.subrequests;scripts[s].by[x.dimensions.date]=(scripts[s].by[x.dimensions.date]||0)+x.sum.requests;if(x.quantiles)scripts[s].cpu.push(x.quantiles.cpuTimeP50)});
+  var names=Object.keys(scripts).sort(function(x,y){return scripts[y].req-scripts[x].req});
+  var shown=names.slice(0,7),rest=names.slice(7);
+  var ser=shown.map(function(n,i){return{n:n,c:SER[i],v:labels.map(function(d){return scripts[n].by[d]||0})}});
+  if(rest.length)ser.push({n:'অন্যান্য',c:'#6b6b75',v:labels.map(function(d){return rest.reduce(function(a2,n){return a2+(scripts[n].by[d]||0)},0)})});
+  legend($('reqLegend'),ser);bars($('reqChart'),labels,ser,{limit:FREE.requests});
+  var db={};(a.d||[]).forEach(function(x){var k=x.dimensions.date;(db[k]=db[k]||{r:0,w:0});db[k].r+=x.sum.rowsRead;db[k].w+=x.sum.rowsWritten});
+  bars($('d1Chart'),labels,[{n:'row পড়া',c:'var(--s3)',v:labels.map(function(d){return db[d]?db[d].r:0})}],{limit:FREE.read});legend($('d1Legend'),[]);
+  var tReq=names.reduce(function(s2,n){return s2+(scripts[n].by[today]||0)},0),t=db[today]||{r:0,w:0};
+  var size=0;(a.s||[]).forEach(function(x){if(x.dimensions.date===today||!size)size=Math.max(size,x.max.databaseSizeBytes)});
+  $('limits').innerHTML=limitCard('আজ Worker request',tReq,FREE.requests)+limitCard('আজ D1 row পড়া',t.r,FREE.read)+limitCard('আজ D1 row লেখা',t.w,FREE.write)+
+    kpi('D1 ডেটাবেসের আকার',bn((size/1048576).toFixed(1))+' MB','ফ্রি লিমিট ৫ GB');
+  $('workerTable').innerHTML=names.length?'<table><tr><th>Worker</th><th class="n">Request</th><th class="n">Error</th><th class="n">Subrequest</th><th class="n">CPU (মাঝামাঝি)</th></tr>'+names.map(function(n){var s2=scripts[n],cpu=s2.cpu.length?s2.cpu.sort(function(x,y){return x-y})[s2.cpu.length>>1]:0;
+    return '<tr><td>'+esc(n)+'</td><td class="n">'+fmt(s2.req)+'</td><td class="n">'+fmt(s2.err)+'</td><td class="n">'+fmt(s2.sub)+'</td><td class="n">'+bn((cpu/1000).toFixed(1))+' ms</td></tr>'}).join('')+'</table>':'<div class="empty">এই সময়ে কোনো request নেই</div>'}
+
+// ── app (admin stats) ──
+async function app(){var el=$('appErr');el.textContent='';$('appTag').textContent=S.appName;
+  if(!S.app){$('appKpis').innerHTML=kpi(S.appName,'—','সেটিংসে অ্যাপের ADMIN_TOKEN দিন');return}
+  try{var r=await fetch(S.appUrl,{headers:{Authorization:'Bearer '+S.app}});if(r.status===401)throw new Error('টোকেন মেলেনি');if(!r.ok)throw new Error('HTTP '+r.status);
+    var s=await r.json();localStorage.setItem('insights:app',JSON.stringify(s));drawApp(s)}
+  catch(e){var c=JSON.parse(localStorage.getItem('insights:app')||'null');el.textContent='অ্যাপের হিসাব আনা গেল না ('+e.message+')'+(c?' — সর্বশেষ সেভ করা হিসাব দেখাচ্ছি ('+new Date(c.at).toLocaleString('bn-BD')+')':'');if(c)drawApp(c)}}
+function drawApp(s){var to=bdDay(0),all=(s.days||[]).map(function(d){return d.day}).sort(),start=all[0]||to;
+  var from=DAYS?bdDay(DAYS-1):start;if(from<start)from=start;var labels=daysBetween(from,to),inR=function(d){return d>=from&&d<=to};
+  var dev={};(s.days||[]).forEach(function(d){dev[d.day]=d.devices});
+  var use={},hours=new Array(24).fill(0),plat={},opens=0,mins=0;(s.usage||[]).forEach(function(u){if(!inR(u.day))return;(use[u.day]=use[u.day]||0);use[u.day]+=u.minutes;opens+=u.opens;mins+=u.minutes;for(var h=0;h<24;h++)hours[h]+=u['h'+h]||0;plat[PLAT[u.plat]||u.plat]=(plat[PLAT[u.plat]||u.plat]||0)+u.devices});
+  var devs=labels.map(function(d){return dev[d]||0}),sum=devs.reduce(function(a,b){return a+b},0),act=devs.filter(Boolean),peakI=devs.indexOf(Math.max.apply(null,devs));
+  var pend=(s.reviews||[]).filter(function(x){return x.status==='pending'})[0];
+  $('appKpis').innerHTML=kpi('আজ ডিভাইস',fmt(dev[to]||0),'আজ অ্যাপ খুলেছে')+kpi('দিনে গড়ে',fmt(act.length?sum/act.length:0),bn(act.length)+' দিনের হিসাব')+
+    kpi('এক দিনে সর্বোচ্চ',fmt(devs[peakI]||0),peakI>=0&&devs[peakI]?dlabel(labels[peakI]):'')+kpi('মোট ব্যবহার',fmt(mins/60)+' ঘণ্টা',fmt(opens)+' বার খোলা'+(pend?' · '+bn(pend.n)+'টা রিভিউ অপেক্ষায়':''));
+  bars($('devChart'),labels,[{n:'ডিভাইস',c:'var(--s1)',v:devs}]);
+  bars($('hrsChart'),labels,[{n:'ঘণ্টা',c:'var(--s4)',v:labels.map(function(d){return (use[d]||0)/60})}],{unit:function(v){return bn(v.toFixed(1))+' ঘণ্টা'}});
+  bars($('peakChart'),hours.map(function(_,h){return h}),[{n:'ঘণ্টা',c:'var(--s7)',v:hours.map(function(m){return m/60})}],{h:170,xl:function(h){var hh=h%12||12;return bn(hh)+(h<12?' AM':' PM')},unit:function(v){return bn(v.toFixed(1))+' ঘণ্টা'}});
+  hbars($('plats'),plat,8);
+  var cc={},city={},isp={};(s.geo||[]).forEach(function(g){if(!inR(g.day))return;var c=FLAG(g.country)+' '+(CN[g.country]||g.country);cc[c]=(cc[c]||0)+g.n;if(g.city)city[g.city]=(city[g.city]||0)+g.n;isp[g.isp]=(isp[g.isp]||0)+g.n});
+  hbars($('countries'),cc,8);hbars($('cities'),city,10);hbars($('isps'),isp,10);
+  var dl={};(s.downloads||[]).forEach(function(d){if(inR(d.day))dl[d.file]=(dl[d.file]||0)+d.n});hbars($('dls'),dl,8);
+  $('updated').textContent='হালনাগাদ: '+new Date(s.at||Date.now()).toLocaleString('bn-BD')}
+
+// ── settings dialog ──
+async function loadAccounts(){var sel=$('acct');sel.innerHTML='<option value="">অ্যাকাউন্ট বাছুন…</option>';if(!$('cfToken').value)return;
+  try{var r=await fetch('/cf/accounts',{headers:{'X-CF-Token':$('cfToken').value}});var j=await r.json();(j.result||[]).forEach(function(a){var o=document.createElement('option');o.value=a.id;o.textContent=a.name;if(a.id===S.acct)o.selected=true;sel.appendChild(o)})}catch(e){}}
+$('openSettings').onclick=function(){$('cfToken').value=S.cf||'';$('acctId').value=S.acct||'';$('appUrl').value=S.appUrl;$('appToken').value=S.app||'';loadAccounts();$('settings').showModal()};
+$('cfToken').onchange=loadAccounts;$('acct').onchange=function(){if($('acct').value)$('acctId').value=$('acct').value};
+$('cancel').onclick=function(){$('settings').close()};
+$('save').onclick=function(){S.cf=$('cfToken').value.trim();S.acct=$('acctId').value.trim();S.appUrl=$('appUrl').value.trim();S.app=$('appToken').value.trim();save();$('settings').close();run()};
+document.querySelectorAll('#range button').forEach(function(b){b.onclick=function(){document.querySelectorAll('#range button').forEach(function(x){x.classList.toggle('on',x===b)});DAYS=+b.dataset.d;run()}});
+$('refresh').onclick=run;
+var t0;addEventListener('resize',function(){clearTimeout(t0);t0=setTimeout(run,250)});
+function run(){cf();app()}
+// cached first (never an empty page), then fresh
+(function(){var c=JSON.parse(localStorage.getItem('insights:cf')||'null');if(c)drawCf(c.a,c.from,c.to);var a=JSON.parse(localStorage.getItem('insights:app')||'null');if(a)drawApp(a)})();
+run();
+if(!S.cf&&!S.app)$('openSettings').click();
+</script>
+</body></html>
