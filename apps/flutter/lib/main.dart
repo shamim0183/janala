@@ -10,6 +10,7 @@ import 'ui/home.dart';
 import 'ui/live.dart';
 import 'ui/logo.dart';
 import 'ui/settings.dart';
+import 'ui/post_popup.dart';
 import 'ui/whats_new.dart';
 
 Future<void> main() async {
@@ -90,7 +91,7 @@ class _ShellState extends State<Shell> {
     Engine.scanDone.addListener(_done);
     // what's new in this update (once), then a quiet check for a newer version
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) WhatsNew.run(context);
+      if (mounted) WhatsNew.run(context).then((_) => mounted ? Posts.start(context) : null);
       Hello.send(); // once a day: counted on the owner's admin page (random id + phone model)
     });
   }
