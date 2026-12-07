@@ -43,6 +43,15 @@ public class NativePlayerPlugin extends Plugin {
         i.putExtra("startMs", (long) (call.getDouble("startSec", 0.0) * 1000));
         JSArray subs = call.getArray("subs", new JSArray());
         i.putExtra("subs", subs.toString());
+        // other versions of the same video (4K / 1080p / 720p …): the player lists them, a pick comes back as "quality:N"
+        try {
+            JSArray q = call.getArray("qualities", new JSArray());
+            String[] ql = new String[q.length()];
+            for (int k = 0; k < ql.length; k++) ql[k] = q.getString(k);
+            i.putExtra("qualities", ql);
+        } catch (Exception ignored) {
+        }
+        i.putExtra("qualityCur", call.getInt("qualityCur", 0));
         startActivityForResult(call, i, "onDone");
     }
 

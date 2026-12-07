@@ -70,7 +70,7 @@ interface NativePlayerPlugin {
 const NativePlayer = registerPlugin<NativePlayerPlugin>('NativePlayer');
 
 /** Android: play in Janala's built-in ExoPlayer (all codecs, audio & subtitle tracks). null = not available. */
-export async function playNative(o: { url: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string }) {
+export async function playNative(o: { url: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string; qualities?: string[]; qualityCur?: number }) {
   if (!isAndroid() || settings.get().nativePlayer === false) return null;
   try {
     return await NativePlayer.play(o);

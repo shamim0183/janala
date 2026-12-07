@@ -72,6 +72,11 @@ export function TitlePage() {
   if (!title) return <Empty icon={<Server className="h-8 w-8" />} title={t('noResults')} />;
   const m = title.meta;
 
+  /** the same episode on every server (other qualities / copies), for the player's Quality menu */
+  const epFiles = (ep: Episode) => {
+    const all = [...ep.files, ...opts.flatMap((o) => o.episodes?.find((x) => x.season === ep.season && x.episode === ep.episode)?.files ?? [])];
+    return all.filter((f, i) => all.findIndex((y) => y.url === f.url) === i);
+  };
   const toPlayback = (file: MediaFile, label: string, alternatives: MediaFile[], ep?: Episode): Playback => {
     const pkey = `${title.key}|${ep ? `${ep.season}x${ep.episode}` : 'movie'}`;
     const eps = [...(cur?.episodes ?? [])].sort((a, b) => a.season - b.season || a.episode - b.episode);
@@ -79,7 +84,7 @@ export function TitlePage() {
     const nx = i >= 0 ? eps[i + 1] : undefined;
     return {
       file, alternatives, title: m?.title ?? title.title, label, progressKey: pkey, poster: m?.backdrop, imdbId: m?.imdbId, type: title.type, season: ep?.season, episode: ep?.episode,
-      next: nx?.files[0] ? () => toPlayback(nx.files[0], `S${nx.season} E${nx.episode}`, nx.files.slice(1), nx) : undefined,
+      next: nx?.files[0] ? () => toPlayback(nx.files[0], `S${nx.season} E${nx.episode}`, epFiles(nx).slice(1), nx) : undefined,
     };
   };
   const play = (file: MediaFile, label: string, alternatives: MediaFile[], ep?: Episode) => {
@@ -154,7 +159,7 @@ export function TitlePage() {
                 </Button>
               ) : (
                 firstEp && (
-                  <Button autoFocus icon={<Play className="h-5 w-5 fill-current" />} onPress={() => play(firstEp.files[0], firstEp.title, firstEp.files.slice(1), firstEp)} className="px-8 text-base">
+                  <Button autoFocus icon={<Play className="h-5 w-5 fill-current" />} onPress={() => play(firstEp.files[0], firstEp.title, epFiles(firstEp).slice(1), firstEp)} className="px-8 text-base">
                     {t('play')} S{firstEp.season} E{firstEp.episode}
                   </Button>
                 )
@@ -191,7 +196,7 @@ export function TitlePage() {
                 {cur.files.map((f) => (
                   <F
                     key={f.url}
-                    onPress={() => play(f, title.title, cur.files.filter((x) => x !== f))}
+                    onPress={() => play(f, title.title, [...cur.files, ...opts.flatMap((o) => o.files)].filter((x, i, a) => x !== f && a.findIndex((y) => y.url === x.url) === i))}
                     className="flex w-full items-center gap-3 rounded-xl bg-white/5 px-4 py-3 text-left hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black"
                   >
                     <Play className="h-4 w-4 shrink-0" />
@@ -227,7 +232,7 @@ export function TitlePage() {
                       return (
                         <F
                           key={e.season + 'x' + e.episode + e.files[0]?.url}
-                          onPress={() => play(e.files[0], `S${e.season} E${e.episode}`, e.files.slice(1), e)}
+                          onPress={() => play(e.files[0], `S${e.season} E${e.episode}`, epFiles(e).slice(1), e)}
                           className="relative flex items-center gap-3 overflow-hidden rounded-xl bg-white/5 px-4 py-3 text-left hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black"
                         >
                           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-black/40 text-sm font-bold">{e.episode}</span>

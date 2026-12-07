@@ -15,6 +15,7 @@ import { isAndroid, isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { toast, useStore } from '../lib/store';
 import { trackMinutes } from '../lib/usage';
+import { versions } from '../lib/quality';
 
 
 export interface Playback {
@@ -191,6 +192,9 @@ export function Player() {
   const [bright, setBright] = useState(1);
   const [speed, setSpeed] = useState(1);
   const [speedMenu, setSpeedMenu] = useState(false);
+  const [qMenu, setQMenu] = useState(false);
+  /** every version of this video (other qualities / servers), best first */
+  const vers = useMemo(() => (pb ? versions(pb.file, pb.alternatives) : []), [pb]);
   const [native, setNative] = useState(false);
   const [tracks, setTracks] = useState<Tracks | null>(null);
   const [online, setOnline] = useState<OnlineSub[]>([]);
@@ -214,7 +218,7 @@ export function Player() {
   const barShownRef = useRef(true);
   /** how long ← / → has been held (for bigger jumps) */
   const heldRef = useRef(0);
-  barShownRef.current = ui || !playing || menu || speedMenu;
+  barShownRef.current = ui || !playing || menu || speedMenu || qMenu;
   const startAt = useRef(pb ? useStore.getState().progress[pb.progressKey]?.pos ?? 0 : 0);
   const last = useRef<{ pos: number; dur: number } | null>(null);
 
@@ -256,7 +260,18 @@ export function Player() {
       setNative(true);
       const withOnline = pb.imdbId ? Promise.race([onlineSubs(pb.imdbId, pb.type ?? 'movie', pb.season, pb.episode), new Promise<OnlineSub[]>((ok) => setTimeout(() => ok([]), 4000))]) : Promise.resolve([] as OnlineSub[]);
       const run = (p: Playback, extra: OnlineSub[], from: number, engine = settings.get().playerEngine, t0 = Date.now()): Promise<void> =>
-        playNative({ url: p.file.url, title: p.label || p.title, startSec: from, engine, subs: [...(p.file.subs ?? []), ...extra], hasNext: !!p.next?.(), lang: 'en' }).then((r) => {
+        playNative({
+          url: p.file.url,
+          title: p.label || p.title,
+          startSec: from,
+          engine,
+          subs: [...(p.file.subs ?? []), ...extra],
+          hasNext: !!p.next?.(),
+          lang: 'en',
+          // the player's "Quality" button lists every version; a pick comes back as "quality:N"
+          qualities: versions(p.file, p.alternatives).map((x) => x.label),
+          qualityCur: Math.max(0, versions(p.file, p.alternatives).findIndex((x) => x.file.url === p.file.url)),
+        }).then((r) => {
           if (!r) return setNative(false); // plugin missing (old APK) → web player
           trackMinutes(Math.round((Date.now() - t0) / 60_000)); // time spent in the native player
           if (r.reason === 'missing') {
@@ -265,6 +280,15 @@ export function Player() {
             return run(p, extra, from, 'vlc');
           }
           if (r.position > 3) saveProgress(p.progressKey, { pos: r.position, dur: r.duration, at: Date.now(), label: p.label }, true);
+          // another quality picked inside the player → reopen that version from the same moment
+          const qm = /^quality:(\d+)$/.exec(r.reason ?? '');
+          const pick = qm ? versions(p.file, p.alternatives)[+qm[1]] : undefined;
+          if (pick && pick.file.url !== p.file.url) {
+            const all = versions(p.file, p.alternatives);
+            const np: Playback = { ...p, file: pick.file, alternatives: all.filter((x) => x.file.url !== pick.file.url).map((x) => x.file) };
+            setPlayback(np);
+            return run(np, extra, r.position || from, engine);
+          }
           // "Next Ep." button or the episode ended → straight into the next one
           const n = r.reason === 'next' ? p.next?.() : null;
           if (n) {
@@ -439,7 +463,7 @@ export function Player() {
       )}
 
       {!error && (
-        <div className={`pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity duration-300 ${ui || !playing || menu || speedMenu ? 'opacity-100 [&>*]:pointer-events-auto' : 'opacity-0'}`}>
+        <div className={`pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity duration-300 ${ui || !playing || menu || speedMenu || qMenu ? 'opacity-100 [&>*]:pointer-events-auto' : 'opacity-0'}`}>
           <Zone className="flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent p-4 md:p-8">
             <Button variant="ghost" icon={<ArrowLeft className="h-6 w-6" />} onPress={() => nav(-1)} className="px-3" />
             <div className="min-w-0">
@@ -478,6 +502,42 @@ export function Player() {
                     </Zone>
                   )}
                 </div>}
+                {/* Quality: every version of this video; switching keeps the moment you were at */}
+                <div className="relative">
+                  <Button focusKey="QUALITY_BTN" variant="glass" onPress={() => (setQMenu((x) => !x), setSpeedMenu(false), setMenu(false))} className="min-w-[3.5rem] text-sm font-bold">
+                    <span className="mr-1 rounded border border-current px-1 text-[0.65rem] leading-tight">HD</span>
+                    {vers.find((x) => x.file.url === file.url)?.quality ?? t('quality')}
+                  </Button>
+                  {qMenu && (
+                    <Zone trapVertical className="absolute bottom-14 right-0 z-20 flex max-h-[60vh] w-[19rem] max-w-[86vw] flex-col overflow-auto rounded-2xl bg-neutral-900/95 p-2 shadow-2xl backdrop-blur animate-popIn">
+                      <div className="px-3 pb-1 pt-1 text-xs font-semibold uppercase tracking-widest text-white/50">{t('quality')}</div>
+                      {vers.map((x) => {
+                        const on = x.file.url === file.url;
+                        return (
+                          <Button
+                            key={x.file.url}
+                            autoFocus={on}
+                            variant={on ? 'primary' : 'ghost'}
+                            className="mb-1 !justify-start px-3 text-left text-sm"
+                            onPress={() => {
+                              setQMenu(false);
+                              setTimeout(() => setFocus('QUALITY_BTN'), 0);
+                              if (on) return;
+                              startAt.current = last.current?.pos ?? pos;
+                              setTried([]);
+                              setError(false);
+                              setFile(x.file);
+                            }}
+                          >
+                            {on && <Check className="mr-2 h-4 w-4 shrink-0" />}
+                            <span className="truncate">{x.label}</span>
+                          </Button>
+                        );
+                      })}
+                      {vers.length <= 1 && <p className="px-3 py-2 text-sm text-white/55">{t('oneQuality')}</p>}
+                    </Zone>
+                  )}
+                </div>
                 <Button focusKey="TRACKS_BTN" variant="glass" icon={<Captions className="h-5 w-5" />} onPress={() => setMenu((m) => !m)} className="text-sm">
                   <span className="hidden md:inline">{t('subAudio')}</span>
                 </Button>

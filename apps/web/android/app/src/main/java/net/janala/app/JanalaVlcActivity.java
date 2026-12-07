@@ -52,6 +52,9 @@ public class JanalaVlcActivity extends Activity {
     private TextView hud, timeNow, timeLen, speedBtn;
     private ImageView playBtn, unlockBtn;
     private boolean locked = false, hasNext = false;
+    /** other versions of this video (labels) and which one plays now */
+    private String[] qualities = new String[0];
+    private int qualityCur = 0;
     private String lang = "en";
     private SeekBar bar;
     private boolean dragging = false;
@@ -116,6 +119,8 @@ public class JanalaVlcActivity extends Activity {
         subsJson = in.getStringExtra("subs");
         startMs = in.getLongExtra("startMs", 0);
         hasNext = in.getBooleanExtra("hasNext", false);
+        if (in.getStringArrayExtra("qualities") != null) qualities = in.getStringArrayExtra("qualities");
+        qualityCur = in.getIntExtra("qualityCur", 0);
         if (in.getStringExtra("lang") != null) lang = in.getStringExtra("lang");
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
 
@@ -360,6 +365,7 @@ public class JanalaVlcActivity extends Activity {
         actions.setPadding(0, dp(6), 0, 0);
         speedBtn = action(R.drawable.ic_p_speed, L("স্পিড", "Speed") + " (1×)", v -> chooseSpeed());
         actions.addView(speedBtn);
+        if (qualities.length > 0) actions.addView(action(R.drawable.ic_p_quality, L("কোয়ালিটি", "Quality"), v -> chooseQuality()));
         actions.addView(action(R.drawable.ic_p_lock, L("লক", "Lock"), v -> setLocked(true)));
         actions.addView(action(R.drawable.ic_p_audio, L("অডিও", "Audio"), v -> chooseAudio()));
         actions.addView(action(R.drawable.ic_p_subtitles, L("সাবটাইটেল", "Subtitles"), v -> chooseSubs()));
@@ -530,6 +536,17 @@ public class JanalaVlcActivity extends Activity {
         String[] labels = new String[speeds.length];
         for (int i = 0; i < speeds.length; i++) labels[i] = (Math.abs(speeds[i] - cur) < 0.01 ? "✓  " : "     ") + fmtSpeed(speeds[i]);
         dialog(L("স্পিড", "Speed"), labels, w -> { mp.setRate(speeds[w]); speedBtn.setText(L("স্পিড", "Speed") + " (" + fmtSpeed(speeds[w]) + ")"); });
+    }
+
+    /** another version of the same video: the app reopens it from the same moment */
+    private void chooseQuality() {
+        if (qualities.length <= 1) {
+            showHud(L("এই ভিডিওর আর কোনো কোয়ালিটি নেই", "No other quality for this video"), 1600);
+            return;
+        }
+        String[] labels = new String[qualities.length];
+        for (int i = 0; i < qualities.length; i++) labels[i] = (i == qualityCur ? "✓  " : "     ") + qualities[i];
+        dialog(L("কোয়ালিটি", "Quality"), labels, w -> { if (w != qualityCur) finishWith("quality:" + w); });
     }
 
     private void cycleScale() {

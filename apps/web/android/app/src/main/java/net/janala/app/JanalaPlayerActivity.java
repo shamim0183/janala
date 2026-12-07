@@ -298,6 +298,16 @@ public class JanalaPlayerActivity extends Activity {
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         bar.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        final String[] q = getIntent().getStringArrayExtra("qualities");
+        final int qCur = getIntent().getIntExtra("qualityCur", 0);
+        if (q != null && q.length > 1) bar.addView(chip("Quality", v -> {
+            String[] labels = new String[q.length];
+            for (int i = 0; i < q.length; i++) labels[i] = (i == qCur ? "✓  " : "     ") + q[i];
+            new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Quality")
+                    .setItems(labels, (d, w) -> { if (w != qCur) finishWith("quality:" + w); })
+                    .show();
+        }));
         bar.addView(chip("Audio", v -> chooseTrack(C.TRACK_TYPE_AUDIO, "Audio / language")));
         bar.addView(chip("Subtitles", v -> chooseTrack(C.TRACK_TYPE_TEXT, "Subtitles")));
         speedBtn = chip("⏩ 1×", v -> chooseSpeed());
