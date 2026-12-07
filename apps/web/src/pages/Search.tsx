@@ -1,5 +1,5 @@
 import { banglaToLatin, search } from '@janala/core';
-import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
+import { navigateByDirection, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { Mic, Radio, Search as SearchIcon, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -94,7 +94,14 @@ export function Search() {
   useEffect(() => {
     if (!isTV() || q) return;
     // …but not while the remote is still moving down the side menu (pages open as it passes)
-    const id = window.setTimeout(() => !(document.activeElement as HTMLElement | null)?.closest?.('nav') && input.current?.focus(), 300);
+    const id = window.setTimeout(() => {
+      if ((document.activeElement as HTMLElement | null)?.closest?.('nav')) return;
+      try {
+        setFocus('SEARCH_BOX');
+      } catch {
+        /* not drawn yet */
+      }
+    }, 300);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -134,13 +141,24 @@ export function Search() {
         </div>
       )}
       <Zone className="flex items-center gap-3">
-        <FocusWrap className="relative flex-1 rounded-2xl">
+        <FocusWrap focusKey="SEARCH_BOX" className="relative flex-1 rounded-2xl">
           <SearchIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/40" />
           <input
             ref={input}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
+              // TV remote: ↑, ← at the start, → at the end leave the box (it never traps the remote)
+              const el = e.currentTarget;
+              const atStart = (el.selectionStart ?? 0) === 0 && (el.selectionEnd ?? 0) === 0;
+              const atEnd = (el.selectionStart ?? 0) >= el.value.length;
+              const out = e.key === 'ArrowUp' ? 'up' : e.key === 'ArrowLeft' && atStart ? 'left' : e.key === 'ArrowRight' && atEnd ? 'right' : e.key === 'ArrowDown' && !(q.trim() && (results.length || chans.length)) ? 'down' : null;
+              if (isTV() && out) {
+                e.preventDefault();
+                el.blur();
+                window.setTimeout(() => navigateByDirection(out, {}), 0);
+                return;
+              }
               if (e.key === 'Enter' || e.key === 'ArrowDown') {
                 if (q.trim() && (results.length || chans.length)) {
                   e.preventDefault();

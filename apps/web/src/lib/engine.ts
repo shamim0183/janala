@@ -175,9 +175,15 @@ async function scanServer(s: ServerEntry) {
   const old = items.get(s.id) ?? [];
   try {
     // an old TV has a weak CPU: crawl gently and refresh the screen rarely, so the remote stays responsive
+    // weak TVs: a big server could keep the chip spinning (and the remote sluggish) for an hour —
+    // stop after 4 minutes with what was found; the rest comes on the next scan
+    const stop = new AbortController();
+    const cap = LITE ? window.setTimeout(() => stop.abort(), 4 * 60_000) : 0;
+    try {
     for await (const it of conn.scan(ctx(), s, {
       concurrency: LITE ? 2 : 4,
       maxItems: LITE ? LITE_PER_SERVER : undefined,
+      signal: stop.signal,
     })) {
       fresh.push(it);
       if (fresh.length % (LITE ? 1000 : 100) === 0) {
@@ -191,14 +197,22 @@ async function scanServer(s: ServerEntry) {
         if (fresh.length % 1000 === 0) void db.set('items:' + s.id, items.get(s.id));
       }
     }
-    if (!fresh.length && s.source === 'discovered') {
+    } catch (e) {
+      if (!stop.signal.aborted) throw e; // out of time: keep what was found
+    } finally {
+      clearTimeout(cap);
+    }
+    const cut = stop.signal.aborted; // ran out of time: a partial look, not the whole server
+    if (!fresh.length && s.source === 'discovered' && !cut) {
       // found automatically but holds nothing playable → drop it quietly
       removeServer(s.id);
       return;
     }
-    const kept = newestFirst(fresh);
+    // cut short: keep the titles saved before that this look didn't reach
+    const seen = new Set(fresh.map((f) => f.ref));
+    const kept = newestFirst(cut ? [...fresh, ...old.filter((o) => !seen.has(o.ref))] : fresh);
     items.set(s.id, kept);
-    patchServer(s.id, { lastScan: Date.now(), secret: s.secret });
+    patchServer(s.id, cut ? { secret: s.secret } : { lastScan: Date.now(), secret: s.secret });
     await db.set('items:' + s.id, kept);
     await saveServers();
   } catch (e) {

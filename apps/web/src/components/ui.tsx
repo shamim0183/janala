@@ -132,8 +132,9 @@ export function F({
  * A text box the remote can reach: ← → ↑ ↓ land on it (white ring), OK opens the keyboard.
  * A bare <input> is invisible to the remote's navigation, so it was skipped over.
  */
-export function FocusWrap({ children, className = '' }: { children: ReactNode; className?: string }) {
+export function FocusWrap({ children, className = '', focusKey }: { children: ReactNode; className?: string; focusKey?: string }) {
   const { ref, focused } = useFocusable({
+    focusKey,
     onEnterPress: () => {
       const el = (ref.current as HTMLElement | null)?.querySelector('input');
       el?.focus();
