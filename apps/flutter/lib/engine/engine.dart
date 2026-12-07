@@ -125,6 +125,9 @@ class Engine {
 
   static bool _running = false;
 
+  /// true while an automatic re-check runs (6-hourly / resumed) — the status strip explains it
+  static final autoRecheck = ValueNotifier<bool>(false);
+
   /// Called once when the app opens (and by "Check again").
   static Future<void> start({bool force = false}) async {
     if (_running) return;
@@ -150,6 +153,7 @@ class Engine {
       await _loadChannels();
     } finally {
       _running = false;
+      autoRecheck.value = false;
       status.value = const EngineStatus('idle');
     }
   }
@@ -213,7 +217,14 @@ class Engine {
     }
     final have = {for (final sv in servers.value) sv.id};
     final todo = <(String, String)>[];
-    for (final k in known.whereType<Map>()) {
+    final pos = <int>[]; // where each one sits in the built-in list (for resuming)
+    // a round cut short (app closed) carries on where it stopped instead of starting over
+    final cursorKey = 'known-cursor:$_asn';
+    final from = prefs.getInt(cursorKey) ?? 0;
+    if (from > 0) autoRecheck.value = true;
+    final list = known.whereType<Map>().toList();
+    for (var i = from; i < list.length; i++) {
+      final k = list[i];
       final u = '${k['u'] ?? ''}';
       if (u.isEmpty) continue;
       try {
@@ -222,12 +233,19 @@ class Engine {
         continue;
       }
       todo.add((u, '${k['n'] ?? ''}'));
+      pos.add(i);
     }
-    if (todo.isEmpty) return;
+    if (todo.isEmpty) {
+      await prefs.remove(cursorKey);
+      return;
+    }
     var done = 0;
     final found = <ServerEntry>[];
     status.value = EngineStatus('checking', total: todo.length);
-    await pool<(String, String)>(todo, 16, (k, _) async {
+    // in chunks of 100, saving how far it got after each
+    for (var c = 0; c < todo.length; c += 100) {
+    final chunk = todo.sublist(c, c + 100 > todo.length ? todo.length : c + 100);
+    await pool<(String, String)>(chunk, 16, (k, _) async {
       final r = await probe(_ctx, k.$1, timeout: const Duration(seconds: 3));
       if (r.ok) {
         final sv = await detectServer(_ctx, k.$1, name: k.$2);
@@ -239,9 +257,14 @@ class Engine {
       }
       status.value = EngineStatus('checking', done: ++done, total: todo.length);
     });
+    if (found.isNotEmpty) {
+      servers.value = [...servers.value.where((x) => !found.any((f) => f.id == x.id)), ...found];
+      await _saveServers();
+    }
+    await prefs.setInt(cursorKey, pos[chunk.length + c - 1] + 1);
+    }
+    await prefs.remove(cursorKey);
     if (found.isEmpty) return;
-    servers.value = [...servers.value, ...found];
-    await _saveServers();
     _rememberIsp();
     _rebuild();
   }
@@ -306,6 +329,7 @@ class Engine {
   /// A different network: ask once which ISP this is. Known → its saved list (no checks).
   /// New → check every server once and remember it.
   static Future<void> _networkChanged() async {
+    final prevAsn = _asn;
     _asn = 0; // nothing is saved under the old ISP until we know this one
     await prefs.remove('asn');
     try {
@@ -318,6 +342,11 @@ class Engine {
         if (isp.value != null) await prefs.setString('isp', isp.value!);
       }
     } catch (_) {}
+    // Cloudflare didn't answer: assume the network we were on before (it usually is)
+    if (_asn == 0 && prevAsn != 0) {
+      _asn = prevAsn;
+      await prefs.setInt('asn', _asn);
+    }
     final p = _asn != 0 ? _profiles()['$_asn'] : null;
     if (p is Map && p['reach'] is Map) {
       final reach = p['reach'] as Map;
@@ -328,10 +357,13 @@ class Engine {
       }
       servers.value = [...servers.value];
       _rebuild();
-      if (await _sameNetwork()) {
+      final age = DateTime.now().millisecondsSinceEpoch - ((p['at'] as num?) ?? 0);
+      // checked here in the last 6 hours: trust it (mobile data, one server down…)
+      if (age < 6 * 3600 * 1000 || await _sameNetwork()) {
         await _check(servers.value.where((x) => x.reachable == null && x.enabled).toList());
         return;
       }
+      autoRecheck.value = true; // shown in the status strip: why the list is being checked again
     }
     await _checkAll();
   }

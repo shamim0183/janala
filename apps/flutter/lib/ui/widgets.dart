@@ -241,7 +241,19 @@ class StatusStrip extends StatelessWidget {
           child: Row(children: [
             const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2.4, color: bdGreen)),
             const SizedBox(width: 10),
-            Expanded(child: Text(text, style: const TextStyle(fontSize: 13, color: Color(0xFFBBF7D0), fontWeight: FontWeight.w600))),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(text, style: const TextStyle(fontSize: 13, color: Color(0xFFBBF7D0), fontWeight: FontWeight.w600)),
+                if (s.phase == 'checking' && Engine.autoRecheck.value)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      t('Keeping your server list up to date (at most every 6 hours). You can keep watching.', 'সার্ভারের তালিকা হালনাগাদ হচ্ছে (৬ ঘণ্টায় সর্বোচ্চ একবার)। দেখা চালিয়ে যেতে পারেন।'),
+                      style: TextStyle(fontSize: 11.5, color: const Color(0xFFBBF7D0).withValues(alpha: 0.75)),
+                    ),
+                  ),
+              ]),
+            ),
           ]),
         );
       },

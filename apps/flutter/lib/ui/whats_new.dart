@@ -20,7 +20,7 @@ import 'settings.dart' show telegram;
 const kNewsId = 'next-0.5.1';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.4';
+const kVersion = '0.5.5';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
