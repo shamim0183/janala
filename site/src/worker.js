@@ -5,6 +5,18 @@ const TYPES = { apk: 'application/vnd.android.package-archive', zip: 'applicatio
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // Janala Next (beta) lives on the GitHub "next-beta" release: count the download, then send the file
+    const nx = url.pathname.match(/^\/download\/next\/(Janala-Next-[\w.-]+\.(apk|zip))$/);
+    if (nx) {
+      ctx.waitUntil(
+        fetch('https://janala-directory.janala-bd.workers.dev/v1/dl', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'cf-connecting-ip': request.headers.get('cf-connecting-ip') || '' },
+          body: JSON.stringify({ file: nx[1] }),
+        }).catch(() => {}),
+      );
+      return Response.redirect(`https://github.com/shamim0183/janala/releases/download/next-beta/${nx[1]}`, 302);
+    }
     const m = url.pathname.match(/^\/download\/([\w.-]+\.(apk|zip|wgt|ipk))$/);
     if (m) {
       const info = await env.ASSETS.fetch(new URL(`/download/parts/${m[1]}.json`, url));

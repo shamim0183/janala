@@ -187,7 +187,8 @@ var PLAT={'android':'ফোন (Android)','android-tv':'Android TV','tizen':'Sam
 
 // ── Cloudflare ──
 var FREE={requests:100000,read:5000000,write:100000};
-async function cf(){var el=$('cfErr');el.textContent='';
+var cfRun=0;
+async function cf(){var el=$('cfErr');el.textContent='';var me=++cfRun;
   if(!S.cf){$('limits').innerHTML=kpi('Cloudflare','—','সেটিংসে Cloudflare token দিন');return}
   var days=Math.min(DAYS||31,31),from=isoDay(days-1),to=isoDay(0);
   var q='query($a:String!,$f:Date!,$t:Date!){viewer{accounts(filter:{accountTag:$a}){'+
@@ -195,11 +196,14 @@ async function cf(){var el=$('cfErr');el.textContent='';
     'd:d1AnalyticsAdaptiveGroups(limit:10000,filter:{date_geq:$f,date_leq:$t}){sum{readQueries writeQueries rowsRead rowsWritten}dimensions{date databaseId}}'+
     's:d1StorageAdaptiveGroups(limit:100,filter:{date_geq:$f,date_leq:$t}){max{databaseSizeBytes}dimensions{date databaseId}}}}}';
   try{var r=await fetch('/cf/graphql',{method:'POST',headers:{'X-CF-Token':S.cf},body:JSON.stringify({query:q,variables:{a:S.acct,f:from,t:to}})});
-    var j=await r.json();if(j.errors&&j.errors.length)throw new Error(j.errors[0].message);
+    var j=await r.json();if(me!==cfRun)return; // a newer refresh (e.g. after saving settings) took over
+    if(j.errors&&j.errors.length)throw new Error(j.errors[0].message);
     var a=j.data.viewer.accounts[0]||{w:[],d:[],s:[]};
     localStorage.setItem('insights:cf',JSON.stringify({at:Date.now(),a:a,from:from,to:to}));drawCf(a,from,to)}
-  catch(e){var c=JSON.parse(localStorage.getItem('insights:cf')||'null');
-    el.textContent='Cloudflare থেকে আনা গেল না ('+e.message+')'+(c?' — সর্বশেষ সেভ করা হিসাব দেখাচ্ছি ('+new Date(c.at).toLocaleString('bn-BD')+')':'');if(c)drawCf(c.a,c.from,c.to)}}
+  catch(e){if(me!==cfRun)return;var c=JSON.parse(localStorage.getItem('insights:cf')||'null');
+    // a wrong / unfinished token is not a limit problem: say so plainly
+    var bad=/auth|token|permission|not authorized|invalid/i.test(e.message);
+    el.textContent=(bad?'Cloudflare token ঠিক নেই বা অনুমতি কম (Account Analytics: Read লাগবে) — সেটিংসে নতুন token দিন':'Cloudflare থেকে আনা গেল না ('+e.message+')')+(c?' — সর্বশেষ সেভ করা হিসাব দেখাচ্ছি ('+new Date(c.at).toLocaleString('bn-BD')+')':'');if(c)drawCf(c.a,c.from,c.to)}}
 function drawCf(a,from,to){var labels=daysBetween(from,to),today=to;
   var scripts={};(a.w||[]).forEach(function(x){var s=x.dimensions.scriptName;(scripts[s]=scripts[s]||{req:0,err:0,sub:0,cpu:[],by:{}});scripts[s].req+=x.sum.requests;scripts[s].err+=x.sum.errors;scripts[s].sub+=x.sum.subrequests;scripts[s].by[x.dimensions.date]=(scripts[s].by[x.dimensions.date]||0)+x.sum.requests;if(x.quantiles)scripts[s].cpu.push(x.quantiles.cpuTimeP50)});
   var names=Object.keys(scripts).sort(function(x,y){return scripts[y].req-scripts[x].req});

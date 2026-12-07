@@ -164,6 +164,19 @@
   .step p{color:var(--muted);font-size:15.5px}
 
   /* downloads */
+  .next-pill{display:inline-flex;align-items:center;gap:10px;margin-top:16px;font-size:14.5px;color:#fde68a;text-decoration:none;border:1px solid #f59e0b44;background:#f59e0b14;border-radius:99px;padding:7px 14px 7px 7px}
+  .next-pill span{background:#e50914;color:#fff;font-weight:800;font-size:12px;border-radius:99px;padding:3px 9px}
+  .next-pill:hover{border-color:#f59e0b}
+  .next{position:relative;margin-top:34px;display:grid;grid-template-columns:1.35fr 1fr;gap:26px;padding:28px;border-radius:26px;border:1px solid #e5091466;background:radial-gradient(600px circle at 0% 0%,#e5091426,transparent 60%),radial-gradient(500px circle at 100% 100%,#f59e0b1f,transparent 60%),var(--card);box-shadow:0 30px 90px -50px #e50914;overflow:hidden}
+  .next::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,#e50914,#f59e0b,#22c55e)}
+  .next-tag{display:inline-block;font-size:12.5px;font-weight:800;letter-spacing:.12em;color:#fbbf24;background:#f59e0b1f;border:1px solid #f59e0b55;border-radius:99px;padding:4px 11px}
+  .next h3{font-size:30px;margin:12px 0 8px;font-weight:900}
+  .next p{color:var(--muted);font-size:15.5px;line-height:1.7}
+  .next ul{margin:12px 0 0;padding-left:20px;color:var(--muted);font-size:15px;line-height:1.9}
+  .next-r{display:flex;flex-direction:column;justify-content:center;gap:12px}
+  .next-r .btn{justify-content:flex-start;text-align:left;padding:14px 18px}
+  .next-r .btn span{display:flex;flex-direction:column;line-height:1.3}
+  .next-r .btn small{font-weight:500;opacity:.75;font-size:12.5px}
   .dl{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:34px}
   .dl .card{display:flex;flex-direction:column;gap:14px}
   .dl .card .btn{justify-content:center;margin-top:auto}
@@ -292,7 +305,7 @@
     .phone{width:108px;height:216px;right:4px}
     .live{left:4px;font-size:13px}
     .stats{grid-template-columns:repeat(2,1fr)}
-    .feats,.steps,.dl,.stremio{grid-template-columns:1fr}
+    .feats,.steps,.dl,.stremio,.next{grid-template-columns:1fr}
     .steps{gap:34px}
   }
   @media (max-width:480px){.gh span{display:none}.gh{padding:8px 10px}.btn{width:100%;justify-content:center}.chip-srv{display:none}}
@@ -358,6 +371,7 @@
         <a class="btn primary" href="/download/Janala-Android.apk"><svg class="i"><use href="#i-down"/></svg><span>Android অ্যাপ নামান<small>ফোন · Android TV · TV বক্স</small></span></a>
         <a class="btn outline" href="#download"><svg class="i"><use href="#i-pc"/></svg>অন্য ডিভাইস</a>
       </div>
+      <a class="next-pill rv" href="#next"><span>নতুন</span>Janala Next (বেটা) — আরও দ্রুত নতুন অ্যাপ, ফোন ও Windows-এ →</a>
       <div class="trust rv">
         <span><svg class="i"><use href="#i-check"/></svg>লগইন লাগে না</span>
         <span><svg class="i"><use href="#i-check"/></svg>কোনো বিজ্ঞাপন নেই</span>
@@ -423,6 +437,24 @@
     <span class="eyebrow rv">ডাউনলোড</span>
     <h2 class="rv">আপনার ডিভাইস বেছে নিন</h2>
     <p class="sub rv">সবুজ দাগ দেওয়াটা আপনার এই ডিভাইসের জন্য।</p>
+    <!-- Janala Next (beta): the new Flutter app, installs next to the current one -->
+    <div class="next rv" id="next">
+      <div class="next-l">
+        <span class="next-tag">নতুন · বেটা</span>
+        <h3>Janala Next</h3>
+        <p>একদম নতুন করে বানানো জানালা: ফোনে আরও দ্রুত, নিজস্ব প্লেয়ারে MKV/HEVC, প্লেয়ারে Quality বাটন, ফোন ঘোরালেও লাইভ টিভির চ্যানেল তালিকা। পুরনো অ্যাপের পাশেই আলাদাভাবে বসে, তাই চাইলে <b>দুটোই রাখতে পারেন</b>।</p>
+        <ul>
+          <li>আপডেট অ্যাপের ভেতরেই আসে</li>
+          <li>প্রায় ১০০০ BDIX সার্ভার আগে থেকেই দেওয়া</li>
+          <li>বেটা: কোনো সমস্যা পেলে Telegram গ্রুপে জানান</li>
+        </ul>
+      </div>
+      <div class="next-r">
+        <a class="btn primary" href="/download/next/Janala-Next-arm64.apk"><svg class="i"><use href="#i-down"/></svg><span>Android ফোন<small>বেশিরভাগ ফোন (২০১৭ ও পরের)</small></span></a>
+        <a class="btn outline" href="/download/next/Janala-Next-armv7.apk"><svg class="i"><use href="#i-down"/></svg><span>পুরনো ফোন / TV বক্স<small>arm64 না চললে এটা</small></span></a>
+        <a class="btn outline" href="/download/next/Janala-Next-Windows.zip"><svg class="i"><use href="#i-pc"/></svg><span>Windows PC<small>Windows 10 / 11 · ZIP খুলে Janala Next চালান</small></span></a>
+      </div>
+    </div>
     <div class="dl">
       <div class="card rv" id="android" data-os="android">
         <span class="rec-tag">আপনার জন্য</span>
