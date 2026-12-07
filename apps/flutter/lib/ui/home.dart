@@ -22,7 +22,7 @@ class HomeScreen extends StatelessWidget {
         final cat = Engine.catalog.value;
         final shelves = buildRows(cat, continueKeys: Progress.continueKeys(), lists: [
           ('later', 'Watch later', 'পরে দেখব', MyLists.keys('later')),
-          ('fav', 'Favourites', 'প্রিয়', MyLists.keys('fav')),
+          ('fav', 'Favourites', 'পছন্দের', MyLists.keys('fav')),
         ]);
         final hero = _pickHero(cat);
         return RefreshIndicator(
@@ -39,6 +39,15 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(width: 10),
                 const Text('জানালা', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22)),
               ]),
+              actions: [
+                // My List: Watch later + Favourites
+                IconButton(
+                  tooltip: t('My List', 'আমার তালিকা'),
+                  icon: const Icon(Icons.bookmarks_outlined),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MyListPage())),
+                ),
+                const SizedBox(width: 6),
+              ],
             ),
             const SliverToBoxAdapter(child: StatusStrip()),
             if (cat.isEmpty)

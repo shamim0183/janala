@@ -165,7 +165,7 @@ class _TitlePageState extends State<TitlePage> {
                   Row(children: [
                     _ListButton(list: 'later', titleKey: s.key, on: Icons.bookmark_added_rounded, off: Icons.bookmark_add_outlined, label: t('Watch later', 'পরে দেখব')),
                     const SizedBox(width: 10),
-                    _ListButton(list: 'fav', titleKey: s.key, on: Icons.favorite_rounded, off: Icons.favorite_border_rounded, label: t('Favourite', 'প্রিয়')),
+                    _ListButton(list: 'fav', titleKey: s.key, on: Icons.favorite_rounded, off: Icons.favorite_border_rounded, label: t('Favourite', 'পছন্দের')),
                   ]),
                   if (m?.overview != null) ...[
                     const SizedBox(height: 16),

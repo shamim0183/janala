@@ -21,7 +21,7 @@ import 'settings.dart' show telegram;
 const kNewsId = 'next-0.5.0';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.0';
+const kVersion = '0.5.1';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -195,6 +195,10 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
     super.dispose();
   }
 
+  /// the first few points show; the rest open with "See more" (a short card, not a wall of text)
+  static const _first = 4;
+  bool _more = false;
+
   Widget _stagger(int i, Widget child) {
     final n = _points.length + 1;
     final start = (i / (n + 2)).clamp(0.0, 1.0);
@@ -246,7 +250,7 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
                     ),
                   ]),
                   const SizedBox(height: 14),
-                  for (var i = 0; i < _points.length; i++)
+                  for (var i = 0; i < (_more ? _points.length : _first.clamp(0, _points.length)); i++)
                     _stagger(
                       i,
                       Container(
@@ -268,57 +272,72 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
                         ]),
                       ),
                     ),
+                  if (!_more && _points.length > _first)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(foregroundColor: amber, padding: const EdgeInsets.symmetric(horizontal: 10)),
+                        onPressed: () => setState(() => _more = true),
+                        icon: const Icon(Icons.expand_more_rounded, size: 20),
+                        label: Text(t('See ${_points.length - _first} more', 'আরও ${bnNum(_points.length - _first)}টা দেখুন'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   _stagger(
                     _points.length,
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
+                    // the whole box opens the group (tap), the QR is for another phone; no extra button
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.3)),
-                        gradient: LinearGradient(colors: [const Color(0xFF0EA5E9).withValues(alpha: 0.16), const Color(0xFF0EA5E9).withValues(alpha: 0.05)]),
-                      ),
-                      child: Row(children: [
-                        Container(
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                          child: Image.asset('assets/telegram-qr.png', width: 76, height: 76, filterQuality: FilterQuality.none),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(t('Problem? Tell us on Telegram', 'কোনো সমস্যা হলে Telegram গ্রুপে জানান'), style: const TextStyle(fontWeight: FontWeight.w800)),
-                            const SizedBox(height: 3),
-                            Text(t('Tap the button below, or scan the QR', 'নিচের বাটনে চাপুন, অথবা QR কোড স্ক্যান করুন'), style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
-                            const SizedBox(height: 2),
-                            const Text('t.me/+81JRX2cBNJFhNWM1', style: TextStyle(color: Color(0xFF38BDF8), fontWeight: FontWeight.w700, fontSize: 12.5)),
-                          ]),
-                        ),
-                      ]),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(children: [
-                    Expanded(
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: Text(t('OK', 'ঠিক আছে'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white24), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                        onPressed: () {
+                        onTap: () {
                           Navigator.of(context).pop();
                           _open(telegram);
                         },
-                        icon: const Icon(Icons.send_rounded, size: 18, color: Color(0xFF38BDF8)),
-                        label: Text(t('Telegram group', 'Telegram গ্রুপ')),
+                        child: Ink(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.3)),
+                            gradient: LinearGradient(colors: [const Color(0xFF0EA5E9).withValues(alpha: 0.16), const Color(0xFF0EA5E9).withValues(alpha: 0.05)]),
+                          ),
+                          child: Row(children: [
+                            Container(
+                              padding: const EdgeInsets.all(5),
+                              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                              child: Image.asset('assets/telegram-qr.png', width: 72, height: 72, filterQuality: FilterQuality.none),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(t('Problem? Tell us on Telegram', 'কোনো সমস্যা হলে Telegram-এ জানান'),
+                                    style: const TextStyle(fontWeight: FontWeight.w800, height: 1.25)),
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                  decoration: BoxDecoration(color: const Color(0xFF0EA5E9).withValues(alpha: 0.22), borderRadius: BorderRadius.circular(99)),
+                                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                    const Icon(Icons.send_rounded, size: 15, color: Color(0xFF7DD3FC)),
+                                    const SizedBox(width: 6),
+                                    Text(t('Open group', 'গ্রুপে যান'), style: const TextStyle(color: Color(0xFF7DD3FC), fontWeight: FontWeight.w700, fontSize: 13)),
+                                  ]),
+                                ),
+                              ]),
+                            ),
+                          ]),
+                        ),
                       ),
                     ),
-                  ]),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(t('OK', 'ঠিক আছে'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    ),
+                  ),
                 ]),
               ),
             ),

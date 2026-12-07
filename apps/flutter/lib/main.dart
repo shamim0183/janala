@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'engine/engine.dart';
+import 'engine/hello.dart';
 import 'ui/app.dart';
 import 'ui/browse.dart';
 import 'ui/home.dart';
@@ -90,6 +91,7 @@ class _ShellState extends State<Shell> {
     // what's new in this update (once), then a quiet check for a newer version
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) WhatsNew.run(context);
+      Hello.send(); // once a day: counted on the owner's admin page (random id + phone model)
     });
   }
 

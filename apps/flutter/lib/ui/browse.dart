@@ -213,3 +213,71 @@ class _Suggest extends StatelessWidget {
     );
   }
 }
+
+/// My List: Watch later and Favourites kept on this phone (opened from the bookmark on Home).
+class MyListPage extends StatefulWidget {
+  const MyListPage({super.key, this.list = 'later'});
+  final String list;
+  @override
+  State<MyListPage> createState() => _MyListPageState();
+}
+
+class _MyListPageState extends State<MyListPage> {
+  late String list = widget.list;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(String id, IconData icon, String label) {
+      final on = list == id;
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          selected: on,
+          onSelected: (_) => setState(() => list = id),
+          showCheckmark: false,
+          avatar: Icon(icon, size: 18, color: on ? Colors.white : Colors.white70),
+          label: Text('$label (${MyLists.keys(id).length})'),
+          labelStyle: TextStyle(color: on ? Colors.white : Colors.white70, fontWeight: FontWeight.w700),
+          selectedColor: brand,
+          backgroundColor: ink800,
+          side: BorderSide(color: on ? brand : Colors.white12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: AppBar(backgroundColor: bg, surfaceTintColor: Colors.transparent, title: Text(t('My List', 'আমার তালিকা'))),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([Engine.catalog, Engine.changed]),
+        builder: (_, __) {
+          final items = MyLists.keys(list).map(Engine.byKey).whereType<Title>().toList();
+          return Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(children: [
+                chip('later', Icons.bookmark_rounded, t('Watch later', 'পরে দেখব')),
+                chip('fav', Icons.favorite_rounded, t('Favourites', 'পছন্দের')),
+              ]),
+            ),
+            Expanded(
+              child: items.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Text(
+                          t('Nothing here yet. Open a movie or series and tap "Watch later" or "Favourite".', 'এখনো কিছু নেই। কোনো মুভি বা সিরিজ খুলে "পরে দেখব" বা "পছন্দের" চাপুন।'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white60, height: 1.5),
+                        ),
+                      ),
+                    )
+                  : PosterGrid(items: items),
+            ),
+          ]);
+        },
+      ),
+    );
+  }
+}

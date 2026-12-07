@@ -63,6 +63,11 @@ class MainActivity : FlutterActivity() {{
         MethodChannel(engine.dartExecutor.binaryMessenger, "net.janala.next/update").setMethodCallHandler {{ call, result ->
             when (call.method) {{
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
+                "model" -> {{
+                    val brand = Build.MANUFACTURER.replaceFirstChar {{ it.uppercase() }}
+                    val name = if (Build.MODEL.startsWith(Build.MANUFACTURER, true)) Build.MODEL else "$brand ${{Build.MODEL}}"
+                    result.success("$name (Android ${{Build.VERSION.RELEASE}})")
+                }}
                 "install" -> {{
                     val f = File(call.argument<String>("path") ?: "")
                     if (!f.exists()) {{ result.error("missing", "no file", null); return@setMethodCallHandler }}
