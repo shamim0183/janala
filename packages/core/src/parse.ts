@@ -146,7 +146,8 @@ const CATEGORY_RULES: [RegExp, string][] = [
   [/\b(dual audio|dubbed)\b/i, 'Dual Audio'],
   [/\b(4k|2160p|uhd)\b/i, '4K'],
   [/\b(3d)\b/i, '3D'],
-  [/\b(imdb top)\b/i, 'IMDb Top'],
+  // servers that keep a curated folder like DhakaFlix's "IMDB TOP-250 MOVIES"
+  [/\b(imdb[ ._-]*top|top[ ._-]*250)\b/i, 'IMDb Top'],
 ];
 
 export function categorize(...texts: (string | undefined)[]): string[] {

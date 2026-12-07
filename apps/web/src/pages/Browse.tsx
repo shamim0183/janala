@@ -13,6 +13,7 @@ const CATS: [string, string, string][] = [
   ['Hindi', 'Hindi', 'হিন্দি'],
   ['English', 'English', 'ইংরেজি'],
   ['South Indian', 'South', 'সাউথ'],
+  ['IMDb Top', 'IMDb Top 250', 'IMDb টপ ২৫০'],
   ['Dual Audio', 'Dual Audio', 'ডুয়াল অডিও'],
   ['Korean', 'Korean', 'কোরিয়ান'],
   ['Animation', 'Animation', 'অ্যানিমেশন'],

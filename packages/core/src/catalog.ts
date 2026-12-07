@@ -115,6 +115,8 @@ const ROWS: [string, string, string, (t: Title) => boolean][] = [
   ['bangla', 'Bangla', 'বাংলা', (t) => t.categories.includes('Bangla')],
   ['hindi', 'Hindi', 'হিন্দি', (t) => t.categories.includes('Hindi')],
   ['english', 'Hollywood', 'হলিউড', (t) => t.categories.includes('English')],
+  // the servers' own "IMDb Top 250" folders (DhakaFlix and others)
+  ['imdb', 'IMDb Top 250', 'IMDb টপ ২৫০', (t) => t.categories.includes('IMDb Top')],
   ['south', 'South Indian', 'সাউথ ইন্ডিয়ান', (t) => t.categories.includes('South Indian')],
   ['dual', 'Dual Audio', 'ডুয়াল অডিও', (t) => t.categories.includes('Dual Audio') || t.tags.includes('Dual Audio')],
   ['korean', 'Korean', 'কোরিয়ান', (t) => t.categories.includes('Korean')],
