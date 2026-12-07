@@ -253,7 +253,10 @@ export function SettingsPage() {
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('about')}</h3>
         <div className="rounded-2xl bg-white/5 p-5 text-sm leading-relaxed text-white/70">
           <p>
-            <b className="text-white">Janala</b> {APP_VERSION}
+            {/* tap the version: what came in this update */}
+            <button type="button" onClick={showWhatsNew} className="font-semibold text-white underline decoration-white/30 underline-offset-4">
+              Janala {APP_VERSION}
+            </button>
             {apk && <> · {lang === 'bn' ? 'অ্যাপ (APK)' : 'app (APK)'} {apk}</>} · free & open source (AGPL-3.0).
           </p>
           <p className="mt-2">{t('disclaimer')}</p>

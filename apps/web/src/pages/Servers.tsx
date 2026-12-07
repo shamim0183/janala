@@ -6,6 +6,7 @@ import { addServer, canBrowseFolders, discover, refresh, removeServer, rescan } 
 import { useNavigate } from 'react-router-dom';
 import { t, useLang } from '../lib/i18n';
 import { isTV } from '../lib/platform';
+import { settings } from '../lib/settings';
 import { toast, useStore } from '../lib/store';
 
 const KIND_LABEL: Record<string, string> = {
@@ -226,6 +227,11 @@ export function Servers() {
   }, [catalog, channels]);
   const sorted = [...servers].sort((a, b) => Number(!!b.reachable) - Number(!!a.reachable) || (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9));
   const online = servers.filter((s) => s.reachable).length;
+  // a short list first (the working ones on top); the rest with "see all"
+  const [all, setAll] = useState(false);
+  const FIRST = 8;
+  const shown = all ? sorted : sorted.slice(0, FIRST);
+  const bn = settings.get().lang === 'bn';
 
   return (
     <div className="mx-auto max-w-4xl px-4 pb-10 pt-6 md:px-8 md:pt-10">
@@ -257,7 +263,7 @@ export function Servers() {
         </div>
       )}
       <Zone className="mt-6 space-y-2">
-        {sorted.map((s) => (
+        {shown.map((s) => (
           <div key={s.id} className={`flex items-center gap-3 rounded-2xl bg-white/5 p-3 pl-4 ${s.reachable === false ? 'opacity-45' : ''}`}>
             {s.reachable === undefined ? <Spinner className="h-5 w-5" /> : s.reachable ? <CheckCircle2 className="h-5 w-5 shrink-0 text-bd-green" /> : <CircleDashed className="h-5 w-5 shrink-0" />}
             <div className="min-w-0 flex-1">
@@ -283,6 +289,17 @@ export function Servers() {
             </F>
           </div>
         ))}
+        {sorted.length > FIRST && (
+          <Button variant="glass" onPress={() => setAll((x) => !x)} className="mt-2 w-full justify-center text-sm font-semibold">
+            {all
+              ? bn
+                ? 'কম দেখান ▴'
+                : 'Show less ▴'
+              : bn
+                ? `আরও ${String(sorted.length - FIRST).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d])}টা সার্ভার দেখুন ▾`
+                : `See all ${sorted.length} servers ▾`}
+          </Button>
+        )}
       </Zone>
     </div>
   );
