@@ -45,7 +45,8 @@ class SettingsScreen extends StatelessWidget {
                   ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: bdGreen))
                   : TextButton(onPressed: () => Engine.start(force: true), child: Text(t('Check again', 'আবার চেক'))),
             ),
-            for (final s in ok) _ServerTile(s),
+            // a short list first; the rest with "see all"
+            _ServerList(ok),
             _Head(t('Help', 'সাহায্য')),
             ListTile(
               leading: const Icon(Icons.send_rounded, color: Color(0xFF38BDF8)),
@@ -99,6 +100,38 @@ class _Choice extends StatelessWidget {
             ),
         ]),
       );
+}
+
+class _ServerList extends StatefulWidget {
+  const _ServerList(this.list);
+  final List<ServerEntry> list;
+  @override
+  State<_ServerList> createState() => _ServerListState();
+}
+
+class _ServerListState extends State<_ServerList> {
+  static const _first = 5;
+  bool all = false;
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.list;
+    return Column(children: [
+      for (final s in all ? l : l.take(_first)) _ServerTile(s),
+      if (l.length > _first)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white24), padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              onPressed: () => setState(() => all = !all),
+              icon: Icon(all ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+              label: Text(all ? t('Show less', 'কম দেখান') : t('See all ${l.length} servers', 'আরও ${bnNum(l.length - _first)}টা সার্ভার দেখুন')),
+            ),
+          ),
+        ),
+    ]);
+  }
 }
 
 class _ServerTile extends StatelessWidget {
