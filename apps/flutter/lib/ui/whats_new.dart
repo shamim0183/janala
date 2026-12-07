@@ -1,6 +1,6 @@
 /// "What's new" (once per update, in Bangla / English) and "a new version is out" — the same
 /// system as the current Janala app: what changed, then the Telegram group to report problems.
-///
+/// (PC: the same notice, it opens the Windows ZIP)
 /// To show a new list after the next update: change [kNewsId] and [_points] (newest first).
 library;
 
