@@ -3,7 +3,10 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:android_intent_plus/android_intent.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../engine/engine.dart';
@@ -112,4 +115,23 @@ Map<String, dynamic> readJson(String key) {
   } catch (_) {
     return {};
   }
+}
+
+/// Windows / Mac / Linux build (mouse + keyboard, a big window)
+bool get isDesktop => !kIsWeb && (defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.linux);
+bool get isAndroidApp => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+/// open a link in the phone's / computer's own app (Telegram, the browser…)
+Future<void> openUrl(String url) async {
+  try {
+    if (isAndroidApp) {
+      await AndroidIntent(action: 'action_view', data: url).launch();
+    } else if (!kIsWeb && Platform.isWindows) {
+      await Process.run('rundll32', ['url.dll,FileProtocolHandler', url]);
+    } else if (!kIsWeb && Platform.isMacOS) {
+      await Process.run('open', [url]);
+    } else if (!kIsWeb && Platform.isLinux) {
+      await Process.run('xdg-open', [url]);
+    }
+  } catch (_) {}
 }

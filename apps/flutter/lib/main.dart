@@ -121,22 +121,53 @@ class _ShellState extends State<Shell> {
       onPopInvokedWithResult: (did, _) {
         if (!did) setState(() => tab = 0);
       },
-      child: Scaffold(
-        body: IndexedStack(index: tab, children: _pages),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: tab,
-          height: 66,
-          onDestinationSelected: (i) => setState(() => tab = i),
-          destinations: [
-            NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home_rounded), label: t('Home', 'হোম')),
-            NavigationDestination(icon: const Icon(Icons.movie_outlined), selectedIcon: const Icon(Icons.movie_rounded), label: t('Movies', 'মুভি')),
-            NavigationDestination(icon: const Icon(Icons.tv_outlined), selectedIcon: const Icon(Icons.tv_rounded), label: t('Series', 'সিরিজ')),
-            NavigationDestination(icon: const Icon(Icons.live_tv_outlined), selectedIcon: const Icon(Icons.live_tv_rounded), label: t('Live TV', 'লাইভ')),
-            NavigationDestination(icon: const Icon(Icons.search_rounded), selectedIcon: const Icon(Icons.search_rounded), label: t('Search', 'খুঁজুন')),
-            NavigationDestination(icon: const Icon(Icons.settings_outlined), selectedIcon: const Icon(Icons.settings_rounded), label: t('Settings', 'সেটিংস')),
-          ],
-        ),
-      ),
+      child: LayoutBuilder(builder: (context, box) {
+        final items = [
+          (Icons.home_outlined, Icons.home_rounded, t('Home', 'হোম')),
+          (Icons.movie_outlined, Icons.movie_rounded, t('Movies', 'মুভি')),
+          (Icons.tv_outlined, Icons.tv_rounded, t('Series', 'সিরিজ')),
+          (Icons.live_tv_outlined, Icons.live_tv_rounded, t('Live TV', 'লাইভ')),
+          (Icons.search_rounded, Icons.search_rounded, t('Search', 'খুঁজুন')),
+          (Icons.settings_outlined, Icons.settings_rounded, t('Settings', 'সেটিংস')),
+        ];
+        final body = IndexedStack(index: tab, children: _pages);
+        // a wide window (PC, tablet): the menu sits on the left, like Netflix on a computer
+        if (box.maxWidth >= 900) {
+          return Scaffold(
+            body: Row(children: [
+              NavigationRail(
+                backgroundColor: ink900,
+                selectedIndex: tab,
+                onDestinationSelected: (i) => setState(() => tab = i),
+                labelType: NavigationRailLabelType.all,
+                indicatorColor: brand,
+                minWidth: 88,
+                groupAlignment: -0.85,
+                leading: Padding(
+                  padding: const EdgeInsets.only(top: 18, bottom: 22),
+                  child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/icon.png', width: 44, height: 44)),
+                ),
+                selectedIconTheme: const IconThemeData(color: Colors.white, size: 26),
+                unselectedIconTheme: const IconThemeData(color: Colors.white60, size: 24),
+                selectedLabelTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5),
+                unselectedLabelTextStyle: const TextStyle(color: Colors.white60, fontSize: 12.5),
+                destinations: [for (final (o, f, l) in items) NavigationRailDestination(icon: Icon(o), selectedIcon: Icon(f), label: Text(l))],
+              ),
+              const VerticalDivider(width: 1, thickness: 1, color: Colors.white10),
+              Expanded(child: body),
+            ]),
+          );
+        }
+        return Scaffold(
+          body: body,
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: tab,
+            height: 66,
+            onDestinationSelected: (i) => setState(() => tab = i),
+            destinations: [for (final (o, f, l) in items) NavigationDestination(icon: Icon(o), selectedIcon: Icon(f), label: l)],
+          ),
+        );
+      }),
     );
   }
 }

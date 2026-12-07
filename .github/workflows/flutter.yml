@@ -86,5 +86,48 @@ jobs:
             apps/flutter/out-web.zip
           body: |
             Janala Next — the new, faster Janala (Flutter, beta). Installs next to the current Janala app.
+            - Windows 10 / 11: Janala-Next-Windows.zip — unzip, open the "Janala Next" folder, run JanalaNext.exe
             - Most phones (2017 and newer): Janala-Next-arm64.apk
             - Older phones / TV boxes: Janala-Next-armv7.apk
+
+  # Windows PC: the same app as a desktop program (ZIP: unzip and run JanalaNext.exe)
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/flutter
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Windows project
+        run: |
+          flutter create --org net.janala --project-name janala_next --platforms windows .
+          python tool/patch_windows.py
+      - name: Bundle the current server list
+        run: python tool/bundle_servers.py
+      - run: flutter pub get
+      - name: Build
+        run: flutter build windows --release --build-number ${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
+      - name: ZIP
+        shell: pwsh
+        run: |
+          $src = "build/windows/x64/runner/Release"
+          New-Item -ItemType Directory -Force -Path "pkg/Janala Next" | Out-Null
+          Copy-Item -Recurse -Force "$src/*" "pkg/Janala Next/"
+          Get-ChildItem "pkg/Janala Next" | Select-Object Name, Length
+          Compress-Archive -Path "pkg/Janala Next" -DestinationPath "Janala-Next-Windows.zip" -Force
+          Get-Item Janala-Next-Windows.zip | Select-Object Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janala-next-windows
+          path: apps/flutter/Janala-Next-Windows.zip
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: next-beta
+          name: Janala Next (beta)
+          prerelease: true
+          files: apps/flutter/Janala-Next-Windows.zip

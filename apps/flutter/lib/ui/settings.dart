@@ -1,8 +1,6 @@
 /// Settings: language, which player, servers on this internet (check again / turn off), Telegram.
 library;
 
-import 'package:android_intent_plus/android_intent.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide Title;
 
 import '../core/types.dart';
@@ -29,8 +27,9 @@ class SettingsScreen extends StatelessWidget {
           body: ListView(children: [
             _Head(t('Language', 'ভাষা')),
             _Choice(options: const [('en', 'English'), ('bn', 'বাংলা')], value: AppState.lang.value, onPick: AppState.setLang),
-            _Head(t('Player', 'প্লেয়ার')),
-            StatefulBuilder(
+            if (isAndroidApp) _Head(t('Player', 'প্লেয়ার')),
+            if (isAndroidApp)
+              StatefulBuilder(
               builder: (context, set) => _Choice(
                 options: [('app', t('Janala (built in)', 'জানালা (নিজস্ব)')), ('mx', 'MX Player'), ('vlc', 'VLC')],
                 value: AppState.player,
@@ -52,9 +51,7 @@ class SettingsScreen extends StatelessWidget {
               leading: const Icon(Icons.send_rounded, color: Color(0xFF38BDF8)),
               title: Text(t('Problem? Tell us on Telegram', 'কোনো সমস্যা? Telegram গ্রুপে জানান')),
               subtitle: const Text('t.me/+81JRX2cBNJFhNWM1', style: TextStyle(color: Color(0xFF38BDF8))),
-              onTap: () {
-                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) AndroidIntent(action: 'action_view', data: telegram).launch();
-              },
+              onTap: () => openUrl(telegram),
             ),
             // the version: tap for "what's new" (and the Telegram group from there)
             ListTile(

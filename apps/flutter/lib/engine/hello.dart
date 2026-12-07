@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
@@ -24,9 +25,15 @@ class Hello {
         await prefs.setString('dev-id', dev);
       }
       var model = '';
-      try {
-        model = await _ch.invokeMethod<String>('model') ?? '';
-      } catch (_) {}
+      if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+        // "Windows PC (10.0.22631)"
+        final v = RegExp(r'(\d+\.\d+\.\d+)').firstMatch(Platform.operatingSystemVersion)?.group(1);
+        model = '${Platform.isWindows ? 'Windows' : Platform.isMacOS ? 'Mac' : 'Linux'} PC${v != null ? ' ($v)' : ''}';
+      } else {
+        try {
+          model = await _ch.invokeMethod<String>('model') ?? '';
+        } catch (_) {}
+      }
       final res = await http
           .post(Uri.parse('$directoryUrl/v1/hello'),
               headers: {'Content-Type': 'application/json'}, body: jsonEncode({'dev': dev, 'plat': 'next', 'model': model}))

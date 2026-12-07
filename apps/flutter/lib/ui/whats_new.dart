@@ -7,7 +7,6 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
@@ -43,9 +42,7 @@ List<(String, String)> get _points => const [
       ('Search by name, year (e.g. 2025) or Bangla, Hindi, Korean…', 'নাম, সাল (যেমন 2025) বা Bangla, Hindi, Korean দিয়ে খুঁজুন'),
     ];
 
-void _open(String url) {
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) AndroidIntent(action: 'action_view', data: url).launch();
-}
+void _open(String url) => openUrl(url);
 
 class WhatsNew {
   /// call once the home screen is up: the update note first (once), then a quiet check for a newer build
@@ -95,7 +92,9 @@ class WhatsNew {
           backgroundColor: ink900,
           icon: const Icon(Icons.system_update_rounded, color: brand, size: 36),
           title: Text(t('A new version is out', 'নতুন ভার্সন এসেছে')),
-          content: Text(t('Download it and install over this one — your lists and settings stay.', 'নামিয়ে এটার উপরেই ইনস্টল করুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')),
+          content: Text(isAndroidApp
+              ? t('Download it and install over this one — your lists and settings stay.', 'নামিয়ে এটার উপরেই ইনস্টল করুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')
+              : t('Download the new ZIP and unzip it over this folder — your lists and settings stay.', 'নতুন ZIP নামিয়ে এই ফোল্ডারের উপরেই খুলুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: Text(t('Later', 'পরে'))),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(t('Download', 'ডাউনলোড'))),
@@ -103,7 +102,12 @@ class WhatsNew {
         ),
       );
       if (go == true) {
-        if (context.mounted) await _downloadAndInstall(context);
+        // Windows / Mac: the new ZIP opens in the browser (replace the folder); Android installs inside the app
+        if (!isAndroidApp) {
+          await openUrl('https://janala.janala-bd.workers.dev/download/next/Janala-Next-Windows.zip');
+        } else if (context.mounted) {
+          await _downloadAndInstall(context);
+        }
       } else {
         Engine.prefs.setInt('update-skipped', latest);
       }

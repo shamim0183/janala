@@ -355,8 +355,35 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ),
       );
     }
-    return Scaffold(backgroundColor: Colors.black, body: _stage(context));
+    return Scaffold(backgroundColor: Colors.black, body: _keys(_stage(context)));
   }
+
+  /// keyboard (PC) and TV remote: Space / Enter play-pause, ← → 10 s, ↑ ↓ volume, Esc back
+  Widget _keys(Widget child) => Focus(
+        autofocus: true,
+        onKeyEvent: (_, e) {
+          if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+          final k = e.logicalKey;
+          if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.mediaPlayPause || (k == LogicalKeyboardKey.enter && !ui)) {
+            if (e is KeyDownEvent) player.playOrPause();
+          } else if (k == LogicalKeyboardKey.arrowLeft) {
+            _jump(-10);
+          } else if (k == LogicalKeyboardKey.arrowRight) {
+            _jump(10);
+          } else if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
+            final v = (player.state.volume + (k == LogicalKeyboardKey.arrowUp ? 10 : -10)).clamp(0.0, 100.0);
+            player.setVolume(v);
+            _flash('🔊 ${v.round()}%');
+          } else if (k == LogicalKeyboardKey.escape) {
+            Navigator.maybePop(context);
+          } else {
+            return KeyEventResult.ignored;
+          }
+          _poke();
+          return KeyEventResult.handled;
+        },
+        child: child,
+      );
 
   Widget _stage(BuildContext context, {bool portrait = false}) {
     final p = drag ?? (dur.inMilliseconds > 0 ? pos.inMilliseconds / dur.inMilliseconds : 0.0);
