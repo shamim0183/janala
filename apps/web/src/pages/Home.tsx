@@ -52,7 +52,7 @@ function Hero({ titles }: { titles: Title[] }) {
       <div className="absolute left-4 top-4 md:hidden">
         <Logo />
       </div>
-      <Zone className="absolute bottom-[6%] left-4 right-4 max-w-2xl md:bottom-[22%] md:left-12">
+      <Zone className="absolute bottom-[6%] left-4 right-4 max-w-2xl md:bottom-[22%] md:left-12 [@media(min-width:768px)_and_(min-height:601px)_and_(max-height:820px)]:!bottom-[31%] [@media(min-width:768px)_and_(max-height:600px)]:!bottom-[38%]">
         <div key={title.key} className="animate-pageIn">
           <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.2em] text-white/70">
             <span className="h-1.5 w-1.5 rounded-full bg-brand" /> {title.type === 'series' ? 'Series' : 'Film'}
@@ -84,7 +84,7 @@ function Hero({ titles }: { titles: Title[] }) {
           </Button>
         </div>
         {titles.length > 1 && (
-          <div className="mt-6 flex gap-1.5" aria-hidden>
+          <div className="mt-6 flex gap-1.5 [@media(min-width:768px)_and_(max-height:820px)]:hidden" aria-hidden>
             {titles.map((x, j) => (
               <button
                 key={x.key}
