@@ -18,9 +18,13 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   if (isDesktop) await windowManager.ensureInitialized(); // real full screen in the player
+  await AppState.detectTv();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, systemNavigationBarColor: bg));
   runApp(const JanalaApp());
 }
+
+WidgetStateProperty<BorderSide?> _ring(Color c) =>
+    WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? BorderSide(color: c, width: 3) : null);
 
 class JanalaApp extends StatefulWidget {
   const JanalaApp({super.key});
@@ -57,6 +61,13 @@ class _JanalaAppState extends State<JanalaApp> {
           fontFamilyFallback: const ['HindSiliguri'],
           scaffoldBackgroundColor: bg,
           colorScheme: const ColorScheme.dark(primary: brand, secondary: amber, surface: ink900),
+          // the TV remote / keyboard: whatever is selected gets a clear white ring
+          focusColor: Colors.white.withValues(alpha: 0.18),
+          filledButtonTheme: FilledButtonThemeData(style: ButtonStyle(side: _ring(brand))),
+          outlinedButtonTheme: OutlinedButtonThemeData(style: ButtonStyle(side: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 3) : null))),
+          textButtonTheme: TextButtonThemeData(style: ButtonStyle(side: _ring(Colors.white))),
+          iconButtonTheme: IconButtonThemeData(style: ButtonStyle(side: _ring(Colors.white))),
+          chipTheme: const ChipThemeData(side: BorderSide.none),
           snackBarTheme: const SnackBarThemeData(backgroundColor: ink700, contentTextStyle: TextStyle(color: Colors.white)),
           // bottom menu in Janala's colours: the chosen tab is a solid brand-red pill with a white icon
           navigationBarTheme: NavigationBarThemeData(
@@ -68,6 +79,8 @@ class _JanalaAppState extends State<JanalaApp> {
             ),
           ),
         ),
+        // the remote's OK / centre button works like Enter everywhere
+        shortcuts: {...WidgetsApp.defaultShortcuts, const SingleActivator(LogicalKeyboardKey.select): const ActivateIntent()},
         home: AnimatedSwitcher(
           duration: const Duration(milliseconds: 450),
           child: splash ? Splash(key: const ValueKey('splash'), ready: ready, onDone: () => setState(() => splash = false)) : const Shell(key: ValueKey('shell')),
@@ -133,7 +146,9 @@ class _ShellState extends State<Shell> {
           (Icons.search_rounded, Icons.search_rounded, t('Search', 'খুঁজুন')),
           (Icons.settings_outlined, Icons.settings_rounded, t('Settings', 'সেটিংস')),
         ];
-        final body = IndexedStack(index: tab, children: _pages);
+        final body = IndexedStack(index: tab, children: [
+          for (var i = 0; i < _pages.length; i++) ExcludeFocus(excluding: i != tab, child: _pages[i]),
+        ]);
         // a wide window (PC, tablet): the menu sits on the left, like Netflix on a computer
         if (box.maxWidth >= 900) {
           return Scaffold(

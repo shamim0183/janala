@@ -142,6 +142,7 @@ class _Hero extends StatelessWidget {
               const SizedBox(height: 10),
               Row(children: [
                 FilledButton.icon(
+                  autofocus: AppState.tv, // the remote starts on Play
                   style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black, visualDensity: VisualDensity.compact),
                   onPressed: () => openTitle(context, title),
                   icon: const Icon(Icons.play_arrow_rounded),
@@ -149,7 +150,9 @@ class _Hero extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white38), visualDensity: VisualDensity.compact),
+                  style: OutlinedButton.styleFrom(foregroundColor: Colors.white, visualDensity: VisualDensity.compact).copyWith(
+                    side: WidgetStateProperty.resolveWith((s) => BorderSide(color: s.contains(WidgetState.focused) ? Colors.white : Colors.white38, width: s.contains(WidgetState.focused) ? 3 : 1)),
+                  ),
                   onPressed: () => MyLists.toggle('later', title.key),
                   icon: Icon(MyLists.has('later', title.key) ? Icons.bookmark_added_rounded : Icons.bookmark_add_outlined, size: 20),
                   label: Text(t('Watch later', 'পরে দেখব')),

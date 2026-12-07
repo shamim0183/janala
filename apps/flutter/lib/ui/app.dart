@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 
 import '../engine/engine.dart';
@@ -27,6 +28,15 @@ class AppState {
   static void setLang(String l) {
     lang.value = l;
     Engine.prefs.setString('lang', l);
+  }
+
+  /// an Android TV / Google TV box: remote-first (set once at start)
+  static bool tv = false;
+  static Future<void> detectTv() async {
+    if (!isAndroidApp) return;
+    try {
+      tv = await const MethodChannel('net.janala.next/update').invokeMethod<bool>('tv') ?? false;
+    } catch (_) {}
   }
 
   /// in-app player (mpv) or an installed one (MX Player, VLC…)

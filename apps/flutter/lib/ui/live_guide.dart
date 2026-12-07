@@ -10,9 +10,13 @@ import 'package:flutter/material.dart' hide Title;
 import '../core/types.dart';
 import '../engine/engine.dart';
 import 'app.dart';
+import 'widgets.dart';
 
 class LiveGuide extends StatefulWidget {
-  const LiveGuide({super.key, required this.playingId, required this.onPick, this.strip = false, this.onTouch});
+  const LiveGuide({super.key, required this.playingId, required this.onPick, this.strip = false, this.onTouch, this.playingFocus});
+
+  /// the TV remote lands here (the playing channel) when it comes down into the guide
+  final FocusNode? playingFocus;
 
   /// id of the channel on screen
   final String playingId;
@@ -100,6 +104,7 @@ class _LiveGuideState extends State<LiveGuide> {
         Widget tile(Channel c) => _Tile(
               c: c,
               playing: c.id == widget.playingId,
+              focusNode: c.id == widget.playingId ? widget.playingFocus : null,
               glass: widget.strip,
               onTap: () {
                 widget.onTouch?.call();
@@ -151,8 +156,9 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) => Material(
         color: on ? brand : (glass ? Colors.black.withValues(alpha: 0.45) : ink700),
         shape: StadiumBorder(side: BorderSide(color: on ? Colors.white : Colors.white.withValues(alpha: glass ? 0.25 : 0.08))),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
+        child: Pressable(
+          radius: 22,
+          ringInside: true,
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -163,7 +169,8 @@ class _Chip extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile({required this.c, required this.playing, required this.onTap, this.glass = false});
+  const _Tile({required this.c, required this.playing, required this.onTap, this.glass = false, this.focusNode});
+  final FocusNode? focusNode;
   final Channel c;
   final bool playing, glass;
   final VoidCallback onTap;
@@ -182,8 +189,10 @@ class _Tile extends StatelessWidget {
       ),
       child: Material(
         color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+        child: Pressable(
+          radius: 12,
+          ringInside: true,
+          focusNode: focusNode,
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(6),

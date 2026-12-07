@@ -3,11 +3,60 @@ library;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide Title;
+import 'package:flutter/services.dart';
 
 import '../core/catalog.dart';
 import '../engine/engine.dart';
 import 'app.dart';
 import 'title_page.dart';
+
+/// Something you can tap on a phone, click on a PC, or pick with the TV remote's arrows + OK:
+/// shows a white ring while the remote is on it and scrolls itself into view.
+class Pressable extends StatefulWidget {
+  const Pressable({super.key, required this.onTap, required this.child, this.radius = 10, this.autofocus = false, this.ringInside = false, this.focusNode});
+  final VoidCallback onTap;
+  final FocusNode? focusNode;
+  final Widget child;
+  final double radius;
+  final bool autofocus;
+  /// draw the ring on the child's edge (cards in a tight row) instead of around it
+  final bool ringInside;
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  bool lit = false;
+  @override
+  Widget build(BuildContext context) {
+    final ring = BoxDecoration(
+      borderRadius: BorderRadius.circular(widget.radius),
+      border: Border.all(color: lit ? Colors.white : Colors.transparent, width: 3),
+    );
+    return FocusableActionDetector(
+      autofocus: widget.autofocus,
+      focusNode: widget.focusNode,
+      mouseCursor: SystemMouseCursors.click,
+      shortcuts: const {SingleActivator(LogicalKeyboardKey.select): ActivateIntent()},
+      actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap())},
+      onShowFocusHighlight: (v) {
+        if (!mounted) return;
+        setState(() => lit = v);
+        if (v) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 180));
+          });
+        }
+      },
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: widget.ringInside
+            ? Container(foregroundDecoration: ring, child: widget.child)
+            : Container(padding: const EdgeInsets.all(3), decoration: ring, child: widget.child),
+      ),
+    );
+  }
+}
 
 /// Turning brand ring with the logo in the middle (same as the current app).
 class LoaderRing extends StatefulWidget {
@@ -151,8 +200,9 @@ class TitleCard extends StatelessWidget {
     final frac = showProgress ? Progress.fraction(tt.key) : null;
     return SizedBox(
       width: width,
-      child: GestureDetector(
+      child: Pressable(
         onTap: () => openTitle(context, tt),
+        ringInside: true,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           AspectRatio(
             aspectRatio: 2 / 3,
@@ -197,8 +247,9 @@ class ShelfView extends StatelessWidget {
           child: Row(children: [
             Expanded(child: Text(t(shelf.title, shelf.titleBn), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
             if (onAll != null)
-              GestureDetector(
-                onTap: onAll,
+              Pressable(
+                onTap: onAll!,
+                radius: 8,
                 child: Row(children: [
                   Text(t('See all', 'সব দেখুন'), style: const TextStyle(fontSize: 13, color: Colors.white60)),
                   const Icon(Icons.chevron_right, size: 18, color: Colors.white60),

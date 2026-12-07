@@ -98,6 +98,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   String? flash;
   Timer? hideT, flashT, saveT;
   double? drag; // seek bar while dragging
+  // TV remote: the picture itself holds the remote (OK = play / pause, ← → = 10 s);
+  // ↑ goes up to the top buttons, and in live TV ↓ goes down to the channels
+  final _me = FocusNode(debugLabel: 'player');
+  final _top = FocusNode(debugLabel: 'player-top');
+  final _guide = FocusNode(debugLabel: 'player-guide');
 
   @override
   void initState() {
@@ -145,6 +150,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     flashT?.cancel();
     saveT?.cancel();
     player.dispose();
+    _me.dispose();
+    _top.dispose();
+    _guide.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations([]);
     super.dispose();
@@ -388,7 +396,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           child: Column(children: [
             AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: Colors.black, child: _stage(context, portrait: true))),
             const SizedBox(height: 8),
-            Expanded(child: LiveGuide(playingId: _playingId, onPick: _switch)),
+            Expanded(child: LiveGuide(playingId: _playingId, onPick: _switch, playingFocus: _guide)),
           ]),
         ),
       );
@@ -396,22 +404,52 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return Scaffold(backgroundColor: Colors.black, body: _keys(_stage(context)));
   }
 
-  /// keyboard (PC) and TV remote: Space / Enter play-pause, ← → 10 s, ↑ ↓ volume, Esc back
+  /// keyboard (PC) and TV remote: Space / Enter / OK play-pause, ← → 10 s, Esc back;
+  /// PC: ↑ ↓ volume, F full screen; TV: ↑ to the top buttons, ↓ (live) to the channels
   Widget _keys(Widget child) => Focus(
+        focusNode: _me,
         autofocus: true,
         onKeyEvent: (_, e) {
           if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
           final k = e.logicalKey;
-          if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.mediaPlayPause || (k == LogicalKeyboardKey.enter && !ui)) {
+          final arrow = k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown;
+          final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
+          final wasUp = ui;
+          if (arrow || ok) _poke();
+          // the remote is on a button / channel: let it move and press there
+          if (FocusManager.instance.primaryFocus != _me) {
+            if (!wasUp) {
+              _me.requestFocus(); // controls had faded: start again from the picture
+              return KeyEventResult.handled;
+            }
+            // films: ↓ from the top buttons goes back to the picture (not onto the seek bar)
+            if (k == LogicalKeyboardKey.arrowDown && !item.live) {
+              _me.requestFocus();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          }
+          if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.mediaPlayPause || ok) {
             if (e is KeyDownEvent) player.playOrPause();
+          } else if (item.live && arrow && !isDesktop) {
+            // live TV has nothing to skip: the arrows go to the channels (↑ to the top buttons)
+            if (k == LogicalKeyboardKey.arrowUp) {
+              _focusLater(_top);
+            } else {
+              _focusLater(_guide);
+            }
           } else if (k == LogicalKeyboardKey.arrowLeft) {
             _jump(-10);
           } else if (k == LogicalKeyboardKey.arrowRight) {
             _jump(10);
-          } else if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
+          } else if ((k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) && isDesktop) {
             final v = (player.state.volume + (k == LogicalKeyboardKey.arrowUp ? 10 : -10)).clamp(0.0, 100.0);
             player.setVolume(v);
             _flash('🔊 ${v.round()}%');
+          } else if (k == LogicalKeyboardKey.arrowUp) {
+            _focusLater(_top);
+          } else if (k == LogicalKeyboardKey.arrowDown) {
+            // just shows the controls (done above)
           } else if (k == LogicalKeyboardKey.keyF && isDesktop) {
             if (e is KeyDownEvent) _fullScreen();
           } else if (k == LogicalKeyboardKey.escape) {
@@ -428,6 +466,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
         },
         child: child,
       );
+
+  /// focus a control once the faded-in controls are built and can take it
+  void _focusLater(FocusNode n) => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && n.context != null && n.canRequestFocus) n.requestFocus();
+      });
 
   /// PC bottom bar: a full-width seek bar, then ⟲10 ▶ 10⟳ and the time on the left,
   /// speed · quality · audio & subtitles · full screen on the right
@@ -540,7 +583,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   child: Column(children: [
                     Row(children: [
-                      IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: () => Navigator.pop(context)),
+                      IconButton(focusNode: _top, icon: const Icon(Icons.arrow_back_rounded), onPressed: () => Navigator.pop(context)),
                       Expanded(child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
                       if (item.live)
                         Container(
@@ -585,7 +628,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     const Spacer(),
                     // landscape live TV: categories + channels, see-through, over the bottom of the picture
                     if (item.live && !portrait)
-                      LiveGuide(playingId: _playingId, onPick: _switch, strip: true, onTouch: _poke),
+                      LiveGuide(playingId: _playingId, onPick: _switch, strip: true, onTouch: _poke, playingFocus: _guide),
                     if (!item.live && isDesktop) _pcBar(p, hasNext),
                     if (!item.live && !isDesktop)
                       Row(children: [

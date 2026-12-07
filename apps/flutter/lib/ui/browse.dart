@@ -109,8 +109,10 @@ class _Chips extends StatelessWidget {
         itemBuilder: (_, i) {
           final (id, label) = options[i];
           final on = id == selected;
-          return GestureDetector(
+          return Pressable(
             onTap: () => onPick(id),
+            radius: 20,
+            ringInside: true,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(horizontal: 14),

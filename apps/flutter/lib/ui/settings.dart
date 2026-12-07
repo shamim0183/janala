@@ -123,7 +123,9 @@ class _ServerListState extends State<_ServerList> {
           child: SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white24), padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))).copyWith(
+                side: WidgetStateProperty.resolveWith((s) => BorderSide(color: s.contains(WidgetState.focused) ? Colors.white : Colors.white24, width: s.contains(WidgetState.focused) ? 3 : 1)),
+              ),
               onPressed: () => setState(() => all = !all),
               icon: Icon(all ? Icons.expand_less_rounded : Icons.expand_more_rounded),
               label: Text(all ? t('Show less', 'কম দেখান') : t('See all ${l.length} servers', 'আরও ${bnNum(l.length - _first)}টা সার্ভার দেখুন')),

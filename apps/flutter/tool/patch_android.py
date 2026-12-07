@@ -63,6 +63,7 @@ class MainActivity : FlutterActivity() {{
         MethodChannel(engine.dartExecutor.binaryMessenger, "net.janala.next/update").setMethodCallHandler {{ call, result ->
             when (call.method) {{
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
+                "tv" -> result.success(packageManager.hasSystemFeature("android.software.leanback"))
                 "model" -> {{
                     val brand = Build.MANUFACTURER.replaceFirstChar {{ it.uppercase() }}
                     val name = if (Build.MODEL.startsWith(Build.MANUFACTURER, true)) Build.MODEL else "$brand ${{Build.MODEL}}"

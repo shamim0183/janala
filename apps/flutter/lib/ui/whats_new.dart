@@ -17,10 +17,10 @@ import '../engine/engine.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
 
-const kNewsId = 'next-0.5.1';
+const kNewsId = 'next-0.5.8';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.7';
+const kVersion = '0.5.8';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -29,6 +29,8 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Android TV: the whole app works with the remote — posters, the banner, See all, filters and live channels light up and open with OK; in the player OK plays / pauses, ← → skip 10 s', 'Android TV: পুরো অ্যাপ রিমোটে চলে — পোস্টার, ব্যানার, সব দেখুন, ফিল্টার আর লাইভ চ্যানেল সিলেক্ট হয়, OK চাপলে খোলে; প্লেয়ারে OK = চালু / থামান, ← → ১০ সেকেন্ড'),
+      ('IMDb Top 250: a Home row and a Movies filter when a server here keeps such a folder', 'IMDb টপ ২৫০: আপনার সার্ভারে এমন ফোল্ডার থাকলে Home-এ সারি আর মুভিতে ফিল্টার'),
       ('Quality button in the player: switch 4K / 1080p / 720p while watching — it carries on from the same moment', 'প্লেয়ারে কোয়ালিটি বাটন: দেখতে দেখতেই 4K / 1080p / 720p বদলান — যেখানে ছিলেন সেখান থেকেই চলবে'),
       ('My List: the bookmark at the top of Home — Watch later and Favourites in one place', 'আমার তালিকা: Home-এর উপরের বুকমার্কে চাপুন — পরে দেখব আর পছন্দের এক জায়গায়'),
       ('Live TV: turn the phone either way — channels and categories under the picture, or a see-through strip in landscape', 'লাইভ টিভি: ফোন যেভাবে খুশি ঘোরান — খাড়া রাখলে নিচে চ্যানেল, শোয়ালে ছবির উপর স্বচ্ছ সারি'),
