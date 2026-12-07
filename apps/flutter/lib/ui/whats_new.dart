@@ -73,11 +73,11 @@ class WhatsNew {
         },
       );
 
-  /// at most twice a day; a tiny file from GitHub, nothing from Cloudflare
+  /// on every app start (at most every 10 minutes); a tiny file from GitHub, nothing from Cloudflare
   static Future<void> _checkUpdate(BuildContext context) async {
     if (kBuild <= 0 || kIsWeb) return;
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - (Engine.prefs.getInt('update-checked') ?? 0) < 12 * 3600 * 1000) return;
+    if (now - (Engine.prefs.getInt('update-checked') ?? 0) < 10 * 60 * 1000) return;
     try {
       final r = await http.get(Uri.parse(_latestUrl)).timeout(const Duration(seconds: 10));
       if (r.statusCode != 200) return;
