@@ -47,7 +47,11 @@ class _BrowseScreenState extends State<BrowseScreen> {
                       _Head(heading, items.length),
                       const StatusStrip(),
                       _Chips(
-                        options: [for (final (id, en, bn) in browseCats) (id, t(en, bn))],
+                        // "IMDb Top 250" only when a server here has such a folder (DhakaFlix…)
+                        options: [
+                          for (final (id, en, bn) in browseCats)
+                            if (id != 'IMDb Top' || cat == id || all.any((x) => x.categories.contains('IMDb Top'))) (id, t(en, bn)),
+                        ],
                         selected: cat,
                         onPick: (v) => setState(() => cat = v),
                       ),
