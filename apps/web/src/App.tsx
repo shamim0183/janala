@@ -165,7 +165,8 @@ function UpdateBar() {
   const bn = useLang() === 'bn';
   const L = (en: string, b: string) => (bn ? b : en);
   const ui = useStore((s) => s.uiUpdateReady);
-  const nat = useStore((s) => s.nativeUpdate);
+  const natWaiting = useStore((s) => s.nativeUpdate);
+  const nat = ui ? undefined : natWaiting;
   const [hidden, setHidden] = useState(false);
   const [pct, setPct] = useState<number | null>(null);
   const [ready, setReady] = useState(false);
@@ -174,6 +175,7 @@ function UpdateBar() {
   const [stuck, setStuck] = useState(false);
   const [copied, setCopied] = useState(false);
   if (hidden || (!ui && !nat)) return null;
+  // both waiting: first the quick one (the new version is already downloaded); the APK card after
 
   async function apk(): Promise<ApkUpdate | null> {
     if (!isAndroid()) return null;

@@ -72,7 +72,19 @@ async function androidUpdate(v: VersionInfo) {
   await CapacitorUpdater.next({ id: b.id }); // used the next time Janala starts…
   readyBundle = b.id;
   useStore.setState({ uiUpdateReady: true }); // …or right now from the "updated — show now" bar
+  // …or as soon as the viewer leaves the app (Home button, another app): Android keeps apps in
+  // memory for days, so "the next start" could be far away. Switching while it's out of sight means
+  // they come back to the new version without noticing a reload.
+  if (!switchOnLeave) {
+    switchOnLeave = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && readyBundle && !playing()) void applyUpdateNow();
+    });
+  }
 }
+let switchOnLeave = false;
+/** never switch versions under a running video (picture-in-picture, the native player on top) */
+const playing = () => location.hash.startsWith('#/play') || !!document.querySelector('video:not([muted])');
 
 async function hubUpdate(v: VersionInfo) {
   const r = await fetch('/hub-info').then((x) => x.json() as Promise<{ level?: number; webVersion?: string }>).catch(() => null);
