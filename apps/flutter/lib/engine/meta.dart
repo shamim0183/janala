@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import '../core/parse.dart' show fold;
 import '../core/types.dart';
+import 'engine.dart' show dirUri;
 
 String cinemeta = 'https://v3-cinemeta.strem.io';
 
@@ -52,7 +53,33 @@ Map? pickCinemeta(List list, String q, int? year) {
 
 String? _https(dynamic v) => v is String && v.isNotEmpty ? v.replaceFirst(RegExp('^http:'), 'https:') : null;
 
+/// Best available details: Cinemeta first (no key), then Janala's directory (TMDB) — new releases are
+/// often missing from Cinemeta, and without this they showed a blank cover.
 Future<Meta?> fetchMeta(String q, int? year, String type) async {
+  final a = await _cinemetaMeta(q, year, type);
+  if (a != null && a.poster != null && a.overview != null) return a;
+  Meta? b;
+  final j = await _json(dirUri('/v1/meta?q=${Uri.encodeComponent(q)}&t=${type == 'series' ? 'series' : 'movie'}${year != null ? '&y=$year' : ''}').toString());
+  if (j is Map && j['title'] != null) b = Meta.fromJson(Map<String, dynamic>.from(j));
+  if (a == null) return b;
+  if (b == null) return a;
+  return Meta(
+    imdbId: a.imdbId,
+    title: a.title ?? b.title,
+    year: a.year ?? b.year,
+    poster: a.poster ?? b.poster,
+    backdrop: a.backdrop ?? b.backdrop,
+    overview: a.overview ?? b.overview,
+    rating: a.rating ?? b.rating,
+    genres: a.genres.isNotEmpty ? a.genres : b.genres,
+    cast: a.cast,
+    director: a.director,
+    runtime: a.runtime,
+    trailer: a.trailer,
+  );
+}
+
+Future<Meta?> _cinemetaMeta(String q, int? year, String type) async {
   final kind = type == 'series' ? 'series' : 'movie';
   final s = await _json('$cinemeta/catalog/$kind/top/search=${Uri.encodeComponent(q)}.json');
   final hit = s is Map && s['metas'] is List ? pickCinemeta(s['metas'] as List, q, year) : null;
