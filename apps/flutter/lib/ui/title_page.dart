@@ -77,6 +77,7 @@ class _TitlePageState extends State<TitlePage> {
       return PlayItem(
         title: '${s.name} · S${n.season} E${n.episode}',
         file: n.files.first,
+        alternatives: n.files.skip(1).toList(),
         titleKey: s.key,
         onStart: () => Progress.setLastEpisode(s.key, n.season, n.episode),
         next: () => nextOf(n),
@@ -88,6 +89,8 @@ class _TitlePageState extends State<TitlePage> {
       PlayItem(
         title: label ?? s.name,
         file: f,
+        // every other copy (other qualities / servers) for the player's Quality menu
+        alternatives: [...(ep?.files ?? _files().map((x) => x.$2)).where((x) => x.url != f.url)],
         titleKey: s.key,
         next: ep == null ? null : () => nextOf(ep),
       ),

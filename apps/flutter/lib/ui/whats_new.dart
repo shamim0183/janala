@@ -18,7 +18,7 @@ import '../engine/engine.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
 
-const kNewsId = 'next-0.5.0';
+const kNewsId = 'next-0.5.1';
 
 /// shown in Settings (keep in step with pubspec.yaml)
 const kVersion = '0.5.1';
@@ -30,6 +30,8 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Quality button in the player: switch 4K / 1080p / 720p while watching — it carries on from the same moment', 'প্লেয়ারে কোয়ালিটি বাটন: দেখতে দেখতেই 4K / 1080p / 720p বদলান — যেখানে ছিলেন সেখান থেকেই চলবে'),
+      ('My List: the bookmark at the top of Home — Watch later and Favourites in one place', 'আমার তালিকা: Home-এর উপরের বুকমার্কে চাপুন — পরে দেখব আর পছন্দের এক জায়গায়'),
       ('Live TV: turn the phone either way — channels and categories under the picture, or a see-through strip in landscape', 'লাইভ টিভি: ফোন যেভাবে খুশি ঘোরান — খাড়া রাখলে নিচে চ্যানেল, শোয়ালে ছবির উপর স্বচ্ছ সারি'),
       ('Updates inside the app: tap Update, it downloads and installs — no browser', 'অ্যাপের ভেতরেই আপডেট: "আপডেট" চাপলে নিজেই নামিয়ে ইনস্টল — ব্রাউজার লাগে না'),
       ('About 1000 BDIX servers built in — found on the first open', 'প্রায় ১০০০ BDIX সার্ভার অ্যাপের ভেতরেই — প্রথমবার খুললেই খুঁজে নেয়'),

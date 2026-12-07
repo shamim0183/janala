@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../core/parse.dart';
 import '../core/types.dart';
 import '../engine/engine.dart';
 import 'app.dart';
@@ -24,7 +25,34 @@ class PlayItem {
   final bool live;
   final PlayItem? Function()? next;
   final VoidCallback? onStart;
-  const PlayItem({required this.title, required this.file, required this.titleKey, this.live = false, this.next, this.onStart});
+
+  /// other copies of the same video (other qualities / servers) for the Quality menu
+  final List<MediaFile> alternatives;
+  const PlayItem({required this.title, required this.file, required this.titleKey, this.live = false, this.next, this.onStart, this.alternatives = const []});
+
+  /// the same item playing another copy
+  PlayItem withFile(MediaFile f) =>
+      PlayItem(title: title, file: f, titleKey: titleKey, live: live, next: next, onStart: onStart, alternatives: [file, ...alternatives].where((x) => x.url != f.url).toList());
+}
+
+const _rank = {'2160p': 5, '1080p': 4, '720p': 3, '576p': 2, '480p': 1, '360p': 0};
+String? qualityOf(MediaFile f) => f.quality ?? parseName(f.name.isNotEmpty ? f.name : Uri.decodeComponent(f.url.split('/').last)).quality;
+
+/// the playing file and its copies, best quality first, each with a short label: "1080p · HEVC · 2.1 GB · host"
+List<(MediaFile, String?, String)> versionsOf(PlayItem it) {
+  final seen = <String>{};
+  final all = [it.file, ...it.alternatives].where((f) => seen.add(f.url)).toList();
+  final l = all.map((f) {
+    final q = qualityOf(f);
+    final host = Uri.tryParse(f.url)?.host ?? '';
+    final hevc = RegExp(r'hevc|x265|h\.?265', caseSensitive: false).hasMatch(f.name);
+    return (f, q, [q ?? 'Auto', if (hevc) 'HEVC', if (f.size != null && f.size! > 0) fmtSize(f.size), if (host.isNotEmpty) host].join(' · '));
+  }).toList()
+    ..sort((a, b) {
+      final r = (_rank[b.$2] ?? -1) - (_rank[a.$2] ?? -1);
+      return r != 0 ? r : (b.$1.size ?? 0) - (a.$1.size ?? 0);
+    });
+  return l;
 }
 
 const _external = {
@@ -119,7 +147,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     super.dispose();
   }
 
-  Future<void> _open(PlayItem it) async {
+  Future<void> _open(PlayItem it, {Duration? at}) async {
     setState(() {
       item = it;
       pos = Duration.zero;
@@ -133,7 +161,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       await player.setSubtitleTrack(SubtitleTrack.uri(it.file.subs.first.url, title: it.file.subs.first.label));
     }
     if (it.live) return;
-    final p = Progress.pos(it.file.url);
+    final p = at != null ? at.inSeconds : Progress.pos(it.file.url);
     if (p <= 5) return;
     var d = player.state.duration;
     if (d <= Duration.zero) {
@@ -141,7 +169,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     if (d > Duration.zero && mounted) {
       await player.seek(Duration(seconds: p));
-      _flash(t('Continuing from ${fmtTime(p)}', '${fmtTime(p)} থেকে চলছে'));
+      if (at == null) _flash(t('Continuing from ${fmtTime(p)}', '${fmtTime(p)} থেকে চলছে'));
     }
   }
 
@@ -191,6 +219,50 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final to = pos + Duration(seconds: sec);
     player.seek(to < Duration.zero ? Duration.zero : (dur > Duration.zero && to > dur ? dur - const Duration(seconds: 1) : to));
     _flash(sec > 0 ? '+${sec}s' : '${sec}s');
+  }
+
+  /// Quality: every copy of this video; switching keeps the moment
+  Future<void> _quality() async {
+    hideT?.cancel();
+    final vs = versionsOf(item);
+    final pick = await showModalBottomSheet<MediaFile>(
+      context: context,
+      backgroundColor: const Color(0xF0141418),
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(8, 0, 8, 12), children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Text(t('Quality', 'কোয়ালিটি'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            ),
+            for (final (f, _, label) in vs)
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                selected: f.url == item.file.url,
+                selectedTileColor: brand.withValues(alpha: 0.18),
+                selectedColor: Colors.white,
+                leading: Icon(f.url == item.file.url ? Icons.check_circle_rounded : Icons.hd_outlined, color: f.url == item.file.url ? brand : Colors.white60),
+                title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                onTap: () => Navigator.pop(ctx, f),
+              ),
+            if (vs.length <= 1)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(t('No other quality of this video on the servers.', 'এই ভিডিওর আর কোনো কোয়ালিটি সার্ভারে নেই।'), style: const TextStyle(color: Colors.white60)),
+              ),
+          ]),
+        ),
+      ),
+    );
+    _poke();
+    if (pick == null || pick.url == item.file.url || !mounted) return;
+    final at = pos;
+    _save();
+    await _open(item.withFile(pick), at: at);
+    _flash(qualityOf(pick) ?? t('Quality changed', 'কোয়ালিটি বদলেছে'));
   }
 
   Future<void> _tracks() async {
@@ -327,6 +399,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(6)),
                           child: const Text('LIVE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                        ),
+                      if (!item.live)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8)),
+                          onPressed: _quality,
+                          icon: const Icon(Icons.hd_outlined, size: 22),
+                          label: Text(qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'), style: const TextStyle(fontWeight: FontWeight.w700)),
                         ),
                       IconButton(tooltip: t('Audio & subtitles', 'অডিও ও সাবটাইটেল'), icon: const Icon(Icons.subtitles_outlined), onPressed: _tracks),
                       IconButton(
