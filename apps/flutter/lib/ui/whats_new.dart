@@ -5,29 +5,33 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide Title;
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 
 import '../engine/engine.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
 
-const kNewsId = 'next-0.3.0';
+const kNewsId = 'next-0.4.0';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.3.0';
+const kVersion = '0.4.0';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
 
 /// written by CI next to the APKs on the next-beta release: {"build": 42, "version": "0.3.0"}
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
-const _downloadPage = 'https://github.com/shamim0183/janala/releases/tag/next-beta';
 
 List<(String, String)> get _points => const [
+      ('Updates inside the app: tap Update, it downloads and installs — no browser', 'অ্যাপের ভেতরেই আপডেট: "আপডেট" চাপলে নিজেই নামিয়ে ইনস্টল — ব্রাউজার লাগে না'),
+      ('About 1000 BDIX servers built in — found on the first open', 'প্রায় ১০০০ BDIX সার্ভার অ্যাপের ভেতরেই — প্রথমবার খুললেই খুঁজে নেয়'),
       ('Brand-new Janala Next: native, much faster on phones', 'একদম নতুন জানালা Next — ফোনে আগের চেয়ে অনেক দ্রুত'),
       ('Servers are found once and saved per internet (ISP) — no scanning every time', 'সার্ভার একবার খুঁজে আপনার ইন্টারনেটের (ISP) নামে সেভ থাকে — বারবার স্ক্যান নেই'),
       ('Movies, series and live TV lists open instantly', 'মুভি, সিরিজ আর লাইভ টিভির তালিকা সাথে সাথে খুলে যায়'),
@@ -96,13 +100,81 @@ class WhatsNew {
         ),
       );
       if (go == true) {
-        _open(_downloadPage);
+        if (context.mounted) await _downloadAndInstall(context);
       } else {
         Engine.prefs.setInt('update-skipped', latest);
       }
     } catch (_) {
       // offline / GitHub unreachable: try again next time
     }
+  }
+}
+
+const _ch = MethodChannel('net.janala.next/update');
+const _apkBase = 'https://github.com/shamim0183/janala/releases/download/next-beta/';
+
+/// the new APK downloads inside the app (progress bar), then Android's own install screen opens —
+/// no browser. Lists and settings stay (same Janala key).
+Future<void> _downloadAndInstall(BuildContext context) async {
+  final progress = ValueNotifier<double?>(0);
+  final state = ValueNotifier<String>('downloading');
+  File? file;
+  Future<void> install() async {
+    final r = await _ch.invokeMethod<String>('install', {'path': file!.path});
+    state.value = r == 'permission' ? 'permission' : 'installing';
+  }
+
+  // the dialog: progress, then "Install"
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => ValueListenableBuilder<String>(
+      valueListenable: state,
+      builder: (_, st, __) => AlertDialog(
+        backgroundColor: ink900,
+        title: Text(st == 'downloading' ? t('Downloading the update…', 'আপডেট নামানো হচ্ছে…') : st == 'failed' ? t("Couldn't download", 'নামানো গেল না') : t('Ready to install', 'ইনস্টলের জন্য তৈরি')),
+        content: st == 'downloading'
+            ? ValueListenableBuilder<double?>(
+                valueListenable: progress,
+                builder: (_, v, __) => Column(mainAxisSize: MainAxisSize.min, children: [
+                  ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: v, minHeight: 10, color: brand, backgroundColor: Colors.white12)),
+                  const SizedBox(height: 10),
+                  Text(v == null ? '' : '${bnNum((v * 100).round())}%', style: const TextStyle(color: Colors.white70)),
+                ]),
+              )
+            : Text(st == 'permission'
+                ? t('Allow installs from Janala Next, come back and tap Install.', 'Janala Next-কে ইনস্টলের অনুমতি দিন, ফিরে এসে "ইনস্টল করুন" চাপুন।')
+                : st == 'failed'
+                    ? t('Check the internet and try again later.', 'ইন্টারনেট দেখে পরে আবার চেষ্টা করুন।')
+                    : t('Tap Install on the next screen — your lists and settings stay.', 'পরের স্ক্রিনে Install চাপুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')),
+        actions: [
+          if (st != 'downloading') TextButton(onPressed: () => Navigator.pop(c), child: Text(t('Close', 'বন্ধ করুন'))),
+          if (st == 'permission' || st == 'installing')
+            FilledButton(style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white), onPressed: install, child: Text(t('Install', 'ইনস্টল করুন'))),
+        ],
+      ),
+    ),
+  );
+  try {
+    final abi = await _ch.invokeMethod<String>('abi') ?? '';
+    final name = abi.contains('arm64') ? 'Janala-Next-arm64.apk' : 'Janala-Next-armv7.apk';
+    final dir = await getTemporaryDirectory();
+    file = File('${dir.path}/janala-next-update.apk');
+    final res = await http.Client().send(http.Request('GET', Uri.parse('$_apkBase$name')));
+    if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
+    final total = res.contentLength ?? 0;
+    var got = 0;
+    final sink = file!.openWrite();
+    await for (final chunk in res.stream) {
+      sink.add(chunk);
+      got += chunk.length;
+      progress.value = total > 0 ? got / total : null;
+    }
+    await sink.close();
+    state.value = 'installing';
+    await install();
+  } catch (_) {
+    state.value = 'failed';
   }
 }
 
