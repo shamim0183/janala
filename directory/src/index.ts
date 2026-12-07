@@ -571,7 +571,11 @@ async function admin(req: Request, env: Env, path: string) {
   if (req.method === 'GET' && path === '/v1/admin/stats') {
     // everything since launch, one small row per day (the page picks the range and groups by day/week/month)
     const have = await env.DB.prepare('SELECT COUNT(*) AS n FROM daily_active').first<{ n: number }>();
-    if (!have?.n) await env.DB.prepare('INSERT OR REPLACE INTO daily_active (day, n) SELECT day, COUNT(*) FROM active GROUP BY day').run(); // once: from the device rows we still have
+    // fill any day the summary is missing (e.g. it started mid-day) from the device rows we still have
+    const first = await env.DB.prepare('SELECT MIN(day) AS d FROM daily_active').first<{ d: string | null }>();
+    const oldest = await env.DB.prepare('SELECT MIN(day) AS d FROM active').first<{ d: string | null }>();
+    if (!have?.n || (oldest?.d && (!first?.d || oldest.d < first.d)))
+      await env.DB.prepare('INSERT OR REPLACE INTO daily_active (day, n) SELECT day, COUNT(*) FROM active GROUP BY day').run();
     const [days, rev, usage, dl] = await env.DB.batch([
       env.DB.prepare('SELECT day, n AS devices FROM daily_active ORDER BY day'),
       env.DB.prepare('SELECT status, COUNT(*) AS n FROM reviews GROUP BY status'),
@@ -1192,6 +1196,11 @@ export default {
       env.DB.prepare('DELETE FROM pairs WHERE created < ?').bind(now - 3600_000),
       env.DB.prepare('DELETE FROM active WHERE day < ?').bind(new Date(now - 90 * 86400_000).toISOString().slice(0, 10)),
       env.DB.prepare('DELETE FROM resp_cache WHERE expires < ?').bind(now - 2 * 86400_000),
+      // the last two days' device counts, recounted from the device rows (a missed +1 while the
+      // database was over its daily limit, or a deploy mid-day, can't leave a wrong number)
+      env.DB.prepare('INSERT OR REPLACE INTO daily_active (day, n) SELECT day, COUNT(*) FROM active WHERE day >= ? GROUP BY day').bind(
+        new Date(now + 6 * 3600_000 - 86400_000).toISOString().slice(0, 10),
+      ),
     ]);
   },
 };
