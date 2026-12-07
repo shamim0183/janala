@@ -23,15 +23,16 @@ export function showWhatsNew() {
   window.dispatchEvent(new Event('janala:whats-new'));
 }
 
-const POINTS = [
-  'প্লেয়ারে নতুন কোয়ালিটি বাটন — দেখতে দেখতেই 4K / 1080p / 720p বদলান, যেখানে ছিলেন সেখান থেকেই চলবে',
-  'নতুন "আমার তালিকা" — Watch later আর Favourite এক জায়গায় (টিভিতে মেনুতে, ফোনে Home-এর উপরে)',
-  'লাইভ টিভি নতুন করে সাজানো: ক্যাটাগরিতে গেলেই খোলে, সব চ্যানেল সমান মাপে, যেটা চলছে তাতে LIVE লেখা',
-  'টিভিতে রিমোট একবারে একটা করে কার্ডে যায়, বাছাই করা কার্ডে লাল বর্ডার — ক্যাটাগরি আর সালেও একই রং',
-  'মুভির পেজে লেখা আর পোস্টারের মাঝে সুন্দর ফাঁকা জায়গা (পুরনো Samsung টিভিতেও)',
-  'মেনু আর রিমোট কখনো আটকে যাবে না — লাইভ টিভিতে মেনু নিজে নড়বে না',
-  'Samsung টিভিতে মুভি ও লাইভ টিভি টিভির নিজস্ব প্লেয়ারে — MKV, HEVC আটকাবে না',
-  'সার্ভার একবার খুঁজে আপনার ইন্টারনেটের (ISP) নামে সেভ থাকে — বারবার স্ক্যান নেই',
+/** [English, Bangla] — shown in the app's language */
+const POINTS: [string, string][] = [
+  ['New Quality button in the player — switch 4K / 1080p / 720p while watching, it carries on from the same moment', 'প্লেয়ারে নতুন কোয়ালিটি বাটন — দেখতে দেখতেই 4K / 1080p / 720p বদলান, যেখানে ছিলেন সেখান থেকেই চলবে'],
+  ['New "My List" — Watch later and Favourites in one place (in the menu on TV, at the top of Home on phones)', 'নতুন "আমার তালিকা" — Watch later আর Favourite এক জায়গায় (টিভিতে মেনুতে, ফোনে Home-এর উপরে)'],
+  ['Live TV redesigned: categories open as you move onto them, every channel the same size, LIVE on the one playing', 'লাইভ টিভি নতুন করে সাজানো: ক্যাটাগরিতে গেলেই খোলে, সব চ্যানেল সমান মাপে, যেটা চলছে তাতে LIVE লেখা'],
+  ['TV remote moves one card at a time, with a red border on the selected card — categories and years match', 'টিভিতে রিমোট একবারে একটা করে কার্ডে যায়, বাছাই করা কার্ডে লাল বর্ডার — ক্যাটাগরি আর সালেও একই রং'],
+  ['Proper space between the poster and the text on movie pages (old Samsung TVs too)', 'মুভির পেজে লেখা আর পোস্টারের মাঝে সুন্দর ফাঁকা জায়গা (পুরনো Samsung টিভিতেও)'],
+  ['The menu and remote never get stuck — the menu stays put on Live TV', 'মেনু আর রিমোট কখনো আটকে যাবে না — লাইভ টিভিতে মেনু নিজে নড়বে না'],
+  ["Samsung TVs play movies and live TV in the TV's own player — MKV and HEVC just work", 'Samsung টিভিতে মুভি ও লাইভ টিভি টিভির নিজস্ব প্লেয়ারে — MKV, HEVC আটকাবে না'],
+  ['Servers are found once and saved for your internet (ISP) — no scanning every time', 'সার্ভার একবার খুঁজে আপনার ইন্টারনেটের (ISP) নামে সেভ থাকে — বারবার স্ক্যান নেই'],
 ];
 
 export function WhatsNew({ hidden }: { hidden?: boolean }) {
@@ -104,6 +105,8 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
   }
   if (!open || hidden) return null;
   const tv = isTV();
+  const bn = settings.get().lang === 'bn';
+  const L = (en: string, b: string) => (bn ? b : en);
   return (
     <div className="jl-news-bg fixed inset-0 z-[95] grid place-items-center bg-black/80 p-4" onClick={close}>
       <Zone trap className="jl-news jl-modal relative max-h-[94vh] w-full max-w-3xl overflow-auto rounded-3xl bg-ink-900 shadow-2xl ring-1 ring-white/10">
@@ -117,22 +120,22 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
                 <Sparkles className="h-6 w-6" />
               </div>
               <div>
-                <div className="text-xs font-bold uppercase tracking-[0.2em] text-amber-400">নতুন আপডেট</div>
-                <h2 className="bg-gradient-to-r from-white to-white/80 bg-clip-text text-2xl font-black text-transparent">জানালায় নতুন যা এসেছে</h2>
-                <p className="text-sm text-white/55">আপনাদের মতামত থেকেই এই আপডেট ❤️</p>
+                <div className="text-xs font-bold uppercase tracking-[0.2em] text-amber-400">{L('New update', 'নতুন আপডেট')}</div>
+                <h2 className="bg-gradient-to-r from-white to-white/80 bg-clip-text text-2xl font-black text-transparent">{L("What's new in Janala", 'জানালায় নতুন যা এসেছে')}</h2>
+                <p className="text-sm text-white/55">{L('Made from your feedback', 'আপনাদের মতামত থেকেই এই আপডেট')} ❤️</p>
               </div>
             </div>
             <ul className="mt-3 space-y-1">
-              {(more ? POINTS : POINTS.slice(0, FIRST)).map((p, i) => (
-                <li key={p} className="jl-news-li flex gap-3 rounded-xl px-3 py-1 text-[0.95rem] leading-snug text-white/90 odd:bg-white/[0.03]" style={{ animationDelay: `${250 + i * 90}ms` }}>
+              {(more ? POINTS : POINTS.slice(0, FIRST)).map(([en, b], i) => (
+                <li key={en} className="jl-news-li flex gap-3 rounded-xl px-3 py-1 text-[0.95rem] leading-snug text-white/90 odd:bg-white/[0.03]" style={{ animationDelay: `${250 + i * 90}ms` }}>
                   <span className="mt-[0.45rem] h-2 w-2 shrink-0 rounded-full bg-gradient-to-br from-brand to-amber-400 shadow-[0_0_8px] shadow-brand/70" />
-                  <span>{p}</span>
+                  <span>{L(en, b)}</span>
                 </li>
               ))}
             </ul>
             {!more && POINTS.length > FIRST && (
               <Button variant="ghost" onPress={() => (setMore(true), setTimeout(() => setFocus('NEWS_OK'), 30))} className="mt-1 !px-3 !py-1.5 text-sm font-semibold text-amber-400">
-                আরও {String(POINTS.length - FIRST).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d])}টা দেখুন ▾
+                {L(`See ${POINTS.length - FIRST} more`, `আরও ${String(POINTS.length - FIRST).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d])}টা দেখুন`)} ▾
               </Button>
             )}
             <div className="mt-3">
@@ -143,13 +146,13 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
                   <>
                     <img src="telegram-qr.png" alt="Telegram QR" width={tv ? 88 : 76} height={tv ? 88 : 76} className="shrink-0 rounded-xl bg-white p-1.5 shadow-lg" />
                     <div className="ml-4 min-w-0 text-left">
-                      <div className="font-bold leading-snug text-white">কোনো সমস্যা হলে Telegram-এ জানান</div>
+                      <div className="font-bold leading-snug text-white">{L('Problem? Tell us on Telegram', 'কোনো সমস্যা হলে Telegram-এ জানান')}</div>
                       {tv ? (
-                        <p className="mt-1 text-sm text-white/60">ফোনের ক্যামেরা দিয়ে QR কোডটা স্ক্যান করুন</p>
+                        <p className="mt-1 text-sm text-white/60">{L("Scan the QR code with your phone's camera", 'ফোনের ক্যামেরা দিয়ে QR কোডটা স্ক্যান করুন')}</p>
                       ) : (
                         <span className="mt-2 inline-flex items-center rounded-full bg-sky-500/20 px-3 py-1.5 text-sm font-semibold text-sky-300">
                           <Send className="mr-1.5 h-3.5 w-3.5" />
-                          গ্রুপে যান
+                          {L('Open group', 'গ্রুপে যান')}
                         </span>
                       )}
                     </div>
@@ -169,7 +172,7 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
               })()}
               <div className="mt-4 flex justify-center border-t border-white/10 pt-4">
                 <Button autoFocus focusKey="NEWS_OK" variant="danger" onPress={close} className={(tv ? 'min-w-[12rem] px-10' : 'w-full') + ' justify-center text-base font-bold'}>
-                  ঠিক আছে
+                  {L('OK', 'ঠিক আছে')}
                 </Button>
               </div>
             </div>
