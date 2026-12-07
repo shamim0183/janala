@@ -119,8 +119,7 @@ function ConnectionCheck() {
 }
 
 const PLAYERS = [
-  ['vlc', 'Janala (VLC) — plays every file', 'জানালা (VLC) — সব ফাইল চলে'],
-  ['exo', 'Janala (ExoPlayer) — lighter', 'জানালা (ExoPlayer) — হালকা'],
+  ['vlc', 'Janala player (same as Janala Next)', 'জানালা প্লেয়ার (Janala Next-এর মতো)'],
   ['mx', 'MX Player', 'MX Player'],
   ['vlcapp', 'VLC app', 'VLC অ্যাপ'],
   ['ask', 'Ask every time', 'প্রতিবার জিজ্ঞেস করুন'],
@@ -211,7 +210,6 @@ export function SettingsPage() {
         </div>
         <Toggle on={s.bgTrailer} onPress={() => settings.set({ bgTrailer: !s.bgTrailer })} label={t('bgTrailer')} sub={t('bgTrailerSub')} />
         <Toggle on={s.introSound} onPress={() => settings.set({ introSound: !s.introSound })} label={t('introSound')} sub={t('introSoundSub')} />
-        {isAndroid() && <Toggle on={s.nativePlayer} onPress={() => settings.set({ nativePlayer: !s.nativePlayer })} label={t('nativePlayer')} sub="VLC · MKV · HEVC · AC3" />}
         {isAndroid() && (
           <div className="space-y-2 pl-1">
             <p className="text-sm text-white/60">{lang === 'bn' ? 'কোন প্লেয়ারে চলবে' : 'Play videos with'}</p>

@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-07e';
+const NEWS_ID = '2026-12-07f';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,7 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
-  ['Android player redesigned: clean buttons at the top (quality, speed, audio, subtitles), big round play buttons, one simple seek bar', 'Android প্লেয়ার নতুন করে সাজানো: উপরে পরিষ্কার বাটন (কোয়ালিটি, স্পিড, অডিও, সাবটাইটেল), বড় গোল প্লে বাটন, নিচে একটাই সহজ সিক বার'],
+  ['New player, the same as Janala Next: quality, audio & subtitles at the top, round ±10 / play buttons, one clean seek bar (install the new APK once)', 'নতুন প্লেয়ার, হুবহু Janala Next-এর মতো: উপরে কোয়ালিটি, অডিও ও সাবটাইটেল, গোল ±১০ / প্লে বাটন, নিচে একটাই পরিষ্কার সিক বার (একবার নতুন APK বসাতে হবে)'],
   ['New Quality button in the player — switch 4K / 1080p / 720p while watching, it carries on from the same moment', 'প্লেয়ারে নতুন কোয়ালিটি বাটন — দেখতে দেখতেই 4K / 1080p / 720p বদলান, যেখানে ছিলেন সেখান থেকেই চলবে'],
   ['New "My List" — Watch later and Favourites in one place (in the menu on TV, at the top of Home on phones)', 'নতুন "আমার তালিকা" — Watch later আর Favourite এক জায়গায় (টিভিতে মেনুতে, ফোনে Home-এর উপরে)'],
   ['Live TV redesigned: categories open as you move onto them, every channel the same size, LIVE on the one playing', 'লাইভ টিভি নতুন করে সাজানো: ক্যাটাগরিতে গেলেই খোলে, সব চ্যানেল সমান মাপে, যেটা চলছে তাতে LIVE লেখা'],

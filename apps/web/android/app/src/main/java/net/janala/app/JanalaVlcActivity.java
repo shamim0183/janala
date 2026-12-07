@@ -1,9 +1,9 @@
 package net.janala.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -16,12 +16,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
-import android.graphics.drawable.Drawable;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -35,29 +30,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Janala's main player on Android phones and TVs, built on VLC's engine (libVLC):
- * plays almost every file (MKV, HEVC, AVI, AC3/DTS audio …) and can seek even in MKVs without an index.
- * Bangla controls: seek bar, ±10 s, play/pause, audio, subtitles, speed, screen fit.
- * Gestures: drag sideways = seek, right side up/down = volume, left side = brightness, double-tap sides = ±10 s.
- * If VLC can't open a file at all, it hands over to the ExoPlayer activity (same result goes back to the app).
+ * Janala's player on Android phones and TVs, built on VLC's engine (libVLC): plays almost every file
+ * (MKV, HEVC, AVI, AC3/DTS …) and can seek even in MKVs without an index. The controls are the same as
+ * Janala Next's (NextChrome). Gestures: drag sideways = seek, right side up/down = volume, left side =
+ * brightness, double-tap sides = ±10 s. If VLC can't open a file at all, ExoPlayer gets it (same result).
  */
-public class JanalaVlcActivity extends Activity {
+public class JanalaVlcActivity extends Activity implements NextChrome.Host {
     private LibVLC vlc;
     private MediaPlayer mp;
     private VLCVideoLayout videoLayout;
     private AudioManager audio;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    private FrameLayout controls;
-    private TextView hud, timeNow, timeLen, speedBtn;
-    private ImageView playBtn, unlockBtn;
-    private boolean locked = false, hasNext = false;
-    /** other versions of this video (labels) and which one plays now */
+    private NextChrome chrome;
+    private TextView hud;
+    private boolean hasNext = false, filled = false;
     private String[] qualities = new String[0];
     private int qualityCur = 0;
     private String lang = "en";
-    private SeekBar bar;
-    private boolean dragging = false;
     private long lengthMs = 0, lastTimeMs = 0, startMs = 0;
     private boolean started = false, handedOver = false;
     private String url, title, subsJson;
@@ -67,43 +57,30 @@ public class JanalaVlcActivity extends Activity {
     private long seekStart, seekTo;
     private float startLevel;
     private int skipSecs = 0;
-    private int scale = 0;
 
     private final Runnable hideHud = () -> hud.setVisibility(View.GONE);
-    private ProgressBar spin;
-
-    /** a spinning circle instead of "Loading / Buffering n%" text (takes the play button's place) */
-    private void showSpin(boolean on) {
-        if (Looper.myLooper() != Looper.getMainLooper()) { ui.post(() -> showSpin(on)); return; }
-        if (spin == null) return;
-        spin.setVisibility(on ? View.VISIBLE : View.GONE);
-        if (playBtn != null) playBtn.setVisibility(on ? View.INVISIBLE : View.VISIBLE);
-    }
+    private final Runnable hideControls = () -> setControls(false);
+    private final Runnable resetSkip = () -> skipSecs = 0;
 
     // VLC reports "buffering" all through normal playback (tiny cache refills). Only a real stall —
-    // the picture stops moving for 1.5 s — shows the message; it goes away as soon as time moves again.
+    // the picture stops moving for 1.5 s — shows the loading ring; it goes as soon as time moves again.
     private boolean bufPending = false, bufShown = false;
     private long bufAt = -1;
-    private int bufPct = 0;
     private final Runnable stall = () -> {
         bufPending = false;
-        if (mp != null && mp.isPlaying() && lastTimeMs == bufAt) {
-            bufShown = true;
-            showSpin(true);
-        }
+        if (mp != null && mp.isPlaying() && lastTimeMs == bufAt) { bufShown = true; ring(true); }
     };
+
+    private void ring(boolean on) {
+        if (Looper.myLooper() != Looper.getMainLooper()) { ui.post(() -> ring(on)); return; }
+        if (chrome != null) chrome.setBuffering(on);
+    }
 
     private void clearBuffering() {
         ui.removeCallbacks(stall);
         bufPending = false;
-        if (bufShown) {
-            bufShown = false;
-            showSpin(false);
-        }
+        if (bufShown) { bufShown = false; ring(false); }
     }
-    private final Runnable hideControls = () -> setControls(false);
-    private final Runnable resetSkip = () -> skipSecs = 0;
-    private final Runnable hideUnlock = () -> { if (unlockBtn != null) unlockBtn.setVisibility(View.GONE); };
 
     private String L(String bn, String en) { return "en".equals(lang) ? en : bn; }
 
@@ -123,6 +100,7 @@ public class JanalaVlcActivity extends Activity {
         qualityCur = in.getIntExtra("qualityCur", 0);
         if (in.getStringExtra("lang") != null) lang = in.getStringExtra("lang");
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+        boolean live = url != null && url.contains(".m3u8");
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -133,38 +111,25 @@ public class JanalaVlcActivity extends Activity {
         root.addView(touch, match());
         setupGestures(touch);
 
+        chrome = new NextChrome(this, this, title, shortQuality(), hasNext, live);
+        int rs = dp(72);
+        root.addView(chrome.ring(), new FrameLayout.LayoutParams(rs, rs, Gravity.CENTER));
+        root.addView(chrome.view, match());
+
         hud = new TextView(this);
         hud.setTextColor(Color.WHITE);
-        hud.setTextSize(18);
+        hud.setTextSize(16);
+        hud.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         hud.setGravity(Gravity.CENTER);
-        hud.setPadding(40, 20, 40, 20);
-        hud.setBackground(round(0x99000000, 36));
+        hud.setPadding(dp(18), dp(10), dp(18), dp(10));
+        GradientDrawable hb = new GradientDrawable();
+        hb.setColor(0x99000000);
+        hb.setCornerRadius(dp(20));
+        hud.setBackground(hb);
         hud.setVisibility(View.GONE);
-        // top-centre, under the title bar — never on top of the play / ±10 buttons (YouTube puts it there too)
         FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        hlp.topMargin = Math.round(84 * getResources().getDisplayMetrics().density);
+        hlp.topMargin = dp(80);
         root.addView(hud, hlp);
-        spin = new ProgressBar(this);
-        spin.setIndeterminate(true);
-        spin.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
-        spin.setVisibility(View.GONE);
-        int sp = Math.round(64 * getResources().getDisplayMetrics().density);
-        root.addView(spin, new FrameLayout.LayoutParams(sp, sp, Gravity.CENTER));
-
-        controls = new FrameLayout(this);
-        controls.addView(buildTopBar(), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP));
-        controls.addView(buildCenter(), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        controls.addView(buildBottom(), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
-        root.addView(controls, match());
-
-        // screen lock: while locked only this button answers (tap the screen to show it)
-        unlockBtn = iconCircle(R.drawable.ic_p_lock, 60, 0x99000000);
-        unlockBtn.setContentDescription(L("আনলক", "Unlock"));
-        unlockBtn.setOnClickListener(v -> setLocked(false));
-        unlockBtn.setVisibility(View.GONE);
-        FrameLayout.LayoutParams ulp = new FrameLayout.LayoutParams(dp(60), dp(60), Gravity.START | Gravity.CENTER_VERTICAL);
-        ulp.leftMargin = dp(32);
-        root.addView(unlockBtn, ulp);
         setContentView(root);
 
         ArrayList<String> opts = new ArrayList<>();
@@ -189,10 +154,17 @@ public class JanalaVlcActivity extends Activity {
         mp.setMedia(m);
         m.release();
         mp.play();
-        showSpin(true);
+        ring(true);
         setControls(true);
         // still nothing after 25 s → let ExoPlayer try
         ui.postDelayed(() -> { if (!started) handOver(); }, 25_000);
+    }
+
+    private String shortQuality() {
+        if (qualities.length == 0) return "";
+        String q = qualities[Math.max(0, Math.min(qualityCur, qualities.length - 1))];
+        int cut = q.indexOf(" · ");
+        return cut > 0 ? q.substring(0, cut) : q;
     }
 
     // ── VLC events ──
@@ -201,20 +173,21 @@ public class JanalaVlcActivity extends Activity {
             case MediaPlayer.Event.Playing:
                 if (!started) {
                     started = true;
-                    showSpin(false);
+                    ring(false);
                     addSubtitles();
                     preferLanguages();
                 }
-                playBtn.setImageResource(R.drawable.ic_p_pause);
+                chrome.setPlaying(true);
+                bump();
                 break;
             case MediaPlayer.Event.Paused:
-                playBtn.setImageResource(R.drawable.ic_p_play);
+                chrome.setPlaying(false);
                 break;
             case MediaPlayer.Event.Buffering:
                 if (started) {
-                    bufPct = Math.round(e.getBuffering());
-                    if (bufPct >= 100) clearBuffering();
-                    else if (bufShown) showSpin(true);
+                    int pct = Math.round(e.getBuffering());
+                    if (pct >= 100) clearBuffering();
+                    else if (bufShown) ring(true);
                     else if (!bufPending) {
                         bufPending = true;
                         bufAt = lastTimeMs;
@@ -224,7 +197,7 @@ public class JanalaVlcActivity extends Activity {
                 break;
             case MediaPlayer.Event.LengthChanged:
                 lengthMs = e.getLengthChanged();
-                timeLen.setText(fmt(lengthMs));
+                chrome.setTime(lastTimeMs, lengthMs);
                 break;
             case MediaPlayer.Event.TimeChanged:
                 if (e.getTimeChanged() != lastTimeMs && (bufShown || bufPending)) {
@@ -232,10 +205,7 @@ public class JanalaVlcActivity extends Activity {
                     clearBuffering(); // the video is moving: it isn't really buffering
                 }
                 lastTimeMs = e.getTimeChanged();
-                if (!dragging) {
-                    timeNow.setText(fmt(lastTimeMs));
-                    if (lengthMs > 0) bar.setProgress((int) (1000L * lastTimeMs / lengthMs));
-                }
+                chrome.setTime(lastTimeMs, lengthMs);
                 break;
             case MediaPlayer.Event.EndReached:
                 finishWith(hasNext ? "next" : "ended");
@@ -257,7 +227,7 @@ public class JanalaVlcActivity extends Activity {
         } catch (Throwable ignored) { }
     }
 
-    /** Bangla audio first, then Hindi, then English; subtitles stay off unless the viewer picks one */
+    /** Bangla audio first, then Hindi; subtitles stay off unless the viewer picks one */
     private void preferLanguages() {
         ui.postDelayed(() -> {
             if (mp == null) return;
@@ -272,146 +242,73 @@ public class JanalaVlcActivity extends Activity {
         }, 1200);
     }
 
-    // ── controls ──
-    private View buildTopBar() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(24), dp(14), dp(20), dp(34));
-        row.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xCC000000, 0x00000000 }));
-        ImageView back = iconButton(R.drawable.ic_p_back, 26);
-        back.setContentDescription(L("ফিরে যান", "Back"));
-        back.setOnClickListener(v -> finishWith("back"));
-        row.addView(back);
-        TextView name = text(title == null ? "" : title, 20);
-        name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        name.setSingleLine(true);
-        name.setPadding(dp(12), 0, dp(12), 0);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        // right side: plain white icons, no boxes — quality shows its label ("1080p") next to the HD icon
-        if (qualities.length > 0) {
-            String q = qualities[Math.max(0, Math.min(qualityCur, qualities.length - 1))];
-            int cut = q.indexOf(" · ");
-            row.addView(topAction(R.drawable.ic_p_quality, cut > 0 ? q.substring(0, cut) : q, L("কোয়ালিটি", "Quality"), v -> chooseQuality()));
+    // ── NextChrome.Host ──
+    @Override public void back() { finishWith("back"); }
+
+    @Override public void playPause() {
+        if (mp == null) return;
+        if (mp.isPlaying()) { mp.pause(); setControls(true); ui.removeCallbacks(hideControls); }
+        else { mp.play(); bump(); }
+    }
+
+    @Override public void skip(int secs) {
+        if (mp == null) return;
+        long t = Math.max(0, mp.getTime() + secs * 1000L);
+        if (lengthMs > 0) t = Math.min(lengthMs - 1000, t);
+        mp.setTime(t);
+        lastTimeMs = t;
+        chrome.setTime(t, lengthMs);
+        bump();
+    }
+
+    @Override public void seekTo(long ms) {
+        if (mp == null) return;
+        mp.setTime(ms);
+        lastTimeMs = ms;
+    }
+
+    @Override public void quality() {
+        if (qualities.length <= 1) { showHud(L("এই ভিডিওর আর কোনো কোয়ালিটি নেই", "No other quality for this video"), 1600); return; }
+        chrome.pick(L("কোয়ালিটি", "Quality"), qualities, qualityCur, w -> { if (w != qualityCur) finishWith("quality:" + w); });
+    }
+
+    /** one sheet for audio and subtitles, like Next */
+    @Override public void tracks() {
+        if (mp == null) return;
+        List<NextChrome.Row> rows = new ArrayList<>();
+        MediaPlayer.TrackDescription[] a = mp.getAudioTracks();
+        int curA = mp.getAudioTrack();
+        List<MediaPlayer.TrackDescription> al = new ArrayList<>();
+        if (a != null) for (MediaPlayer.TrackDescription t : a) if (t.id >= 0) al.add(t);
+        if (al.size() > 1) {
+            rows.add(NextChrome.Row.header(L("অডিও", "Audio")));
+            for (MediaPlayer.TrackDescription t : al) rows.add(NextChrome.Row.item(niceTrack(t.name), t.id == curA, () -> mp.setAudioTrack(t.id)));
         }
-        speedBtn = topAction(R.drawable.ic_p_speed, "1×", L("স্পিড", "Speed"), v -> chooseSpeed());
-        row.addView(speedBtn);
-        row.addView(topIcon(R.drawable.ic_p_audio, L("অডিও", "Audio"), v -> chooseAudio()));
-        row.addView(topIcon(R.drawable.ic_p_subtitles, L("সাবটাইটেল", "Subtitles"), v -> chooseSubs()));
-        row.addView(topIcon(R.drawable.ic_p_lock, L("লক", "Lock"), v -> setLocked(true)));
-        row.addView(topIcon(R.drawable.ic_p_fit, L("স্ক্রিন", "Fit"), v -> cycleScale()));
-        return row;
+        MediaPlayer.TrackDescription[] s = mp.getSpuTracks();
+        int curS = mp.getSpuTrack();
+        rows.add(NextChrome.Row.header(L("সাবটাইটেল", "Subtitles")));
+        rows.add(NextChrome.Row.item(L("বন্ধ", "Off"), curS < 0, () -> mp.setSpuTrack(-1)));
+        if (s != null) for (MediaPlayer.TrackDescription t : s) if (t.id >= 0) rows.add(NextChrome.Row.item(niceTrack(t.name), t.id == curS, () -> mp.setSpuTrack(t.id)));
+        chrome.sheet(L("অডিও ও সাবটাইটেল", "Audio & subtitles"), rows);
     }
 
-    private View buildCenter() {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER);
-        View rew = skipButton(false);
-        playBtn = iconCircle(R.drawable.ic_p_play, 84, 0x59000000);
-        playBtn.setContentDescription(L("চালু / থামান", "Play / Pause"));
-        playBtn.setOnClickListener(v -> togglePlay());
-        View fwd = skipButton(true);
-        row.addView(rew);
-        row.addView(playBtn);
-        row.addView(fwd);
-        return row;
+    @Override public void fill() {
+        if (mp == null) return;
+        filled = !filled;
+        mp.setVideoScale(filled ? MediaPlayer.ScaleType.SURFACE_FIT_SCREEN : MediaPlayer.ScaleType.SURFACE_BEST_FIT);
+        chrome.setFilled(filled);
+        showHud(filled ? L("পুরো স্ক্রিন", "Fill screen") : L("পুরো ছবি", "Fit"), 900);
+        bump();
     }
 
-    /** YouTube-style ±10 s: the round-arrow icon with "10" inside */
-    private View skipButton(boolean forward) {
-        FrameLayout f = new FrameLayout(this);
-        ImageView ic = new ImageView(this);
-        ic.setImageResource(R.drawable.ic_p_replay);
-        if (forward) ic.setScaleX(-1f);
-        f.addView(ic, new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER));
-        TextView n = text("10", 11);
-        n.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        np.topMargin = dp(3);
-        f.addView(n, np);
-        f.setFocusable(true);
-        f.setBackground(circleBg(0x59000000));
-        f.setContentDescription(forward ? L("১০ সেকেন্ড সামনে", "Forward 10 seconds") : L("১০ সেকেন্ড পিছনে", "Back 10 seconds"));
-        f.setOnClickListener(v -> skip(forward ? 10 : -10));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(68), dp(68));
-        lp.setMargins(dp(30), 0, dp(30), 0);
-        f.setLayoutParams(lp);
-        return f;
-    }
+    @Override public void next() { finishWith("next"); }
 
-    private View buildBottom() {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(24), dp(40), dp(24), dp(16));
-        col.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xCC000000, 0x00000000 }));
-        if (hasNext) {
-            TextView next = action(R.drawable.ic_p_next, L("পরের পর্ব", "Next episode"), v -> finishWith("next"));
-            next.setBackground(pillBg());
-            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            nlp.gravity = Gravity.END;
-            nlp.bottomMargin = dp(6);
-            col.addView(next, nlp);
-        }
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        timeNow = text("0:00", 16);
-        timeLen = text("", 16);
-        timeLen.setAlpha(0.75f);
-        bar = new SeekBar(this);
-        bar.setMax(1000);
-        bar.setPadding(dp(18), dp(14), dp(18), dp(14));
-        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFE50914));
-        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x66FFFFFF));
-        bar.setSecondaryProgressTintList(android.content.res.ColorStateList.valueOf(0x66FFFFFF));
-        GradientDrawable thumb = new GradientDrawable();
-        thumb.setShape(GradientDrawable.OVAL);
-        thumb.setColor(0xFFE50914);
-        thumb.setSize(dp(20), dp(20));
-        bar.setThumb(thumb);
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
-                if (user && lengthMs > 0) timeNow.setText(fmt(lengthMs * p / 1000));
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) { dragging = true; ui.removeCallbacks(hideControls); }
-            @Override public void onStopTrackingTouch(SeekBar s) {
-                dragging = false;
-                if (mp != null && lengthMs > 0) { long t = lengthMs * s.getProgress() / 1000; mp.setTime(t); lastTimeMs = t; }
-                bump();
-            }
-        });
-        row.addView(timeNow);
-        row.addView(bar, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(timeLen);
-        col.addView(row);
-        return col;
-    }
-
-    private void setLocked(boolean on) {
-        locked = on;
-        ui.removeCallbacks(hideUnlock);
-        if (on) {
-            setControls(false);
-            unlockBtn.setVisibility(View.VISIBLE);
-            ui.postDelayed(hideUnlock, 1500);
-            showHud(L("স্ক্রিন লক — খুলতে লক আইকনে চাপুন", "Screen locked — tap the lock to unlock"), 1500);
-        } else {
-            unlockBtn.setVisibility(View.GONE);
-            showHud(L("লক খোলা হয়েছে", "Unlocked"), 700);
-            setControls(true);
-        }
-    }
-
-    private void showUnlock() {
-        unlockBtn.setVisibility(View.VISIBLE);
-        unlockBtn.requestFocus();
-        ui.removeCallbacks(hideUnlock);
-        ui.postDelayed(hideUnlock, 2500);
+    @Override public void touched() {
+        if (chrome.dragging()) ui.removeCallbacks(hideControls); else bump();
     }
 
     private void setControls(boolean on) {
-        if (on && locked) { showUnlock(); return; }
-        controls.setVisibility(on ? View.VISIBLE : View.GONE);
+        chrome.view.setVisibility(on ? View.VISIBLE : View.GONE);
         if (on) bump(); else immersive();
     }
 
@@ -420,30 +317,13 @@ public class JanalaVlcActivity extends Activity {
         if (mp != null && mp.isPlaying()) ui.postDelayed(hideControls, 4000);
     }
 
-    private void togglePlay() {
-        if (mp == null) return;
-        if (mp.isPlaying()) { mp.pause(); setControls(true); ui.removeCallbacks(hideControls); }
-        else { mp.play(); bump(); }
-    }
-
-    private void skip(int secs) {
-        if (mp == null) return;
-        long t = Math.max(0, mp.getTime() + secs * 1000L);
-        if (lengthMs > 0) t = Math.min(lengthMs - 1000, t);
-        mp.setTime(t);
-        lastTimeMs = t;
-        timeNow.setText(fmt(t));
-        if (lengthMs > 0) bar.setProgress((int) (1000L * t / lengthMs));
-        bump();
-    }
-
     // ── gestures ──
     private void setupGestures(View v) {
         GestureDetector gd = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { mode = 0; return true; }
 
             @Override public boolean onScroll(MotionEvent e1, MotionEvent e2, float dX, float dY) {
-                if (e1 == null || mp == null || locked) return false;
+                if (e1 == null || mp == null) return false;
                 float dx = e2.getX() - e1.getX(), dy = e2.getY() - e1.getY();
                 int w = v.getWidth(), h = v.getHeight();
                 if (mode == 0) {
@@ -458,7 +338,7 @@ public class JanalaVlcActivity extends Activity {
                     long dur = lengthMs > 0 ? lengthMs : Long.MAX_VALUE;
                     seekTo = Math.max(0, Math.min(dur - 1000, seekStart + (long) delta));
                     long d = seekTo - seekStart;
-                    showHud(fmt(seekTo) + "\n" + (d >= 0 ? "+" : "−") + fmt(Math.abs(d)), 0);
+                    showHud(NextChrome.fmt(seekTo) + "  " + (d >= 0 ? "+" : "−") + NextChrome.fmt(Math.abs(d)), 0, 0);
                 } else if (mode == 2) {
                     int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
                     int vol = Math.round(Math.max(0, Math.min(max, startLevel - dy / h * max * 1.4f)));
@@ -476,22 +356,20 @@ public class JanalaVlcActivity extends Activity {
 
             @Override public boolean onDoubleTap(MotionEvent e) {
                 if (mp == null) return false;
-                if (locked) { showUnlock(); return true; }
                 float x = e.getX(), w = v.getWidth();
                 if (x < w * 0.35f || x > w * 0.65f) {
                     boolean fwd = x > w * 0.65f;
                     skipSecs += 10;
                     skip(fwd ? 10 : -10);
-                    showHud((fwd ? "+" : "−") + skipSecs + L(" সে", "s"), 700);
+                    showHud((fwd ? "+" : "−") + skipSecs + "s", 700);
                     ui.removeCallbacks(resetSkip);
                     ui.postDelayed(resetSkip, 800);
-                } else togglePlay();
+                } else playPause();
                 return true;
             }
 
             @Override public boolean onSingleTapConfirmed(MotionEvent e) {
-                if (locked) { showUnlock(); return true; }
-                setControls(controls.getVisibility() != View.VISIBLE);
+                setControls(chrome.view.getVisibility() != View.VISIBLE);
                 return true;
             }
         });
@@ -500,8 +378,6 @@ public class JanalaVlcActivity extends Activity {
             int a = ev.getActionMasked();
             if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && mode != 0) {
                 if (mode == 1 && mp != null) { mp.setTime(seekTo); lastTimeMs = seekTo; }
-                // showHud() posts its update; queue the hide behind any pending one, or a late
-                // "☀ 40%" from the last move would cancel it and stay on screen
                 ui.post(() -> { ui.removeCallbacks(hideHud); ui.postDelayed(hideHud, 500); });
                 mode = 0;
             }
@@ -509,7 +385,6 @@ public class JanalaVlcActivity extends Activity {
         });
     }
 
-    // ── menus ──
     private static String niceTrack(String n) {
         if (n == null) return "";
         String l = n.toLowerCase();
@@ -517,88 +392,19 @@ public class JanalaVlcActivity extends Activity {
         return lang == null ? n : lang + "  ·  " + n;
     }
 
-    private void chooseAudio() {
-        if (mp == null) return;
-        MediaPlayer.TrackDescription[] a = mp.getAudioTracks();
-        List<MediaPlayer.TrackDescription> list = new ArrayList<>();
-        if (a != null) for (MediaPlayer.TrackDescription t : a) if (t.id >= 0) list.add(t);
-        if (list.size() <= 1) { showHud(L("এই ভিডিওতে একটাই অডিও", "Only one audio track"), 1500); return; }
-        int cur = mp.getAudioTrack();
-        String[] labels = new String[list.size()];
-        for (int i = 0; i < list.size(); i++) labels[i] = (list.get(i).id == cur ? "✓  " : "     ") + niceTrack(list.get(i).name);
-        dialog(L("অডিও / ভাষা", "Audio / language"), labels, w -> mp.setAudioTrack(list.get(w).id));
-    }
-
-    private void chooseSubs() {
-        if (mp == null) return;
-        MediaPlayer.TrackDescription[] s = mp.getSpuTracks();
-        List<MediaPlayer.TrackDescription> list = new ArrayList<>();
-        if (s != null) for (MediaPlayer.TrackDescription t : s) if (t.id >= 0) list.add(t);
-        if (list.isEmpty()) { showHud(L("এই ভিডিওতে সাবটাইটেল নেই", "No subtitles in this video"), 1500); return; }
-        int cur = mp.getSpuTrack();
-        String[] labels = new String[list.size() + 1];
-        labels[0] = (cur < 0 ? "✓  " : "     ") + L("বন্ধ", "Off");
-        for (int i = 0; i < list.size(); i++) labels[i + 1] = (list.get(i).id == cur ? "✓  " : "     ") + niceTrack(list.get(i).name);
-        dialog(L("সাবটাইটেল", "Subtitles"), labels, w -> mp.setSpuTrack(w == 0 ? -1 : list.get(w - 1).id));
-    }
-
-    private void chooseSpeed() {
-        final float[] speeds = { 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f };
-        float cur = mp == null ? 1f : mp.getRate();
-        String[] labels = new String[speeds.length];
-        for (int i = 0; i < speeds.length; i++) labels[i] = (Math.abs(speeds[i] - cur) < 0.01 ? "✓  " : "     ") + fmtSpeed(speeds[i]);
-        dialog(L("স্পিড", "Speed"), labels, w -> { mp.setRate(speeds[w]); speedBtn.setText(fmtSpeed(speeds[w])); });
-    }
-
-    /** another version of the same video: the app reopens it from the same moment */
-    private void chooseQuality() {
-        if (qualities.length <= 1) {
-            showHud(L("এই ভিডিওর আর কোনো কোয়ালিটি নেই", "No other quality for this video"), 1600);
-            return;
-        }
-        String[] labels = new String[qualities.length];
-        for (int i = 0; i < qualities.length; i++) labels[i] = (i == qualityCur ? "✓  " : "     ") + qualities[i];
-        dialog(L("কোয়ালিটি", "Quality"), labels, w -> { if (w != qualityCur) finishWith("quality:" + w); });
-    }
-
-    private void cycleScale() {
-        if (mp == null) return;
-        scale = (scale + 1) % 3;
-        MediaPlayer.ScaleType[] t = { MediaPlayer.ScaleType.SURFACE_BEST_FIT, MediaPlayer.ScaleType.SURFACE_FIT_SCREEN, MediaPlayer.ScaleType.SURFACE_FILL };
-        String[] names = { L("পুরো ছবি", "Fit"), L("স্ক্রিন জুড়ে (জুম)", "Zoom to fill"), L("টেনে ভরানো", "Stretch") };
-        mp.setVideoScale(t[scale]);
-        showHud(names[scale], 900);
-    }
-
-    private interface Pick { void run(int which); }
-
-    private void dialog(String t, String[] labels, Pick p) {
-        ui.removeCallbacks(hideControls);
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(t)
-                .setItems(labels, (d, w) -> { p.run(w); bump(); })
-                .setOnCancelListener(d -> bump())
-                .show();
-    }
-
     // ── TV remote ──
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             int k = e.getKeyCode();
-            if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_MEDIA_PLAY || k == KeyEvent.KEYCODE_MEDIA_PAUSE) { togglePlay(); return true; }
+            if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_MEDIA_PLAY || k == KeyEvent.KEYCODE_MEDIA_PAUSE) { playPause(); return true; }
             if (k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) { skip(30); return true; }
             if (k == KeyEvent.KEYCODE_MEDIA_REWIND) { skip(-30); return true; }
-            if (locked) {
-                if (k == KeyEvent.KEYCODE_BACK) { setLocked(false); return true; }
-                if (unlockBtn.getVisibility() != View.VISIBLE) { showUnlock(); return true; }
-                return super.dispatchKeyEvent(e);
-            }
-            if (controls.getVisibility() != View.VISIBLE) {
-                if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) { togglePlay(); setControls(true); playBtn.requestFocus(); return true; }
-                if (k == KeyEvent.KEYCODE_DPAD_LEFT) { skip(-10); showHud("−10" + L(" সে", "s"), 600); return true; }
-                if (k == KeyEvent.KEYCODE_DPAD_RIGHT) { skip(10); showHud("+10" + L(" সে", "s"), 600); return true; }
-                if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) { setControls(true); playBtn.requestFocus(); return true; }
+            if (chrome.view.getVisibility() != View.VISIBLE) {
+                if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) { playPause(); setControls(true); chrome.playButton().requestFocus(); return true; }
+                if (k == KeyEvent.KEYCODE_DPAD_LEFT) { skip(-10); showHud("−10s", 600); return true; }
+                if (k == KeyEvent.KEYCODE_DPAD_RIGHT) { skip(10); showHud("+10s", 600); return true; }
+                if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) { setControls(true); chrome.playButton().requestFocus(); return true; }
             } else bump();
         }
         return super.dispatchKeyEvent(e);
@@ -625,10 +431,7 @@ public class JanalaVlcActivity extends Activity {
         finish();
     }
 
-    @Override public void onBackPressed() {
-        if (locked) { showUnlock(); return; }
-        finishWith("back");
-    }
+    @Override public void onBackPressed() { finishWith("back"); }
 
     @Override protected void onPause() {
         super.onPause();
@@ -656,9 +459,9 @@ public class JanalaVlcActivity extends Activity {
     private void showHud(String text, long keepMs, int icon) {
         if (Looper.myLooper() != Looper.getMainLooper()) { ui.post(() -> showHud(text, keepMs, icon)); return; }
         Drawable d = icon != 0 ? getDrawable(icon) : null;
-        if (d != null) d.setBounds(0, 0, dp(28), dp(28));
+        if (d != null) d.setBounds(0, 0, dp(24), dp(24));
         hud.setCompoundDrawablesRelative(d, null, null, null);
-        hud.setCompoundDrawablePadding(dp(10));
+        hud.setCompoundDrawablePadding(dp(8));
         hud.setText(text);
         hud.setVisibility(View.VISIBLE);
         ui.removeCallbacks(hideHud);
@@ -669,143 +472,5 @@ public class JanalaVlcActivity extends Activity {
         return new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
     }
 
-    private static GradientDrawable round(int color, float r) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
-        g.setCornerRadius(r);
-        return g;
-    }
-
-    private TextView text(String s, int sp) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextColor(Color.WHITE);
-        t.setTextSize(sp);
-        return t;
-    }
-
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
-
-    /** white ring when a TV remote focuses a control */
-    private android.graphics.drawable.StateListDrawable focusBg(boolean oval) {
-        android.graphics.drawable.StateListDrawable sl = new android.graphics.drawable.StateListDrawable();
-        GradientDrawable f = new GradientDrawable();
-        if (oval) f.setShape(GradientDrawable.OVAL); else f.setCornerRadius(dp(10));
-        f.setColor(0x33FFFFFF);
-        f.setStroke(dp(2), Color.WHITE);
-        sl.addState(new int[] { android.R.attr.state_focused }, f);
-        sl.addState(new int[] {}, new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        return sl;
-    }
-
-    private ImageView iconButton(int res, int sizeDp) {
-        ImageView v = new ImageView(this);
-        v.setImageResource(res);
-        int pad = dp(10);
-        v.setPadding(pad, pad, pad, pad);
-        v.setFocusable(true);
-        v.setBackground(focusBg(true));
-        v.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp) + 2 * pad, dp(sizeDp) + 2 * pad));
-        return v;
-    }
-
-    private ImageView iconCircle(int res, int sizeDp, int color) {
-        ImageView v = new ImageView(this);
-        v.setImageResource(res);
-        int pad = Math.round(dp(sizeDp) * 0.24f);
-        v.setPadding(pad, pad, pad, pad);
-        android.graphics.drawable.StateListDrawable sl = new android.graphics.drawable.StateListDrawable();
-        GradientDrawable on = new GradientDrawable(); on.setShape(GradientDrawable.OVAL); on.setColor(color); on.setStroke(dp(2), Color.WHITE);
-        GradientDrawable off = new GradientDrawable(); off.setShape(GradientDrawable.OVAL); off.setColor(color);
-        sl.addState(new int[] { android.R.attr.state_focused }, on);
-        sl.addState(new int[] {}, off);
-        v.setBackground(sl);
-        v.setFocusable(true);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp));
-        lp.setMargins(dp(26), 0, dp(26), 0);
-        v.setLayoutParams(lp);
-        return v;
-    }
-
-    private GradientDrawable circleBgShape(int color, boolean ring) {
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
-        g.setColor(color);
-        if (ring) g.setStroke(dp(2), Color.WHITE);
-        return g;
-    }
-
-    /** a dark see-through circle (white ring when a TV remote focuses it) */
-    private android.graphics.drawable.StateListDrawable circleBg(int color) {
-        android.graphics.drawable.StateListDrawable sl = new android.graphics.drawable.StateListDrawable();
-        sl.addState(new int[] { android.R.attr.state_focused }, circleBgShape(color, true));
-        sl.addState(new int[] {}, circleBgShape(color, false));
-        return sl;
-    }
-
-    private android.graphics.drawable.StateListDrawable pillBg() {
-        android.graphics.drawable.StateListDrawable sl = new android.graphics.drawable.StateListDrawable();
-        GradientDrawable on = round(0x55FFFFFF, dp(22)); on.setStroke(dp(2), Color.WHITE);
-        sl.addState(new int[] { android.R.attr.state_focused }, on);
-        sl.addState(new int[] {}, round(0x33FFFFFF, dp(22)));
-        return sl;
-    }
-
-    /** top-right icon button (no label) */
-    private ImageView topIcon(int res, String desc, View.OnClickListener l) {
-        ImageView v = iconButton(res, 28);
-        v.setContentDescription(desc);
-        v.setOnClickListener(l);
-        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
-        lp.setMargins(dp(4), 0, dp(4), 0);
-        return v;
-    }
-
-    /** top-right icon with a short value next to it ("1080p", "1×") */
-    private TextView topAction(int res, String value, String desc, View.OnClickListener l) {
-        TextView t = text(value, 18);
-        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        Drawable d = getDrawable(res);
-        if (d != null) d.setBounds(0, 0, dp(28), dp(28));
-        t.setCompoundDrawablesRelative(d, null, null, null);
-        t.setCompoundDrawablePadding(dp(8));
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(dp(10), dp(10), dp(12), dp(10));
-        t.setBackground(focusBg(false));
-        t.setFocusable(true);
-        t.setContentDescription(desc);
-        t.setOnClickListener(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(4), 0, dp(4), 0);
-        t.setLayoutParams(lp);
-        return t;
-    }
-
-    /** Netflix-style action: small icon + label */
-    private TextView action(int res, String label, View.OnClickListener l) {
-        TextView t = text(label, 13);
-        Drawable d = getDrawable(res);
-        if (d != null) d.setBounds(0, 0, dp(20), dp(20));
-        t.setCompoundDrawablesRelative(d, null, null, null);
-        t.setCompoundDrawablePadding(dp(7));
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(dp(12), dp(9), dp(12), dp(9));
-        t.setBackground(focusBg(false));
-        t.setFocusable(true);
-        t.setOnClickListener(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(6), 0, dp(6), 0);
-        t.setLayoutParams(lp);
-        return t;
-    }
-
-    private static String fmt(long ms) {
-        long s = Math.max(0, ms / 1000);
-        long h = s / 3600, m = (s % 3600) / 60, ss = s % 60;
-        return h > 0 ? String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, ss) : String.format(java.util.Locale.US, "%d:%02d", m, ss);
-    }
-
-    private static String fmtSpeed(float s) {
-        return (s == Math.round(s) ? String.valueOf((int) s) : String.valueOf(s)) + "×";
-    }
 }

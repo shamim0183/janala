@@ -45,6 +45,10 @@ function load(): Settings {
     if (saved.directoryUrl === 'https://janala-directory.workers.dev') delete saved.directoryUrl;
     // the old "external player" switch is now the "Ask every time" player choice
     if (saved.externalPlayer) Object.assign(saved, { externalPlayer: false, nativePlayer: true, playerEngine: 'ask' });
+    // one Janala player now (the Janala Next look, on VLC with ExoPlayer as a backup): the old
+    // "ExoPlayer" choice and the "Janala player" switch are gone
+    if (saved.playerEngine === 'exo') saved.playerEngine = 'vlc';
+    saved.nativePlayer = true;
     return { ...DEFAULTS, ...saved };
   } catch {
     return { ...DEFAULTS };
