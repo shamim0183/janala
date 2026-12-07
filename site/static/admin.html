@@ -39,6 +39,7 @@
   .bars.opens div{background:linear-gradient(#f87171,#b91c1c)}
   .warn{color:#facc15}
   @media(max-width:640px){.grid{grid-template-columns:1fr}}
+.devt th,.devt td{padding:7px 8px;border-bottom:1px solid #ffffff14;font-size:14px}.devt th{color:#9aa;font-weight:500;position:sticky;top:0;background:#16161c}.devt td.c,.devt th:not(:first-child):not(:nth-child(2)){text-align:center}
 </style>
 </head>
 <body><div class="wrap">
@@ -87,6 +88,17 @@
       <div class="card"><div class="muted">কীভাবে গোনা হয়</div><p class="muted" style="margin-top:8px">একই ডিভাইস দিনে একবারই গোনা হয়। ব্যবহারের হিসাব প্রতিটা ডিভাইস দিনে একবার পাঠায় (আগের দিনের), তাই আজকেরটা কাল দেখা যাবে। কে কী দেখছে, তা কখনো পাঠানো হয় না।</p></div>
     </div>
 
+    <h2>ডিভাইসের তালিকা</h2>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap">
+        <div class="muted" id="devSum">কোন মডেলে অ্যাপ চলছে। নাম, নম্বর বা IP রাখা হয় না, শুধু মডেল।</div>
+        <input id="devQ" placeholder="খুঁজুন (যেমন Samsung, Redmi)" style="max-width:240px">
+      </div>
+      <div style="overflow:auto;max-height:520px;margin-top:8px"><table class="devt" style="width:100%;border-collapse:collapse">
+        <thead><tr><th style="text-align:left">মডেল</th><th style="text-align:left">ধরন</th><th>মোট</th><th>৭ দিনে</th><th>৩০ দিনে</th><th>শেষ দেখা</th></tr></thead>
+        <tbody id="devs"></tbody></table></div>
+    </div>
+
     <h2>রিভিউ</h2>
     <div class="row tabs"><button class="on" data-s="pending">অপেক্ষায়</button><button data-s="approved">দেখানো হচ্ছে</button><button data-s="rejected">বাতিল</button><button id="logout" style="margin-left:auto">লগআউট</button></div>
     <div id="list"></div>
@@ -102,7 +114,7 @@ var bn=function(n){return String(n).replace(/\d/g,function(d){return '০১২�
 var esc=function(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 function api(path,opt){opt=opt||{};opt.headers={'Authorization':'Bearer '+tok,'Content-Type':'application/json'};
   return fetch(API+path,opt).then(function(r){if(r.status===401)throw new Error('401');return r.json();});}
-var PLAT={'android':'ফোন (Android)','android-tv':'Android TV','tizen':'Samsung TV','webos':'LG TV','pc':'PC','web':'ব্রাউজার'};
+var PLAT={'android':'ফোন (Android)','android-tv':'Android TV','tizen':'Samsung TV','webos':'LG TV','pc':'PC','web':'ব্রাউজার','next':'Janala Next'};
 var S=null, range='all', group='day', CACHE='janala:admin-stats';
 var bdDay=function(ms){return new Date(ms+6*3600000).toISOString().slice(0,10);};
 var MON=['জানু','ফেব্রু','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টে','অক্টো','নভে','ডিসে'];
@@ -156,6 +168,14 @@ function render(){ if(!S)return;
   document.getElementById('dlAll').textContent=bn(dk.reduce(function(a,k){return a+df[k];},0));
   document.getElementById('dls').innerHTML=dk.length?dk.map(function(k){return '<div class="kv"><span>'+esc(k)+'</span><b>'+bn(df[k])+'</b></div>';}).join(''):'<p class="muted">এই সময়ে কোনো ডাউনলোড নেই</p>';
 }
+function renderDevices(){
+  var rows=(S&&S.devices)||[], q=(document.getElementById('devQ').value||'').toLowerCase();
+  var tot=0,d7=0,d30=0; rows.forEach(function(r){tot+=r.n;d7+=r.d7||0;d30+=r.d30||0;});
+  document.getElementById('devSum').textContent=rows.length?('মোট '+bn(tot)+'টা ডিভাইস, '+bn(rows.length)+' রকম মডেল · গত ৭ দিনে চালু '+bn(d7)+' · ৩০ দিনে '+bn(d30)):'কোন মডেলে অ্যাপ চলছে। নাম, নম্বর বা IP রাখা হয় না, শুধু মডেল।';
+  var f=rows.filter(function(r){return !q||((r.model||'')+' '+(PLAT[r.plat]||r.plat)).toLowerCase().indexOf(q)>=0;});
+  document.getElementById('devs').innerHTML=f.length?f.map(function(r){return '<tr><td>'+esc(r.model||'(পুরনো ভার্সন, মডেল জানা নেই)')+'</td><td>'+esc(PLAT[r.plat]||r.plat)+'</td><td class="c">'+bn(r.n)+'</td><td class="c">'+bn(r.d7||0)+'</td><td class="c">'+bn(r.d30||0)+'</td><td class="c">'+esc(nice(r.last))+'</td></tr>';}).join(''):'<tr><td colspan="6" class="muted">'+(rows.length?'মিল পাওয়া যায়নি':'এখনো তথ্য আসেনি। অ্যাপ আপডেটের পর ডিভাইসগুলো দিনে প্রথমবার খুললেই এখানে দেখা যাবে।')+'</td></tr>';
+}
+document.getElementById('devQ').addEventListener('input',renderDevices);
 function setRange(r){range=r;var today=bdDay(Date.now());
   document.querySelectorAll('.presets button').forEach(function(b){b.classList.toggle('on',b.dataset.r===r);});
   document.getElementById('to').value=r==='all'?'':today;
@@ -169,7 +189,7 @@ document.querySelectorAll('.seg button').forEach(function(b){b.addEventListener(
 ['from','to'].forEach(function(id){document.getElementById(id).addEventListener('change',function(){document.querySelectorAll('.presets button').forEach(function(b){b.classList.remove('on');});render();});});
 function show(s,old){S=s;document.getElementById('login').style.display='none';document.getElementById('main').style.display='block';
   document.getElementById('note').innerHTML=old?'<span class="warn">⚠ সার্ভার এখন উত্তর দিচ্ছে না (দিনের ফ্রি লিমিট শেষ হতে পারে)। দেখাচ্ছে সর্বশেষ সেভ করা হিসাব: '+esc(new Date(s.at).toLocaleString('bn-BD'))+'</span>':'হালনাগাদ: '+esc(new Date(s.at).toLocaleString('bn-BD'));
-  setRange(range);}
+  setRange(range);renderDevices();}
 function start(){
   // the last good numbers show at once (and stay if the server can't answer), fresh ones replace them
   var cached=null; try{cached=JSON.parse(localStorage.getItem(CACHE)||'null');}catch(e){}

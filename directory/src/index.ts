@@ -117,6 +117,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS daily_active ( day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0 )`,
   // where devices open the app from: one +1 per device per day, totals only (no IP, no device id)
   `CREATE TABLE IF NOT EXISTS geo_daily ( day TEXT NOT NULL, country TEXT NOT NULL, city TEXT NOT NULL, isp TEXT NOT NULL, plat TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, country, city, isp, plat) )`,
+  // one row per device (random id): which kind of device and model, first and last day seen
+  `CREATE TABLE IF NOT EXISTS devices ( dev TEXT PRIMARY KEY, plat TEXT NOT NULL, model TEXT NOT NULL DEFAULT '', first_day TEXT NOT NULL, last_day TEXT NOT NULL )`,
   `CREATE TABLE IF NOT EXISTS downloads ( day TEXT NOT NULL, file TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, file) )`,
   `CREATE TABLE IF NOT EXISTS servers ( id          TEXT PRIMARY KEY, url         TEXT NOT NULL UNIQUE, kind        TEXT NOT NULL, name        TEXT NOT NULL, roots       TEXT, status      TEXT NOT NULL DEFAULT 'pending', created_at  INTEGER NOT NULL, verified_at INTEGER, submitter   TEXT, reports     INTEGER NOT NULL DEFAULT 0 )`,
   `CREATE INDEX IF NOT EXISTS servers_status ON servers(status)`,
@@ -500,7 +502,7 @@ const listReviews = (env: Env) =>
   );
 
 /** Daily active devices: the app sends a random id once a day; nothing else about the device. */
-const PLATS = new Set(['android', 'android-tv', 'tizen', 'webos', 'pc', 'web']);
+const PLATS = new Set(['android', 'android-tv', 'tizen', 'webos', 'pc', 'web', 'next']);
 const HOURS = ['h0', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8', 'h9', 'h10', 'h11', 'h12', 'h13', 'h14', 'h15', 'h16', 'h17', 'h18', 'h19', 'h20', 'h21', 'h22', 'h23'].join(', ');
 const usageSql =
   `INSERT INTO usage (day, plat, devices, opens, minutes, ${HOURS}) VALUES (?, ?, 1, ?, ?, ${Array(24).fill('?').join(', ')})
@@ -510,18 +512,29 @@ const usageSql =
 /** Once a day per device: "used today" + yesterday's totals (opens, minutes, minutes per hour). No ids of
  *  what was watched, no IP. Each report is added into one row per day and device type: one write. */
 async function hello(req: Request, env: Env) {
-  const b = await readJson<{ dev?: string; plat?: string; usage?: { day?: string; opens?: number; minutes?: number; hours?: number[] }[] }>(req);
+  const b = await readJson<{ dev?: string; plat?: string; model?: string; usage?: { day?: string; opens?: number; minutes?: number; hours?: number[] }[] }>(req);
   const dev = String(b.dev ?? '');
   if (!/^[a-f0-9]{16,40}$/.test(dev)) return err(400, 'dev');
   if (limitedMem('hello:' + clientIp(req), 200, 3600)) return err(429, 'Slow down');
   const day = new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10); // Bangladesh day
   const plat = PLATS.has(String(b.plat)) ? String(b.plat) : 'web';
   const n = (v: unknown, max: number) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
+  // device model as the app reports it ("Xiaomi Redmi Note 8", "Samsung TV UA43T5300"); letters, digits, a few marks
+  const model = String(b.model ?? '')
+    .replace(/[^\w .()+\-/]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 48);
   // first hello of the day from this device → count it in daily_active
   const first = await env.DB.prepare('INSERT OR IGNORE INTO active (day, dev) VALUES (?, ?)').bind(day, dev).run();
   const stmts: D1PreparedStatement[] = [];
   if (first.meta.changes) {
     stmts.push(env.DB.prepare('INSERT INTO daily_active (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1').bind(day));
+    stmts.push(
+      env.DB.prepare(
+        "INSERT INTO devices (dev, plat, model, first_day, last_day) VALUES (?, ?, ?, ?, ?) ON CONFLICT(dev) DO UPDATE SET plat = excluded.plat, model = CASE WHEN excluded.model <> '' THEN excluded.model ELSE devices.model END, last_day = excluded.last_day",
+      ).bind(dev, plat, model, day, day),
+    );
     const g = cf(req);
     stmts.push(
       env.DB.prepare('INSERT INTO geo_daily (day, country, city, isp, plat, n) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT(day, country, city, isp, plat) DO UPDATE SET n = n + 1').bind(
@@ -590,15 +603,20 @@ async function admin(req: Request, env: Env, path: string) {
     const oldest = await env.DB.prepare('SELECT MIN(day) AS d FROM active').first<{ d: string | null }>();
     if (!have?.n || (oldest?.d && (!first?.d || oldest.d < first.d)))
       await env.DB.prepare('INSERT OR REPLACE INTO daily_active (day, n) SELECT day, COUNT(*) FROM active GROUP BY day').run();
-    const [days, rev, usage, dl, geo] = await env.DB.batch([
+    const ago = (d: number) => new Date(Date.now() + 6 * 3600_000 - d * 86400_000).toISOString().slice(0, 10);
+    const [days, rev, usage, dl, geo, devs] = await env.DB.batch([
       env.DB.prepare('SELECT day, n AS devices FROM daily_active ORDER BY day'),
       env.DB.prepare('SELECT status, COUNT(*) AS n FROM reviews GROUP BY status'),
       env.DB.prepare('SELECT * FROM usage ORDER BY day'),
       env.DB.prepare('SELECT day, file, n FROM downloads ORDER BY day'),
       // where devices open the app from (one +1 per device per day; the page sums the chosen range)
       env.DB.prepare('SELECT day, country, city, isp, plat, n FROM geo_daily ORDER BY day'),
+      // device list: every model with how many devices ever, and how many were seen in the last 7 / 30 days
+      env.DB.prepare(
+        'SELECT plat, model, COUNT(*) AS n, SUM(last_day >= ?) AS d7, SUM(last_day >= ?) AS d30, MIN(first_day) AS first, MAX(last_day) AS last FROM devices GROUP BY plat, model ORDER BY n DESC LIMIT 500',
+      ).bind(ago(6), ago(29)),
     ]);
-    return json({ at: Date.now(), days: days.results, reviews: rev.results, usage: usage.results, downloads: dl.results, geo: geo.results });
+    return json({ at: Date.now(), days: days.results, reviews: rev.results, usage: usage.results, downloads: dl.results, geo: geo.results, devices: devs.results });
   }
   return err(404, 'Not found');
 }

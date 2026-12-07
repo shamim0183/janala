@@ -1,6 +1,6 @@
 /**
  * "What's new" card, in Bangla, shown once after each update. Ends with where to report a
- * problem: the Telegram group (a button on phones, a QR code on TVs — point the phone camera at it).
+ * problem: the Telegram group (the box opens it on phones; a QR code on TVs — point the phone camera at it).
  * To show a new list after the next update, change NEWS_ID and the points below (newest first;
  * keep the biggest older ones too, for people who skipped an update).
  */
@@ -12,12 +12,19 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-07b';
+const NEWS_ID = '2026-12-07c';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
+/** the first few points show; the rest open with "আরও দেখুন" */
+const FIRST = 4;
+
+/** open the card again (Settings → tap the version) */
+export function showWhatsNew() {
+  window.dispatchEvent(new Event('janala:whats-new'));
+}
 
 const POINTS = [
-  'নতুন "আমার তালিকা" — টিভির মেনুতে Watch later আর Favourite এক জায়গায়',
+  'নতুন "আমার তালিকা" — Watch later আর Favourite এক জায়গায় (টিভিতে মেনুতে, ফোনে Home-এর উপরে)',
   'লাইভ টিভি নতুন করে সাজানো: ক্যাটাগরিতে গেলেই খোলে, সব চ্যানেল সমান মাপে, যেটা চলছে তাতে LIVE লেখা',
   'টিভিতে রিমোট একবারে একটা করে কার্ডে যায়, বাছাই করা কার্ডে লাল বর্ডার — ক্যাটাগরি আর সালেও একই রং',
   'মুভির পেজে লেখা আর পোস্টারের মাঝে সুন্দর ফাঁকা জায়গা (পুরনো Samsung টিভিতেও)',
@@ -28,6 +35,12 @@ const POINTS = [
 
 export function WhatsNew({ hidden }: { hidden?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const show = () => (setMore(false), setOpen(true));
+    window.addEventListener('janala:whats-new', show);
+    return () => window.removeEventListener('janala:whats-new', show);
+  }, []);
   useEffect(() => {
     let seen = '';
     try {
@@ -109,38 +122,54 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
               </div>
             </div>
             <ul className="mt-3 space-y-1">
-              {POINTS.map((p, i) => (
+              {(more ? POINTS : POINTS.slice(0, FIRST)).map((p, i) => (
                 <li key={p} className="jl-news-li flex gap-3 rounded-xl px-3 py-1 text-[0.95rem] leading-snug text-white/90 odd:bg-white/[0.03]" style={{ animationDelay: `${250 + i * 90}ms` }}>
                   <span className="mt-[0.45rem] h-2 w-2 shrink-0 rounded-full bg-gradient-to-br from-brand to-amber-400 shadow-[0_0_8px] shadow-brand/70" />
                   <span>{p}</span>
                 </li>
               ))}
             </ul>
+            {!more && POINTS.length > FIRST && (
+              <Button variant="ghost" onPress={() => (setMore(true), setTimeout(() => setFocus('NEWS_OK'), 30))} className="mt-1 !px-3 !py-1.5 text-sm font-semibold text-amber-400">
+                আরও {String(POINTS.length - FIRST).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d])}টা দেখুন ▾
+              </Button>
+            )}
             <div className="mt-3">
-              <div
-                className="jl-news-li flex min-w-0 items-center gap-4 rounded-2xl border border-sky-400/25 bg-gradient-to-r from-sky-500/15 to-sky-500/5 p-3"
-                style={{ animationDelay: `${300 + POINTS.length * 90}ms` }}
-              >
-                <img src="telegram-qr.png" alt="Telegram QR" width={tv ? 88 : 84} height={tv ? 88 : 84} className="shrink-0 rounded-xl bg-white p-1.5 shadow-lg" />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 font-bold text-white">
-                    <Send className="h-4 w-4 shrink-0 text-sky-400" />
-                    কোনো সমস্যা হলে Telegram গ্রুপে জানান
+              {/* Telegram: on a phone the whole box opens the group (one tap, no extra button);
+                  on a TV it can't open, so the QR is scanned with a phone */}
+              {(() => {
+                const inner = (
+                  <>
+                    <img src="telegram-qr.png" alt="Telegram QR" width={tv ? 88 : 76} height={tv ? 88 : 76} className="shrink-0 rounded-xl bg-white p-1.5 shadow-lg" />
+                    <div className="ml-4 min-w-0 text-left">
+                      <div className="font-bold leading-snug text-white">কোনো সমস্যা হলে Telegram-এ জানান</div>
+                      {tv ? (
+                        <p className="mt-1 text-sm text-white/60">ফোনের ক্যামেরা দিয়ে QR কোডটা স্ক্যান করুন</p>
+                      ) : (
+                        <span className="mt-2 inline-flex items-center rounded-full bg-sky-500/20 px-3 py-1.5 text-sm font-semibold text-sky-300">
+                          <Send className="mr-1.5 h-3.5 w-3.5" />
+                          গ্রুপে যান
+                        </span>
+                      )}
+                    </div>
+                  </>
+                );
+                const cls = 'jl-news-li flex w-full min-w-0 items-center rounded-2xl border border-sky-400/25 bg-gradient-to-r from-sky-500/15 to-sky-500/5 p-3';
+                const style = { animationDelay: `${300 + POINTS.length * 90}ms` };
+                return tv ? (
+                  <div className={cls} style={style}>
+                    {inner}
                   </div>
-                  <p className="mt-1 text-sm text-white/60">{tv ? 'ফোনের ক্যামেরা দিয়ে QR কোডটা স্ক্যান করুন' : 'নিচের বাটনে চাপুন, অথবা QR কোড স্ক্যান করুন'}</p>
-                  <p className="mt-1 truncate text-sm font-semibold text-sky-400">t.me/+81JRX2cBNJFhNWM1</p>
-                </div>
-              </div>
-              {/* the buttons get their own row under the Telegram box (they touched it before) */}
-              <div className="mt-4 flex flex-wrap items-center justify-center border-t border-white/10 pt-4">
-                <Button autoFocus focusKey="NEWS_OK" variant="danger" onPress={close} className="mx-1.5 min-w-[11rem] justify-center px-10 text-base font-bold">
+                ) : (
+                  <button type="button" className={cls + ' transition active:scale-[0.98]'} style={style} onClick={() => (openUrl(TELEGRAM), close())}>
+                    {inner}
+                  </button>
+                );
+              })()}
+              <div className="mt-4 flex justify-center border-t border-white/10 pt-4">
+                <Button autoFocus focusKey="NEWS_OK" variant="danger" onPress={close} className={(tv ? 'min-w-[12rem] px-10' : 'w-full') + ' justify-center text-base font-bold'}>
                   ঠিক আছে
                 </Button>
-                {!tv && (
-                  <Button variant="glass" icon={<Send className="h-4 w-4" />} onPress={() => (openUrl(TELEGRAM), close())} className="mx-1.5">
-                    Telegram গ্রুপে যান
-                  </Button>
-                )}
               </div>
             </div>
           </div>

@@ -87,3 +87,42 @@ export function usagePlatform(): string {
   if (p === 'hub') return 'pc';
   return p;
 }
+
+/** The device's model for the admin device list ("Redmi Note 8 Pro", "Samsung TV UA43T5300"); no ids. */
+export function deviceModel(): string {
+  try {
+    const ua = navigator.userAgent;
+    const p = platform();
+    if (p === 'tizen') {
+      const w = (window as any).webapis?.productinfo;
+      let m = '';
+      try {
+        m = String(w?.getRealModel?.() || w?.getModel?.() || '');
+      } catch {
+        /* no productinfo */
+      }
+      const v = /Tizen (\d+(?:\.\d+)?)/.exec(ua)?.[1];
+      return `Samsung TV ${m}`.trim() + (v ? ` (Tizen ${v})` : '');
+    }
+    if (p === 'webos') {
+      const v = /Chrome\/(\d+)/.exec(ua)?.[1];
+      return 'LG TV' + (v ? ` (Chrome ${v})` : '');
+    }
+    if (p === 'android' || /Android/.test(ua)) {
+      // "Linux; Android 13; SM-A525F Build/TP1A...; wv)" → "SM-A525F (Android 13)"
+      const m = /Android ([\d.]+)([^)]*)\)/.exec(ua);
+      const model = (m?.[2] ?? '')
+        .split(';')
+        .map((x) => x.replace(/\s*Build\/.*$/, '').trim())
+        .find((x) => x && !/^(wv|K|U|[a-z]{2}[-_][A-Za-z]{2})$/.test(x)) ?? '';
+      const v = m?.[1] ? `Android ${m[1].split('.')[0]}` : 'Android';
+      return model ? `${model} (${v})` : v;
+    }
+    if (/Windows/.test(ua)) return 'Windows PC';
+    if (/Mac OS X/.test(ua)) return 'Mac';
+    if (/Linux/.test(ua)) return 'Linux PC';
+    return '';
+  } catch {
+    return '';
+  }
+}

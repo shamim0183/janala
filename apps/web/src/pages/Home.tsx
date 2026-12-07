@@ -1,5 +1,5 @@
 import type { Title } from '@janala/core';
-import { Info, Laptop, Play, Plus } from 'lucide-react';
+import { Bookmark, Info, Laptop, Play, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Nav';
@@ -164,7 +164,17 @@ export function Home() {
   if (!rows.length) return !ready || scanning ? <PageLoader label={t('scanning')} /> : <Empty icon={<Plus className="h-8 w-8" />} title={t('emptyTitle')} sub={t('emptySub')} action={<Button autoFocus onPress={() => nav('/servers')}>{t('addServer')}</Button>} />;
 
   return (
-    <div className="pb-10">
+    <div className="relative pb-10">
+      {/* phones: My List (Watch later + Favourites) one tap from Home; TVs have it in the side menu */}
+      <button
+        type="button"
+        onClick={() => nav('/mylist')}
+        aria-label={t('myList')}
+        className="absolute right-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-30 flex items-center rounded-full border border-white/15 bg-ink-950/70 px-3 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md active:scale-95 md:hidden"
+      >
+        <Bookmark className="mr-1.5 h-4 w-4 text-brand" />
+        {t('myList')}
+      </button>
       {heroes.length > 0 && <Hero titles={heroes} />}
       <div className="relative z-10 mt-2 md:-mt-32">
         {rows.map((r) => (

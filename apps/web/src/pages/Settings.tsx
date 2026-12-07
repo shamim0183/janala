@@ -8,6 +8,7 @@ import { openUrl } from '../lib/native';
 import { toast } from '../lib/store';
 import { nativeLevel, nativeVersion } from '../lib/updater';
 import { APP_VERSION } from '../lib/version';
+import { showWhatsNew } from '../components/WhatsNew';
 import { settings } from '../lib/settings';
 
 function Toggle({ on, onPress, label, sub }: { on: boolean; onPress: () => void; label: string; sub?: string }) {
@@ -177,9 +178,13 @@ export function SettingsPage() {
       <StremioCard />
       <Card>
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('appVersion')}</h3>
-        <p className="text-white/70">
-          {APP_VERSION} · {t('autoUpdates')}
-        </p>
+        {/* tap: what came in this update, again */}
+        <Button variant="ghost" onPress={showWhatsNew} className="-mx-3 !justify-start text-left text-white/70">
+          <span>
+            {APP_VERSION} · {t('autoUpdates')}
+            <span className="ml-2 text-sm font-semibold text-amber-400">{lang === 'bn' ? 'নতুন কী এসেছে ›' : "What's new ›"}</span>
+          </span>
+        </Button>
       </Card>
       <Card>
         <ConnectionCheck />

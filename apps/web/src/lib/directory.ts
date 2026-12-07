@@ -2,7 +2,7 @@
 import type { Meta, ServerEntry, ServerKind } from '@janala/core';
 import { stripSecrets } from '@janala/core';
 import { settings } from './settings';
-import { clearUsage, pendingUsage, usagePlatform } from './usage';
+import { clearUsage, deviceModel, pendingUsage, usagePlatform } from './usage';
 
 export interface DirServer {
   id: string;
@@ -101,7 +101,7 @@ export function sayHello() {
       localStorage.setItem('janala:dev-id', dev);
     }
     const usage = settings.get().shareServers === false ? [] : pendingUsage();
-    void call('/v1/hello', post({ dev, plat: usagePlatform(), usage })).then((r) => {
+    void call('/v1/hello', post({ dev, plat: usagePlatform(), model: deviceModel(), usage })).then((r) => {
       if (!r) return;
       localStorage.setItem('janala:hello-day', day);
       clearUsage(usage.map((u) => u.day));
