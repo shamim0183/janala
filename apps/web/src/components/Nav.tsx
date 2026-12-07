@@ -60,7 +60,7 @@ function useIpSignal() {
       onlineCount,
     };
   }
-  if (scan.active) {
+  if (scan.active && !scan.quiet) {
     return {
       busy: true,
       tag: 'SCAN',

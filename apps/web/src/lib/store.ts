@@ -14,7 +14,7 @@ interface State {
   catalog: Title[];
   rows: Row[];
   channels: Channel[];
-  scan: { active: boolean; server?: string; items: number };
+  scan: { active: boolean; server?: string; items: number; quiet?: boolean };
   /** a scan run just finished (shows the "scan complete" card) */
   scanDone?: { at: number; servers: number; titles: number };
   probing?: { active: boolean; done: number; total: number };

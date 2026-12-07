@@ -166,7 +166,10 @@ async function scanServer(s: ServerEntry) {
     removeServer(s.id);
     return;
   }
-  useStore.setState({ scan: { active: true, server: s.name, items: 0 } });
+  // TVs: the app's own background rounds run quietly (no turning SCAN ring in the menu);
+  // a Scan the viewer pressed shows its progress
+  const quiet = FIXED && !userAsked;
+  useStore.setState({ scan: { active: true, server: s.name, items: 0, quiet } });
   // a big server takes minutes; if the app is closed half-way, it isn't started again on the next
   // open (only after 6 hours), and what was found so far is kept
   patchServer(s.id, { lastTry: Date.now() });
@@ -191,7 +194,7 @@ async function scanServer(s: ServerEntry) {
         const seen = new Set(fresh.map((f) => f.ref));
         items.set(s.id, [...fresh, ...old.filter((o) => !seen.has(o.ref))]);
         useStore.setState({
-          scan: { active: true, server: s.name, items: fresh.length },
+          scan: { active: true, server: s.name, items: fresh.length, quiet },
         });
         scheduleRebuild(LITE ? 15000 : 1200);
         if (fresh.length % 1000 === 0) void db.set('items:' + s.id, items.get(s.id));
@@ -225,6 +228,9 @@ async function scanServer(s: ServerEntry) {
 
 let refreshing = false;
 let refreshAgain = false;
+let againForced = false;
+/** the viewer pressed Scan (vs. the app's own background round) */
+let userAsked = false;
 /** Probe everything, update the community stats, scan stale servers. */
 /** `checkServers: false` (a TV's daily job): skip asking for the server list and re-checking every
  *  server — only look inside the saved working servers for new titles. */
@@ -235,9 +241,11 @@ let refreshAgain = false;
 export async function refresh(force = false, checkServers: boolean | 'new' = true) {
   if (refreshing) {
     refreshAgain = true;
+    againForced ||= force; // Scan pressed during a background round: run it as asked afterwards
     return;
   }
   refreshing = true;
+  userAsked = force;
   try {
     if (checkServers) {
       // 1) merge community servers (they arrive without secrets). The list lives on this device;
@@ -318,9 +326,12 @@ export async function refresh(force = false, checkServers: boolean | 'new' = tru
       )
       .sort((a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9));
     let i = 0;
+    // weak TVs: at most ~12 minutes of background crawling per round (a first install can have
+    // 20+ servers × 4 min); servers not reached yet are picked up first on the next open
+    const until = LITE && !force ? Date.now() + 12 * 60_000 : Infinity;
     await Promise.all(
       (LITE ? [0] : [0, 1, 2]).map(async () => {
-        while (i < todo.length) await scanServer(todo[i++]);
+        while (i < todo.length && Date.now() < until) await scanServer(todo[i++]);
       }),
     );
     if (todo.length) {
@@ -339,8 +350,9 @@ export async function refresh(force = false, checkServers: boolean | 'new' = tru
   } finally {
     refreshing = false;
     if (refreshAgain) {
-      refreshAgain = false;
-      refresh();
+      const f = againForced;
+      refreshAgain = againForced = false;
+      refresh(f);
     }
   }
 }
