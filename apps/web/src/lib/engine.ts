@@ -422,11 +422,13 @@ export async function init() {
     scheduleRebuild(500);
   });
   startupRefresh().then(() => discover());
-  // TVs: once a day look for new titles on the saved servers; a full server check only weekly
+  // once a day look for new titles on the saved servers; phones also re-check servers weekly.
+  // TVs stay on one ISP: the server search and the full check run once (and when the ISP changes),
+  // after that only when the viewer asks (Servers → Search all servers again / ↻)
   setInterval(() => {
     const last = Number(localStorage.getItem('janala:refreshed-at') || 0);
-    refresh(false, Date.now() - last > CHECK_EVERY ? true : 'new');
-    discover();
+    refresh(false, !isTV() && Date.now() - last > CHECK_EVERY ? true : 'new');
+    if (!isTV()) discover();
   }, FULL_EVERY);
 }
 
@@ -509,7 +511,7 @@ async function startupRefresh() {
         () => {},
       );
     // a weekly quiet re-check keeps the list honest (servers do come and go)
-    return refresh(false, Date.now() - last > CHECK_EVERY ? true : 'new');
+    return refresh(false, !isTV() && Date.now() - last > CHECK_EVERY ? true : 'new');
   }
   // the network changed: until we know which one this is, nothing is saved under the old ISP
   const prevAsn = currentAsn;
@@ -628,7 +630,7 @@ async function hasContent(e: ServerEntry, ms = 25000): Promise<boolean> {
 const DISCOVER_EVERY = 3 * 24 * 3600_000;
 let discovering = false;
 /** Try every known BDIX server; add the ones that answer on this connection. */
-export async function discover(force = false) {
+export async function discover(force = false, fromStart = false) {
   if (discovering) return;
   // QA / dev runs against mock servers: don't probe the real internet unless asked
   if (!force && localStorage.getItem('janala:dev') === '1') return;
@@ -637,6 +639,8 @@ export async function discover(force = false) {
   const knownCount = (await knownServers()).length;
   const checkedCount = (await db.get<number>('discoveredCount')) ?? 0;
   if (!force && Date.now() - last < DISCOVER_EVERY && knownCount <= checkedCount) return;
+  // TVs: one complete search is enough (they stay on one ISP); a cut-short one still finishes
+  if (!force && isTV() && last && !(await db.get('discoverCursor'))) return;
   discovering = true;
   try {
     const known = await knownServers();
@@ -647,7 +651,7 @@ export async function discover(force = false) {
     let found = 0;
     // a round that was cut short (app closed) carries on where it stopped instead of starting over
     const saved = (await db.get<{ at: number; done: number; total: number }>('discoverCursor')) ?? null;
-    const resume = !force && saved && saved.total === total && Date.now() - saved.at < DISCOVER_EVERY ? saved : null;
+    const resume = !fromStart && saved && saved.total === total && Date.now() - saved.at < DISCOVER_EVERY ? saved : null;
     const roundAt = resume?.at ?? Date.now();
     done = resume?.done ?? 0;
     if (!resume && last && !force) toast(t('serversUpdating'));

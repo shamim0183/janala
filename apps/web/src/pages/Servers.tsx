@@ -252,7 +252,7 @@ export function Servers() {
         {disc?.active ? (
           <DiscoveryBar />
         ) : (
-          <Button variant="ghost" className="text-sm" icon={<Radar className="h-4 w-4" />} onPress={() => discover(true)}>
+          <Button variant="ghost" className="text-sm" icon={<Radar className="h-4 w-4" />} onPress={() => discover(true, true)}>
             {t('findAgain')}
           </Button>
         )}

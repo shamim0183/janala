@@ -136,7 +136,9 @@ export function BottomNav() {
   const items = ITEMS.filter((i) => i.to !== '/mylist');
   return (
     <>
-      {sig.busy && (
+      {/* background work (server search, reading titles) runs quietly: the floating bubble on every
+          screen annoyed people. The Servers page shows the progress, the Settings dot pulses. */}
+      {false && sig.busy && (
         <button
           type="button"
           onClick={() => nav('/servers')}
