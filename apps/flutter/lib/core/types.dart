@@ -15,6 +15,9 @@ class ServerEntry {
   bool? reachable;
   int? latencyMs;
   int? lastScan;
+  /// when a full read of this server last started (a big one takes minutes; if the app is
+  /// closed half-way it isn't started over on the next open)
+  int? lastTry;
   String source; // user | directory | discovered
   bool enabled;
 
@@ -28,6 +31,7 @@ class ServerEntry {
     this.reachable,
     this.latencyMs,
     this.lastScan,
+    this.lastTry,
     this.source = 'directory',
     this.enabled = true,
   })  : roots = roots ?? [],
@@ -45,6 +49,7 @@ class ServerEntry {
         reachable: j['reachable'] as bool?,
         latencyMs: (j['latencyMs'] as num?)?.toInt(),
         lastScan: (j['lastScan'] as num?)?.toInt(),
+        lastTry: (j['lastTry'] as num?)?.toInt(),
         source: '${j['source'] ?? 'directory'}',
         enabled: j['enabled'] != false,
       );
@@ -59,6 +64,7 @@ class ServerEntry {
         if (reachable != null) 'reachable': reachable,
         if (latencyMs != null) 'latencyMs': latencyMs,
         if (lastScan != null) 'lastScan': lastScan,
+        if (lastTry != null) 'lastTry': lastTry,
         'source': source,
         'enabled': enabled,
       };

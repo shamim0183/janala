@@ -42,11 +42,6 @@ class _PressableState extends State<Pressable> {
       onShowFocusHighlight: (v) {
         if (!mounted) return;
         setState(() => lit = v);
-        if (v) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 180));
-          });
-        }
       },
       child: GestureDetector(
         onTap: widget.onTap,

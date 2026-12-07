@@ -19,8 +19,17 @@ Future<void> main() async {
   MediaKit.ensureInitialized();
   if (isDesktop) await windowManager.ensureInitialized(); // real full screen in the player
   await AppState.detectTv();
+  Engine.tv = AppState.tv;
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, systemNavigationBarColor: bg));
   runApp(const JanalaApp());
+}
+
+/// TV remote / keyboard: focus the next thing and glide it to the middle of the screen
+/// (one short scroll — not a jump to the edge followed by a second scroll)
+void _focusAndCenter(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy, double? alignment, Duration? duration, Curve? curve}) {
+  node.requestFocus();
+  final c = node.context;
+  if (c != null) Scrollable.ensureVisible(c, alignment: 0.5, duration: const Duration(milliseconds: 140), curve: Curves.easeOut);
 }
 
 WidgetStateProperty<BorderSide?> _ring(Color c) =>
@@ -80,6 +89,7 @@ class _JanalaAppState extends State<JanalaApp> {
           ),
         ),
         // the remote's OK / centre button works like Enter everywhere
+        builder: (context, child) => FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: _focusAndCenter), child: child!),
         shortcuts: {...WidgetsApp.defaultShortcuts, const SingleActivator(LogicalKeyboardKey.select): const ActivateIntent()},
         home: AnimatedSwitcher(
           duration: const Duration(milliseconds: 450),

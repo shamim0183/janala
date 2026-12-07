@@ -17,10 +17,10 @@ import '../engine/engine.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
 
-const kNewsId = 'next-0.5.8';
+const kNewsId = 'next-0.5.9';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.8';
+const kVersion = '0.5.9';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -29,6 +29,8 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Closing and opening the app no longer starts the movie & series search over — big servers are read once, what was found is kept (TVs: once a day)', 'অ্যাপ বন্ধ করে আবার খুললে মুভি-সিরিজ খোঁজা আর শুরু থেকে হয় না — বড় সার্ভার একবারই পড়া হয়, যা পাওয়া গেছে থেকে যায় (TV-তে দিনে একবার)'),
+      ('Smoother TV remote: one gentle scroll per press, lighter background work on TV boxes', 'TV রিমোট আরও মসৃণ: প্রতি চাপে একবার হালকা স্ক্রল, TV বক্সে পেছনের কাজ হালকা'),
       ('Android TV: the whole app works with the remote — posters, the banner, See all, filters and live channels light up and open with OK; in the player OK plays / pauses, ← → skip 10 s', 'Android TV: পুরো অ্যাপ রিমোটে চলে — পোস্টার, ব্যানার, সব দেখুন, ফিল্টার আর লাইভ চ্যানেল সিলেক্ট হয়, OK চাপলে খোলে; প্লেয়ারে OK = চালু / থামান, ← → ১০ সেকেন্ড'),
       ('IMDb Top 250: a Home row and a Movies filter when a server here keeps such a folder', 'IMDb টপ ২৫০: আপনার সার্ভারে এমন ফোল্ডার থাকলে Home-এ সারি আর মুভিতে ফিল্টার'),
       ('Quality button in the player: switch 4K / 1080p / 720p while watching — it carries on from the same moment', 'প্লেয়ারে কোয়ালিটি বাটন: দেখতে দেখতেই 4K / 1080p / 720p বদলান — যেখানে ছিলেন সেখান থেকেই চলবে'),

@@ -43,6 +43,8 @@ class EngineStatus {
 }
 
 class Engine {
+  /// Android TV box (set by the app at start): gentler background work, titles re-read once a day
+  static bool tv = false;
   static const _ctx = Ctx();
   static late SharedPreferences prefs;
 
@@ -386,11 +388,19 @@ class Engine {
 
   static bool _cancel = false;
 
-  /// re-read a server's titles every 6 hours (only working servers; newest folders first)
+  /// re-read a server's titles every 6 hours (TVs: once a day; only working servers, newest folders
+  /// first). A read that was started recently isn't started again even if the app was closed
+  /// half-way: what was found so far is saved as it comes.
   static Future<void> _scanStale({bool force = false}) async {
     final now = DateTime.now().millisecondsSinceEpoch;
+    final every = (tv ? 24 : 6) * 3600 * 1000;
     final due = servers.value
-        .where((x) => x.enabled && x.reachable == true && !x.isLive && supportedKinds.contains(x.kind) && (force || now - (x.lastScan ?? 0) > 6 * 3600 * 1000))
+        .where((x) =>
+            x.enabled &&
+            x.reachable == true &&
+            !x.isLive &&
+            supportedKinds.contains(x.kind) &&
+            (force || (now - (x.lastScan ?? 0) > every && now - (x.lastTry ?? 0) > every)))
         .toList()
       ..sort((a, b) => (a.latencyMs ?? 9999).compareTo(b.latencyMs ?? 9999));
     if (due.isEmpty) return;
@@ -398,14 +408,25 @@ class Engine {
     var done = 0;
     status.value = EngineStatus('scanning', total: due.length);
     _cancel = false;
-    // two servers at a time
-    await pool<ServerEntry>(due, 2, (sv, _) async {
+    // phones / PCs: two servers at a time; a TV box has a weak CPU — one, so the remote stays smooth
+    await pool<ServerEntry>(due, tv ? 1 : 2, (sv, _) async {
+      sv.lastTry = DateTime.now().millisecondsSinceEpoch;
+      await _saveServers();
+      final old = _items[sv.id] ?? const <RawItem>[];
       final got = <RawItem>[];
+      var saved = 0;
       try {
         await for (final it in scanServer(_ctx, sv, cancelled: () => _cancel)) {
           got.add(it);
           titles++;
-          if (titles % 50 == 0) status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
+          if (titles % (tv ? 500 : 50) == 0) status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
+          // a big server (70 000+ titles): keep what was found so far, in case the app is closed
+          if (got.length - saved >= 5000 && got.length > old.length) {
+            saved = got.length;
+            _items[sv.id] = List.of(got);
+            await Store.write('items-${sv.id}', got.map((e) => e.toJson()).toList());
+            if (old.isEmpty) _rebuildSoon(); // a first look: show titles as they come
+          }
         }
       } catch (_) {
         // keep what we had for this server
@@ -417,6 +438,7 @@ class Engine {
         await Store.write('items-${sv.id}', got.map((e) => e.toJson()).toList());
         _rebuildSoon();
       }
+      await _saveServers();
       status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
     });
     servers.value = [...servers.value];
