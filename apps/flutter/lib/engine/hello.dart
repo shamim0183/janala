@@ -35,7 +35,7 @@ class Hello {
         } catch (_) {}
       }
       final res = await http
-          .post(Uri.parse('$directoryUrl/v1/hello'),
+          .post(dirUri('/v1/hello'),
               headers: {'Content-Type': 'application/json'}, body: jsonEncode({'dev': dev, 'plat': 'next', 'model': model}))
           .timeout(const Duration(seconds: 10));
       if (res.statusCode == 200) await prefs.setString('hello-day', day);

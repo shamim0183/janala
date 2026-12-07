@@ -37,9 +37,19 @@ jobs:
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings lib test
       # the Dart port must read BDIX servers exactly like the TypeScript app (same cases as packages/core)
       - run: flutter test
+      # the official app key: a one-way hash of the Cloudflare secret (copies on GitHub don't have it)
+      - name: App key
+        shell: bash
+        env:
+          CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF" ]; then echo "APP_KEY=" >> "$GITHUB_ENV"; exit 0; fi
+          K=$(printf 'janala-app-key:%s' "$CF" | sha256sum | cut -c1-40)
+          echo "::add-mask::$K"
+          echo "APP_KEY=$K" >> "$GITHUB_ENV"
       - name: Build APKs
         run: |
-          flutter build apk --release --split-per-abi --build-number ${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
+          flutter build apk --release --split-per-abi --build-number ${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=APP_KEY=$APP_KEY
           mkdir -p out
           # the app compares its own build number with this to offer "a new version is out"
           echo "{\"build\": ${{ github.run_number }}, \"version\": \"$(grep '^version:' pubspec.yaml | sed 's/version: //; s/+.*//')\"}" > out/next.json
@@ -110,8 +120,18 @@ jobs:
       - name: Bundle the current server list
         run: python tool/bundle_servers.py
       - run: flutter pub get
+      # the official app key: a one-way hash of the Cloudflare secret (copies on GitHub don't have it)
+      - name: App key
+        shell: bash
+        env:
+          CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF" ]; then echo "APP_KEY=" >> "$GITHUB_ENV"; exit 0; fi
+          K=$(printf 'janala-app-key:%s' "$CF" | sha256sum | cut -c1-40)
+          echo "::add-mask::$K"
+          echo "APP_KEY=$K" >> "$GITHUB_ENV"
       - name: Build
-        run: flutter build windows --release --build-number ${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
+        run: flutter build windows --release --build-number ${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=APP_KEY=$APP_KEY
       - name: ZIP
         shell: pwsh
         run: |

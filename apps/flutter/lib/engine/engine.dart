@@ -26,6 +26,12 @@ import 'meta.dart';
 import 'store.dart';
 
 String directoryUrl = 'https://janala-directory.janala-bd.workers.dev';
+
+/// official builds carry a key (CI: a one-way hash of a GitHub secret); copies built from GitHub have none
+const kAppKey = String.fromEnvironment('APP_KEY');
+
+/// a directory address with the app key attached
+Uri dirUri(String path) => Uri.parse('$directoryUrl$path${kAppKey.isEmpty ? '' : '${path.contains('?') ? '&' : '?'}k=${Uri.encodeComponent(kAppKey)}'}');
 String catalogUrl = 'https://janala-catalog.janala-bd.workers.dev';
 
 class EngineStatus {
@@ -159,7 +165,7 @@ class Engine {
     } catch (_) {}
     if (rows == null || rows.isEmpty) {
       try {
-        final r = await http.get(Uri.parse('$directoryUrl/v1/servers')).timeout(const Duration(seconds: 10));
+        final r = await http.get(dirUri('/v1/servers')).timeout(const Duration(seconds: 10));
         if (r.statusCode == 200) rows = (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['servers'] as List?;
       } catch (_) {}
     }
@@ -303,7 +309,7 @@ class Engine {
     _asn = 0; // nothing is saved under the old ISP until we know this one
     await prefs.remove('asn');
     try {
-      final r = await http.get(Uri.parse('$directoryUrl/v1/whoami')).timeout(const Duration(seconds: 8));
+      final r = await http.get(dirUri('/v1/whoami')).timeout(const Duration(seconds: 8));
       if (r.statusCode == 200) {
         final j = jsonDecode(r.body) as Map;
         _asn = (j['asn'] as num?)?.toInt() ?? 0;
