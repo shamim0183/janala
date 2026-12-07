@@ -90,6 +90,7 @@ class HomeScreen extends StatelessWidget {
         'hindi' => ('Hindi', null),
         'english' => ('English', null),
         'south' => ('South Indian', null),
+        'imdb' => ('IMDb Top', null),
         'dual' => ('Dual Audio', null),
         'korean' => ('Korean', null),
         'animation' => ('Animation', null),

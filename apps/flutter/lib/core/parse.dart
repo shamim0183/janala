@@ -169,7 +169,7 @@ final _categoryRules = <(RegExp, String)>[
   (_re(r'\b(dual audio|dubbed)\b'), 'Dual Audio'),
   (_re(r'\b(4k|2160p|uhd)\b'), '4K'),
   (_re(r'\b(3d)\b'), '3D'),
-  (_re(r'\b(imdb top)\b'), 'IMDb Top'),
+  (_re(r'\b(imdb[ ._-]*top|top[ ._-]*250)\b'), 'IMDb Top'),
 ];
 
 List<String> categorize(List<String?> texts) {
