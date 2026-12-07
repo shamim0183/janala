@@ -81,7 +81,7 @@ class Engine {
     if (sv is List) servers.value = sv.whereType<Map>().map((m) => ServerEntry.fromJson(Map<String, dynamic>.from(m))).toList();
     for (final sv in servers.value) {
       final items = await Store.read('items-${sv.id}');
-      if (items is List) _items[sv.id] = items.whereType<Map>().map((m) => RawItem.fromJson(Map<String, dynamic>.from(m))).toList();
+      if (items is List) _items[sv.id] = items.whereType<Map>().take(tv ? _tvMaxPerServer : items.length).map((m) => RawItem.fromJson(Map<String, dynamic>.from(m))).toList();
     }
     final m = await Store.read('metas');
     if (m is Map) {
@@ -387,6 +387,7 @@ class Engine {
   // ── scanning ──────────────────────────────────────────────────────────────
 
   static bool _cancel = false;
+  static const _tvMaxPerServer = 15000;
 
   /// re-read a server's titles every 6 hours (TVs: once a day; only working servers, newest folders
   /// first). A read that was started recently isn't started again even if the app was closed
@@ -416,12 +417,14 @@ class Engine {
       final got = <RawItem>[];
       var saved = 0;
       try {
-        await for (final it in scanServer(_ctx, sv, cancelled: () => _cancel)) {
+        // a TV box has little memory: 70 000+ titles from one server got the app closed by Android
+        // (and then the read started over on every open). Keep the newest 15 000 per server there.
+        await for (final it in scanServer(_ctx, sv, cancelled: () => _cancel || (tv && got.length >= _tvMaxPerServer))) {
           got.add(it);
           titles++;
           if (titles % (tv ? 500 : 50) == 0) status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
           // a big server (70 000+ titles): keep what was found so far, in case the app is closed
-          if (got.length - saved >= 5000 && got.length > old.length) {
+          if (got.length - saved >= (tv ? 7500 : 5000) && got.length > old.length) {
             saved = got.length;
             _items[sv.id] = List.of(got);
             await Store.write('items-${sv.id}', got.map((e) => e.toJson()).toList());
