@@ -12,7 +12,9 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../core/types.dart';
+import '../engine/engine.dart';
 import 'app.dart';
+import 'live_guide.dart';
 import 'widgets.dart';
 
 class PlayItem {
@@ -71,7 +73,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    // films: landscape; live TV: turn the phone either way (portrait shows the channels under the picture)
+    SystemChrome.setPreferredOrientations(widget.item.live
+        ? [DeviceOrientation.portraitUp, DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+        : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     subs.addAll([
       player.stream.position.listen((p) {
         final tick = p.inSeconds != pos.inSeconds;
@@ -252,13 +257,39 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return parts.isEmpty ? fallback : parts.join(' · ');
   }
 
+  /// live TV: switch to another channel without leaving the player
+  Future<void> _switch(Channel c) async {
+    final url = await Engine.channelUrl(c);
+    if (!mounted) return;
+    _open(PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true));
+    _poke();
+  }
+
+  String get _playingId => item.titleKey.startsWith('live:') ? item.titleKey.substring(5) : '';
+
   @override
   Widget build(BuildContext context) {
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
+    if (item.live && portrait) {
+      // portrait live TV: the picture on top, every channel underneath
+      return Scaffold(
+        backgroundColor: bg,
+        body: SafeArea(
+          child: Column(children: [
+            AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: Colors.black, child: _stage(context, portrait: true))),
+            const SizedBox(height: 8),
+            Expanded(child: LiveGuide(playingId: _playingId, onPick: _switch)),
+          ]),
+        ),
+      );
+    }
+    return Scaffold(backgroundColor: Colors.black, body: _stage(context));
+  }
+
+  Widget _stage(BuildContext context, {bool portrait = false}) {
     final p = drag ?? (dur.inMilliseconds > 0 ? pos.inMilliseconds / dur.inMilliseconds : 0.0);
     final hasNext = item.next != null;
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(fit: StackFit.expand, children: [
+    return Stack(fit: StackFit.expand, children: [
         Video(controller: vc, controls: NoVideoControls, fit: fill ? BoxFit.cover : BoxFit.contain),
         // gestures: tap = controls, double-tap a side = jump
         Row(children: [
@@ -325,6 +356,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
             }),
                     ]),
                     const Spacer(),
+                    // landscape live TV: categories + channels, see-through, over the bottom of the picture
+                    if (item.live && !portrait)
+                      LiveGuide(playingId: _playingId, onPick: _switch, strip: true, onTouch: _poke),
                     if (!item.live)
                       Row(children: [
                         Text(fmtTime(drag != null ? (drag! * dur.inSeconds).round() : pos.inSeconds), style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
@@ -363,8 +397,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ),
         ),
-      ]),
-    );
+      ]);
   }
 }
 

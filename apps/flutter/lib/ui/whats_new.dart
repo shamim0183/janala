@@ -18,10 +18,10 @@ import '../engine/engine.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
 
-const kNewsId = 'next-0.4.0';
+const kNewsId = 'next-0.5.0';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.4.0';
+const kVersion = '0.5.0';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -30,6 +30,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Live TV: turn the phone either way — channels and categories under the picture, or a see-through strip in landscape', 'লাইভ টিভি: ফোন যেভাবে খুশি ঘোরান — খাড়া রাখলে নিচে চ্যানেল, শোয়ালে ছবির উপর স্বচ্ছ সারি'),
       ('Updates inside the app: tap Update, it downloads and installs — no browser', 'অ্যাপের ভেতরেই আপডেট: "আপডেট" চাপলে নিজেই নামিয়ে ইনস্টল — ব্রাউজার লাগে না'),
       ('About 1000 BDIX servers built in — found on the first open', 'প্রায় ১০০০ BDIX সার্ভার অ্যাপের ভেতরেই — প্রথমবার খুললেই খুঁজে নেয়'),
       ('Brand-new Janala Next: native, much faster on phones', 'একদম নতুন জানালা Next — ফোনে আগের চেয়ে অনেক দ্রুত'),
@@ -164,7 +165,7 @@ Future<void> _downloadAndInstall(BuildContext context) async {
     if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
     final total = res.contentLength ?? 0;
     var got = 0;
-    final sink = file!.openWrite();
+    final sink = file.openWrite();
     await for (final chunk in res.stream) {
       sink.add(chunk);
       got += chunk.length;
