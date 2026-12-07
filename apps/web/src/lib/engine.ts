@@ -46,6 +46,8 @@ const FULL_EVERY = FIXED ? 24 * 3600_000 : RESCAN_AFTER;
 /** servers are saved per ISP after the first full check; on a known network every server is
  *  checked again only weekly (a new ISP is checked right away, see startupRefresh) */
 const CHECK_EVERY = 7 * 24 * 3600_000;
+/** a known ISP whose servers don't answer at start-up is checked again at most this often */
+const RECHECK_ISP = 6 * 3600_000;
 /** old, slow TV engine → lighter background work (see isOldEngine) */
 const LITE = isOldEngine();
 /** an old TV (often 2 GB RAM, much of it used by the TV itself) keeps only the newest titles of each server */
@@ -477,6 +479,7 @@ async function startupRefresh() {
     return refresh(false, Date.now() - last > CHECK_EVERY ? true : 'new');
   }
   // the network changed: until we know which one this is, nothing is saved under the old ISP
+  const prevAsn = currentAsn;
   currentAsn = 0;
   try {
     localStorage.removeItem('janala:asn');
@@ -485,14 +488,19 @@ async function startupRefresh() {
   }
   const w = await directory.whoami().catch(() => null);
   noteAsn(w);
-  const p = w?.asn ? profiles()[w.asn] : undefined;
+  // Cloudflare didn't answer: assume the network we were on before (it usually is)
+  if (!w && prevAsn) noteAsn({ asn: prevAsn, isp: profiles()[prevAsn]?.isp ?? '' });
+  const asn = w?.asn || prevAsn;
+  const p = asn ? profiles()[asn] : undefined;
   if (p) {
     applyProfile(p);
     await saveServers();
     rebuild();
-    if (await sameNetwork()) return refresh(false, 'new');
+    if (Date.now() - p.at < RECHECK_ISP || (await sameNetwork())) return refresh(false, 'new');
+    toast(t('serversUpdating'));
   }
-  // a network this device hasn't seen: check every server once (and look for more on it)
+  // a network this device hasn't seen (or one last checked over 6 hours ago): check every server
+  // once (and look for more on it)
   await refresh();
   if (!p) discover(localStorage.getItem('janala:dev') !== '1');
 }
@@ -591,11 +599,19 @@ export async function discover(force = false) {
     const total = known.length;
     let done = 0;
     let found = 0;
+    // a round that was cut short (app closed) carries on where it stopped instead of starting over
+    const saved = (await db.get<{ at: number; done: number; total: number }>('discoverCursor')) ?? null;
+    const resume = !force && saved && saved.total === total && Date.now() - saved.at < DISCOVER_EVERY ? saved : null;
+    const roundAt = resume?.at ?? Date.now();
+    done = resume?.done ?? 0;
+    if (!resume && last && !force) toast(t('serversUpdating'));
     useStore.setState({ discovery: { active: true, done, total, found } });
+    const CHUNK = 100;
+    for (let start = done; start < total; start += CHUNK) {
     const hits: { url: string; ms: number }[] = [];
     await probeAll(
       ctx(),
-      known.map((k) => k.u),
+      known.slice(start, start + CHUNK).map((k) => k.u),
       (url, ok, ms) => {
         done++;
         if (ok) hits.push({ url, ms });
@@ -632,6 +648,10 @@ export async function discover(force = false) {
         }
       }),
     );
+    done = Math.min(total, start + CHUNK);
+    await db.set('discoverCursor', { at: roundAt, done, total });
+    }
+    await db.del('discoverCursor');
     await db.set('discoveredAt', Date.now());
     await db.set('discoveredCount', total);
     useStore.setState({ discovery: { active: false, done, total, found } });
