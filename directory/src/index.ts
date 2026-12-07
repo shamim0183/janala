@@ -115,6 +115,8 @@ const SCHEMA = [
   // devices per day, kept forever (the per-device 'active' rows are deleted after 90 days); the
   // admin page reads one row per day instead of every device
   `CREATE TABLE IF NOT EXISTS daily_active ( day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0 )`,
+  // where devices open the app from: one +1 per device per day, totals only (no IP, no device id)
+  `CREATE TABLE IF NOT EXISTS geo_daily ( day TEXT NOT NULL, country TEXT NOT NULL, city TEXT NOT NULL, isp TEXT NOT NULL, plat TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, country, city, isp, plat) )`,
   `CREATE TABLE IF NOT EXISTS downloads ( day TEXT NOT NULL, file TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, file) )`,
   `CREATE TABLE IF NOT EXISTS servers ( id          TEXT PRIMARY KEY, url         TEXT NOT NULL UNIQUE, kind        TEXT NOT NULL, name        TEXT NOT NULL, roots       TEXT, status      TEXT NOT NULL DEFAULT 'pending', created_at  INTEGER NOT NULL, verified_at INTEGER, submitter   TEXT, reports     INTEGER NOT NULL DEFAULT 0 )`,
   `CREATE INDEX IF NOT EXISTS servers_status ON servers(status)`,
@@ -518,7 +520,19 @@ async function hello(req: Request, env: Env) {
   // first hello of the day from this device → count it in daily_active
   const first = await env.DB.prepare('INSERT OR IGNORE INTO active (day, dev) VALUES (?, ?)').bind(day, dev).run();
   const stmts: D1PreparedStatement[] = [];
-  if (first.meta.changes) stmts.push(env.DB.prepare('INSERT INTO daily_active (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1').bind(day));
+  if (first.meta.changes) {
+    stmts.push(env.DB.prepare('INSERT INTO daily_active (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1').bind(day));
+    const g = cf(req);
+    stmts.push(
+      env.DB.prepare('INSERT INTO geo_daily (day, country, city, isp, plat, n) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT(day, country, city, isp, plat) DO UPDATE SET n = n + 1').bind(
+        day,
+        String(g.country ?? '??').slice(0, 2),
+        String(g.city ?? '').slice(0, 60),
+        g.isp,
+        plat,
+      ),
+    );
+  }
   for (const u of (Array.isArray(b.usage) ? b.usage : []).slice(0, 7)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(u.day)) || String(u.day) >= day) continue;
     const hours = Array.from({ length: 24 }, (_, i) => n(Array.isArray(u.hours) ? u.hours[i] : 0, 60));
@@ -576,13 +590,15 @@ async function admin(req: Request, env: Env, path: string) {
     const oldest = await env.DB.prepare('SELECT MIN(day) AS d FROM active').first<{ d: string | null }>();
     if (!have?.n || (oldest?.d && (!first?.d || oldest.d < first.d)))
       await env.DB.prepare('INSERT OR REPLACE INTO daily_active (day, n) SELECT day, COUNT(*) FROM active GROUP BY day').run();
-    const [days, rev, usage, dl] = await env.DB.batch([
+    const [days, rev, usage, dl, geo] = await env.DB.batch([
       env.DB.prepare('SELECT day, n AS devices FROM daily_active ORDER BY day'),
       env.DB.prepare('SELECT status, COUNT(*) AS n FROM reviews GROUP BY status'),
       env.DB.prepare('SELECT * FROM usage ORDER BY day'),
       env.DB.prepare('SELECT day, file, n FROM downloads ORDER BY day'),
+      // where devices open the app from (one +1 per device per day; the page sums the chosen range)
+      env.DB.prepare('SELECT day, country, city, isp, plat, n FROM geo_daily ORDER BY day'),
     ]);
-    return json({ at: Date.now(), days: days.results, reviews: rev.results, usage: usage.results, downloads: dl.results });
+    return json({ at: Date.now(), days: days.results, reviews: rev.results, usage: usage.results, downloads: dl.results, geo: geo.results });
   }
   return err(404, 'Not found');
 }
