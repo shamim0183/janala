@@ -17,9 +17,9 @@ const amber = Color(0xFFFBBF24);
 const bdGreen = Color(0xFF22C55E);
 
 class AppState {
-  static final lang = ValueNotifier<String>('bn');
+  static final lang = ValueNotifier<String>('en');
 
-  static void load() => lang.value = Engine.prefs.getString('lang') ?? 'bn';
+  static void load() => lang.value = Engine.prefs.getString('lang') ?? 'en'; // English unless the viewer picks বাংলা
 
   static void setLang(String l) {
     lang.value = l;
