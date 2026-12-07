@@ -355,7 +355,7 @@
   <div class="wrap">
     <a class="brand" href="#"><img src="/icon.svg" alt="জানালা" /><div><b>জানালা</b><small>JANALA</small></div></a>
     <div class="links">
-      <a href="#features">ফিচার</a><a href="#how">কীভাবে চলে</a><a href="#download">ডাউনলোড</a><a href="#stremio">Stremio</a><a href="#reviews">রিভিউ</a><a href="#faq">প্রশ্ন</a>
+      <a href="#features">ফিচার</a><a href="#how">কীভাবে চলে</a><a href="#download">ডাউনলোড</a><a href="#reviews">রিভিউ</a><a href="#faq">প্রশ্ন</a>
     </div>
     <a class="gh" href="https://github.com/shamim0183/janala" target="_blank" rel="noopener"><svg class="i"><use href="#i-git"/></svg><span>GitHub</span></a>
   </div>
@@ -510,7 +510,6 @@
           <li>PC-র উইন্ডোর <b>QR কোড</b> iPhone-এর ক্যামেরা দিয়ে স্ক্যান করুন — একই WiFi-তে থাকতে হবে</li>
           <li>Share → <b>Add to Home Screen</b> — অ্যাপের মতো আইকন পাবেন</li>
         </ol>
-        <a class="btn outline" href="#stremio"><svg class="i"><use href="#i-puzzle"/></svg>অথবা Stremio-তে</a>
       </div>
       <div class="card rv" data-os="lg">
         <span class="rec-tag">আপনার জন্য</span>
@@ -530,27 +529,6 @@
           <li>অফিসিয়াল ফাইল শুধু এই সাইট আর GitHub-এ — অন্য কোথাও থেকে নেবেন না</li>
         </ol>
         <a class="btn outline" href="https://github.com/shamim0183/janala/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-git"/></svg>Releases দেখুন</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="s" id="stremio">
-    <span class="eyebrow rv">Stremio addon</span>
-    <h2 class="rv">Stremio-তেও জানালা</h2>
-    <div class="stremio">
-      <div class="addon rv">
-        <h3><span class="ico g4"><svg class="i"><use href="#i-puzzle"/></svg></span>এক ক্লিকে যোগ করুন</h3>
-        <p>Stremio ব্যবহার করেন? জানালা addon যোগ করলে আপনার ISP-র BDIX সার্ভারের নতুন মুভি ও সিরিজ Stremio-তেই দেখা যাবে। যেকোনো মুভি খুললে সেটা BDIX-এ থাকলে "জানালা" লিংকও চলে আসে — টরেন্ট লাগে না।</p>
-        <div class="urlbox"><svg class="i"><use href="#i-link"/></svg><span id="addon-url">https://janala-directory.janala-bd.workers.dev/stremio/manifest.json</span></div>
-        <div class="btns">
-          <a class="btn light" href="stremio://janala-directory.janala-bd.workers.dev/stremio/manifest.json"><svg class="i"><use href="#i-plus"/></svg>Stremio-তে যোগ করুন</a>
-          <button class="btn outline" type="button" id="copy"><svg class="i"><use href="#i-copy"/></svg><span>লিংক কপি করুন</span></button>
-        </div>
-      </div>
-      <div class="side">
-        <div class="card rv"><h3><svg class="i"><use href="#i-pc"/></svg>PC ও মোবাইলে</h3><ol><li>Stremio অ্যাপ খুলুন</li><li>ওপরের সার্চ ঘরে লিংকটা পেস্ট করুন</li><li><b>Install</b> চাপুন — হয়ে গেল</li></ol></div>
-        <div class="card rv"><h3><svg class="i"><use href="#i-tv"/></svg>টিভিতে</h3><ol><li>আগে ফোন বা PC-র Stremio-তে ইনস্টল করুন</li><li>টিভির Stremio-তে <b>একই অ্যাকাউন্টে</b> লগইন করুন — addon নিজেই চলে আসবে</li></ol></div>
-        <div class="card rv"><h3><svg class="i"><use href="#i-eye"/></svg>কোথায় দেখবেন</h3><ol><li><b>Home</b>-এ "জানালা · নতুন মুভি / সিরিজ" সারি</li><li>মুভি খুললে ডান পাশে "জানালা 1080p" লিংক</li><li>web.stremio.com-এ চলে না — অ্যাপ ব্যবহার করুন</li></ol></div>
       </div>
     </div>
   </section>
@@ -819,17 +797,6 @@
     }).catch(function(){err.textContent='ইন্টারনেট দেখে আবার চেষ্টা করুন';}).then(function(){send.disabled=false;send.textContent='পাঠান';});
   });
 
-  // copy the Stremio addon link
-  var btn=document.getElementById('copy'), toast=document.getElementById('toast'), url=document.getElementById('addon-url').textContent;
-  function done(){
-    btn.classList.add('copied');btn.querySelector('span').textContent='কপি হয়েছে ✓';
-    toast.classList.add('show');
-    setTimeout(function(){toast.classList.remove('show');btn.classList.remove('copied');btn.querySelector('span').textContent='লিংক কপি করুন';},2200);
-  }
-  function fallback(){var t=document.createElement('textarea');t.value=url;document.body.appendChild(t);t.select();try{document.execCommand('copy');}catch(e){}t.remove();done();}
-  btn.addEventListener('click',function(){
-    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(url).then(done,fallback);else fallback();
-  });
 })();
 </script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "0ed89caa2c18481298d5691068567d8c"}'></script><!-- End Cloudflare Web Analytics -->

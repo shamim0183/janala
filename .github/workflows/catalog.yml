@@ -4,7 +4,7 @@ name: Static catalog (Cloudflare)
 # (https://janala-catalog.janala-bd.workers.dev/v1/home.json …) from the directory's /v1/export.
 on:
   schedule:
-    - cron: '23 */6 * * *' # every 6 hours (each build reads the whole database once)
+    - cron: '23 3,15 * * *' # twice a day (each build reads the whole database once)
   push:
     branches: [main]
     paths: ['scripts/make-catalog.mjs', 'catalog/**', '.github/workflows/catalog.yml']

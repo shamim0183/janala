@@ -32,6 +32,7 @@ function Card({ children }: { children: ReactNode }) {
 const ONLINE_ADDON = 'https://janala-directory.janala-bd.workers.dev/stremio/manifest.json';
 
 /** "Add Janala to Stremio" — the PC's own addon (full library) and the online one (per ISP). */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- Stremio add-on retired (7 Dec 2026)
 function StremioCard() {
   useLang();
   const local = platform() === 'hub' ? `http://127.0.0.1:${location.port || '7777'}/stremio/manifest.json` : null;
@@ -175,7 +176,6 @@ export function SettingsPage() {
         </div>
         <p className="text-sm text-white/50">{t('subtitleSettingSub')}</p>
       </Card>
-      <StremioCard />
       <Card>
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('appVersion')}</h3>
         {/* tap: what came in this update, again */}
