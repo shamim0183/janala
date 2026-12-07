@@ -114,7 +114,8 @@ class _Hero extends StatelessWidget {
       onTap: () => openTitle(context, title),
       child: Container(
         margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-        height: w * 0.62,
+        // PC windows are wide: keep the banner to about half the window height
+        height: (w * 0.62).clamp(180.0, MediaQuery.of(context).size.height * 0.5 < 180 ? 180.0 : MediaQuery.of(context).size.height * 0.5).toDouble(),
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: ink800),
         child: Stack(fit: StackFit.expand, children: [

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:window_manager/window_manager.dart';
 
 import '../core/parse.dart';
 import '../core/types.dart';
@@ -92,7 +93,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late PlayItem item = widget.item;
   final subs = <StreamSubscription>[];
   Duration pos = Duration.zero, dur = Duration.zero;
-  bool playing = false, buffering = true, ui = true, fill = false;
+  bool playing = false, buffering = true, ui = true, fill = false, full = false;
+  double rate = 1;
   String? flash;
   Timer? hideT, flashT, saveT;
   double? drag; // seek bar while dragging
@@ -135,6 +137,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     _save();
+    if (full) windowManager.setFullScreen(false);
     for (final s in subs) {
       s.cancel();
     }
@@ -196,6 +199,41 @@ class _PlayerScreenState extends State<PlayerScreen> {
     hideT = Timer(const Duration(seconds: 4), () {
       if (mounted && playing) setState(() => ui = false);
     });
+  }
+
+  /// PC: the real full screen (the whole monitor, no window frame), like the Janala app on a PC
+  Future<void> _fullScreen([bool? on]) async {
+    if (!isDesktop) return;
+    final v = on ?? !full;
+    await windowManager.setFullScreen(v);
+    if (mounted) setState(() => full = v);
+    _poke();
+  }
+
+  Future<void> _speed() async {
+    hideT?.cancel();
+    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+    final pick = await showModalBottomSheet<double>(
+      context: context,
+      backgroundColor: const Color(0xF0141418),
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(8, 0, 8, 12), children: [
+          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: Text(t('Speed', 'স্পিড'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+          for (final s in speeds)
+            ListTile(
+              title: Text('${s == s.roundToDouble() ? s.round() : s}×'),
+              trailing: rate == s ? const Icon(Icons.check, color: brand) : null,
+              onTap: () => Navigator.pop(ctx, s),
+            ),
+        ]),
+      ),
+    );
+    if (pick != null) {
+      await player.setRate(pick);
+      if (mounted) setState(() => rate = pick);
+    }
+    _poke();
   }
 
   void _toggleUi() {
@@ -374,8 +412,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
             final v = (player.state.volume + (k == LogicalKeyboardKey.arrowUp ? 10 : -10)).clamp(0.0, 100.0);
             player.setVolume(v);
             _flash('🔊 ${v.round()}%');
+          } else if (k == LogicalKeyboardKey.keyF && isDesktop) {
+            if (e is KeyDownEvent) _fullScreen();
           } else if (k == LogicalKeyboardKey.escape) {
-            Navigator.maybePop(context);
+            if (full) {
+              _fullScreen(false);
+            } else {
+              Navigator.maybePop(context);
+            }
           } else {
             return KeyEventResult.ignored;
           }
@@ -385,16 +429,93 @@ class _PlayerScreenState extends State<PlayerScreen> {
         child: child,
       );
 
+  /// PC bottom bar: a full-width seek bar, then ⟲10 ▶ 10⟳ and the time on the left,
+  /// speed · quality · audio & subtitles · full screen on the right
+  Widget _pcBar(double p, bool hasNext) {
+    final shown = drag != null ? (drag! * dur.inSeconds).round() : pos.inSeconds;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(trackHeight: 4, activeTrackColor: brand, thumbColor: Colors.white, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7)),
+          child: Slider(
+            value: p.clamp(0.0, 1.0),
+            onChangeStart: (_) => hideT?.cancel(),
+            onChanged: (v) => setState(() => drag = v),
+            onChangeEnd: (v) {
+              player.seek(Duration(milliseconds: (v * dur.inMilliseconds).round()));
+              setState(() => drag = null);
+              _poke();
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(children: [
+          IconButton(tooltip: t('Back 10 s', '১০ সে পিছনে'), icon: const Icon(Icons.replay_10_rounded, size: 28), onPressed: () => _jump(-10)),
+          const SizedBox(width: 6),
+          Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () {
+                player.playOrPause();
+                _poke();
+              },
+              child: SizedBox(width: 56, height: 56, child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 34, color: Colors.black)),
+            ),
+          ),
+          const SizedBox(width: 6),
+          IconButton(tooltip: t('Forward 10 s', '১০ সে সামনে'), icon: const Icon(Icons.forward_10_rounded, size: 28), onPressed: () => _jump(10)),
+          const SizedBox(width: 14),
+          Text('${fmtTime(shown)} / ${fmtTime(dur.inSeconds)}', style: const TextStyle(fontSize: 14, color: Colors.white70, fontFeatures: [FontFeature.tabularFigures()])),
+          const Spacer(),
+          _PcButton(label: '${rate == rate.roundToDouble() ? rate.round() : rate}×', tooltip: t('Speed', 'স্পিড'), onTap: _speed),
+          _PcButton(icon: Icons.hd_outlined, label: qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'), onTap: _quality),
+          _PcButton(icon: Icons.subtitles_outlined, label: t('Subtitles / Audio', 'সাবটাইটেল / অডিও'), onTap: _tracks),
+          if (hasNext)
+            _PcButton(
+              icon: Icons.skip_next_rounded,
+              label: t('Next', 'পরের পর্ব'),
+              onTap: () {
+                final n = item.next?.call();
+                if (n != null) {
+                  _save();
+                  _open(n);
+                }
+              },
+            ),
+          _PcButton(icon: full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, tooltip: t('Full screen (F)', 'পুরো স্ক্রিন (F)'), onTap: () => _fullScreen()),
+        ]),
+      ]),
+    );
+  }
+
   Widget _stage(BuildContext context, {bool portrait = false}) {
     final p = drag ?? (dur.inMilliseconds > 0 ? pos.inMilliseconds / dur.inMilliseconds : 0.0);
     final hasNext = item.next != null;
     return Stack(fit: StackFit.expand, children: [
         Video(controller: vc, controls: NoVideoControls, fit: fill ? BoxFit.cover : BoxFit.contain),
-        // gestures: tap = controls, double-tap a side = jump
-        Row(children: [
-          Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggleUi, onDoubleTap: () => _jump(-10))),
-          Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggleUi, onDoubleTap: () => _jump(10))),
-        ]),
+        // gestures: tap = controls, double-tap a side = jump (PC: move the mouse = controls,
+        // click = play / pause, double-click = full screen)
+        if (isDesktop)
+          MouseRegion(
+            cursor: ui ? SystemMouseCursors.basic : SystemMouseCursors.none,
+            onHover: (_) => _poke(),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                player.playOrPause();
+                _poke();
+              },
+              onDoubleTap: () => _fullScreen(),
+            ),
+          )
+        else
+          Row(children: [
+            Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggleUi, onDoubleTap: () => _jump(-10))),
+            Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggleUi, onDoubleTap: () => _jump(10))),
+          ]),
         if (buffering) const Center(child: IgnorePointer(child: LoaderRing(size: 72))),
         if (flash != null)
           Align(
@@ -427,15 +548,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(6)),
                           child: const Text('LIVE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
                         ),
-                      if (!item.live)
+                      if (!item.live && !isDesktop)
                         TextButton.icon(
                           style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8)),
                           onPressed: _quality,
                           icon: const Icon(Icons.hd_outlined, size: 22),
                           label: Text(qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'), style: const TextStyle(fontWeight: FontWeight.w700)),
                         ),
-                      IconButton(tooltip: t('Audio & subtitles', 'অডিও ও সাবটাইটেল'), icon: const Icon(Icons.subtitles_outlined), onPressed: _tracks),
-                      IconButton(
+                      if (!isDesktop) IconButton(tooltip: t('Audio & subtitles', 'অডিও ও সাবটাইটেল'), icon: const Icon(Icons.subtitles_outlined), onPressed: _tracks),
+                      if (!isDesktop) IconButton(
                         tooltip: t('Fill screen', 'পুরো স্ক্রিন'),
                         icon: Icon(fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded),
                         onPressed: () {
@@ -445,7 +566,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       ),
                     ]),
                     const Spacer(),
-                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    if (!isDesktop || item.live) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                       if (!item.live) _Round(icon: Icons.replay_10_rounded, size: 34, onTap: () {
               _jump(-10);
               _poke();
@@ -465,7 +586,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     // landscape live TV: categories + channels, see-through, over the bottom of the picture
                     if (item.live && !portrait)
                       LiveGuide(playingId: _playingId, onPick: _switch, strip: true, onTouch: _poke),
-                    if (!item.live)
+                    if (!item.live && isDesktop) _pcBar(p, hasNext),
+                    if (!item.live && !isDesktop)
                       Row(children: [
                         Text(fmtTime(drag != null ? (drag! * dur.inSeconds).round() : pos.inSeconds), style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                         Expanded(
@@ -504,6 +626,34 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ),
         ),
       ]);
+  }
+}
+
+/// PC: dark rounded button with an icon and/or a label (like the Janala app on a PC)
+class _PcButton extends StatelessWidget {
+  const _PcButton({this.icon, this.label, required this.onTap, this.tooltip});
+  final IconData? icon;
+  final String? label, tooltip;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final b = Material(
+      color: Colors.white.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: label == null ? 12 : 16, vertical: 11),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (icon != null) Icon(icon, size: 20, color: Colors.white),
+            if (icon != null && label != null) const SizedBox(width: 8),
+            if (label != null) Text(label!, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+          ]),
+        ),
+      ),
+    );
+    return Padding(padding: const EdgeInsets.only(left: 8), child: tooltip == null ? b : Tooltip(message: tooltip!, child: b));
   }
 }
 

@@ -106,6 +106,9 @@ class _TitlePageState extends State<TitlePage> {
         if (s == null) return Scaffold(backgroundColor: bg, appBar: AppBar(backgroundColor: bg), body: Center(child: Text(t('Not found', 'পাওয়া যায়নি'))));
         final m = s.meta;
         final w = MediaQuery.of(context).size.width;
+        final h = MediaQuery.of(context).size.height;
+        // wide windows (PC): the picture would fill the whole window and push the name and Play out of view
+        final picH = (w * 0.62).clamp(0.0, h * 0.45 < 220 ? 220.0 : h * 0.45).toDouble();
         final eps = _episodes();
         final files = _files();
         final seasons = eps.map((e) => e.season).toSet().toList()..sort();
@@ -114,7 +117,7 @@ class _TitlePageState extends State<TitlePage> {
           body: CustomScrollView(slivers: [
             SliverAppBar(
               pinned: true,
-              expandedHeight: w * 0.62,
+              expandedHeight: picH,
               backgroundColor: bg,
               surfaceTintColor: Colors.transparent,
               flexibleSpace: FlexibleSpaceBar(
@@ -125,7 +128,7 @@ class _TitlePageState extends State<TitlePage> {
               ),
             ),
             SliverToBoxAdapter(
-              child: Padding(
+              child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 960), child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -183,7 +186,7 @@ class _TitlePageState extends State<TitlePage> {
                     Text('${t('Cast', 'অভিনয়ে')}: ${m!.cast.join(', ')}', style: const TextStyle(color: Colors.white54, fontSize: 13)),
                   ],
                 ]),
-              ),
+              ))),
             ),
             if (copies == null)
               const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(32), child: Center(child: LoaderRing(size: 56))))
