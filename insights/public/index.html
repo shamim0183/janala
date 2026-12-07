@@ -284,7 +284,7 @@ function drawApp(s){var to=bdDay(0),all=(s.days||[]).map(function(d){return d.da
   var devs=labels.map(function(d){return dev[d]||0}),sum=devs.reduce(function(a,b){return a+b},0),act=devs.filter(Boolean),peakI=devs.indexOf(Math.max.apply(null,devs));
   var pend=(s.reviews||[]).filter(function(x){return x.status==='pending'})[0];
   $('appKpis').innerHTML=kpi('Devices today',fmt(dev[to]||0),'opened the app today')+kpi('Daily average',fmt(act.length?sum/act.length:0),'over '+act.length+' days')+
-    kpi('Best day',fmt(devs[peakI]||0),peakI>=0&&devs[peakI]?dlabel(labels[peakI]):'')+kpi('Total watch time',fmt(mins/60)+' h',fmt(opens)+' opens'+(pend?' · '+pend.n+' reviews waiting':''));
+    kpi('Best day',fmt(devs[peakI]||0),peakI>=0&&devs[peakI]?dlabel(labels[peakI]):'')+kpi('Copies (no app key)',fmt((s.unofficial||[]).filter(function(r){return inR(r.day)}).reduce(function(a,r){return a+r.n},0)),s.keyMode==='enforce'?'blocked from your Cloudflare':'counted only — not blocked yet (includes official apps from before the key)')+kpi('Total watch time',fmt(mins/60)+' h',fmt(opens)+' opens'+(pend?' · '+pend.n+' reviews waiting':''));
   bars($('devChart'),labels,[{n:'devices',c:'var(--s1)',v:devs}]);
   bars($('hrsChart'),labels,[{n:'hours',c:'var(--s4)',v:labels.map(function(d){return (use[d]||0)/60})}],{unit:function(v){return v.toFixed(1)+' h'}});
   bars($('peakChart'),hours.map(function(_,h){return h}),[{n:'hours',c:'var(--s7)',v:hours.map(function(m){return m/60})}],{h:170,xl:function(h){var hh=h%12||12;return bn(hh)+(h<12?' AM':' PM')},unit:function(v){return v.toFixed(1)+' h'}});

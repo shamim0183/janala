@@ -10,8 +10,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { connectorFor, hasPersonalToken, titleKey, type HttpClient, type RawItem, type ServerEntry, type StreamSource, type Title } from '../../../packages/core/src/index';
 import { loadLibrary } from './library';
+import { APP_KEY } from './appkey';
 
 const DIRECTORY = process.env.JANALA_DIRECTORY_URL || 'https://janala-directory.janala-bd.workers.dev';
+/** official builds only: lets this PC share its library with the directory */
+const K = APP_KEY ? '?k=' + encodeURIComponent(APP_KEY) : '';
 const PER_SERVER = 400;
 const RESOLVE_AGAIN = 4 * 86400_000;
 const UPLOAD_AGAIN = 7 * 86400_000;
@@ -113,7 +116,7 @@ export async function shareShelf(libDir: string, http: HttpClient, log: (s: stri
         .filter((x): x is NonNullable<typeof x> => !!x);
       for (let k = 0; k < send.length; k += 150) {
         const chunk = send.slice(k, k + 150);
-        const r = await fetch(`${DIRECTORY}/v1/catalog`, {
+        const r = await fetch(`${DIRECTORY}/v1/catalog${K}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ server: { id: s.id, url: s.url, name: s.name, kind: s.kind }, titles: chunk.map((c) => c.payload) }),
@@ -138,7 +141,7 @@ export async function shareShelf(libDir: string, http: HttpClient, log: (s: stri
       // LiveTV panel links carry a personal session that expires in minutes → those stay on this PC
       list = Array.isArray(list) ? list.filter((c) => typeof c?.url === 'string' && !hasPersonalToken(c.url)) : [];
       if (!list.length) continue;
-      const r = await fetch(`${DIRECTORY}/v1/channels`, {
+      const r = await fetch(`${DIRECTORY}/v1/channels${K}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ server: { url: s.url, name: s.name, kind: s.kind }, channels: list.slice(0, 800).map((c) => ({ name: c.name, logo: c.logo, category: c.category, url: c.url })) }),

@@ -15,6 +15,10 @@ export interface DirServer {
 }
 
 const base = () => settings.get().directoryUrl.replace(/\/+$/, '');
+/** official builds carry a key (from the GitHub secret, never in the code); copies have none */
+const APP_KEY = (import.meta.env.VITE_APP_KEY as string | undefined) ?? '';
+/** the key rides in the address (a custom header would cost browsers an extra request each time) */
+const withKey = (path: string) => (APP_KEY ? path + (path.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(APP_KEY) : path);
 /** plain files on Cloudflare (scripts/make-catalog.mjs): free and unlimited, unlike the worker */
 const CATALOG = 'https://janala-catalog.janala-bd.workers.dev';
 
@@ -29,7 +33,7 @@ async function callOnce<T>(b: string, path: string, init: RequestInit | undefine
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeout);
   try {
-    const r = await fetch(b + path, { ...init, signal: ctrl.signal });
+    const r = await fetch(b + withKey(path), { ...init, signal: ctrl.signal });
     if (!r.ok) return { network: false, data: null };
     return { network: false, data: (await r.json()) as T };
   } catch {

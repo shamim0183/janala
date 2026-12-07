@@ -20,3 +20,7 @@ service = "janala-catalog"
 
 [triggers]
 crons = ["17 3 * * *"]   # daily cleanup of expired rate/pair rows
+
+# "count": answer every app and count copies (no app key) · "enforce": refuse copies
+[vars]
+KEY_MODE = "count"

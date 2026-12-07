@@ -12,7 +12,7 @@ for (const [url, key] of [
   ['https://janala-directory.janala-bd.workers.dev/v1/servers', 'servers'],
 ]) {
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+    const r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'X-Janala-Key': process.env.JANALA_APP_KEY ?? '' } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     rows = ((await r.json())[key] ?? []).map(pick);
     if (rows.length) break;

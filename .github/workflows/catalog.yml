@@ -29,6 +29,16 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 20 }
       # fails (and deploys nothing) if the directory can't answer: the last good catalog stays online
+      # the official app key: a one-way hash of the Cloudflare secret (copies on GitHub don't have it)
+      - name: App key
+        env:
+          CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF" ]; then echo "no key (a copy)"; exit 0; fi
+          K=$(printf 'janala-app-key:%s' "$CF" | sha256sum | cut -c1-40)
+          echo "::add-mask::$K"
+          echo "JANALA_APP_KEY=$K" >> "$GITHUB_ENV"
+          echo "VITE_APP_KEY=$K" >> "$GITHUB_ENV"
       - run: node scripts/make-catalog.mjs
       - name: Deploy
         env:

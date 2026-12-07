@@ -22,6 +22,16 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run typecheck
+      # the official app key: a one-way hash of the Cloudflare secret (copies on GitHub don't have it)
+      - name: App key
+        env:
+          CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF" ]; then echo "no key (a copy)"; exit 0; fi
+          K=$(printf 'janala-app-key:%s' "$CF" | sha256sum | cut -c1-40)
+          echo "::add-mask::$K"
+          echo "JANALA_APP_KEY=$K" >> "$GITHUB_ENV"
+          echo "VITE_APP_KEY=$K" >> "$GITHUB_ENV"
       - run: node scripts/bundle-servers.mjs
       - run: npm run build -w apps/web
       - uses: actions/upload-artifact@v4
@@ -37,6 +47,16 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci
+      # the official app key: a one-way hash of the Cloudflare secret (copies on GitHub don't have it)
+      - name: App key
+        env:
+          CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF" ]; then echo "no key (a copy)"; exit 0; fi
+          K=$(printf 'janala-app-key:%s' "$CF" | sha256sum | cut -c1-40)
+          echo "::add-mask::$K"
+          echo "JANALA_APP_KEY=$K" >> "$GITHUB_ENV"
+          echo "VITE_APP_KEY=$K" >> "$GITHUB_ENV"
       - run: node scripts/bundle-servers.mjs
       - run: npm run build -w apps/web
       - run: node scripts/android-setup.mjs
@@ -71,8 +91,19 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 20, cache: npm }
       - run: npm ci
+      # the official app key: a one-way hash of the Cloudflare secret (copies on GitHub don't have it)
+      - name: App key
+        env:
+          CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF" ]; then echo "no key (a copy)"; exit 0; fi
+          K=$(printf 'janala-app-key:%s' "$CF" | sha256sum | cut -c1-40)
+          echo "::add-mask::$K"
+          echo "JANALA_APP_KEY=$K" >> "$GITHUB_ENV"
+          echo "VITE_APP_KEY=$K" >> "$GITHUB_ENV"
       - run: node scripts/bundle-servers.mjs
       - run: npm run build -w apps/web
+      - run: node scripts/app-key.mjs
       - run: npm run exe -w apps/hub
       - run: |
           mkdir out
@@ -131,6 +162,16 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 20, cache: npm }
       - run: npm ci
+      # the official app key: a one-way hash of the Cloudflare secret (copies on GitHub don't have it)
+      - name: App key
+        env:
+          CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF" ]; then echo "no key (a copy)"; exit 0; fi
+          K=$(printf 'janala-app-key:%s' "$CF" | sha256sum | cut -c1-40)
+          echo "::add-mask::$K"
+          echo "JANALA_APP_KEY=$K" >> "$GITHUB_ENV"
+          echo "VITE_APP_KEY=$K" >> "$GITHUB_ENV"
       - run: node scripts/bundle-servers.mjs
       - run: npm run build -w apps/web
       - uses: actions/download-artifact@v4

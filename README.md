@@ -7,10 +7,10 @@
 **A Netflix-style home for every BDIX FTP & Live TV server in Bangladesh.**
 Movies, series, anime and live TV from *all* the servers your ISP can reach, in one app, on any screen.
 
-ফ্রি · ওপেন সোর্স · বিজ্ঞাপন নেই · বাংলা, English ও हिन्दी ভয়েস সার্চ
+ফ্রি · সোর্স দেখা যায় · বিজ্ঞাপন নেই · বাংলা, English ও हिन्दी ভয়েস সার্চ
 
 [![Build](https://github.com/shamim0183/janala/actions/workflows/build.yml/badge.svg)](https://github.com/shamim0183/janala/actions)
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-22c55e.svg)](LICENSE)
+[![License: view only](https://img.shields.io/badge/license-view%20only-e50914.svg)](LICENSE)
 ![Platforms](https://img.shields.io/badge/Android%20%7C%20Android%20TV%20%7C%20Samsung%20%7C%20LG%20%7C%20Windows%20%7C%20Web-e50914)
 [![Stars](https://img.shields.io/github/stars/shamim0183/janala?style=social)](https://github.com/shamim0183/janala/stargazers)
 
@@ -111,7 +111,7 @@ npm run build -w apps/web && BDIX_DEV=1 npm run hub   # app + hub on http://loca
 
 ## 📜 License, name & logo
 
-* **Code:** [GNU AGPL-3.0](LICENSE). You may use, study and improve it. If you share a modified version, or run it as a service, you must publish your full source code under the same license and keep the credits.
+* **Code:** [view-only license](LICENSE) (from 7 December 2026). You may read the code here; copying, modifying, building, publishing or running your own version, and using the Janala name, logo or servers, need written permission. Versions published before that date stay under [AGPL-3.0](LICENSE-AGPL-OLD-VERSIONS).
 * **Name & logo:** "জানালা / Janala" and the window logo are **not** part of the license ([TRADEMARKS.md](TRADEMARKS.md)). Forks must use their own name and icon.
 * **Official downloads are only on [Releases](https://github.com/shamim0183/janala/releases).** An APK from anywhere else may be fake or contain malware.
 

@@ -257,7 +257,7 @@ export function SettingsPage() {
             <button type="button" onClick={showWhatsNew} className="font-semibold text-white underline decoration-white/30 underline-offset-4">
               Janala {APP_VERSION}
             </button>
-            {apk && <> · {lang === 'bn' ? 'অ্যাপ (APK)' : 'app (APK)'} {apk}</>} · free & open source (AGPL-3.0).
+            {apk && <> · {lang === 'bn' ? 'অ্যাপ (APK)' : 'app (APK)'} {apk}</>} · free · © Md Shamim Hossain.
           </p>
           <p className="mt-2">{t('disclaimer')}</p>
           <a href="https://github.com/shamim0183/janala" target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 font-semibold text-black">

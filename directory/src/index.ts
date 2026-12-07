@@ -22,7 +22,22 @@ interface Env {
   DEV_LOOPBACK?: string;
   /** the static catalog worker (service binding): free files, no database reads */
   CATALOG?: Fetcher;
+  /** keys built into the official apps (secret, comma separated); copies built from GitHub have none */
+  APP_KEYS?: string;
+  /** "count" (default): answer everyone but count unofficial apps · "enforce": refuse them */
+  KEY_MODE?: string;
 }
+
+/** is this request from an official Janala build? (X-Janala-Key matches one of APP_KEYS) */
+function official(req: Request, env: Env): boolean {
+  const keys = (env.APP_KEYS ?? '').split(',').map((k) => k.trim()).filter((k) => k.length >= 16);
+  if (!keys.length) return true; // not set up yet: nothing to check against
+  const k = req.headers.get('X-Janala-Key') ?? new URL(req.url).searchParams.get('k') ?? '';
+  return keys.some((x) => timingSafeEqual(k, x));
+}
+
+/** API paths only the official apps may use (the website, Stremio, pairing pages, posters and admin stay open) */
+const APP_ONLY = /^\/v1\/(whoami|servers|reach|report|meta|trending|export|pair|catalog|channels|hello)(\/|$)/;
 
 const KINDS = new Set(['h5ai', 'autoindex', 'emby', 'jellyfin', 'livetv', 'm3u', 'cms', 'flixhub', 'softin', 'portal']);
 const MAX_BODY = 32 * 1024;
@@ -30,7 +45,7 @@ const MAX_BODY = 32 * 1024;
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Janala-Key',
   'Access-Control-Max-Age': '86400',
 };
 const SEC = {
@@ -121,6 +136,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS devices ( dev TEXT PRIMARY KEY, plat TEXT NOT NULL, model TEXT NOT NULL DEFAULT '', first_day TEXT NOT NULL, last_day TEXT NOT NULL )`,
   // division / state per day (Cloudflare's IP region, e.g. "Dhaka Division") — city level at most, never an exact place
   `CREATE TABLE IF NOT EXISTS region_daily ( day TEXT NOT NULL, country TEXT NOT NULL, region TEXT NOT NULL, city TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, country, region, city) )`,
+  // devices running a copy (no official app key), once a day each
+  `CREATE TABLE IF NOT EXISTS unofficial_daily ( day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0 )`,
   `CREATE TABLE IF NOT EXISTS downloads ( day TEXT NOT NULL, file TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, file) )`,
   `CREATE TABLE IF NOT EXISTS servers ( id          TEXT PRIMARY KEY, url         TEXT NOT NULL UNIQUE, kind        TEXT NOT NULL, name        TEXT NOT NULL, roots       TEXT, status      TEXT NOT NULL DEFAULT 'pending', created_at  INTEGER NOT NULL, verified_at INTEGER, submitter   TEXT, reports     INTEGER NOT NULL DEFAULT 0 )`,
   `CREATE INDEX IF NOT EXISTS servers_status ON servers(status)`,
@@ -530,6 +547,10 @@ async function hello(req: Request, env: Env) {
   // first hello of the day from this device → count it in daily_active
   const first = await env.DB.prepare('INSERT OR IGNORE INTO active (day, dev) VALUES (?, ?)').bind(day, dev).run();
   const stmts: D1PreparedStatement[] = [];
+  const off = official(req, env);
+  // no key = a copy, or an official app from before the keys: still counted, and also tallied
+  // here so the owner sees how many there are before switching to "enforce"
+  if (first.meta.changes && !off) stmts.push(env.DB.prepare('INSERT INTO unofficial_daily (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1').bind(day));
   if (first.meta.changes) {
     stmts.push(env.DB.prepare('INSERT INTO daily_active (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1').bind(day));
     stmts.push(
@@ -614,7 +635,7 @@ async function admin(req: Request, env: Env, path: string) {
     if (!have?.n || (oldest?.d && (!first?.d || oldest.d < first.d)))
       await env.DB.prepare('INSERT OR REPLACE INTO daily_active (day, n) SELECT day, COUNT(*) FROM active GROUP BY day').run();
     const ago = (d: number) => new Date(Date.now() + 6 * 3600_000 - d * 86400_000).toISOString().slice(0, 10);
-    const [days, rev, usage, dl, geo, devs, regions] = await env.DB.batch([
+    const [days, rev, usage, dl, geo, devs, regions, unoff] = await env.DB.batch([
       env.DB.prepare('SELECT day, n AS devices FROM daily_active ORDER BY day'),
       env.DB.prepare('SELECT status, COUNT(*) AS n FROM reviews GROUP BY status'),
       env.DB.prepare('SELECT * FROM usage ORDER BY day'),
@@ -626,8 +647,9 @@ async function admin(req: Request, env: Env, path: string) {
         'SELECT plat, model, COUNT(*) AS n, SUM(last_day >= ?) AS d7, SUM(last_day >= ?) AS d30, MIN(first_day) AS first, MAX(last_day) AS last FROM devices GROUP BY plat, model ORDER BY n DESC LIMIT 500',
       ).bind(ago(6), ago(29)),
       env.DB.prepare('SELECT day, country, region, city, n FROM region_daily ORDER BY day'),
+      env.DB.prepare('SELECT day, n FROM unofficial_daily ORDER BY day'),
     ]);
-    return json({ at: Date.now(), days: days.results, reviews: rev.results, usage: usage.results, downloads: dl.results, geo: geo.results, devices: devs.results, regions: regions.results });
+    return json({ at: Date.now(), days: days.results, reviews: rev.results, usage: usage.results, downloads: dl.results, geo: geo.results, devices: devs.results, regions: regions.results, unofficial: unoff.results, keyMode: env.KEY_MODE === 'enforce' ? 'enforce' : 'count' });
   }
   return err(404, 'Not found');
 }
@@ -1201,6 +1223,10 @@ export default {
       await ensureSchema(env).catch(() => {});
       return await stremioOnline(req, env, url.pathname.slice(8)).catch(() => json({}, 200));
     }
+    // copies of Janala built from the source code get no answers from this server (when enforced):
+    // they can run their own directory — see the README
+    if (APP_ONLY.test(p) && env.KEY_MODE === 'enforce' && !official(req, env))
+      return json({ error: 'This server answers official Janala apps only. Run your own Janala directory: https://github.com/shamim0183/janala' }, 403);
     try {
       await ensureSchema(env);
       if (p === '/' ) return json({ name: 'Janala directory', docs: 'https://github.com/shamim0183/janala' });

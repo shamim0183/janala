@@ -28,7 +28,7 @@ async function fetchExport(url) {
   let lastErr;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const r = await fetch(url);
+      const r = await fetch(url, { headers: { 'X-Janala-Key': process.env.JANALA_APP_KEY ?? '' } });
       if (r.ok) return await r.json();
       lastErr = new Error(`export failed: HTTP ${r.status} ${(await r.text()).slice(0, 300)}`);
     } catch (e) {

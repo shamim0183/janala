@@ -35,3 +35,6 @@ jobs:
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::warning::Add the CLOUDFLARE_API_TOKEN secret to deploy"; exit 0; fi
           npm install --no-audit --no-fund
           npx wrangler deploy
+          # the official apps' key (same one-way hash as in the app builds) → the worker's APP_KEYS secret
+          K=$(printf 'janala-app-key:%s' "$CLOUDFLARE_API_TOKEN" | sha256sum | cut -c1-40)
+          printf '%s' "$K" | npx wrangler secret put APP_KEYS
