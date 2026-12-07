@@ -141,6 +141,9 @@ class Engine {
       } else {
         // same network as last time: only servers added since then are checked
         await _check(servers.value.where((x) => x.reachable == null && x.enabled).toList());
+        // websites on the open internet answer everywhere and can fool that quick test: confirm the
+        // ISP (one tiny request, no database) and switch to the right list if it changed
+        await _confirmIsp();
       }
       // the ~1000 known BDIX servers built into the app: on a first install (and on any network
       // where nothing answers yet) the phone tries them all once and keeps what works
@@ -320,10 +323,21 @@ class Engine {
 
   /// do the two fastest working servers still answer? (no Cloudflare request)
   static Future<bool> _sameNetwork() async {
-    final known = servers.value.where((x) => x.enabled && x.reachable == true).toList()..sort((a, b) => (a.latencyMs ?? 1 << 30).compareTo(b.latencyMs ?? 1 << 30));
+    // live-TV lists on the open internet answer on every network: they can't tell networks apart
+    final known = servers.value.where((x) => x.enabled && x.reachable == true && !x.isLive).toList()..sort((a, b) => (a.latencyMs ?? 1 << 30).compareTo(b.latencyMs ?? 1 << 30));
     if (known.isEmpty) return false;
     final ok = await Future.wait(known.take(2).map((x) => probe(_ctx, _probeUrl(x), timeout: const Duration(seconds: 4)).then((r) => r.ok)));
     return ok.any((x) => x);
+  }
+
+  static Future<void> _confirmIsp() async {
+    if (_asn == 0) return;
+    try {
+      final r = await http.get(dirUri('/v1/whoami')).timeout(const Duration(seconds: 6));
+      if (r.statusCode != 200) return;
+      final asn = ((jsonDecode(r.body) as Map)['asn'] as num?)?.toInt() ?? 0;
+      if (asn != 0 && asn != _asn) await _networkChanged();
+    } catch (_) {}
   }
 
   /// A different network: ask once which ISP this is. Known → its saved list (no checks).
