@@ -7,7 +7,7 @@ import { WhatsNew } from './components/WhatsNew';
 import { PostPopup } from './components/PostPopup';
 import { Button, PageLoader, Zone } from './components/ui';
 import { init } from './lib/engine';
-import { initUpdater } from './lib/updater';
+import { applyUpdateNow, initUpdater } from './lib/updater';
 import { t, useLang } from './lib/i18n';
 import { openUrl } from './lib/native';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
@@ -181,7 +181,7 @@ function UpdateBar() {
     setPerm(r.needsPermission); // first time: Android asks to allow installs from Janala, then tap again
   }
   async function update() {
-    if (!nat) return location.reload();
+    if (!nat) return applyUpdateNow();
     try {
       const p = await apk();
       if (!p || nat.kind !== 'android') throw new Error('no in-app update');

@@ -42,6 +42,23 @@ export async function nativeLevel(): Promise<number> {
   }
 }
 
+/** a downloaded Android bundle waiting for the next start (the bar can switch to it at once) */
+let readyBundle: string | null = null;
+
+/** "Show now": switch to the downloaded version immediately (Android), or reload (PC) */
+export async function applyUpdateNow() {
+  if (isAndroid() && readyBundle) {
+    try {
+      const { CapacitorUpdater } = await import('@capgo/capacitor-updater');
+      await CapacitorUpdater.set({ id: readyBundle }); // reloads the app on the new version
+      return;
+    } catch {
+      /* fall through */
+    }
+  }
+  location.reload();
+}
+
 async function androidUpdate(v: VersionInfo) {
   const { CapacitorUpdater } = await import('@capgo/capacitor-updater');
   const cur = await CapacitorUpdater.current();
@@ -51,7 +68,9 @@ async function androidUpdate(v: VersionInfo) {
   const running = cur.bundle.version === 'builtin' ? APP_VERSION : cur.bundle.version;
   if (vnum(v.version) <= vnum(running)) return;
   const b = await CapacitorUpdater.download({ url: `${UPDATE_BASE}/app/bundle.zip?v=${v.version}`, version: v.version });
-  await CapacitorUpdater.next({ id: b.id }); // used the next time Janala starts
+  await CapacitorUpdater.next({ id: b.id }); // used the next time Janala starts…
+  readyBundle = b.id;
+  useStore.setState({ uiUpdateReady: true }); // …or right now from the "updated — show now" bar
 }
 
 async function hubUpdate(v: VersionInfo) {
