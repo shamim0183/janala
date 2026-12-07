@@ -45,7 +45,24 @@ async function callOnce<T>(b: string, path: string, init: RequestInit | undefine
 
 const post = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
+export interface Post {
+  id: number;
+  title: string;
+  body: string;
+  img: number | boolean;
+  button?: string | null;
+  link?: string | null;
+  copy?: string | null;
+  audience: string;
+  starts: number;
+  ends: number;
+}
+
 export const directory = {
+  /** the owner's announcements (admin page → popup) */
+  posts: async () => (await call<{ posts: Post[] }>('/v1/posts'))?.posts ?? [],
+  postEvent: (id: number, ev: 'seen' | 'click') => void call('/v1/posts/ev', post({ id, ev })),
+  postImage: (id: number) => `${base()}/v1/posts/img/${id}`,
   whoami: () => call<{ asn: number; isp: string; city?: string }>('/v1/whoami'),
   /** the community server list: the free static copy first, the worker only if that fails */
   async servers(): Promise<DirServer[]> {

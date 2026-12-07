@@ -40,6 +40,16 @@
   .warn{color:#facc15}
   @media(max-width:640px){.grid{grid-template-columns:1fr}}
 .devt th,.devt td{padding:7px 8px;border-bottom:1px solid #ffffff14;font-size:14px}.devt th{color:#9aa;font-weight:500;position:sticky;top:0;background:#16161c}.devt td.c,.devt th:not(:first-child):not(:nth-child(2)){text-align:center}
+  .pgrid{display:grid;grid-template-columns:1.2fr 1fr;gap:18px}@media(max-width:820px){.pgrid{grid-template-columns:1fr}}
+  .pl{display:block;font-size:13px;color:#ffffff99;margin-top:10px}label.pl input:not([type=checkbox]),.pl textarea{display:block;width:100%;margin:4px 0 0}
+  textarea{font:inherit;color:#fff;background:#0b0b10;border:1.5px solid #ffffff26;border-radius:12px;padding:10px 12px;width:100%;resize:vertical}
+  #pAud label{font-size:14px;color:#fff}#pAud input{width:auto;margin-right:5px}
+  .pv{max-width:340px;border-radius:22px;overflow:hidden;background:#141418;border:1px solid #ffffff1a;margin-top:6px}
+  .pv .bar{height:5px;background:linear-gradient(90deg,#e50914,#f59e0b,#22c55e)}.pv img{display:block;width:100%;max-height:200px;object-fit:cover}
+  .pv .in{padding:16px}.pv .ey{font-size:11px;font-weight:800;letter-spacing:.18em;color:#fbbf24}.pv h3{font-size:20px;margin:6px 0 4px}
+  .pv p{white-space:pre-line;color:#ffffffcc;font-size:14.5px;line-height:1.55}.pv .cp{margin-top:10px;border:1px solid #ffffff1a;border-radius:12px;padding:9px 12px;font-weight:800;font-size:17px}
+  .pv .bt{margin-top:14px;background:#e50914;border-radius:12px;padding:11px;text-align:center;font-weight:800}
+  .post{display:flex;gap:12px;align-items:flex-start}.post img{width:74px;height:74px;object-fit:cover;border-radius:10px;flex:none}.post .t{font-weight:700}
 </style>
 </head>
 <body><div class="wrap">
@@ -98,6 +108,27 @@
         <thead><tr><th style="text-align:left">মডেল</th><th style="text-align:left">ধরন</th><th>মোট</th><th>৭ দিনে</th><th>৩০ দিনে</th><th>শেষ দেখা</th></tr></thead>
         <tbody id="devs"></tbody></table></div>
     </div>
+
+    <h2>📣 Announcements <span class="muted" style="font-size:14px;font-weight:400">— a popup in every Janala app (phones, TVs, PC, Janala Next)</span></h2>
+    <div class="card" id="postForm">
+      <div class="pgrid">
+        <div>
+          <label class="pl">Title<input id="pTitle" maxlength="120" placeholder="e.g. Eid Mubarak! / ঈদ মোবারক!"></label>
+          <label class="pl">Text<textarea id="pBody" maxlength="2000" rows="5" placeholder="What you want everyone to read (Bangla or English)"></textarea></label>
+          <label class="pl">Picture (optional)<input id="pImg" type="file" accept="image/*"></label>
+          <label class="pl">Number / text people can copy (optional)<input id="pCopy" maxlength="60" placeholder="e.g. bKash 01XXXXXXXXX"></label>
+          <div class="row"><label class="pl" style="flex:1">Button text (optional)<input id="pBtn" maxlength="40" placeholder="e.g. Join Telegram"></label>
+          <label class="pl" style="flex:2">Button link (optional)<input id="pLink" maxlength="500" placeholder="https://…"></label></div>
+          <div class="pl">Show on</div>
+          <div class="row" id="pAud"><label><input type="checkbox" value="all" checked> Everyone</label><label><input type="checkbox" value="phone"> Phones</label><label><input type="checkbox" value="tv"> TVs</label><label><input type="checkbox" value="pc"> PC / browser</label><label><input type="checkbox" value="next"> Janala Next</label></div>
+          <div class="row" style="margin-top:8px"><label class="pl" style="flex:1">From<input id="pFrom" type="datetime-local"></label><label class="pl" style="flex:1">Until<input id="pTo" type="datetime-local"></label></div>
+          <div class="row" style="margin-top:14px"><button class="g" id="pSend">Send to everyone</button><span class="muted" id="pMsg"></span></div>
+          <p class="muted" style="margin-top:8px">Each device sees a post once. TVs show the link as a QR code. Apps pick new posts up when they open (and every 6 hours while open).</p>
+        </div>
+        <div><div class="pl">Preview (phone)</div><div id="pPrev"></div></div>
+      </div>
+    </div>
+    <div id="postList"></div>
 
     <h2>রিভিউ</h2>
     <div class="row tabs"><button class="on" data-s="pending">অপেক্ষায়</button><button data-s="approved">দেখানো হচ্ছে</button><button data-s="rejected">বাতিল</button><button id="logout" style="margin-left:auto">লগআউট</button></div>
@@ -190,6 +221,36 @@ document.querySelectorAll('.seg button').forEach(function(b){b.addEventListener(
 function show(s,old){S=s;document.getElementById('login').style.display='none';document.getElementById('main').style.display='block';
   document.getElementById('note').innerHTML=old?'<span class="warn">⚠ সার্ভার এখন উত্তর দিচ্ছে না (দিনের ফ্রি লিমিট শেষ হতে পারে)। দেখাচ্ছে সর্বশেষ সেভ করা হিসাব: '+esc(new Date(s.at).toLocaleString('bn-BD'))+'</span>':'হালনাগাদ: '+esc(new Date(s.at).toLocaleString('bn-BD'));
   setRange(range);renderDevices();}
+
+// ── Announcements ──
+var postImg=null;
+function esc2(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function pv(){var g=function(i){return document.getElementById(i).value.trim();};
+  document.getElementById('pPrev').innerHTML='<div class="pv"><div class="bar"></div>'+(postImg?'<img src="'+postImg+'">':'')+'<div class="in"><div class="ey">📣 FROM JANALA</div>'+(g('pTitle')?'<h3>'+esc2(g('pTitle'))+'</h3>':'')+(g('pBody')?'<p>'+esc2(g('pBody'))+'</p>':'')+(g('pCopy')?'<div class="cp">'+esc2(g('pCopy'))+'</div>':'')+'<div class="bt">'+esc2(g('pLink')?(g('pBtn')||'Open'):'OK')+'</div></div></div>';}
+['pTitle','pBody','pCopy','pBtn','pLink'].forEach(function(i){document.getElementById(i).addEventListener('input',pv);});
+// pictures are shrunk here (max 900 px wide, JPEG) so they open fast everywhere
+document.getElementById('pImg').addEventListener('change',function(e){var f=e.target.files[0];if(!f){postImg=null;pv();return;}
+  var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var w=Math.min(900,im.width),h=Math.round(im.height*w/im.width),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);
+    var q=0.82,d=c.toDataURL('image/jpeg',q);while(d.length>260000&&q>0.4){q-=0.1;d=c.toDataURL('image/jpeg',q);}postImg=d;pv();};im.src=r.result;};r.readAsDataURL(f);});
+document.getElementById('pAud').addEventListener('change',function(e){var boxes=[].slice.call(document.querySelectorAll('#pAud input'));if(e.target.value==='all'&&e.target.checked)boxes.forEach(function(b){if(b.value!=='all')b.checked=false;});else if(e.target.checked)boxes[0].checked=false;if(!boxes.some(function(b){return b.checked;}))boxes[0].checked=true;});
+(function(){var pad=function(n){return String(n).padStart(2,'0');},loc=function(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());};
+  document.getElementById('pFrom').value=loc(new Date());document.getElementById('pTo').value=loc(new Date(Date.now()+7*86400000));pv();})();
+document.getElementById('pSend').addEventListener('click',function(){var g=function(i){return document.getElementById(i).value.trim();},m=document.getElementById('pMsg');
+  if(!g('pTitle')&&!g('pBody')){m.textContent='Write a title or text';return;}
+  if(g('pLink')&&!/^(https?:\/\/|tel:)/i.test(g('pLink'))){m.textContent='The link must start with https://';return;}
+  var aud=[].slice.call(document.querySelectorAll('#pAud input:checked')).map(function(b){return b.value;}).join(',');
+  if(!confirm('Send this popup to '+(aud==='all'?'everyone':aud)+'?'))return;
+  m.textContent='Sending…';
+  api('/posts',{method:'POST',body:JSON.stringify({title:g('pTitle'),body:g('pBody'),image:postImg,copy:g('pCopy'),button:g('pBtn'),link:g('pLink'),audience:aud,starts:new Date(g('pFrom')).getTime(),ends:new Date(g('pTo')).getTime()})})
+    .then(function(r){if(!r.ok)throw new Error(r.error||'failed');m.textContent='✓ Sent — apps show it when they open';['pTitle','pBody','pCopy','pBtn','pLink'].forEach(function(i){document.getElementById(i).value='';});document.getElementById('pImg').value='';postImg=null;pv();loadPosts();})
+    .catch(function(e){m.textContent='✗ '+e.message;});});
+function loadPosts(){api('/posts').then(function(r){var st={};(r.stats||[]).forEach(function(x){st[x.id]=x;});var now=Date.now();
+  document.getElementById('postList').innerHTML=(r.posts||[]).length?(r.posts||[]).map(function(p){var s2=st[p.id]||{seen:0,clicked:0},live=p.active&&p.ends>now&&p.starts<=now;
+    return '<div class="card post">'+(p.img?'<img src="'+API.replace('/v1/admin','')+'/v1/posts/img/'+p.id+'">':'')+'<div style="flex:1;min-width:0"><div class="t">'+esc2(p.title||p.body.slice(0,60))+'</div><div class="muted">'+(live?'🟢 live':p.active&&p.starts>now?'🕒 scheduled':'⚪ stopped')+' · '+esc2(p.audience)+' · until '+new Date(p.ends).toLocaleString('en-GB')+'</div><div style="margin-top:6px">👁 '+(s2.seen||0)+' saw · 👆 '+(s2.clicked||0)+' tapped</div></div>'+
+      '<div class="row">'+(p.active?'<button data-stop="'+p.id+'">Stop</button>':'<button data-start="'+p.id+'">Resume</button>')+'<button class="r" data-del="'+p.id+'">Delete</button></div></div>';}).join(''):'<p class="muted">No posts yet.</p>';}).catch(function(){});}
+document.getElementById('postList').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var id=b.dataset.stop||b.dataset.start||b.dataset.del;if(!id)return;
+  if(b.dataset.del){if(!confirm('Delete this post?'))return;api('/posts/'+id,{method:'DELETE'}).then(loadPosts);}
+  else api('/posts/'+id,{method:'POST',body:JSON.stringify({active:!!b.dataset.start})}).then(loadPosts);});
 function start(){
   // the last good numbers show at once (and stay if the server can't answer), fresh ones replace them
   var cached=null; try{cached=JSON.parse(localStorage.getItem(CACHE)||'null');}catch(e){}
@@ -197,10 +258,10 @@ function start(){
   api('/stats').then(function(s){
     if(!s||!s.days)throw new Error('bad');
     try{localStorage.setItem(CACHE,JSON.stringify(s));}catch(e){}
-    show(s,false); load();
+    show(s,false); load(); loadPosts();
   }).catch(function(e){
     if(e.message==='401'){document.getElementById('login').style.display='block';document.getElementById('main').style.display='none';document.getElementById('lerr').textContent='টোকেন মেলেনি।';return;}
-    if(cached){load();return;}
+    if(cached){load();loadPosts();return;}
     document.getElementById('lerr').textContent='সংযোগ হলো না, আর এই ব্রাউজারে আগের কোনো হিসাব সেভ নেই। একটু পরে আবার চেষ্টা করুন।';
   });
 }

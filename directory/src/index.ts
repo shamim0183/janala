@@ -37,14 +37,14 @@ function official(req: Request, env: Env): boolean {
 }
 
 /** API paths only the official apps may use (the website, Stremio, pairing pages, posters and admin stay open) */
-const APP_ONLY = /^\/v1\/(whoami|servers|reach|report|meta|trending|export|pair|catalog|channels|hello)(\/|$)/;
+const APP_ONLY = /^\/v1\/(whoami|servers|reach|report|meta|trending|export|pair|catalog|channels|hello|posts(?!\/img))(\/|$)/;
 
 const KINDS = new Set(['h5ai', 'autoindex', 'emby', 'jellyfin', 'livetv', 'm3u', 'cms', 'flixhub', 'softin', 'portal']);
 const MAX_BODY = 32 * 1024;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Janala-Key',
   'Access-Control-Max-Age': '86400',
 };
@@ -138,6 +138,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS region_daily ( day TEXT NOT NULL, country TEXT NOT NULL, region TEXT NOT NULL, city TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, country, region, city) )`,
   // devices running a copy (no official app key), once a day each
   `CREATE TABLE IF NOT EXISTS unofficial_daily ( day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0 )`,
+  // announcements: written in the admin page, shown once per device as a popup in every app
+  `CREATE TABLE IF NOT EXISTS posts ( id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, image TEXT, button TEXT, link TEXT, copy TEXT, audience TEXT NOT NULL DEFAULT 'all', starts INTEGER NOT NULL, ends INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL )`,
+  `CREATE TABLE IF NOT EXISTS post_stats ( id INTEGER NOT NULL, day TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0, clicked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (id, day) )`,
   `CREATE TABLE IF NOT EXISTS downloads ( day TEXT NOT NULL, file TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, file) )`,
   `CREATE TABLE IF NOT EXISTS servers ( id          TEXT PRIMARY KEY, url         TEXT NOT NULL UNIQUE, kind        TEXT NOT NULL, name        TEXT NOT NULL, roots       TEXT, status      TEXT NOT NULL DEFAULT 'pending', created_at  INTEGER NOT NULL, verified_at INTEGER, submitter   TEXT, reports     INTEGER NOT NULL DEFAULT 0 )`,
   `CREATE INDEX IF NOT EXISTS servers_status ON servers(status)`,
@@ -597,9 +600,95 @@ async function countDownload(req: Request, env: Env) {
   return json({ ok: true });
 }
 
+
+// ── Announcements ─────────────────────────────────────────────────────────────
+type PostRow = { id: number; title: string; body: string; image: string | null; button: string | null; link: string | null; copy: string | null; audience: string; starts: number; ends: number };
+let postsMem: { at: number; rows: unknown[] } | null = null;
+/** GET /v1/posts — the active announcements (no images inline). Edge-cached 5 min + 5 min in memory,
+ *  so thousands of app starts cost a handful of database reads. */
+async function listPosts(req: Request, env: Env) {
+  const now = Date.now();
+  if (!postsMem || now - postsMem.at > 300_000) {
+    const r = await env.DB.prepare('SELECT id, title, body, image IS NOT NULL AS img, button, link, copy, audience, starts, ends FROM posts WHERE active = 1 AND ends > ? ORDER BY id DESC LIMIT 5').bind(now).all();
+    postsMem = { at: now, rows: r.results };
+  }
+  return json({ posts: postsMem.rows }, 200, { 'Cache-Control': 'public, max-age=300' });
+}
+async function postImage(env: Env, id: number) {
+  const r = await env.DB.prepare('SELECT image FROM posts WHERE id = ?').bind(id).first<{ image: string | null }>();
+  const m = r?.image?.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+  if (!m) return err(404, 'No picture');
+  const bin = Uri8(m[2]);
+  return new Response(bin, { headers: { 'Content-Type': m[1], 'Cache-Control': 'public, max-age=604800, immutable', ...CORS } });
+}
+function Uri8(b64: string) {
+  const s = atob(b64);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+/** POST /v1/posts/ev {id, ev: 'seen' | 'click'} — counted per day (one write each) */
+async function postEvent(req: Request, env: Env) {
+  const b = await readJson<{ id?: number; ev?: string }>(req);
+  const id = Number(b.id);
+  if (!Number.isInteger(id) || id <= 0 || (b.ev !== 'seen' && b.ev !== 'click')) return err(400, 'bad event');
+  if (limitedMem('pev:' + clientIp(req), 60, 3600)) return err(429, 'Slow down');
+  const day = new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10);
+  const col = b.ev === 'seen' ? 'seen' : 'clicked';
+  await env.DB.prepare(`INSERT INTO post_stats (id, day, ${col}) VALUES (?, ?, 1) ON CONFLICT(id, day) DO UPDATE SET ${col} = ${col} + 1`).bind(id, day).run();
+  return json({ ok: true });
+}
+/** admin: list / create / stop / delete */
+async function adminPosts(req: Request, env: Env, path: string) {
+  if (req.method === 'GET') {
+    const [posts, stats] = await env.DB.batch([
+      env.DB.prepare('SELECT id, title, body, image IS NOT NULL AS img, button, link, copy, audience, starts, ends, active, created FROM posts ORDER BY id DESC LIMIT 100'),
+      env.DB.prepare('SELECT id, SUM(seen) AS seen, SUM(clicked) AS clicked FROM post_stats GROUP BY id'),
+    ]);
+    return json({ posts: posts.results, stats: stats.results });
+  }
+  const m = path.match(/^\/v1\/admin\/posts\/(\d+)$/);
+  if (m && req.method === 'DELETE') {
+    await env.DB.batch([env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(Number(m[1])), env.DB.prepare('DELETE FROM post_stats WHERE id = ?').bind(Number(m[1]))]);
+    postsMem = null;
+    return json({ ok: true });
+  }
+  if (m && req.method === 'POST') {
+    const b = await readJsonBig<{ active?: boolean }>(req);
+    await env.DB.prepare('UPDATE posts SET active = ? WHERE id = ?').bind(b.active ? 1 : 0, Number(m[1])).run();
+    postsMem = null;
+    return json({ ok: true });
+  }
+  if (path === '/v1/admin/posts' && req.method === 'POST') {
+    const b = await readJsonBig<Partial<PostRow>>(req);
+    const str = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
+    const title = str(b.title, 120), body = str(b.body, 2000);
+    if (!title && !body) return err(400, 'Write a title or text');
+    const image = b.image && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(b.image) && b.image.length < 400_000 ? b.image : null;
+    const link = str(b.link, 500);
+    if (link && !/^(https?:\/\/|tel:)/i.test(link)) return err(400, 'The link must start with https:// or tel:');
+    const aud = str(b.audience, 60).split(',').filter((x) => ['all', 'phone', 'tv', 'next', 'pc'].includes(x)).join(',') || 'all';
+    const now = Date.now();
+    const starts = Number(b.starts) > 0 ? Number(b.starts) : now;
+    const ends = Number(b.ends) > starts ? Number(b.ends) : starts + 7 * 86400_000;
+    const r = await env.DB.prepare('INSERT INTO posts (title, body, image, button, link, copy, audience, starts, ends, active, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?) RETURNING id')
+      .bind(title, body, image, str(b.button, 40) || null, link || null, str(b.copy, 60) || null, aud, starts, ends, now)
+      .first<{ id: number }>();
+    postsMem = null;
+    return json({ ok: true, id: r?.id });
+  }
+  return err(404, 'Not found');
+}
+async function readJsonBig<T>(req: Request): Promise<T> {
+  const text = await req.text();
+  if (text.length > 600_000) throw new Error('Too large (picture too big?)');
+  return JSON.parse(text || '{}') as T;
+}
+
 async function admin(req: Request, env: Env, path: string) {
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 24 || !timingSafeEqual(token, env.ADMIN_TOKEN)) return err(401, 'Unauthorized');
+  if (path === '/v1/admin/posts' || path.startsWith('/v1/admin/posts/')) return await adminPosts(req, env, path);
   if (req.method === 'GET' && path === '/v1/admin/servers') {
     const status = new URL(req.url).searchParams.get('status') ?? 'pending';
     const rows = await env.DB.prepare('SELECT * FROM servers WHERE status = ? ORDER BY reports DESC, created_at DESC LIMIT 500').bind(status).all();
@@ -1253,6 +1342,10 @@ export default {
       if (p === '/v1/reviews' && req.method === 'GET') return await listReviews(env);
       if (p === '/v1/reviews' && req.method === 'POST') return await addReview(req, env);
       if (p === '/v1/hello' && req.method === 'POST') return await hello(req, env);
+      if (p === '/v1/posts' && req.method === 'GET') return await listPosts(req, env);
+      if (p === '/v1/posts/ev' && req.method === 'POST') return await postEvent(req, env);
+      const pi = p.match(/^\/v1\/posts\/img\/(\d+)$/);
+      if (pi && req.method === 'GET') return await postImage(env, Number(pi[1]));
       if (p.startsWith('/v1/admin/')) return await admin(req, env, p);
       return err(404, 'Not found');
     } catch (e) {
