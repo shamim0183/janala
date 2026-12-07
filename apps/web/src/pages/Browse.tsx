@@ -56,6 +56,8 @@ export function Browse() {
     const top = ys.slice(0, 20).map(String);
     return ys.length > 20 ? [...top, 'older'] : top;
   }, [catalog, type]);
+  // "IMDb Top 250" only when a server of this ISP has such a folder (DhakaFlix…); the rest always
+  const hasImdbTop = useMemo(() => catalog.some((x) => x.type === type && x.categories.includes('IMDb Top')), [catalog, type]);
   const oldestShown = years.length > 1 && years[years.length - 1] === 'older' ? Number(years[years.length - 2]) : 0;
 
   const list = useMemo(() => {
@@ -98,7 +100,7 @@ export function Browse() {
       <p className="mt-1 text-sm text-white/50">{list.length.toLocaleString()} titles · newest first</p>
       {type && (
         <Zone className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:px-0">
-          {CATS.map(([k, en, bn]) => (
+          {CATS.filter(([k]) => k !== 'IMDb Top' || hasImdbTop || cat === k).map(([k, en, bn]) => (
             <Chip key={k} active={cat === k} onPress={() => (setCat(k), setLimit(PAGE))}>
               {lang === 'bn' ? bn : en}
             </Chip>
