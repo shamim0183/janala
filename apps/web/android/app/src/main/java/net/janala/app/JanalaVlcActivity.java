@@ -277,17 +277,30 @@ public class JanalaVlcActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14), dp(12), dp(14), dp(28));
+        row.setPadding(dp(24), dp(14), dp(20), dp(34));
         row.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xCC000000, 0x00000000 }));
         ImageView back = iconButton(R.drawable.ic_p_back, 26);
         back.setContentDescription(L("ফিরে যান", "Back"));
         back.setOnClickListener(v -> finishWith("back"));
         row.addView(back);
-        TextView name = text(title == null ? "" : title, 17);
+        TextView name = text(title == null ? "" : title, 20);
+        name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         name.setSingleLine(true);
-        name.setPadding(dp(10), 0, 0, 0);
+        name.setPadding(dp(12), 0, dp(12), 0);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        // right side: plain white icons, no boxes — quality shows its label ("1080p") next to the HD icon
+        if (qualities.length > 0) {
+            String q = qualities[Math.max(0, Math.min(qualityCur, qualities.length - 1))];
+            int cut = q.indexOf(" · ");
+            row.addView(topAction(R.drawable.ic_p_quality, cut > 0 ? q.substring(0, cut) : q, L("কোয়ালিটি", "Quality"), v -> chooseQuality()));
+        }
+        speedBtn = topAction(R.drawable.ic_p_speed, "1×", L("স্পিড", "Speed"), v -> chooseSpeed());
+        row.addView(speedBtn);
+        row.addView(topIcon(R.drawable.ic_p_audio, L("অডিও", "Audio"), v -> chooseAudio()));
+        row.addView(topIcon(R.drawable.ic_p_subtitles, L("সাবটাইটেল", "Subtitles"), v -> chooseSubs()));
+        row.addView(topIcon(R.drawable.ic_p_lock, L("লক", "Lock"), v -> setLocked(true)));
+        row.addView(topIcon(R.drawable.ic_p_fit, L("স্ক্রিন", "Fit"), v -> cycleScale()));
         return row;
     }
 
@@ -295,7 +308,7 @@ public class JanalaVlcActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER);
         View rew = skipButton(false);
-        playBtn = iconCircle(R.drawable.ic_p_play, 76, 0x40000000);
+        playBtn = iconCircle(R.drawable.ic_p_play, 84, 0x59000000);
         playBtn.setContentDescription(L("চালু / থামান", "Play / Pause"));
         playBtn.setOnClickListener(v -> togglePlay());
         View fwd = skipButton(true);
@@ -311,18 +324,18 @@ public class JanalaVlcActivity extends Activity {
         ImageView ic = new ImageView(this);
         ic.setImageResource(R.drawable.ic_p_replay);
         if (forward) ic.setScaleX(-1f);
-        f.addView(ic, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
+        f.addView(ic, new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER));
         TextView n = text("10", 11);
         n.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         np.topMargin = dp(3);
         f.addView(n, np);
         f.setFocusable(true);
-        f.setBackground(focusBg(true));
+        f.setBackground(circleBg(0x59000000));
         f.setContentDescription(forward ? L("১০ সেকেন্ড সামনে", "Forward 10 seconds") : L("১০ সেকেন্ড পিছনে", "Back 10 seconds"));
         f.setOnClickListener(v -> skip(forward ? 10 : -10));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(64), dp(64));
-        lp.setMargins(dp(26), 0, dp(26), 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(68), dp(68));
+        lp.setMargins(dp(30), 0, dp(30), 0);
         f.setLayoutParams(lp);
         return f;
     }
@@ -330,13 +343,32 @@ public class JanalaVlcActivity extends Activity {
     private View buildBottom() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(40, 70, 40, 34);
+        col.setPadding(dp(24), dp(40), dp(24), dp(16));
         col.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xCC000000, 0x00000000 }));
+        if (hasNext) {
+            TextView next = action(R.drawable.ic_p_next, L("পরের পর্ব", "Next episode"), v -> finishWith("next"));
+            next.setBackground(pillBg());
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            nlp.gravity = Gravity.END;
+            nlp.bottomMargin = dp(6);
+            col.addView(next, nlp);
+        }
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        timeNow = text("0:00", 16);
+        timeLen = text("", 16);
+        timeLen.setAlpha(0.75f);
         bar = new SeekBar(this);
         bar.setMax(1000);
-        bar.setPadding(24, 26, 24, 26);
-        bar.getProgressDrawable().setColorFilter(0xFFE50914, android.graphics.PorterDuff.Mode.SRC_IN);
-        bar.getThumb().setColorFilter(0xFFE50914, android.graphics.PorterDuff.Mode.SRC_IN);
+        bar.setPadding(dp(18), dp(14), dp(18), dp(14));
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFE50914));
+        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x66FFFFFF));
+        bar.setSecondaryProgressTintList(android.content.res.ColorStateList.valueOf(0x66FFFFFF));
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setColor(0xFFE50914);
+        thumb.setSize(dp(20), dp(20));
+        bar.setThumb(thumb);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
                 if (user && lengthMs > 0) timeNow.setText(fmt(lengthMs * p / 1000));
@@ -348,30 +380,10 @@ public class JanalaVlcActivity extends Activity {
                 bump();
             }
         });
-        col.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        LinearLayout times = new LinearLayout(this);
-        times.setPadding(24, 0, 24, 0);
-        timeNow = text("0:00", 15);
-        timeLen = text("", 15);
-        timeLen.setAlpha(0.7f);
-        times.addView(timeNow);
-        View gap = new View(this);
-        times.addView(gap, new LinearLayout.LayoutParams(0, 1, 1f));
-        times.addView(timeLen);
-        col.addView(times);
-
-        LinearLayout actions = new LinearLayout(this);
-        actions.setGravity(Gravity.CENTER);
-        actions.setPadding(0, dp(6), 0, 0);
-        speedBtn = action(R.drawable.ic_p_speed, L("স্পিড", "Speed") + " (1×)", v -> chooseSpeed());
-        actions.addView(speedBtn);
-        if (qualities.length > 0) actions.addView(action(R.drawable.ic_p_quality, L("কোয়ালিটি", "Quality"), v -> chooseQuality()));
-        actions.addView(action(R.drawable.ic_p_lock, L("লক", "Lock"), v -> setLocked(true)));
-        actions.addView(action(R.drawable.ic_p_audio, L("অডিও", "Audio"), v -> chooseAudio()));
-        actions.addView(action(R.drawable.ic_p_subtitles, L("সাবটাইটেল", "Subtitles"), v -> chooseSubs()));
-        actions.addView(action(R.drawable.ic_p_fit, L("স্ক্রিন", "Fit"), v -> cycleScale()));
-        if (hasNext) actions.addView(action(R.drawable.ic_p_next, L("পরের পর্ব", "Next Ep."), v -> finishWith("next")));
-        col.addView(actions);
+        row.addView(timeNow);
+        row.addView(bar, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(timeLen);
+        col.addView(row);
         return col;
     }
 
@@ -535,7 +547,7 @@ public class JanalaVlcActivity extends Activity {
         float cur = mp == null ? 1f : mp.getRate();
         String[] labels = new String[speeds.length];
         for (int i = 0; i < speeds.length; i++) labels[i] = (Math.abs(speeds[i] - cur) < 0.01 ? "✓  " : "     ") + fmtSpeed(speeds[i]);
-        dialog(L("স্পিড", "Speed"), labels, w -> { mp.setRate(speeds[w]); speedBtn.setText(L("স্পিড", "Speed") + " (" + fmtSpeed(speeds[w]) + ")"); });
+        dialog(L("স্পিড", "Speed"), labels, w -> { mp.setRate(speeds[w]); speedBtn.setText(fmtSpeed(speeds[w])); });
     }
 
     /** another version of the same video: the app reopens it from the same moment */
@@ -715,7 +727,61 @@ public class JanalaVlcActivity extends Activity {
         return v;
     }
 
-    /** Netflix-style bottom action: small icon + label */
+    private GradientDrawable circleBgShape(int color, boolean ring) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        if (ring) g.setStroke(dp(2), Color.WHITE);
+        return g;
+    }
+
+    /** a dark see-through circle (white ring when a TV remote focuses it) */
+    private android.graphics.drawable.StateListDrawable circleBg(int color) {
+        android.graphics.drawable.StateListDrawable sl = new android.graphics.drawable.StateListDrawable();
+        sl.addState(new int[] { android.R.attr.state_focused }, circleBgShape(color, true));
+        sl.addState(new int[] {}, circleBgShape(color, false));
+        return sl;
+    }
+
+    private android.graphics.drawable.StateListDrawable pillBg() {
+        android.graphics.drawable.StateListDrawable sl = new android.graphics.drawable.StateListDrawable();
+        GradientDrawable on = round(0x55FFFFFF, dp(22)); on.setStroke(dp(2), Color.WHITE);
+        sl.addState(new int[] { android.R.attr.state_focused }, on);
+        sl.addState(new int[] {}, round(0x33FFFFFF, dp(22)));
+        return sl;
+    }
+
+    /** top-right icon button (no label) */
+    private ImageView topIcon(int res, String desc, View.OnClickListener l) {
+        ImageView v = iconButton(res, 28);
+        v.setContentDescription(desc);
+        v.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
+        lp.setMargins(dp(4), 0, dp(4), 0);
+        return v;
+    }
+
+    /** top-right icon with a short value next to it ("1080p", "1×") */
+    private TextView topAction(int res, String value, String desc, View.OnClickListener l) {
+        TextView t = text(value, 18);
+        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        Drawable d = getDrawable(res);
+        if (d != null) d.setBounds(0, 0, dp(28), dp(28));
+        t.setCompoundDrawablesRelative(d, null, null, null);
+        t.setCompoundDrawablePadding(dp(8));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(dp(10), dp(10), dp(12), dp(10));
+        t.setBackground(focusBg(false));
+        t.setFocusable(true);
+        t.setContentDescription(desc);
+        t.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(4), 0, dp(4), 0);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    /** Netflix-style action: small icon + label */
     private TextView action(int res, String label, View.OnClickListener l) {
         TextView t = text(label, 13);
         Drawable d = getDrawable(res);
