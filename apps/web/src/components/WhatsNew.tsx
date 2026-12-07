@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-07c';
+const NEWS_ID = '2026-12-07d';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -24,6 +24,7 @@ export function showWhatsNew() {
 }
 
 const POINTS = [
+  'প্লেয়ারে নতুন কোয়ালিটি বাটন — দেখতে দেখতেই 4K / 1080p / 720p বদলান, যেখানে ছিলেন সেখান থেকেই চলবে',
   'নতুন "আমার তালিকা" — Watch later আর Favourite এক জায়গায় (টিভিতে মেনুতে, ফোনে Home-এর উপরে)',
   'লাইভ টিভি নতুন করে সাজানো: ক্যাটাগরিতে গেলেই খোলে, সব চ্যানেল সমান মাপে, যেটা চলছে তাতে LIVE লেখা',
   'টিভিতে রিমোট একবারে একটা করে কার্ডে যায়, বাছাই করা কার্ডে লাল বর্ডার — ক্যাটাগরি আর সালেও একই রং',
