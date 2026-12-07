@@ -9,7 +9,8 @@ import { APP_VERSION, UPDATE_BASE, vnum, type VersionInfo } from './version';
 import { isAndroid, platform } from './platform';
 import { useStore } from './store';
 
-const CHECK_EVERY = 6 * 3600_000;
+// version.json is a free static file (no database), so asking hourly costs nothing
+const CHECK_EVERY = 3600_000;
 
 async function latest(): Promise<VersionInfo | null> {
   try {

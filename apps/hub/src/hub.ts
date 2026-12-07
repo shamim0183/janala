@@ -440,7 +440,7 @@ server.listen(PORT, '0.0.0.0', async () => {
   }
   openBrowser(`http://localhost:${PORT}`);
   setTimeout(autoUpdate, 5000);
-  setInterval(autoUpdate, 6 * 3600_000);
+  setInterval(autoUpdate, 3600_000); // hourly: version.json is a free static file
   if (!process.env.NO_SHARE) {
     const share = () => shareShelf(LIB, nodeHttp, (m) => console.log('  ' + m));
     let soon: NodeJS.Timeout | null = null;
