@@ -30,3 +30,23 @@ Start by reading the project guide. The full one is in the owner's private repo
 - **Back to a whole snapshot:** branch `ai/rollback-<date>` from the base branch, run
   `git checkout stable/<date>-normal -- .` (or `-next` / `-server`), commit, open a PR, the owner merges.
   Never force-push `main` / `flutter`.
+
+## Starter prompt (copy this before giving any task)
+
+Paste this as the first message to any AI (Claude, Antigravity, ChatGPT/Codex, Cursor, …), then write the task:
+
+```
+আগে এগুলো পড়ো, তারপর কাজ শুরু করো:
+1. repo-র AGENTS.md
+2. janala-server/docs/JANALA-PROJECT-GUIDE.md (private repo; না পেলে আমি file দেব)
+
+নিয়ম:
+- main বা flutter-এ কখনো push করবে না। নতুন branch ai/<কাজের-নাম> খুলে কাজ করো, শেষে pull request খোলো। merge আমি করব।
+- Normal Janala হলে base main, Janala Next হলে base flutter।
+- শুধু এই কাজের জন্য যা দরকার তা-ই বদলাবে।
+- কাজ শেষে build/test চালাও; যা পরীক্ষা করতে পারোনি সেটা বলো।
+- কোনো token/secret চাইবে না, কোথাও লিখবে না।
+- আমাকে বাংলায় জানাবে: কী সমস্যা ছিল, কী বদলেছ, PR link, আর আমি কীভাবে পরীক্ষা করব।
+
+কাজ: <এখানে bug/feature লিখুন: কোন app (Normal / Next), কোন device (ফোন / TV / PC), কী হচ্ছে আর কী হওয়া উচিত, screenshot থাকলে দিন>
+```
