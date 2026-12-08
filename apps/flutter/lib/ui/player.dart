@@ -191,7 +191,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   String get _fillKey => item.live ? 'player-fill-live' : 'player-fill';
   double rate = 1;
   String? flash;
-  Timer? hideT, flashT, saveT;
+  Timer? hideT, flashT, saveT, _orientT;
   double? drag; // seek bar while dragging
   // TV remote: the picture itself holds the remote (OK = play / pause, ← → = 10 s);
   // ↑ goes up to the top buttons, and in live TV ↓ goes down to the channels
@@ -285,6 +285,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     hideT?.cancel();
     flashT?.cancel();
     saveT?.cancel();
+    _orientT?.cancel();
     player.dispose();
     _me.dispose();
     _top.dispose();
@@ -343,6 +344,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
     hideT = Timer(const Duration(seconds: 4), () {
       if (mounted && playing) setState(() => ui = false);
     });
+  }
+
+  /// Phones (Live TV): rotate to landscape full screen or back to portrait even when system auto-rotate is off
+  void _toggleLiveFull(bool isPortrait) {
+    _orientT?.cancel();
+    if (isPortrait) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    } else {
+      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+      _orientT = Timer(const Duration(milliseconds: 1500), () {
+        if (mounted && item.live) {
+          SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp, DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+        }
+      });
+    }
+    _poke();
   }
 
   /// PC: the real full screen (the whole monitor, no window frame), like the Janala app on a PC
@@ -791,6 +809,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           icon: Icon(fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded, size: 22),
                           label: Text(_modeNames[mode], style: const TextStyle(fontWeight: FontWeight.w700)),
                         ),
+                      if (_touch && item.live && !portrait)
+                        IconButton(
+                          tooltip: t('Exit full screen', 'ছোট স্ক্রিন'),
+                          icon: const Icon(Icons.fullscreen_exit_rounded),
+                          onPressed: () => _toggleLiveFull(false),
+                        ),
                     ]),
                     const Spacer(),
                     if (!isDesktop || item.live) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -810,6 +834,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
             }),
                     ]),
                     const Spacer(),
+                    // portrait live TV on phones: one-tap rotate to landscape full screen (works even when auto-rotate is off)
+                    if (_touch && item.live && portrait)
+                      Align(
+                        alignment: Alignment.bottomRight,
+                        child: IconButton(
+                          tooltip: t('Full screen', 'পুরো স্ক্রিন'),
+                          icon: const Icon(Icons.fullscreen_rounded, size: 28),
+                          onPressed: () => _toggleLiveFull(true),
+                        ),
+                      ),
                     // landscape live TV: categories + channels, see-through, over the bottom of the picture
                     if (item.live && !portrait)
                       LiveGuide(playingId: _playingId, onPick: _switch, strip: true, onTouch: _poke, playingFocus: _guide),
