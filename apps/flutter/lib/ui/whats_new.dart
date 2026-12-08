@@ -20,7 +20,7 @@ import 'settings.dart' show telegram;
 const kNewsId = 'next-0.5.11';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.12';
+const kVersion = '0.5.13';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -79,17 +79,25 @@ class WhatsNew {
       );
 
   /// on every app start (at most every 10 minutes); a tiny file from GitHub, nothing from Cloudflare
-  static Future<void> _checkUpdate(BuildContext context) async {
-    if (kBuild <= 0 || kIsWeb) return;
+  /// Settings → "Check for updates": asks right now, and offers a version even if "Later" was tapped for it
+  static Future<void> checkNow(BuildContext context) => _checkUpdate(context, asked: true);
+
+  static Future<void> _checkUpdate(BuildContext context, {bool asked = false}) async {
+    void say(String en, String bn) {
+      if (asked && context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t(en, bn))));
+    }
+
+    if (kBuild <= 0 || kIsWeb) return say('Updates come with official builds only', 'আপডেট শুধু অফিসিয়াল বিল্ডে আসে');
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - (Engine.prefs.getInt('update-checked') ?? 0) < 10 * 60 * 1000) return;
+    if (!asked && now - (Engine.prefs.getInt('update-checked') ?? 0) < 10 * 60 * 1000) return;
     try {
-      final r = await http.get(Uri.parse(_latestUrl)).timeout(const Duration(seconds: 10));
-      if (r.statusCode != 200) return;
+      final r = await http.get(Uri.parse('$_latestUrl?t=$now')).timeout(const Duration(seconds: 10));
+      if (r.statusCode != 200) return say("Couldn't check — try again later", 'এখন দেখা গেল না — পরে আবার চেষ্টা করুন');
       Engine.prefs.setInt('update-checked', now);
       final j = jsonDecode(r.body) as Map<String, dynamic>;
       final latest = (j['build'] as num?)?.toInt() ?? 0;
-      if (latest <= kBuild || Engine.prefs.getInt('update-skipped') == latest) return;
+      if (latest <= kBuild) return say('You have the newest version', 'সর্বশেষ ভার্সনই আছে');
+      if (!asked && Engine.prefs.getInt('update-skipped') == latest) return;
       if (!context.mounted) return;
       final go = await showDialog<bool>(
         context: context,
@@ -122,6 +130,7 @@ class WhatsNew {
       }
     } catch (_) {
       // offline / GitHub unreachable: try again next time
+      say('No internet — try again later', 'ইন্টারনেট নেই — পরে আবার চেষ্টা করুন');
     }
   }
 }

@@ -62,6 +62,13 @@ class SettingsScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
               onTap: () => WhatsNew.show(context),
             ),
+            // a version skipped with "Later" can be had here any time
+            ListTile(
+              leading: const Icon(Icons.system_update_rounded, color: brand),
+              title: Text(t('Check for updates', 'আপডেট আছে কিনা দেখুন')),
+              subtitle: Text(t('Shows the download if a newer version is out', 'নতুন ভার্সন থাকলে ডাউনলোড দেখাবে'), style: const TextStyle(color: Colors.white60)),
+              onTap: () => WhatsNew.checkNow(context),
+            ),
             // the owner switches a device on with this code (Insights → admin): it then also gets the
             // IPTV playlists still waiting for his OK
             if ((Engine.prefs.getString('dev-id') ?? '').length >= 6)
