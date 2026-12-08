@@ -2,10 +2,7 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
-
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart' hide Title;
 
 import '../core/chan_match.dart';
@@ -13,62 +10,9 @@ import '../core/types.dart';
 import '../engine/engine.dart';
 import 'app.dart';
 import 'channel_search.dart';
+import 'football.dart';
 import 'player.dart';
 import 'widgets.dart';
-
-class _FbMatch {
-  final String id, league, code, home, away, homeLogo, awayLogo, homeScore, awayScore, state, clock;
-  const _FbMatch({
-    required this.id,
-    required this.league,
-    required this.code,
-    required this.home,
-    required this.away,
-    required this.homeLogo,
-    required this.awayLogo,
-    required this.homeScore,
-    required this.awayScore,
-    required this.state,
-    required this.clock,
-  });
-  factory _FbMatch.fromJson(Map j) => _FbMatch(
-        id: '${j['id'] ?? ''}',
-        league: '${j['league'] ?? ''}',
-        code: '${j['code'] ?? ''}',
-        home: '${j['home'] ?? ''}',
-        away: '${j['away'] ?? ''}',
-        homeLogo: '${j['homeLogo'] ?? ''}',
-        awayLogo: '${j['awayLogo'] ?? ''}',
-        homeScore: '${j['homeScore'] ?? '0'}',
-        awayScore: '${j['awayScore'] ?? '0'}',
-        state: '${j['state'] ?? 'pre'}',
-        clock: '${j['clock'] ?? ''}',
-      );
-}
-
-const _leagueChans = {
-  'eng.1': ['star sports select 1', 'star sports select 2', 'star sports select', 'star sports 1', 'bein sports', 't sports'],
-  'uefa.champions': ['sony sports ten 2', 'sony ten 2', 'sony sports ten 1', 'sony ten 1', 'sony sports ten 5', 'sony ten 5', 'sony sports', 'bein sports', 't sports'],
-  'uefa.europa': ['sony sports ten 2', 'sony ten 2', 'sony sports ten 1', 'sony ten 1', 'sony sports ten 5', 'sony ten 5', 'sony sports', 'bein sports', 't sports'],
-  'esp.1': ['t sports', 'sports 18', 'bein sports', 'sony sports', 'star sports'],
-  'ita.1': ['sony sports ten 2', 'sony ten 2', 'sony sports', 'bein sports', 't sports', 'star sports'],
-  'ger.1': ['sony sports ten 2', 'sony ten 2', 'sony sports', 'bein sports', 't sports', 'star sports'],
-  'fra.1': ['bein sports', 'sports 18', 'sony sports', 't sports', 'star sports'],
-};
-final _sportRe = RegExp(r'\b(sport|sports|espn|bein|tsport|t sport|sony ten|star sport|ptv sport|a sport|gtv|gazi|football|soccer|willow|eurosport)\b', caseSensitive: false);
-
-Channel? _pickFootballChannel(_FbMatch m, List<Channel> all) {
-  final prefs = _leagueChans[m.code] ?? const ['t sports', 'sony sports', 'star sports', 'bein sports'];
-  for (final kw in prefs) {
-    for (final c in all) {
-      if (c.name.toLowerCase().contains(kw)) return c;
-    }
-  }
-  for (final c in all) {
-    if (_sportRe.hasMatch('${c.name} ${c.category ?? ''}')) return c;
-  }
-  return null;
-}
 
 class LiveScreen extends StatefulWidget {
   const LiveScreen({super.key});
@@ -79,7 +23,7 @@ class LiveScreen extends StatefulWidget {
 class _LiveScreenState extends State<LiveScreen> {
   String group = '';
   List<String> query = const [];
-  List<_FbMatch> matches = const [];
+  List<FbMatch> matches = const [];
   Timer? _fbT;
 
   @override
@@ -96,16 +40,12 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   Future<void> _loadFootball() async {
-    try {
-      final r = await http.get(dirUri('/v1/football')).timeout(const Duration(seconds: 8));
-      if (r.statusCode != 200 || !mounted) return;
-      final list = ((jsonDecode(utf8.decode(r.bodyBytes)) as Map)['matches'] as List? ?? const []).whereType<Map>().map(_FbMatch.fromJson).toList();
-      if (mounted) setState(() => matches = list);
-    } catch (_) {}
+    final list = await fetchFootballMatches();
+    if (mounted && list.isNotEmpty) setState(() => matches = list);
   }
 
-  Future<void> _watchMatch(_FbMatch m, List<Channel> all) async {
-    final ch = _pickFootballChannel(m, all);
+  Future<void> _watchMatch(FbMatch m, List<Channel> all) async {
+    final ch = pickFootballChannel(m, all);
     if (ch == null) {
       toast(context, t('No live sports channel reachable on this internet', 'এই ইন্টারনেটে কোনো লাইভ স্পোর্টস চ্যানেল চালু নেই'));
       return;
@@ -194,6 +134,15 @@ class _LiveScreenState extends State<LiveScreen> {
                               const SizedBox(width: 8),
                               Container(width: 8, height: 8, decoration: const BoxDecoration(color: brand, shape: BoxShape.circle)),
                             ],
+                            const Spacer(),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FootballPage(initial: matches))),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                child: Text(t('See all →', 'সব দেখুন →'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF34D399))),
+                              ),
+                            ),
                           ]),
                         ),
                         SizedBox(

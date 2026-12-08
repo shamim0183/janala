@@ -19,10 +19,10 @@ import '../engine/win_update.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
 
-const kNewsId = 'next-0.5.33';
+const kNewsId = 'next-0.5.34';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.33';
+const kVersion = '0.5.34';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -31,6 +31,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Full Football schedule page (Live TV → See all): filter by league, see BD kickoff times, Watch Live in one tap, or save match reminders', 'পূর্ণাঙ্গ ফুটবল শিডিউল পেজ (লাইভ টিভি → সব দেখুন): লিগ অনুযায়ী ফিল্টার, বাংলাদেশ সময়ে খেলার সূচি, এক ট্যাপে Watch Live আর রিমাইন্ডার সেভ'),
       ('Live Football scores in Live TV: see live match scores at the top and tap any match to jump straight into a matching sports channel', 'লাইভ টিভিতে ফুটবল লাইভ স্কোর: উপরে এখন চলা ম্যাচের স্কোর দেখুন, আর যেকোনো ম্যাচে ক্লিক করলেই সংশ্লিষ্ট স্পোর্টস চ্যানেলে খেলা চালু হবে'),
       ('Windows: added a mic button in Live TV search to start Windows voice typing (Win+H) with one click', 'Windows: লাইভ টিভি সার্চে মাইক বাটন যোগ হয়েছে — এক ক্লিকেই Windows ভয়েস টাইপিং (Win+H) চালু হবে'),
       ('Live TV full-screen button on phones: rotate into landscape full screen with one tap even when auto-rotate is off', 'ফোনে লাইভ টিভিতে ফুল-স্ক্রিন বাটন: Auto-rotate বন্ধ থাকলেও এক ট্যাপেই ল্যান্ডস্কেপ ফুল-স্ক্রিনে দেখুন'),
