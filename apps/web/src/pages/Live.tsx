@@ -12,6 +12,7 @@ import { backGuard, immersive, playNative } from '../lib/native';
 import { isAndroid, isTV } from '../lib/platform';
 import { search as findChannels } from '../lib/chanMatch';
 import { listenAll, voiceSupported } from '../lib/native';
+import { directory, type FootballMatch } from '../lib/directory';
 import { toast, useStore } from '../lib/store';
 
 function ChannelLogo({ c }: { c: Channel }) {
@@ -30,6 +31,26 @@ function ChannelLogo({ c }: { c: Channel }) {
 
 /** "Jamuna TV HD", "JAMUNA TV" … → one key (Bangla letters kept, so Bangla-named channels don't all collapse into one) */
 const keyOf = (c: Channel) => c.name.toLowerCase().replace(/[^a-z0-9ঀ-৿]/g, '') || `${c.serverId}|${c.id}`;
+
+const LEAGUE_CHANS: Record<string, string[]> = {
+  'eng.1': ['star sports select 1', 'star sports select 2', 'star sports select', 'star sports 1', 'bein sports', 't sports'],
+  'uefa.champions': ['sony sports ten 2', 'sony ten 2', 'sony sports ten 1', 'sony ten 1', 'sony sports ten 5', 'sony ten 5', 'sony sports', 'bein sports', 't sports'],
+  'uefa.europa': ['sony sports ten 2', 'sony ten 2', 'sony sports ten 1', 'sony ten 1', 'sony sports ten 5', 'sony ten 5', 'sony sports', 'bein sports', 't sports'],
+  'esp.1': ['t sports', 'sports 18', 'bein sports', 'sony sports', 'star sports'],
+  'ita.1': ['sony sports ten 2', 'sony ten 2', 'sony sports', 'bein sports', 't sports', 'star sports'],
+  'ger.1': ['sony sports ten 2', 'sony ten 2', 'sony sports', 'bein sports', 't sports', 'star sports'],
+  'fra.1': ['bein sports', 'sports 18', 'sony sports', 't sports', 'star sports'],
+};
+const SPORT_RE = /\b(sport|sports|espn|bein|tsport|t sport|sony ten|star sport|ptv sport|a sport|gtv|gazi|football|soccer|willow|eurosport)\b/i;
+
+function pickFootballChannel(m: FootballMatch, channels: Channel[]): Channel | undefined {
+  const prefs = LEAGUE_CHANS[m.code] ?? ['t sports', 'sony sports', 'star sports', 'bein sports'];
+  for (const kw of prefs) {
+    const hit = channels.find((c) => c.name.toLowerCase().includes(kw));
+    if (hit) return hit;
+  }
+  return channels.find((c) => SPORT_RE.test(`${c.name} ${c.category ?? ''}`));
+}
 
 export function Live() {
   const bn = useLang() === 'bn';
@@ -192,6 +213,28 @@ export function Live() {
   }, [all, rank]);
   const channels = useMemo(() => [...groups.values()].map((l) => l[0]), [groups]);
   const cats = useMemo(() => ['all', ...new Set(channels.map((c) => c.category).filter(Boolean) as string[])], [channels]);
+  const [matches, setMatches] = useState<FootballMatch[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const load = () => void directory.football().then((ms) => alive && setMatches(ms));
+    load();
+    const id = window.setInterval(load, 120_000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, []);
+  const watchMatch = (m: FootballMatch) => {
+    const ch = pickFootballChannel(m, channels);
+    if (!ch) {
+      toast(bn ? 'এই ইন্টারনেটে কোনো লাইভ স্পোর্টস চ্যানেল চালু নেই' : 'No live sports channel reachable on this internet', 'err');
+      return;
+    }
+    const sportCat = cats.find((c) => /sport/i.test(c));
+    if (sportCat) setCat(sportCat);
+    tune(ch);
+    toast(bn ? `${m.home} vs ${m.away} — ${ch.name} চালু হচ্ছে` : `${m.home} vs ${m.away} — opening ${ch.name}`);
+  };
   // search: typed or spoken (all the recogniser's guesses are tried), across every category
   const [q, setQ] = useState('');
   const [heard, setHeard] = useState<string[]>([]);
@@ -632,7 +675,45 @@ export function Live() {
           <p className="text-white/50">{channels.length} channels · CH+ / CH−</p>
         </div>
       </div>
-      <div className="mt-6">{searchBar(false)}</div>
+      <div className="mt-6">{matches.length > 0 && (
+              <div className="mb-3">
+                <div className="mb-1.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white/60">
+                  <span>⚽ {bn ? 'লাইভ ফুটবল' : 'Live Football'}</span>
+                  {matches.some((m) => m.state === 'in') && <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />}
+                </div>
+                <Zone className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
+                  {matches.map((m) => (
+                    <F
+                      key={m.id}
+                      onPress={() => watchMatch(m)}
+                      className="w-52 shrink-0 rounded-xl border border-white/10 bg-white/5 p-2.5 text-left transition hover:bg-white/10 [&.is-focused]:border-white [&.is-focused]:bg-white [&.is-focused]:text-black"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="truncate font-semibold opacity-70">{m.league}</span>
+                        <span className={`shrink-0 rounded px-1.5 py-0.5 font-bold ${m.state === 'in' ? 'bg-red-600 text-white' : 'bg-white/10 opacity-80'}`}>
+                          {m.state === 'in' ? `LIVE ${m.clock}` : m.clock}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+                        <span className="flex min-w-0 items-center gap-1.5 truncate">
+                          {m.homeLogo && <img src={m.homeLogo} alt="" className="h-4 w-4 shrink-0 object-contain" />}
+                          <span className="truncate">{m.home}</span>
+                        </span>
+                        <span className="font-black tabular-nums">{m.state === 'pre' ? '-' : m.homeScore}</span>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between gap-2 text-xs font-semibold">
+                        <span className="flex min-w-0 items-center gap-1.5 truncate">
+                          {m.awayLogo && <img src={m.awayLogo} alt="" className="h-4 w-4 shrink-0 object-contain" />}
+                          <span className="truncate">{m.away}</span>
+                        </span>
+                        <span className="font-black tabular-nums">{m.state === 'pre' ? '-' : m.awayScore}</span>
+                      </div>
+                    </F>
+                  ))}
+                </Zone>
+              </div>
+            )}
+            {searchBar(false)}</div>
       {!searching && (
       <Zone className="no-scrollbar -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:px-0">
         {cats.map((c) => (
