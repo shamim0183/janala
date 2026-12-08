@@ -91,6 +91,18 @@ jobs:
         with:
           name: janala-next-web
           path: apps/flutter/out-web.zip
+      # test builds from ai/* pull requests: a direct download for one tester, apart from the public beta
+      - uses: softprops/action-gh-release@v2
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'ai/')
+        with:
+          tag_name: next-test
+          name: Janala Next (test build — not for everyone)
+          prerelease: true
+          body: "Test build from pull request #${{ github.event.pull_request.number }} (${{ github.head_ref }}). Only for the person testing it."
+          files: |
+            apps/flutter/out/Janala-Next-TV-armv7.apk
+            apps/flutter/out/Janala-Next-arm64.apk
+            apps/flutter/out/Janala-Next-armv7.apk
       - uses: softprops/action-gh-release@v2
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/flutter'
         with:
