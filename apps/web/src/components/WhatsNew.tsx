@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-08c';
+const NEWS_ID = '2026-12-08d';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Much faster Live TV & IPTV: IPTV channels now scan first before movies, fall back to native playback on CORS blocks, and offer 1-tap VLC playback on Android', 'আরও দ্রুত লাইভ টিভি ও IPTV: মুভি স্ক্যানের আগেই এখন IPTV লোড হবে, CORS ব্লকে নেটিভ প্লেব্যাক ফ্যালব্যাক কাজ করবে এবং Android-এ এক ট্যাপে VLC প্লেয়ার অপশন থাকবে'],
   ['Faster, lighter server updates: uses the static server snapshot with small daily updates so servers stay reliable even at peak hours', 'আরও দ্রুত ও হালকা সার্ভার আপডেট: স্ট্যাটিক স্ন্যাপশট ও দৈনিক ছোট আপডেটের ফলে ব্যস্ত সময়েও সার্ভার তালিকা নির্বিঘ্নে লোড হবে'],
   ['Best print plays first: movies and episodes now pick 4K → 1080p → 720p → SD automatically, keeping CAM prints last (fastest server wins on a tie)', 'সেরা প্রিন্ট আগে চলবে: মুভি ও এপিসোডে এখন 4K → 1080p → 720p → SD আগে প্লে হবে, CAM প্রিন্ট সবার শেষে থাকবে (একই কোয়ালিটিতে ফাস্ট সার্ভার আগে)'],
   ['Picture-in-Picture on Android phones: tap the PiP button or press Home while watching to keep the video playing in a floating mini window', 'Android ফোনে Picture-in-Picture: দেখার সময় PiP বাটন বা Home চাপলে ছোট ভাসমান উইন্ডোতে ভিডিও চলতেই থাকবে'],

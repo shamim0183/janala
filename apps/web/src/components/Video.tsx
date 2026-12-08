@@ -226,10 +226,19 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
         hlsRef.current = h;
         h.loadSource(src);
         h.attachMedia(v);
+        let nativeFallback = false;
         h.on(HlsCtor.Events.ERROR, (_e, d) => {
           if (!d.fatal) return;
           if (d.type === HlsCtor.ErrorTypes.MEDIA_ERROR) h?.recoverMediaError();
-          else onError?.(d.details);
+          else if (!nativeFallback && d.type === HlsCtor.ErrorTypes.NETWORK_ERROR) {
+            // CORS / XHR blocked on external IPTV in Android WebView → try native <video src> directly
+            nativeFallback = true;
+            h?.destroy();
+            h = null;
+            hlsRef.current = null;
+            v.src = src;
+            if (autoPlay) start();
+          } else onError?.(d.details);
         });
         for (const ev of [HlsCtor.Events.MANIFEST_PARSED, HlsCtor.Events.AUDIO_TRACKS_UPDATED, HlsCtor.Events.SUBTITLE_TRACKS_UPDATED, HlsCtor.Events.AUDIO_TRACK_SWITCHED]) h.on(ev, publish);
         if (autoPlay) start();
@@ -247,7 +256,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     // a file that never starts (unsupported codec) → treat as error after 20s
     const stall = window.setTimeout(() => {
       if (!v.currentTime && v.readyState < 2) onError?.('timeout');
-    }, 20000);
+    }, isHls ? 10000 : 20000);
     v.addEventListener('loadedmetadata', onMeta);
     v.addEventListener('error', onErr);
     const onTT = () => {

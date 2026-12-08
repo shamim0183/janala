@@ -324,7 +324,7 @@ export async function refresh(force = false, checkServers: boolean | 'new' = tru
           s.reachable &&
           (force || isLiveKind(s.kind) || ((!s.lastScan || Date.now() - s.lastScan > FULL_EVERY) && (!s.lastTry || Date.now() - s.lastTry > FULL_EVERY))),
       )
-      .sort((a, b) => (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9));
+      .sort((a, b) => (isLiveKind(b.kind) ? 1 : 0) - (isLiveKind(a.kind) ? 1 : 0) || (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9));
     let i = 0;
     // weak TVs: at most ~12 minutes of background crawling per round (a first install can have
     // 20+ servers × 4 min); servers not reached yet are picked up first on the next open

@@ -8,7 +8,7 @@ import { Video } from '../components/Video';
 import { AvVideo, avplay } from '../components/AvVideo';
 import { freshChannelUrl } from '../lib/engine';
 import { t, useLang } from '../lib/i18n';
-import { backGuard, immersive } from '../lib/native';
+import { backGuard, immersive, playNative } from '../lib/native';
 import { isAndroid, isTV } from '../lib/platform';
 import { search as findChannels } from '../lib/chanMatch';
 import { listenAll, voiceSupported } from '../lib/native';
@@ -32,7 +32,7 @@ function ChannelLogo({ c }: { c: Channel }) {
 const keyOf = (c: Channel) => c.name.toLowerCase().replace(/[^a-z0-9ঀ-৿]/g, '') || `${c.serverId}|${c.id}`;
 
 export function Live() {
-  useLang();
+  const bn = useLang() === 'bn';
   const nav = useNavigate();
   const all = useStore((s) => s.channels);
   const servers = useStore((s) => s.servers);
@@ -544,9 +544,17 @@ export function Live() {
           )}
           {down && (
             <div className="absolute inset-0 grid place-items-center p-6 text-center text-white/70">
-              <div>
-                <Radio className="mx-auto mb-3 h-10 w-10 opacity-60" />
-                {t('offAir')}
+              <div className="flex flex-col items-center gap-3">
+                <Radio className="h-10 w-10 opacity-60" />
+                <div>{t('offAir')}</div>
+                {isAndroid() && play?.src && cur && (
+                  <Button
+                    variant="glass"
+                    onPress={() => void playNative({ url: play.src, title: cur.name, engine: 'vlc', lang: bn ? 'bn' : 'en' })}
+                  >
+                    {bn ? 'VLC প্লেয়ারে চালান' : 'Try in VLC player'}
+                  </Button>
+                )}
               </div>
             </div>
           )}
