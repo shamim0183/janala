@@ -400,7 +400,43 @@ class Engine {
   /// re-read a server's titles every 6 hours (TVs: once a day; only working servers, newest folders
   /// first). A read that was started recently isn't started again even if the app was closed
   /// half-way: what was found so far is saved as it comes.
-  static Future<void> _scanStale({bool force = false}) async {
+  /// Settings → "Add a server": an IP, a web address or an IPTV (m3u) link. Works out what it is, adds
+  /// it, shares it with everyone (an IPTV playlist waits for the owner's OK there), then reads it.
+  /// Returns null when added, otherwise what went wrong (in the viewer's words).
+  static Future<String?> addServer(String input, {required String Function(String en, String bn) t}) async {
+    final text = input.trim();
+    if (text.isEmpty) return t('Type an address', 'একটা ঠিকানা লিখুন');
+    final r = await probe(_ctx, text.contains('://') ? text : 'http://$text', timeout: const Duration(seconds: 5));
+    final sv = await detectServer(_ctx, text, source: 'user');
+    if (sv == null) {
+      return r.ok
+          ? t("It answers, but it isn't a server Janala can read", 'ঠিকানাটা খোলে, কিন্তু জানালা পড়তে পারে এমন সার্ভার না')
+          : t("Couldn't reach it from this internet — check the address", 'এই ইন্টারনেট থেকে খোলা গেল না — ঠিকানাটা দেখে নিন');
+    }
+    if (!supportedKinds.contains(sv.kind)) {
+      return t('This kind of server (${sv.kind}) works in Janala, not yet in Janala Next', 'এই ধরনের সার্ভার (${sv.kind}) Janala-য় চলে, Janala Next-এ এখনো না');
+    }
+    sv
+      ..enabled = true
+      ..reachable = true
+      ..latencyMs = r.ok ? r.ms : null;
+    servers.value = [...servers.value.where((x) => x.id != sv.id), sv];
+    await _saveServers();
+    // share it (the directory strips any password in the link; an m3u waits for the owner's OK)
+    unawaited(http
+        .post(dirUri('/v1/servers'), headers: {'Content-Type': 'application/json'}, body: jsonEncode({'url': sv.url, 'kind': sv.kind, 'name': sv.name, 'roots': sv.roots}))
+        .timeout(const Duration(seconds: 10))
+        .then((_) {}, onError: (_) {}));
+    if (sv.isLive) {
+      await _loadChannels();
+      _rebuild();
+    } else {
+      unawaited(_scanStale(only: sv.id));
+    }
+    return null;
+  }
+
+  static Future<void> _scanStale({bool force = false, String? only}) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     final every = (tv ? 24 : 6) * 3600 * 1000;
     final due = servers.value
@@ -409,7 +445,8 @@ class Engine {
             x.reachable == true &&
             !x.isLive &&
             supportedKinds.contains(x.kind) &&
-            (force || (now - (x.lastScan ?? 0) > every && now - (x.lastTry ?? 0) > every)))
+            (only == null || x.id == only) &&
+            (force || only != null || (now - (x.lastScan ?? 0) > every && now - (x.lastTry ?? 0) > every)))
         .toList()
       ..sort((a, b) => (a.latencyMs ?? 9999).compareTo(b.latencyMs ?? 9999));
     if (due.isEmpty) return;

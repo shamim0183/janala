@@ -47,6 +47,13 @@ class SettingsScreen extends StatelessWidget {
             ),
             // a short list first; the rest with "see all"
             _ServerList(ok),
+            // a server the list doesn't have yet: an IP, a web address or an IPTV (m3u) link
+            ListTile(
+              leading: const Icon(Icons.add_circle_outline_rounded, color: bdGreen),
+              title: Text(t('Add a server', 'সার্ভার যোগ করুন')),
+              subtitle: Text(t('An IP, a web address or an IPTV (m3u) link', 'IP, ওয়েব ঠিকানা বা IPTV (m3u) লিংক'), style: const TextStyle(color: Colors.white60)),
+              onTap: () => showDialog<void>(context: context, builder: (_) => const _AddServer()),
+            ),
             _Head(t('Help', 'সাহায্য')),
             ListTile(
               leading: const Icon(Icons.send_rounded, color: Color(0xFF38BDF8)),
@@ -185,4 +192,78 @@ class _ServerTile extends StatelessWidget {
       ]),
     );
   }
+}
+
+class _AddServer extends StatefulWidget {
+  const _AddServer();
+  @override
+  State<_AddServer> createState() => _AddServerState();
+}
+
+class _AddServerState extends State<_AddServer> {
+  final _c = TextEditingController();
+  bool _busy = false;
+  String? _err;
+
+  Future<void> _go() async {
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    final e = await Engine.addServer(_c.text, t: t);
+    if (!mounted) return;
+    if (e == null) {
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t('Added — its movies / channels are coming in', 'যোগ হয়েছে — মুভি / চ্যানেল আসছে'))));
+    } else {
+      setState(() {
+        _busy = false;
+        _err = e;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        backgroundColor: ink900,
+        title: Text(t('Add a server', 'সার্ভার যোগ করুন')),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextField(
+              controller: _c,
+              autofocus: true,
+              enabled: !_busy,
+              keyboardType: TextInputType.url,
+              onSubmitted: (_) => _busy ? null : _go(),
+              decoration: InputDecoration(
+                hintText: 'http://10.16.100.244  ·  ftp.example.net  ·  …/list.m3u',
+                hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                errorText: _err,
+                errorMaxLines: 3,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(t('Janala works out the kind by itself (FTP, Emby / Jellyfin, live TV, IPTV).', 'জানালা নিজেই বুঝে নেবে কোন ধরনের (FTP, Emby / Jellyfin, লাইভ TV, IPTV)।'),
+                style: const TextStyle(color: Colors.white54, fontSize: 13)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(t('Cancel', 'বাতিল'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white),
+            onPressed: _busy ? null : _go,
+            child: _busy
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
+                : Text(t('Add', 'যোগ করুন')),
+          ),
+        ],
+      );
 }

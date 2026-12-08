@@ -18,10 +18,10 @@ import '../engine/engine.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
 
-const kNewsId = 'next-0.5.11';
+const kNewsId = 'next-0.5.16';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.15';
+const kVersion = '0.5.16';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -30,6 +30,8 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Add your own server: Settings → Add a server — an IP, a web address or an IPTV (m3u) link', 'নিজের সার্ভার যোগ করুন: Settings → সার্ভার যোগ করুন — IP, ওয়েব ঠিকানা বা IPTV (m3u) লিংক'),
+      ('Settings shows whether you have the newest version, and Check for updates finds it any time', 'Settings-এ দেখায় সর্বশেষ ভার্সন কিনা, আর "আপডেট আছে কিনা দেখুন" যেকোনো সময় খোঁজে'),
       ('Windows: updates install themselves — tap Download, the app closes and opens again in the new version', 'Windows: আপডেট নিজেই বসে যায় — ডাউনলোড চাপলে অ্যাপ বন্ধ হয়ে নতুন ভার্সনে আবার খোলে'),
       ('Closing and opening the app no longer starts the movie & series search over — big servers are read once, what was found is kept (TVs: once a day)', 'অ্যাপ বন্ধ করে আবার খুললে মুভি-সিরিজ খোঁজা আর শুরু থেকে হয় না — বড় সার্ভার একবারই পড়া হয়, যা পাওয়া গেছে থেকে যায় (TV-তে দিনে একবার)'),
       ('Smoother TV remote: one gentle scroll per press, lighter background work on TV boxes', 'TV রিমোট আরও মসৃণ: প্রতি চাপে একবার হালকা স্ক্রল, TV বক্সে পেছনের কাজ হালকা'),
