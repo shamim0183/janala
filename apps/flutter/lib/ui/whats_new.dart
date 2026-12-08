@@ -17,10 +17,10 @@ import '../engine/engine.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
 
-const kNewsId = 'next-0.5.9';
+const kNewsId = 'next-0.5.11';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.10';
+const kVersion = '0.5.11';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -29,6 +29,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Windows: updates install themselves — tap Download, the app closes and opens again in the new version', 'Windows: আপডেট নিজেই বসে যায় — ডাউনলোড চাপলে অ্যাপ বন্ধ হয়ে নতুন ভার্সনে আবার খোলে'),
       ('Closing and opening the app no longer starts the movie & series search over — big servers are read once, what was found is kept (TVs: once a day)', 'অ্যাপ বন্ধ করে আবার খুললে মুভি-সিরিজ খোঁজা আর শুরু থেকে হয় না — বড় সার্ভার একবারই পড়া হয়, যা পাওয়া গেছে থেকে যায় (TV-তে দিনে একবার)'),
       ('Smoother TV remote: one gentle scroll per press, lighter background work on TV boxes', 'TV রিমোট আরও মসৃণ: প্রতি চাপে একবার হালকা স্ক্রল, TV বক্সে পেছনের কাজ হালকা'),
       ('Android TV: the whole app works with the remote — posters, the banner, See all, filters and live channels light up and open with OK; in the player OK plays / pauses, ← → skip 10 s', 'Android TV: পুরো অ্যাপ রিমোটে চলে — পোস্টার, ব্যানার, সব দেখুন, ফিল্টার আর লাইভ চ্যানেল সিলেক্ট হয়, OK চাপলে খোলে; প্লেয়ারে OK = চালু / থামান, ← → ১০ সেকেন্ড'),
@@ -98,7 +99,9 @@ class WhatsNew {
           title: Text(t('A new version is out', 'নতুন ভার্সন এসেছে')),
           content: Text(isAndroidApp
               ? t('Download it and install over this one — your lists and settings stay.', 'নামিয়ে এটার উপরেই ইনস্টল করুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')
-              : t('Download the new ZIP and unzip it over this folder — your lists and settings stay.', 'নতুন ZIP নামিয়ে এই ফোল্ডারের উপরেই খুলুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')),
+              : Platform.isWindows
+                  ? t('It downloads, the app closes and opens again in the new version — your lists and settings stay.', 'নামানো হবে, তারপর অ্যাপ বন্ধ হয়ে নতুন ভার্সনে আবার খুলবে — আপনার তালিকা আর সেটিংস থেকে যাবে।')
+                  : t('Download the new ZIP and unzip it over this folder — your lists and settings stay.', 'নতুন ZIP নামিয়ে এই ফোল্ডারের উপরেই খুলুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: Text(t('Later', 'পরে'))),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(t('Download', 'ডাউনলোড'))),
@@ -107,7 +110,9 @@ class WhatsNew {
       );
       if (go == true) {
         // Windows / Mac: the new ZIP opens in the browser (replace the folder); Android installs inside the app
-        if (!isAndroidApp) {
+        if (!isAndroidApp && Platform.isWindows && context.mounted) {
+          await _downloadAndInstall(context);
+        } else if (!isAndroidApp) {
           await openUrl('https://janala.janala-bd.workers.dev/download/next/Janala-Next-Windows.zip');
         } else if (context.mounted) {
           await _downloadAndInstall(context);
@@ -131,6 +136,7 @@ Future<void> _downloadAndInstall(BuildContext context) async {
   final state = ValueNotifier<String>('downloading');
   File? file;
   Future<void> install() async {
+    if (Platform.isWindows) return _replaceAndRestart(file!);
     final r = await _ch.invokeMethod<String>('install', {'path': file!.path});
     state.value = r == 'permission' ? 'permission' : 'installing';
   }
@@ -157,20 +163,27 @@ Future<void> _downloadAndInstall(BuildContext context) async {
                 ? t('Allow installs from Janala Next, come back and tap Install.', 'Janala Next-কে ইনস্টলের অনুমতি দিন, ফিরে এসে "ইনস্টল করুন" চাপুন।')
                 : st == 'failed'
                     ? t('Check the internet and try again later.', 'ইন্টারনেট দেখে পরে আবার চেষ্টা করুন।')
-                    : t('Tap Install on the next screen — your lists and settings stay.', 'পরের স্ক্রিনে Install চাপুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')),
+                    : Platform.isWindows
+                        ? t('Closing and opening again in the new version…', 'বন্ধ হয়ে নতুন ভার্সনে আবার খুলছে…')
+                        : t('Tap Install on the next screen — your lists and settings stay.', 'পরের স্ক্রিনে Install চাপুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')),
         actions: [
           if (st != 'downloading') TextButton(onPressed: () => Navigator.pop(c), child: Text(t('Close', 'বন্ধ করুন'))),
-          if (st == 'permission' || st == 'installing')
+          if (st == 'permission' || (st == 'installing' && !Platform.isWindows))
             FilledButton(style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white), onPressed: install, child: Text(t('Install', 'ইনস্টল করুন'))),
         ],
       ),
     ),
   );
   try {
-    final abi = await _ch.invokeMethod<String>('abi') ?? '';
-    final name = abi.contains('arm64') ? 'Janala-Next-arm64.apk' : 'Janala-Next-armv7.apk';
+    final String name;
+    if (Platform.isWindows) {
+      name = 'Janala-Next-Windows.zip';
+    } else {
+      final abi = await _ch.invokeMethod<String>('abi') ?? '';
+      name = abi.contains('arm64') ? 'Janala-Next-arm64.apk' : 'Janala-Next-armv7.apk';
+    }
     final dir = await getTemporaryDirectory();
-    file = File('${dir.path}/janala-next-update.apk');
+    file = File('${dir.path}/janala-next-update.${Platform.isWindows ? 'zip' : 'apk'}');
     final res = await http.Client().send(http.Request('GET', Uri.parse('$_apkBase$name')));
     if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
     final total = res.contentLength ?? 0;
@@ -187,6 +200,35 @@ Future<void> _downloadAndInstall(BuildContext context) async {
   } catch (_) {
     state.value = 'failed';
   }
+}
+
+/// Windows: a small PowerShell step waits for this app to close, unzips the new version over this
+/// folder and opens it again. If the folder can't be written (e.g. under Program Files) it opens the
+/// old app again and the ZIP in the browser instead. Lists and settings live elsewhere, so they stay.
+Future<void> _replaceAndRestart(File zip) async {
+  final exe = Platform.resolvedExecutable;
+  final dir = File(exe).parent.path;
+  String q(String s) => "'${s.replaceAll("'", "''")}'";
+  final script = File('${zip.parent.path}${Platform.pathSeparator}janala-next-update.ps1');
+  await script.writeAsString('''
+\$ErrorActionPreference = 'Stop'
+try { Wait-Process -Id $pid -Timeout 30 -ErrorAction SilentlyContinue } catch {}
+Start-Sleep -Milliseconds 500
+\$tmp = Join-Path \$env:TEMP 'janala-next-update'
+try {
+  if (Test-Path \$tmp) { Remove-Item \$tmp -Recurse -Force }
+  Expand-Archive -Path ${q(zip.path)} -DestinationPath \$tmp -Force
+  \$src = Join-Path \$tmp 'Janala Next'
+  if (-not (Test-Path \$src)) { \$src = \$tmp }
+  Copy-Item -Path (Join-Path \$src '*') -Destination ${q(dir)} -Recurse -Force
+  Start-Process -FilePath ${q(exe)}
+} catch {
+  Start-Process -FilePath ${q(exe)}
+  Start-Process 'https://janala.janala-bd.workers.dev/download/next/Janala-Next-Windows.zip'
+}
+''');
+  await Process.start('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script.path], mode: ProcessStartMode.detached);
+  exit(0);
 }
 
 class _NewsCard extends StatefulWidget {
