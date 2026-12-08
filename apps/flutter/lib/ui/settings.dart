@@ -54,13 +54,27 @@ class SettingsScreen extends StatelessWidget {
               subtitle: const Text('t.me/+81JRX2cBNJFhNWM1', style: TextStyle(color: Color(0xFF38BDF8))),
               onTap: () => openUrl(telegram),
             ),
-            // the version: tap for "what's new" (and the Telegram group from there)
-            ListTile(
-              leading: const Icon(Icons.auto_awesome_rounded, color: amber),
-              title: Text(t('Janala Next $kVersion${kBuild > 0 ? ' (build $kBuild)' : ''}', 'জানালা Next $kVersion${kBuild > 0 ? ' (বিল্ড ${bnNum(kBuild)})' : ''}')),
-              subtitle: Text(t("What's new in this update — tap to see", 'এই আপডেটে নতুন কী এসেছে — দেখতে চাপুন'), style: const TextStyle(color: Colors.white60)),
-              trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
-              onTap: () => WhatsNew.show(context),
+            // the version, and whether it's the newest: tap for "what's new" — or the update if one is out
+            FutureBuilder<(int, String)?>(
+              future: WhatsNew.newest(),
+              builder: (context, snap) {
+                final n = snap.data;
+                final behind = n != null && kBuild > 0 && n.$1 > kBuild;
+                return ListTile(
+                  leading: Icon(behind ? Icons.system_update_rounded : Icons.auto_awesome_rounded, color: behind ? brand : amber),
+                  title: Text(t('Janala Next $kVersion${kBuild > 0 ? ' (build $kBuild)' : ''}', 'জানালা Next $kVersion${kBuild > 0 ? ' (বিল্ড ${bnNum(kBuild)})' : ''}')),
+                  subtitle: Text(
+                    behind
+                        ? t('New version ${n.$2} is out — tap to update', 'নতুন ভার্সন ${n.$2} এসেছে — আপডেট করতে চাপুন')
+                        : n != null && kBuild > 0
+                            ? t("✓ Newest version — tap to see what's new", '✓ সর্বশেষ ভার্সন — নতুন কী এসেছে দেখতে চাপুন')
+                            : t("What's new in this update — tap to see", 'এই আপডেটে নতুন কী এসেছে — দেখতে চাপুন'),
+                    style: TextStyle(color: behind ? brand : (n != null ? bdGreen : Colors.white60), fontWeight: behind ? FontWeight.w600 : null),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+                  onTap: () => behind ? WhatsNew.checkNow(context) : WhatsNew.show(context),
+                );
+              },
             ),
             // a version skipped with "Later" can be had here any time
             ListTile(

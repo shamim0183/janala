@@ -20,7 +20,7 @@ import 'settings.dart' show telegram;
 const kNewsId = 'next-0.5.11';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.13';
+const kVersion = '0.5.14';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -79,6 +79,20 @@ class WhatsNew {
       );
 
   /// on every app start (at most every 10 minutes); a tiny file from GitHub, nothing from Cloudflare
+  /// the newest build number and version on the release (asked once per app run); null if unreachable
+  static Future<(int, String)?>? _newest;
+  static Future<(int, String)?> newest() => _newest ??= () async {
+        try {
+          final r = await http.get(Uri.parse('$_latestUrl?t=${DateTime.now().millisecondsSinceEpoch}')).timeout(const Duration(seconds: 10));
+          if (r.statusCode != 200) return null;
+          final j = jsonDecode(r.body) as Map<String, dynamic>;
+          return ((j['build'] as num?)?.toInt() ?? 0, '${j['version'] ?? ''}');
+        } catch (_) {
+          _newest = null; // offline: ask again next time Settings opens
+          return null;
+        }
+      }();
+
   /// Settings → "Check for updates": asks right now, and offers a version even if "Later" was tapped for it
   static Future<void> checkNow(BuildContext context) => _checkUpdate(context, asked: true);
 
