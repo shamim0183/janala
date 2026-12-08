@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -74,9 +75,25 @@ class _PostCard extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Container(height: 5, decoration: const BoxDecoration(gradient: LinearGradient(colors: [brand, amber, bdGreen]))),
             if (hasImg)
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.35),
-                child: Image.network('$directoryUrl/v1/posts/img/$id', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+              // the whole picture, never cut: full width so writing in it stays readable; a very tall one
+              // is fitted to the height cap, its own blurred colours filling the sides
+              ClipRect(
+                child: Stack(children: [
+                  if (!AppState.tv)
+                    Positioned.fill(
+                      child: ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                        child: Opacity(opacity: 0.5, child: Image.network('$directoryUrl/v1/posts/img/$id', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())),
+                      ),
+                    ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * (AppState.tv ? 0.42 : 0.55)),
+                    child: Align(
+                      heightFactor: 1,
+                      child: Image.network('$directoryUrl/v1/posts/img/$id', fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                    ),
+                  ),
+                ]),
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
