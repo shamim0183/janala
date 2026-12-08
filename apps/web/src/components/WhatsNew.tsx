@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-07f';
+const NEWS_ID = '2026-12-08a';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,10 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Picture-in-Picture on Android phones: tap the PiP button or press Home while watching to keep the video playing in a floating mini window', 'Android ফোনে Picture-in-Picture: দেখার সময় PiP বাটন বা Home চাপলে ছোট ভাসমান উইন্ডোতে ভিডিও চলতেই থাকবে'],
+  ['Screen lock in the Android phone player: tap the lock icon to block stray touches while watching', 'Android ফোনের প্লেয়ারে স্ক্রিন লক: লক বাটন চাপলে ভুলে টাচ লাগলেও ভিডিও থামবে না'],
+  ['Picture size modes like MX / VLC (Fit, Crop, Stretch, 16:9, 4:3, 100%) — your choice is remembered', 'MX / VLC-র মতো ছবির মাপ (Fit, Crop, Stretch, 16:9, 4:3, 100%) — আপনার পছন্দ মনে রাখা হয়'],
+  ['Quick reactions (👍 ❤️ 😐 👎) on announcement popups so you can share feedback in one tap', 'ঘোষণার পপআপে এক ট্যাপে প্রতিক্রিয়া (👍 ❤️ 😐 👎) জানানোর সুবিধা'],
   ['New player, the same as Janala Next: quality, audio & subtitles at the top, round ±10 / play buttons, one clean seek bar (install the new APK once)', 'নতুন প্লেয়ার, হুবহু Janala Next-এর মতো: উপরে কোয়ালিটি, অডিও ও সাবটাইটেল, গোল ±১০ / প্লে বাটন, নিচে একটাই পরিষ্কার সিক বার (একবার নতুন APK বসাতে হবে)'],
   ['New Quality button in the player — switch 4K / 1080p / 720p while watching, it carries on from the same moment', 'প্লেয়ারে নতুন কোয়ালিটি বাটন — দেখতে দেখতেই 4K / 1080p / 720p বদলান, যেখানে ছিলেন সেখান থেকেই চলবে'],
   ['New "My List" — Watch later and Favourites in one place (in the menu on TV, at the top of Home on phones)', 'নতুন "আমার তালিকা" — Watch later আর Favourite এক জায়গায় (টিভিতে মেনুতে, ফোনে Home-এর উপরে)'],
