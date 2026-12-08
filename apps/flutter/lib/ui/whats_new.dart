@@ -22,7 +22,7 @@ import 'settings.dart' show telegram;
 const kNewsId = 'next-0.5.39';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.39';
+const kVersion = '0.5.40';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -208,36 +208,108 @@ Future<void> _downloadAndInstall(BuildContext context) async {
     state.value = r == 'permission' ? 'permission' : 'installing';
   }
 
-  // the dialog: progress, then "Install"
+  // sleek, compact progress & install card (proportional typography, never oversized Material title)
   showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (c) => ValueListenableBuilder<String>(
       valueListenable: state,
-      builder: (_, st, __) => AlertDialog(
-        backgroundColor: ink900,
-        title: Text(st == 'downloading' ? t('Downloading the update…', 'আপডেট নামানো হচ্ছে…') : st == 'failed' ? t("Couldn't download", 'নামানো গেল না') : t('Ready to install', 'ইনস্টলের জন্য তৈরি')),
-        content: st == 'downloading'
-            ? ValueListenableBuilder<double?>(
-                valueListenable: progress,
-                builder: (_, v, __) => Column(mainAxisSize: MainAxisSize.min, children: [
-                  ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: v, minHeight: 10, color: brand, backgroundColor: Colors.white12)),
-                  const SizedBox(height: 10),
-                  Text(v == null ? '' : '${bnNum((v * 100).round())}%', style: const TextStyle(color: Colors.white70)),
+      builder: (_, st, __) => Dialog(
+        backgroundColor: const Color(0xFF14141B),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: Colors.white.withValues(alpha: 0.1))),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: (st == 'failed' ? Colors.amber : brand).withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    st == 'downloading' ? Icons.downloading_rounded : st == 'failed' ? Icons.error_outline_rounded : Icons.system_update_rounded,
+                    color: st == 'failed' ? Colors.amber : brand,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    st == 'downloading'
+                        ? t('Downloading update…', 'আপডেট নামানো হচ্ছে…')
+                        : st == 'failed'
+                            ? t("Couldn't download", 'নামানো গেল না')
+                            : t('Ready to install', 'ইনস্টলের জন্য তৈরি'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFFF4F4F5)),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 14),
+              if (st == 'downloading')
+                ValueListenableBuilder<double?>(
+                  valueListenable: progress,
+                  builder: (_, v, __) => Column(mainAxisSize: MainAxisSize.min, children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(value: v, minHeight: 6, color: brand, backgroundColor: Colors.white12),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      Text(t('Please wait…', 'অপেক্ষা করুন…'), style: const TextStyle(fontSize: 12, color: Colors.white54)),
+                      const Spacer(),
+                      Text(
+                        v == null ? '' : '${bnNum((v * 100).round())}%',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white70, fontFeatures: [FontFeature.tabularFigures()]),
+                      ),
+                    ]),
+                  ]),
+                )
+              else
+                Text(
+                  st == 'permission'
+                      ? t('Allow installs from Janala Next, come back and tap Install.', 'Janala Next-কে ইনস্টলের অনুমতি দিন, ফিরে এসে "ইনস্টল করুন" চাপুন।')
+                      : st == 'failed'
+                          ? t('Check your internet and try again, or download in browser.', 'ইন্টারনেট দেখে আবার চেষ্টা করুন, অথবা ব্রাউজারে ডাউনলোড করুন।')
+                          : Platform.isWindows
+                              ? t('Closing and opening again in the new version…', 'বন্ধ হয়ে নতুন ভার্সনে আবার খুলছে…')
+                              : t('Tap Install on the next screen — your lists and settings stay.', 'পরের স্ক্রিনে Install চাপুন — আপনার তালিকা আর সেটিংস থেকে যাবে।'),
+                  style: const TextStyle(fontSize: 13, height: 1.45, color: Color(0xFFD4D4D8)),
+                ),
+              if (st != 'downloading') ...[
+                const SizedBox(height: 14),
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  TextButton(onPressed: () => Navigator.pop(c), child: Text(t('Close', 'বন্ধ করুন'), style: const TextStyle(fontSize: 13))),
+                  if (st == 'failed') ...[
+                    const SizedBox(width: 6),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: Colors.white12, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8)),
+                      onPressed: () {
+                        Navigator.pop(c);
+                        _open('https://janala.janala-bd.workers.dev');
+                      },
+                      child: Text(t('Browser', 'ব্রাউজার'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                  if (st == 'permission' || (st == 'installing' && !Platform.isWindows)) ...[
+                    const SizedBox(width: 6),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8)),
+                      onPressed: install,
+                      child: Text(t('Install', 'ইনস্টল করুন'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
                 ]),
-              )
-            : Text(st == 'permission'
-                ? t('Allow installs from Janala Next, come back and tap Install.', 'Janala Next-কে ইনস্টলের অনুমতি দিন, ফিরে এসে "ইনস্টল করুন" চাপুন।')
-                : st == 'failed'
-                    ? t('Check the internet and try again later.', 'ইন্টারনেট দেখে পরে আবার চেষ্টা করুন।')
-                    : Platform.isWindows
-                        ? t('Closing and opening again in the new version…', 'বন্ধ হয়ে নতুন ভার্সনে আবার খুলছে…')
-                        : t('Tap Install on the next screen — your lists and settings stay.', 'পরের স্ক্রিনে Install চাপুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')),
-        actions: [
-          if (st != 'downloading') TextButton(onPressed: () => Navigator.pop(c), child: Text(t('Close', 'বন্ধ করুন'))),
-          if (st == 'permission' || (st == 'installing' && !Platform.isWindows))
-            FilledButton(style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white), onPressed: install, child: Text(t('Install', 'ইনস্টল করুন'))),
-        ],
+              ],
+            ]),
+          ),
+        ),
       ),
     ),
   );
