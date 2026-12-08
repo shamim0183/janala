@@ -1,5 +1,5 @@
 import type { Channel } from '@janala/core';
-import { Expand, Maximize2, Minimize2, Radio, Shrink, VolumeX } from 'lucide-react';
+import { ArrowLeft, Maximize2, Radio, RectangleHorizontal, VolumeX } from 'lucide-react';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -69,8 +69,9 @@ export function Live() {
   // sideways enters it, upright leaves it (like YouTube); the icon on the video or Back also leaves.
   // Desktop browsers use the real Fullscreen API.
   const [full, setFull] = useState(false);
-  // full screen on a long phone: fill the whole screen (no black sides; a sliver of the top and bottom
-  // goes) or show the whole picture. Filling is the default; the choice is remembered.
+  // full screen on a long phone: stretch the picture to the whole screen (no black sides, nothing cut
+  // off — TV channels are 16:9, phones much longer) or show it as it is. Filling is the default; the
+  // choice is remembered.
   const [fill, setFill] = useState(() => {
     try {
       return localStorage.getItem('janala:live-fill') !== '0';
@@ -449,7 +450,7 @@ export function Live() {
               ref={video}
               src={play.src}
               hls
-              className={`h-full w-full ${full && fill ? 'object-cover' : 'object-contain'}`}
+              className={`h-full w-full ${full && fill ? 'object-fill' : 'object-contain'}`}
               onError={onStreamError}
               onMuted={() => setMuted(true)}
               onPlaying={() => (setMuted(!!video.current?.muted), setLive(true))}
@@ -489,7 +490,7 @@ export function Live() {
               if (full) exitFull();
               else enterFull(true);
             }}
-            className={`absolute bottom-3 right-3 grid h-11 w-11 place-items-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm transition active:scale-90 ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+            className={`absolute bottom-3 right-3 grid h-11 w-11 place-items-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm transition active:scale-90 ${full ? 'hidden' : chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
             style={
               full
                 ? {
@@ -499,22 +500,41 @@ export function Live() {
                 : undefined
             }
           >
-            {full ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
+            <Maximize2 className="h-5 w-5" />
           </button>
+          {/* full screen: a top bar like Janala Next — back (leave full screen) + channel on the left,
+              "whole picture / fill the screen" on the right */}
           {full && (
-            <button
-              type="button"
-              aria-label={fill ? 'Show the whole picture' : 'Fill the screen'}
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleFill();
-                pokeChrome();
-              }}
-              className={`absolute grid h-11 w-11 place-items-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm transition active:scale-90 ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-              style={{ bottom: 'max(12px, env(safe-area-inset-bottom))', right: 'calc(max(12px, env(safe-area-inset-right)) + 56px)' }}
+            <div
+              className={`absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/70 to-transparent pb-8 transition-opacity ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+              style={{ paddingTop: 'max(10px, env(safe-area-inset-top))', paddingLeft: 'max(10px, env(safe-area-inset-left))', paddingRight: 'max(10px, env(safe-area-inset-right))' }}
             >
-              {fill ? <Shrink className="h-5 w-5" /> : <Expand className="h-5 w-5" />}
-            </button>
+              <button
+                type="button"
+                aria-label="Exit full screen"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  exitFull();
+                }}
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-white transition active:scale-90 active:bg-white/15"
+              >
+                <ArrowLeft className="h-6 w-6" />
+              </button>
+              <span className="min-w-0 flex-1 truncate text-base font-semibold text-white">{cur?.name}</span>
+              <button
+                type="button"
+                aria-label={fill ? 'Show the whole picture' : 'Fill the screen'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleFill();
+                  pokeChrome();
+                }}
+                className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-white/15 px-4 text-sm font-semibold text-white backdrop-blur-sm transition active:scale-95"
+              >
+                <RectangleHorizontal className="h-4 w-4" />
+                {fill ? t('liveFit') : t('liveFill')}
+              </button>
+            </div>
           )}
         </div>
         <div className="hidden flex-col justify-end gap-3 lg:flex">
