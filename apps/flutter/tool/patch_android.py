@@ -75,6 +75,27 @@ class MainActivity : FlutterActivity() {{
             when (call.method) {{
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
                 "tv" -> result.success(packageManager.hasSystemFeature("android.software.leanback"))
+                // player swipes (phones): screen brightness for this window, media volume
+                "brightness" -> {{
+                    val v = call.argument<Double>("v")
+                    val lp = window.attributes
+                    if (v != null) {{
+                        lp.screenBrightness = v.toFloat()
+                        window.attributes = lp
+                        result.success(v)
+                    }} else {{
+                        val cur = if (lp.screenBrightness >= 0f) lp.screenBrightness
+                            else try {{ Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f }} catch (e: Exception) {{ 0.5f }}
+                        result.success(cur.toDouble())
+                    }}
+                }}
+                "volume" -> {{
+                    val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                    val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                    val v = call.argument<Double>("v")
+                    if (v != null) am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.round(v * max).toInt().coerceIn(0, max), 0)
+                    result.success(am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toDouble() / max)
+                }}
                 "voice" -> {{
                     voiceResult?.success(arrayListOf<String>())
                     val lang = call.argument<String>("lang") ?: "en-IN"
