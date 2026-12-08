@@ -4,6 +4,7 @@
 /// To show a new list after the next update: change [kNewsId] and [_points] (newest first).
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,7 +21,7 @@ import 'settings.dart' show telegram;
 const kNewsId = 'next-0.5.11';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.14';
+const kVersion = '0.5.15';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -94,7 +95,33 @@ class WhatsNew {
       }();
 
   /// Settings → "Check for updates": asks right now, and offers a version even if "Later" was tapped for it
-  static Future<void> checkNow(BuildContext context) => _checkUpdate(context, asked: true);
+  /// a small card: a spinner while asking, then a tick ("newest"), or the update itself, or "no internet"
+  static Future<void> checkNow(BuildContext context) async {
+    final state = ValueNotifier<String>('checking'); // checking | latest | offline
+    final shown = Completer<void>();
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black54,
+      builder: (c) {
+        if (!shown.isCompleted) shown.complete();
+        return ValueListenableBuilder<String>(valueListenable: state, builder: (_, st, __) => _CheckCard(st));
+      },
+    );
+    final t0 = DateTime.now();
+    _newest = null; // ask fresh
+    final n = await newest();
+    // the spinner shows for a moment even on a fast line (a flash looks like a glitch)
+    final left = const Duration(milliseconds: 900) - DateTime.now().difference(t0);
+    if (left > Duration.zero) await Future<void>.delayed(left);
+    await shown.future;
+    if (!context.mounted) return;
+    if (n != null && kBuild > 0 && n.$1 > kBuild) {
+      Navigator.of(context, rootNavigator: true).pop(); // the update card takes over
+      await _checkUpdate(context, asked: true);
+      return;
+    }
+    state.value = n == null ? 'offline' : 'latest';
+  }
 
   static Future<void> _checkUpdate(BuildContext context, {bool asked = false}) async {
     void say(String en, String bn) {
@@ -421,4 +448,87 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
       ),
     );
   }
+}
+
+class _CheckCard extends StatelessWidget {
+  const _CheckCard(this.state);
+  final String state;
+  @override
+  Widget build(BuildContext context) {
+    final (Widget icon, String title, String sub) = switch (state) {
+      'latest' => (
+          const _Pop(child: CircleAvatar(radius: 34, backgroundColor: Color(0x3322C55E), child: Icon(Icons.check_rounded, color: bdGreen, size: 44))),
+          t('You have the newest version', 'সর্বশেষ ভার্সন আছে'),
+          'Janala Next $kVersion',
+        ),
+      'offline' => (
+          const _Pop(child: CircleAvatar(radius: 34, backgroundColor: Color(0x33F59E0B), child: Icon(Icons.wifi_off_rounded, color: amber, size: 38))),
+          t("Couldn't check", 'এখন দেখা গেল না'),
+          t('Check the internet and try again', 'ইন্টারনেট দেখে আবার চেষ্টা করুন'),
+        ),
+      _ => (
+          const SizedBox(width: 68, height: 68, child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator(strokeWidth: 5, color: brand, strokeCap: StrokeCap.round))),
+          t('Checking for updates…', 'আপডেট খোঁজা হচ্ছে…'),
+          'Janala Next $kVersion',
+        ),
+    };
+    return Center(
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          width: 320,
+          decoration: BoxDecoration(
+            color: ink900,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+            boxShadow: [BoxShadow(color: brand.withValues(alpha: 0.25), blurRadius: 60, spreadRadius: -10)],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(height: 5, decoration: const BoxDecoration(gradient: LinearGradient(colors: [brand, amber, bdGreen]))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                child: Column(key: ValueKey(state), mainAxisSize: MainAxisSize.min, children: [
+                  icon,
+                  const SizedBox(height: 16),
+                  Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60)),
+                  const SizedBox(height: 20),
+                  if (state != 'checking')
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        autofocus: true,
+                        style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(t('OK', 'ঠিক আছে')),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 48),
+                ]),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// the tick / icon grows in with a little bounce
+class _Pop extends StatelessWidget {
+  const _Pop({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.4, end: 1),
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.elasticOut,
+        builder: (_, v, c) => Transform.scale(scale: v, child: c),
+        child: child,
+      );
 }
