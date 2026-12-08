@@ -1,5 +1,5 @@
 import type { Channel } from '@janala/core';
-import { ArrowLeft, Maximize2, Radio, RectangleHorizontal, VolumeX } from 'lucide-react';
+import { ArrowLeft, Maximize2, Minimize2, Radio, RectangleHorizontal, VolumeX } from 'lucide-react';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -97,8 +97,19 @@ export function Live() {
     clearTimeout(chromeT.current);
     chromeT.current = setTimeout(() => fullRef.current && setChrome(false), 3000);
   };
+  // PC / browser: the real full-screen state, so the button can leave it and show the right icon
+  const [pcFull, setPcFull] = useState(false);
+  useEffect(() => {
+    const on = () => setPcFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
+  }, []);
   const enterFull = (rotate: boolean) => {
     if (!isAndroid()) {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+        return;
+      }
       box.current?.requestFullscreen?.().catch(() => {});
       return;
     }
@@ -443,6 +454,7 @@ export function Live() {
           ref={box}
           className={full ? 'fixed inset-0 z-[80] flex items-center justify-center bg-black' : 'relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10'}
           onClick={full ? pokeChrome : undefined}
+          onDoubleClick={isAndroid() ? undefined : () => (document.fullscreenElement ? exitFull() : enterFull(false))}
         >
           {play && !down && (
             <Video
@@ -484,10 +496,11 @@ export function Live() {
           )}
           <button
             type="button"
-            aria-label={full ? 'Exit full screen' : 'Full screen'}
+            aria-label={full || pcFull ? 'Exit full screen' : 'Full screen'}
+            title={full || pcFull ? 'Exit full screen (Esc)' : 'Full screen (double-click the picture)'}
             onClick={(e) => {
               e.stopPropagation();
-              if (full) exitFull();
+              if (full || pcFull) exitFull();
               else enterFull(true);
             }}
             className={`absolute bottom-3 right-3 grid h-11 w-11 place-items-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm transition active:scale-90 ${full ? 'hidden' : chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
@@ -500,7 +513,7 @@ export function Live() {
                 : undefined
             }
           >
-            <Maximize2 className="h-5 w-5" />
+            {pcFull ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
           </button>
           {/* full screen: a top bar like Janala Next — back (leave full screen) + channel on the left,
               "whole picture / fill the screen" on the right */}
