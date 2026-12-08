@@ -38,7 +38,7 @@ class HomeScreen extends StatelessWidget {
               title: MediaQuery.sizeOf(context).width >= 900 ? null : Row(children: [
                 ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/icon.png', width: 30, height: 30)),
                 const SizedBox(width: 10),
-                const Text('জানালা', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22)),
+                Text(t('Janala', 'জানালা'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 22)),
               ]),
               actions: [
                 // My List: Watch later + Favourites

@@ -226,10 +226,13 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
                 opacity: word,
                 child: Transform.translate(
                   offset: Offset(0, 14 * (1 - word)),
+                  // English is the default: "Janala"; বাংলা shows জানালা with JANALA under it
                   child: Column(children: [
-                    const Text('জানালা', style: TextStyle(fontSize: 44, fontWeight: FontWeight.w700, height: 1)),
-                    const SizedBox(height: 8),
-                    Text('JANALA', style: TextStyle(fontSize: 12, letterSpacing: 6, fontWeight: FontWeight.w700, color: amber.withValues(alpha: 0.95))),
+                    Text(t('Janala', 'জানালা'), style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, height: 1)),
+                    if (AppState.lang.value == 'bn') ...[
+                      const SizedBox(height: 8),
+                      Text('JANALA', style: TextStyle(fontSize: 12, letterSpacing: 6, fontWeight: FontWeight.w700, color: amber.withValues(alpha: 0.95))),
+                    ],
                   ]),
                 ),
               ),
