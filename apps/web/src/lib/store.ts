@@ -22,6 +22,8 @@ interface State {
   discovery?: { active: boolean; done: number; total: number; found: number };
   nativeUpdate?: { url: string; kind: 'android' | 'pc'; to?: string };
   uiUpdateReady?: boolean;
+  /** Settings → 'Check for updates' was pressed: an update card hidden with 'Later' shows again */
+  updateAsked?: number;
   progress: Record<string, Progress>;
   /** O(1) lookup by title key (avoids scanning Object.entries in every TitleCard) */
   progressByTitle: Record<string, Progress>;

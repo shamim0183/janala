@@ -6,7 +6,7 @@ import { t, useLang } from '../lib/i18n';
 import { isAndroid, platform } from '../lib/platform';
 import { openUrl } from '../lib/native';
 import { toast } from '../lib/store';
-import { nativeLevel, nativeVersion } from '../lib/updater';
+import { checkNow, nativeLevel, nativeVersion } from '../lib/updater';
 import { APP_VERSION } from '../lib/version';
 import { showWhatsNew } from '../components/WhatsNew';
 import { settings } from '../lib/settings';
@@ -258,6 +258,25 @@ export function SettingsPage() {
             </button>
             {apk && <> · {lang === 'bn' ? 'অ্যাপ (APK)' : 'app (APK)'} {apk}</>} · free · © Md Shamim Hossain.
           </p>
+          <Button
+            variant="glass"
+            className="mt-3 rounded-xl px-4 py-2 text-sm"
+            onPress={async () => {
+              const bn = settings.get().lang !== 'en';
+              toast(bn ? 'আপডেট খোঁজা হচ্ছে…' : 'Checking for updates…');
+              const r = await checkNow();
+              toast(
+                r === 'new'
+                  ? bn ? 'নতুন ভার্সন আছে — নিচের কার্ড থেকে নিন' : 'A new version is out — take it from the card below'
+                  : r === 'latest'
+                    ? bn ? 'সর্বশেষ ভার্সনই আছে' : 'You have the newest version'
+                    : bn ? 'এখন দেখা গেল না — ইন্টারনেট দেখে আবার চেষ্টা করুন' : "Couldn't check — try again",
+                r === 'offline' ? 'err' : 'ok',
+              );
+            }}
+          >
+            {lang === 'bn' ? 'আপডেট আছে কিনা দেখুন' : 'Check for updates'}
+          </Button>
           <p className="mt-2">{t('disclaimer')}</p>
           {/* the owner switches devices on with this code (Insights → admin) */}
           <p className="mt-2 text-white/50">

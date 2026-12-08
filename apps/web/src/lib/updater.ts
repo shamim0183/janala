@@ -105,6 +105,50 @@ export async function checkForUpdates() {
   }
 }
 
+/**
+ * Settings → "Check for updates": asks right now on every kind of Janala and says what it found.
+ *  'new'     an update card is showing (Android / PC), or the TV / browser will start the new version
+ *  'latest'  this is the newest
+ *  'offline' couldn't ask
+ */
+export async function checkNow(): Promise<'new' | 'latest' | 'offline'> {
+  const v = await latest();
+  if (!v) return 'offline';
+  useStore.setState({ updateAsked: Date.now() });
+  const p = platform();
+  try {
+    if (p === 'android') {
+      await androidUpdate(v);
+      const s = useStore.getState();
+      return s.nativeUpdate || s.uiUpdateReady ? 'new' : 'latest';
+    }
+    if (p === 'hub') {
+      await hubUpdate(v);
+      const s = useStore.getState();
+      return s.nativeUpdate || s.uiUpdateReady ? 'new' : 'latest';
+    }
+  } catch {
+    return 'offline';
+  }
+  // Samsung / LG (their loader runs the newest copy from the website) and the browser: compare with
+  // the version on screen; if newer, note it for the loader and start it with a reload
+  const tv = (window as Window & { __janalaTv?: { running: string } }).__janalaTv;
+  const running = tv?.running ?? APP_VERSION;
+  if (vnum(v.version) <= vnum(running)) return 'latest';
+  if (tv && (p === 'tizen' || p === 'webos')) {
+    try {
+      const r = await fetch(`${UPDATE_BASE}/tv/${p}/tv.json?t=${Date.now()}`, { cache: 'no-store' });
+      const m = r.ok ? ((await r.json()) as { v: string }) : null;
+      if (!m || vnum(m.v) <= vnum(running)) return 'latest';
+      localStorage.setItem('janala:tv-remote', JSON.stringify(m));
+    } catch {
+      return 'offline';
+    }
+  }
+  useStore.setState({ uiUpdateReady: true }); // the card's "Show now" reloads into it
+  return 'new';
+}
+
 export async function initUpdater() {
   if (isAndroid()) {
     try {

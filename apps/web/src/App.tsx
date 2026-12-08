@@ -174,6 +174,10 @@ function UpdateBar() {
   const [browser, setBrowser] = useState(false);
   const [stuck, setStuck] = useState(false);
   const [copied, setCopied] = useState(false);
+  const asked = useStore((s) => s.updateAsked);
+  useEffect(() => {
+    if (asked) setHidden(false); // "Check for updates" in Settings brings back a card hidden with "Later"
+  }, [asked]);
   if (hidden || (!ui && !nat)) return null;
   // both waiting: first the quick one (the new version is already downloaded); the APK card after
 
