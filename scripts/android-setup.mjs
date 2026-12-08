@@ -17,7 +17,8 @@ run('npx cap sync android');
 
 const pkgDir = join(android, 'app/src/main/java/net/janala/app');
 mkdirSync(pkgDir, { recursive: true });
-for (const f of ['ExternalPlayerPlugin.java', 'NativePlayerPlugin.java', 'JanalaPlayerActivity.java', 'JanalaVlcActivity.java']) copyFileSync(join(web, 'android-extras', f), join(pkgDir, f));
+// The player / plugin sources live in android/app/src/main/java/net/janala/app (committed) — never copy
+// older versions over them (that silently shipped the 2 Dec player in APKs 0.19 and 0.20).
 mkdirSync(join(android, 'app/src/main/res/drawable-xhdpi'), { recursive: true });
 copyFileSync(join(web, 'android-extras/banner.png'), join(android, 'app/src/main/res/drawable-xhdpi/banner.png'));
 
