@@ -41,6 +41,12 @@ if 'REQUEST_INSTALL_PACKAGES' not in s:
         </provider>
     </application>""", 1)
     man.write_text(s)
+# Skia instead of Impeller: some Android TV chips (MediaTek / Mali) draw Impeller frames as stripes,
+# a split screen and a blue picture (reported on an Android 14 TV, 8 Dec 2026)
+s = man.read_text()
+if 'EnableImpeller' not in s:
+    s = s.replace('</application>', '    <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false"/>\n    </application>', 1)
+    man.write_text(s)
 (res / 'xml').mkdir(parents=True, exist_ok=True)
 (res / 'xml/update_paths.xml').write_text('<?xml version="1.0" encoding="utf-8"?>\n<paths><cache-path name="updates" path="."/></paths>\n')
 kt = next((app / 'android/app/src/main/kotlin').rglob('MainActivity.kt'))
