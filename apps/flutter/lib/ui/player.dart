@@ -410,7 +410,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   /// keyboard (PC) and TV remote: Space / Enter / OK play-pause, ← → 10 s, Esc back;
-  /// PC: ↑ ↓ volume, F full screen; TV: ↑ to the top buttons, ↓ (live) to the channels
+  /// PC: ↑ ↓ volume (films), + − / PgUp PgDn volume, F full screen;
+  /// live TV (remote and keyboard alike): ↑ to the top buttons, ↓ ← → to the categories and channels
   Widget _keys(Widget child) => Focus(
         focusNode: _me,
         autofocus: true,
@@ -427,6 +428,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
               _me.requestFocus(); // controls had faded: start again from the picture
               return KeyEventResult.handled;
             }
+            // Esc / Backspace on a channel or button: back to the picture (not out of the player)
+            if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.goBack) {
+              _me.requestFocus();
+              return KeyEventResult.handled;
+            }
             // films: ↓ from the top buttons goes back to the picture (not onto the seek bar)
             if (k == LogicalKeyboardKey.arrowDown && !item.live) {
               _me.requestFocus();
@@ -436,7 +442,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
           }
           if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.mediaPlayPause || ok) {
             if (e is KeyDownEvent) player.playOrPause();
-          } else if (item.live && arrow && !isDesktop) {
+          } else if (isDesktop && (k == LogicalKeyboardKey.pageUp || k == LogicalKeyboardKey.pageDown || k == LogicalKeyboardKey.equal || k == LogicalKeyboardKey.add || k == LogicalKeyboardKey.numpadAdd || k == LogicalKeyboardKey.minus || k == LogicalKeyboardKey.numpadSubtract)) {
+            // PC volume keys (live TV uses the arrows for the channels)
+            final up = k == LogicalKeyboardKey.pageUp || k == LogicalKeyboardKey.equal || k == LogicalKeyboardKey.add || k == LogicalKeyboardKey.numpadAdd;
+            final v = (player.state.volume + (up ? 10 : -10)).clamp(0.0, 100.0);
+            player.setVolume(v);
+            _flash('🔊 ${v.round()}%');
+          } else if (item.live && arrow) {
+            // PC keyboard works like the TV remote here
             // live TV has nothing to skip: the arrows go to the channels (↑ to the top buttons)
             if (k == LogicalKeyboardKey.arrowUp) {
               _focusLater(_top);
