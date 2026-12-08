@@ -50,7 +50,9 @@ List<(MediaFile, String?, String)> versionsOf(PlayItem it) {
     return (f, q, [q ?? 'Auto', if (hevc) 'HEVC', if (f.size != null && f.size! > 0) fmtSize(f.size), if (host.isNotEmpty) host].join(' · '));
   }).toList()
     ..sort((a, b) {
-      final r = (_rank[b.$2] ?? -1) - (_rank[a.$2] ?? -1);
+      final cam = RegExp(r'\b(hd-?cam|cam-?rip|camrip|hdts|hdtc|telesync|predvd|dvdscr)\b', caseSensitive: false);
+      int score((MediaFile, String?, String) x) => cam.hasMatch('${x.$1.name} ${x.$1.url}') ? -100 : (_rank[x.$2] ?? 2);
+      final r = score(b) - score(a);
       return r != 0 ? r : (b.$1.size ?? 0) - (a.$1.size ?? 0);
     });
   return l;

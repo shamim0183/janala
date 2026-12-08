@@ -47,24 +47,54 @@ class _TitlePageState extends State<TitlePage> {
     });
   }
 
-  /// every episode, one entry per season+episode (several servers → several files)
+  static final _camRe = RegExp(r'\b(hd-?cam|cam-?rip|camrip|hdts|hdtc|telesync|predvd|dvdscr)\b', caseSensitive: false);
+  static final _qualRe = RegExp(r'\b(2160p|4k|uhd|1080p|720p|576p|480p|360p)\b', caseSensitive: false);
+  static const _qualScore = {'2160p': 60, '4k': 60, 'uhd': 60, '1080p': 50, '720p': 40, '576p': 30, '480p': 20, '360p': 10};
+
+  /// 4K → 1080p → 720p → SD → Unknown → CAM (even "1080p HDCAM" ranks below real prints)
+  static int _fileRank(MediaFile f) {
+    final text = '${f.name} ${f.url}';
+    if (_camRe.hasMatch(text)) return -100;
+    final q = (f.quality ?? _qualRe.firstMatch(text)?.group(1))?.toLowerCase();
+    return q != null ? (_qualScore[q] ?? 25) : 25;
+  }
+
+  /// every episode, one entry per season+episode (several servers → several files, best quality first)
   List<Episode> _episodes() {
     final by = <String, Episode>{};
-    for (final (_, r) in copies ?? const <(ServerEntry, Resolved)>[]) {
+    final lats = <String, int>{};
+    for (final (sv, r) in copies ?? const <(ServerEntry, Resolved)>[]) {
+      final lat = sv.latencyMs ?? 999999;
       for (final e in r.episodes ?? const <Episode>[]) {
+        for (final f in e.files) {
+          lats.putIfAbsent(f.url, () => lat);
+        }
         final k = '${e.season}:${e.episode}';
         final have = by[k];
         by[k] = have == null ? Episode(season: e.season, episode: e.episode, title: e.title, files: [...e.files]) : (have..files.addAll(e.files));
       }
     }
+    for (final e in by.values) {
+      e.files.sort((a, b) {
+        final r = _fileRank(b).compareTo(_fileRank(a));
+        return r != 0 ? r : (lats[a.url] ?? 999999).compareTo(lats[b.url] ?? 999999);
+      });
+    }
     final l = by.values.toList()..sort((a, b) => a.season != b.season ? a.season - b.season : a.episode - b.episode);
     return l;
   }
 
-  List<(ServerEntry, MediaFile)> _files() => [
-        for (final (sv, r) in copies ?? const <(ServerEntry, Resolved)>[])
-          for (final f in r.files) (sv, f),
-      ];
+  List<(ServerEntry, MediaFile)> _files() {
+    final l = <(ServerEntry, MediaFile)>[
+      for (final (sv, r) in copies ?? const <(ServerEntry, Resolved)>[])
+        for (final f in r.files) (sv, f),
+    ];
+    l.sort((a, b) {
+      final r = _fileRank(b.$2).compareTo(_fileRank(a.$2));
+      return r != 0 ? r : (a.$1.latencyMs ?? 999999).compareTo(b.$1.latencyMs ?? 999999);
+    });
+    return l;
+  }
 
   void _play(MediaFile f, {String? label, Episode? ep, List<Episode>? eps}) {
     final s = show!;
