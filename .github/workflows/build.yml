@@ -176,6 +176,8 @@ jobs:
       - run: npm run build -w apps/web
       - uses: actions/download-artifact@v4
         with: { path: dl, merge-multiple: true }
+      # the TV apps' copy for Samsung / LG self-update (same web build as the .wgt / .ipk)
+      - run: node scripts/package-tv.mjs
       - run: node scripts/make-site.mjs --apk dl/Janala-Android.apk --winzip dl/Janala-Windows.zip --maczip dl/Janala-Mac.zip --wgt dl/Janala-Samsung.wgt --ipk dl/Janala-LG.ipk
       - name: Deploy to Cloudflare
         env:

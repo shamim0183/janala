@@ -34,13 +34,25 @@ for (const tv of ['tizen', 'webos']) {
 for (const tv of ['tizen', 'webos']) {
   const out = `${build}/${tv}`;
   // and ES modules never load from file://, so every TV gets the legacy bundle directly
-  const html = readFileSync(`${out}/index.html`, 'utf8')
+  let html = readFileSync(`${out}/index.html`, 'utf8')
     .replace(/\s+crossorigin(="[^"]*")?/g, '')
     .replace(/<script type="module"[^>]*>[\s\S]*?<\/script>\s*/g, '')
     .replace(/<script nomodule>[\s\S]*?<\/script>\s*/g, '')
     .replace(/<script nomodule /g, '<script ')
     // Samsung: load the TV's web APIs (AVPlay, the hardware video player) before the app
     .replace('<head>', tv === 'tizen' ? '<head>\n    <script src="$WEBAPIS/webapis/webapis.js"></script>' : '<head>');
+  // self-update: the app's css + legacy scripts are started by apps/tv/loader.js, which can run a newer
+  // copy from the website (https://…/tv/<tv>/) and falls back to this one
+  const css = /<link rel="stylesheet" href="([^"]+)">\s*/.exec(html);
+  const poly = /<script id="vite-legacy-polyfill" src="([^"]+)"><\/script>\s*/.exec(html);
+  const entry = /<script id="vite-legacy-entry" data-src="([^"]+)">[\s\S]*?<\/script>\s*/.exec(html);
+  if (!css || !poly || !entry) throw new Error('TV index.html: css / legacy scripts not found');
+  const manifest = { v: version ?? '0.0.0', poly: poly[1], entry: entry[1], css: css[1] };
+  writeFileSync(`${out}/tv.json`, JSON.stringify(manifest));
+  const loader = readFileSync(`${root}apps/tv/loader.js`, 'utf8')
+    .replace('__LOCAL__', JSON.stringify(manifest))
+    .replace('__BASE__', JSON.stringify(`${process.env.TV_BASE ?? "https://janala.janala-bd.workers.dev/tv/"}${tv}/`));
+  html = html.replace(css[0], '').replace(poly[0], '').replace(entry[0], `<script>\n${loader}</script>\n  `);
   writeFileSync(`${out}/index.html`, html);
   const { readdirSync } = await import('node:fs');
   for (const f of readdirSync(`${out}/assets`).filter((f) => /^polyfills-legacy.*\.js$/.test(f))) {

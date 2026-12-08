@@ -32,6 +32,11 @@ const ANDROID_LEVEL = 19;
 rmSync(out, { recursive: true, force: true });
 cpSync(join(root, 'site/static'), out, { recursive: true });
 cpSync(web, join(out, 'app'), { recursive: true });
+// Samsung / LG self-update: the TV apps run the newest copy from here (see apps/tv/loader.js)
+for (const tv of ['tizen', 'webos']) {
+  const dir = join(root, 'build', tv);
+  if (existsSync(join(dir, 'tv.json'))) cpSync(dir, join(out, 'tv', tv), { recursive: true });
+}
 
 const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
 const files = walk(join(out, 'app'))
