@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { playIntroSound } from '../lib/sound';
-import { settings } from '../lib/settings';
 /**
  * The Janala window logo, alive: the green shutters swing open, the red sun rises,
  * and the play button pops in. Used on the splash screen and in onboarding.
@@ -66,15 +65,10 @@ export function Splash({ leaving }: { leaving?: boolean }) {
     <div className={`fixed inset-0 z-[100] grid place-items-center bg-ink-950 transition-opacity duration-500 ${leaving ? 'pointer-events-none opacity-0' : 'opacity-100'}`}>
       <div className="flex flex-col items-center gap-6">
         <AnimatedLogo size={176} />
+        {/* the name in both scripts on the opening screen: জানালা (Hind Siliguri) over JANALA (Inter) */}
         <div className="jl-word text-center">
-          {settings.get().lang === 'bn' ? (
-            <>
-              <div className="font-bn text-5xl font-semibold leading-none">জানালা</div>
-              <div className="mt-2 text-xs font-semibold tracking-[.5em] text-amber-400">JANALA</div>
-            </>
-          ) : (
-            <div className="text-5xl font-black leading-none tracking-tight">Janala</div>
-          )}
+          <div className="font-bn text-[3.4rem] font-semibold leading-none tracking-wide">জানালা</div>
+          <div className="mt-3 text-[0.8rem] font-extrabold tracking-[.62em] text-amber-400">JANALA</div>
         </div>
       </div>
     </div>

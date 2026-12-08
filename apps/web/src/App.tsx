@@ -174,6 +174,8 @@ function UpdateBar() {
   const [browser, setBrowser] = useState(false);
   const [stuck, setStuck] = useState(false);
   const [copied, setCopied] = useState(false);
+  /** what went wrong with the in-app download (shown on the card, then the browser takes over) */
+  const [err, setErr] = useState<string | null>(null);
   const asked = useStore((s) => s.updateAsked);
   useEffect(() => {
     if (asked) setHidden(false); // "Check for updates" in Settings brings back a card hidden with "Later"
@@ -224,28 +226,35 @@ function UpdateBar() {
   }
   async function update() {
     if (!nat) return applyUpdateNow();
+    setErr(null);
     // decided right away, inside the tap: Android only opens a link straight from a tap
     const cap = (window as unknown as { Capacitor?: { isPluginAvailable?: (n: string) => boolean } }).Capacitor;
     if (nat.kind !== 'android' || !cap?.isPluginAvailable?.('ApkUpdate')) return viaBrowser();
-    const p = await apk().catch(() => null);
-    if (!p) return viaBrowser();
+    setPct(-1); // the card answers the tap at once ("downloading…")
     let moved = false;
     // nothing at all after 20 s (blocked download, no internet): use the browser instead
-    const guard = window.setTimeout(() => !moved && viaBrowser(), 20000);
+    const guard = window.setTimeout(() => {
+      if (moved) return;
+      setErr(L('The download did not start.', 'ডাউনলোড শুরু হলো না।'));
+      viaBrowser();
+    }, 20000);
     try {
+      const p = await apk();
+      if (!p) throw new Error('no updater in this app');
       const h = await p.addListener('progress', (e) => {
         moved = true;
         setPct(e.percent);
       });
-      setPct(0);
       await p.download({ url: nat.url });
       moved = true;
       h.remove();
       setPct(100);
       setReady(true);
       await install();
-    } catch {
-      if (!browser) viaBrowser();
+    } catch (e) {
+      moved = true;
+      setErr(String((e as Error)?.message ?? e).slice(0, 120));
+      viaBrowser();
     } finally {
       clearTimeout(guard);
     }
@@ -287,6 +296,7 @@ function UpdateBar() {
         <div className="min-w-0 flex-1 pt-0.5">
           <p className="text-[15px] font-bold leading-snug text-white">{title}</p>
           <p className="mt-1 text-[13px] leading-relaxed text-white/60">{sub}</p>
+          {err && <p className="mt-1 text-[12px] leading-snug text-amber-300/90">{L('In-app download stopped', 'অ্যাপের ভেতরে নামানো থেমেছে')}: {err}</p>}
         </div>
       </div>
       {busy && (
@@ -301,6 +311,12 @@ function UpdateBar() {
         {stuck && (
           <Button variant="glass" onPress={copyLink} className="whitespace-nowrap rounded-xl px-4 py-2.5 text-sm">
             {copied ? L('Copied ✓', 'কপি হয়েছে ✓') : L('Copy link', 'লিংক কপি')}
+          </Button>
+        )}
+        {/* the browser, any time: some phones block downloads inside apps */}
+        {nat?.kind === 'android' && !busy && !ready && !browser && (
+          <Button variant="glass" onPress={viaBrowser} className="whitespace-nowrap rounded-xl px-4 py-2.5 text-sm">
+            {L('Browser', 'ব্রাউজারে')}
           </Button>
         )}
         {!busy && (
