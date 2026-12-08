@@ -7,9 +7,11 @@ library;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide Title;
 
+import '../core/chan_match.dart';
 import '../core/types.dart';
 import '../engine/engine.dart';
 import 'app.dart';
+import 'channel_search.dart';
 import 'widgets.dart';
 
 class LiveGuide extends StatefulWidget {
@@ -33,6 +35,7 @@ class LiveGuide extends StatefulWidget {
 
 class _LiveGuideState extends State<LiveGuide> {
   String group = '';
+  List<String> query = const [];
   final _row = ScrollController();
 
   String _cat(Channel c) => c.category?.trim().isNotEmpty == true ? c.category!.trim() : t('Other', 'অন্যান্য');
@@ -64,6 +67,7 @@ class _LiveGuideState extends State<LiveGuide> {
 
   List<Channel> _list() {
     final all = Engine.channels.value;
+    if (query.isNotEmpty) return searchByName<Channel>(all, (c) => c.name, query);
     return group.isEmpty ? all : all.where((c) => _cat(c) == group).toList();
   }
 
@@ -137,8 +141,33 @@ class _LiveGuideState extends State<LiveGuide> {
                   itemBuilder: (_, i) => tile(list[i]),
                 ),
         );
+        final bar = Padding(
+          padding: EdgeInsets.symmetric(horizontal: widget.strip ? 4 : 12),
+          child: SizedBox(
+            width: widget.strip ? 420 : double.infinity,
+            child: ChannelSearchBar(
+              glass: widget.strip,
+              onTouch: widget.onTouch,
+              onChanged: (q) {
+                setState(() => query = q);
+                if (_row.hasClients) _row.jumpTo(0);
+              },
+              // a spoken name plays the best match straight away
+              onSpoken: () {
+                final hit = _list();
+                if (hit.isNotEmpty && hit.first.id != widget.playingId) widget.onPick(hit.first);
+              },
+              onSubmit: () {
+                final hit = _list();
+                if (hit.isNotEmpty && hit.first.id != widget.playingId) widget.onPick(hit.first);
+              },
+            ),
+          ),
+        );
         return Column(mainAxisSize: widget.strip ? MainAxisSize.min : MainAxisSize.max, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          chips,
+          if (widget.strip) Align(alignment: Alignment.centerLeft, child: bar) else bar,
+          const SizedBox(height: 6),
+          if (query.isEmpty) chips,
           const SizedBox(height: 6),
           if (widget.strip) body else Expanded(child: body),
         ]);

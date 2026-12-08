@@ -4,9 +4,11 @@ library;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide Title;
 
+import '../core/chan_match.dart';
 import '../core/types.dart';
 import '../engine/engine.dart';
 import 'app.dart';
+import 'channel_search.dart';
 import 'player.dart';
 import 'widgets.dart';
 
@@ -18,6 +20,7 @@ class LiveScreen extends StatefulWidget {
 
 class _LiveScreenState extends State<LiveScreen> {
   String group = '';
+  List<String> query = const [];
 
   Future<void> _play(Channel c) async {
     final url = await Engine.channelUrl(c);
@@ -37,7 +40,8 @@ class _LiveScreenState extends State<LiveScreen> {
           groups[g] = (groups[g] ?? 0) + 1;
         }
         final names = groups.keys.toList()..sort((a, b) => groups[b]!.compareTo(groups[a]!));
-        final list = group.isEmpty ? all : all.where((c) => (c.category?.trim() ?? '') == group || (group == t('Other', 'অন্যান্য') && (c.category?.trim().isEmpty ?? true))).toList();
+        final searching = query.isNotEmpty;
+        final list = searching ? searchByName<Channel>(all, (c) => c.name, query) : group.isEmpty ? all : all.where((c) => (c.category?.trim() ?? '') == group || (group == t('Other', 'অন্যান্য') && (c.category?.trim().isEmpty ?? true))).toList();
         return Scaffold(
           backgroundColor: bg,
           body: SafeArea(
@@ -62,6 +66,30 @@ class _LiveScreenState extends State<LiveScreen> {
                   ),
                 )
               else ...[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+                    child: ChannelSearchBar(
+                      onChanged: (q) => setState(() => query = q),
+                      onSubmit: () {
+                        final hit = searchByName<Channel>(all, (c) => c.name, query);
+                        if (hit.isNotEmpty) _play(hit.first);
+                      },
+                      onSpoken: () {
+                        final hit = searchByName<Channel>(all, (c) => c.name, query);
+                        if (hit.isNotEmpty) _play(hit.first);
+                      },
+                    ),
+                  ),
+                ),
+                if (searching && list.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: Text(t('No channel sounds like that. Try another spelling or say it again.', 'এমন নামের চ্যানেল পাওয়া যায়নি। অন্য বানানে লিখুন বা আবার বলুন।'), style: const TextStyle(color: Colors.white60)),
+                    ),
+                  ),
+                if (!searching)
                 SliverToBoxAdapter(
                   child: SizedBox(
                     height: 46,

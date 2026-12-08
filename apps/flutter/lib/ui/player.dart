@@ -417,6 +417,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
         autofocus: true,
         onKeyEvent: (_, e) {
           if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+          // typing in the channel search box: keys are letters, not player shortcuts
+          if (FocusManager.instance.primaryFocus?.context?.widget is EditableText) {
+            _poke();
+            if (e.logicalKey == LogicalKeyboardKey.escape) {
+              _me.requestFocus();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          }
           final k = e.logicalKey;
           final arrow = k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown;
           final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
