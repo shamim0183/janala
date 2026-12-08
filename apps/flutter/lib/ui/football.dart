@@ -5,7 +5,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide Title;
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/types.dart';
@@ -146,17 +148,33 @@ class _FootballPageState extends State<FootballPage> {
     }
   }
 
+  static const _ch = MethodChannel('net.janala.next/update');
+
   void _toggleNotify(FbMatch m) {
-    setState(() {
-      if (!notified.add(m.id)) notified.remove(m.id);
-    });
+    final added = notified.add(m.id);
+    if (!added) notified.remove(m.id);
+    setState(() {});
     Engine.prefs.setStringList('fb-notify', notified.toList());
-    toast(
-      context,
-      notified.contains(m.id)
-          ? t('Reminder saved (in-app alert when live)', 'রিমাইন্ডার সেভ হয়েছে (অ্যাপ খোলা থাকলে লাইভ হলে জানাবে)')
-          : t('Reminder removed', 'রিমাইন্ডার সরানো হয়েছে'),
-    );
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    if (!added) {
+      if (android) _ch.invokeMethod('cancelMatch', {'id': m.id}).catchError((_) => null);
+      toast(context, t('Reminder removed', 'রিমাইন্ডার সরানো হয়েছে'));
+      return;
+    }
+    final kick = DateTime.tryParse(m.start)?.millisecondsSinceEpoch ?? 0;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final atMs = kick > 0 ? (kick - 5 * 60 * 1000 > nowMs + 10000 ? kick - 5 * 60 * 1000 : nowMs + 10000) : 0;
+    if (android && atMs > 0) {
+      _ch.invokeMethod('scheduleMatch', {
+        'id': m.id,
+        'title': '⚽ ${m.home} vs ${m.away}',
+        'body': t('${m.league} · Kickoff soon — tap to watch live', '${m.league} · খেলা শুরু হচ্ছে, জানালায় লাইভ দেখুন'),
+        'atMs': atMs,
+      }).catchError((_) => null);
+      toast(context, t('Notification set — alerts 5 min before kickoff', 'নোটিফিকেশন সেট হয়েছে — খেলা শুরুর ৫ মিনিট আগে জানাবে'));
+    } else {
+      toast(context, t('Reminder saved', 'রিমাইন্ডার সেভ হয়েছে'));
+    }
   }
 
   Future<void> _watch(FbMatch m) async {

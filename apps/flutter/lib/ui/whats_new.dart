@@ -19,10 +19,10 @@ import '../engine/win_update.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
 
-const kNewsId = 'next-0.5.34';
+const kNewsId = 'next-0.5.35';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.34';
+const kVersion = '0.5.35';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -31,6 +31,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Real kickoff notifications for Football matches on Android (works even when the app is closed) + switch What\'s new between English & বাংলা', 'Android-এ ফুটবল ম্যাচের আসল নোটিফিকেশন (অ্যাপ বন্ধ থাকলেও খেলা শুরুর ৫ মিনিট আগে জানাবে) + আপডেট পপআপে English ও বাংলা সুইচ'),
       ('Full Football schedule page (Live TV → See all): filter by league, see BD kickoff times, Watch Live in one tap, or save match reminders', 'পূর্ণাঙ্গ ফুটবল শিডিউল পেজ (লাইভ টিভি → সব দেখুন): লিগ অনুযায়ী ফিল্টার, বাংলাদেশ সময়ে খেলার সূচি, এক ট্যাপে Watch Live আর রিমাইন্ডার সেভ'),
       ('Live Football scores in Live TV: see live match scores at the top and tap any match to jump straight into a matching sports channel', 'লাইভ টিভিতে ফুটবল লাইভ স্কোর: উপরে এখন চলা ম্যাচের স্কোর দেখুন, আর যেকোনো ম্যাচে ক্লিক করলেই সংশ্লিষ্ট স্পোর্টস চ্যানেলে খেলা চালু হবে'),
       ('Windows: added a mic button in Live TV search to start Windows voice typing (Win+H) with one click', 'Windows: লাইভ টিভি সার্চে মাইক বাটন যোগ হয়েছে — এক ক্লিকেই Windows ভয়েস টাইপিং (Win+H) চালু হবে'),
@@ -303,6 +304,8 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
   /// the first few points show; the rest open with "See more" (a short card, not a wall of text)
   static const _first = 4;
   bool _more = false;
+  bool _bn = false;
+  String _L(String en, String bn) => _bn ? bn : en;
 
   Widget _stagger(int i, Widget child) {
     final n = _points.length + 1;
@@ -348,35 +351,77 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(t('NEW UPDATE', 'নতুন আপডেট'), style: const TextStyle(color: amber, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.6)),
-                        Text(t("What's new in Janala", 'জানালায় নতুন যা এসেছে'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
-                        Text(t('Made from your feedback', 'আপনাদের মতামত থেকেই এই আপডেট'), style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                        Text(_L('NEW UPDATE', 'নতুন আপডেট'), style: const TextStyle(color: amber, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.6)),
+                        Text(_L("What's new in Janala", 'জানালায় নতুন যা এসেছে'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+                        Text(_L('Made from your feedback', 'আপনাদের মতামত থেকেই এই আপডেট'), style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                      ]),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(20)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        for (final (isBn, lbl) in [(false, 'EN'), (true, 'বাংলা')])
+                          InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => setState(() => _bn = isBn),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: _bn == isBn ? Colors.white : Colors.transparent,
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: Text(lbl, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: _bn == isBn ? Colors.black : Colors.white70)),
+                            ),
+                          ),
                       ]),
                     ),
                   ]),
                   const SizedBox(height: 14),
-                  for (var i = 0; i < (_more ? _points.length : _first.clamp(0, _points.length)); i++)
-                    _stagger(
-                      i,
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                        decoration: BoxDecoration(color: i.isEven ? Colors.white.withValues(alpha: 0.035) : null, borderRadius: BorderRadius.circular(12)),
-                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Container(
-                            margin: const EdgeInsets.only(top: 7, right: 10),
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: const LinearGradient(colors: [brand, amber]),
-                              boxShadow: [BoxShadow(color: brand.withValues(alpha: 0.7), blurRadius: 6)],
+                  ClipRect(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 260),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, anim) {
+                        final isIncoming = child.key == ValueKey(_bn);
+                        final begin = _bn
+                            ? (isIncoming ? const Offset(0.25, 0) : const Offset(-0.25, 0))
+                            : (isIncoming ? const Offset(-0.25, 0) : const Offset(0.25, 0));
+                        return FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(position: Tween(begin: begin, end: Offset.zero).animate(anim), child: child),
+                        );
+                      },
+                      child: Column(
+                        key: ValueKey(_bn),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var i = 0; i < (_more ? _points.length : _first.clamp(0, _points.length)); i++)
+                            _stagger(
+                              i,
+                              Container(
+                                margin: const EdgeInsets.only(bottom: 4),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                decoration: BoxDecoration(color: i.isEven ? Colors.white.withValues(alpha: 0.035) : null, borderRadius: BorderRadius.circular(12)),
+                                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Container(
+                                    margin: const EdgeInsets.only(top: 7, right: 10),
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: const LinearGradient(colors: [brand, amber]),
+                                      boxShadow: [BoxShadow(color: brand.withValues(alpha: 0.7), blurRadius: 6)],
+                                    ),
+                                  ),
+                                  Expanded(child: Text(_L(_points[i].$1, _points[i].$2), style: const TextStyle(fontSize: 14.5, height: 1.4, color: Colors.white))),
+                                ]),
+                              ),
                             ),
-                          ),
-                          Expanded(child: Text(t(_points[i].$1, _points[i].$2), style: const TextStyle(fontSize: 14.5, height: 1.4, color: Colors.white))),
-                        ]),
+                        ],
                       ),
                     ),
+                  ),
                   if (!_more && _points.length > _first)
                     Align(
                       alignment: Alignment.centerLeft,

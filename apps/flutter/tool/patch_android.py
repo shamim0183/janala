@@ -38,19 +38,60 @@ shutil.copy(web_res / 'drawable-xhdpi/banner.png', res / 'drawable/banner.png')
 # (MethodChannel net.janala.next/update: abi, install) + FileProvider + permission
 s = man.read_text()
 if 'REQUEST_INSTALL_PACKAGES' not in s:
-    s = s.replace('<application', '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <application', 1)
+    s = s.replace('<application', '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application', 1)
     s = s.replace('</application>', """    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider"
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths"/>
         </provider>
+        <receiver android:name=".MatchNotifyReceiver" android:exported="false"/>
     </application>""", 1)
     man.write_text(s)
 (res / 'xml').mkdir(parents=True, exist_ok=True)
 (res / 'xml/update_paths.xml').write_text('<?xml version="1.0" encoding="utf-8"?>\n<paths><cache-path name="updates" path="."/></paths>\n')
 kt = next((app / 'android/app/src/main/kotlin').rglob('MainActivity.kt'))
 pkg = re.search(r'^package\s+([\w.]+)', kt.read_text(), re.M).group(1)
+(kt.parent / 'MatchNotifyReceiver.kt').write_text(f"""package {pkg}
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+
+class MatchNotifyReceiver : BroadcastReceiver() {{
+    override fun onReceive(ctx: Context, intent: Intent) {{
+        val title = intent.getStringExtra("title") ?: return
+        val body = intent.getStringExtra("body") ?: "Tap to watch live on Janala Next"
+        val nid = intent.getIntExtra("nid", 5001)
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+            val ch = NotificationChannel("janala_matches", "Match reminders", NotificationManager.IMPORTANCE_HIGH)
+            ch.description = "Live football kickoff alerts"
+            nm.createNotificationChannel(ch)
+        }}
+        val launch = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+        val openPi = PendingIntent.getActivity(ctx, nid, launch, flags)
+        val n = NotificationCompat.Builder(ctx, "janala_matches")
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openPi)
+            .build()
+        nm.notify(nid, n)
+    }}
+}}
+""")
 kt.write_text(f"""package {pkg}
 
+import android.Manifest
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -60,6 +101,8 @@ import android.os.Build
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.util.Rational
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -148,6 +191,35 @@ class MainActivity : FlutterActivity() {{
                     result.success(true)
                 }}
                 "pipEnter" -> result.success(enterPip())
+                "scheduleMatch" -> {{
+                    val id = call.argument<String>("id") ?: ""
+                    val title = call.argument<String>("title") ?: "Match starting soon"
+                    val body = call.argument<String>("body") ?: "Tap to watch live on Janala Next"
+                    val atMs = (call.argument<Number>("atMs"))?.toLong() ?: 0L
+                    if (id.isEmpty() || atMs <= System.currentTimeMillis()) {{ result.success(false); return@setMethodCallHandler }}
+                    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {{
+                        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4722)
+                    }}
+                    val am = getSystemService(ALARM_SERVICE) as? AlarmManager
+                    if (am == null) {{ result.success(false); return@setMethodCallHandler }}
+                    val nid = Math.abs(id.hashCode() % 100000) + 5000
+                    val i = Intent(this, MatchNotifyReceiver::class.java).putExtra("title", title).putExtra("body", body).putExtra("nid", nid)
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+                    val pi = PendingIntent.getBroadcast(this, nid, i, flags)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi) else am.set(AlarmManager.RTC_WAKEUP, atMs, pi)
+                    result.success(true)
+                }}
+                "cancelMatch" -> {{
+                    val id = call.argument<String>("id") ?: ""
+                    val am = getSystemService(ALARM_SERVICE) as? AlarmManager
+                    if (id.isNotEmpty() && am != null) {{
+                        val nid = Math.abs(id.hashCode() % 100000) + 5000
+                        val i = Intent(this, MatchNotifyReceiver::class.java)
+                        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+                        am.cancel(PendingIntent.getBroadcast(this, nid, i, flags))
+                    }}
+                    result.success(true)
+                }}
                 // player swipes (phones): screen brightness for this window, media volume
                 "brightness" -> {{
                     val v = call.argument<Double>("v")
