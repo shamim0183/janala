@@ -198,7 +198,7 @@ class Engine {
     }
     final mine = {for (final sv in servers.value) sv.id: sv};
     final merged = <ServerEntry>[];
-    for (final r in rows.whereType<Map>()) {
+    for (final r in rows!.whereType<Map>()) {
       final kind = '${r['kind']}';
       if (!supportedKinds.contains(kind)) continue;
       final id = '${r['id']}';
