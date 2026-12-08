@@ -22,7 +22,7 @@ import 'settings.dart' show telegram;
 const kNewsId = 'next-0.5.35';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.35';
+const kVersion = '0.5.36';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -332,61 +332,73 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
           clipBehavior: Clip.antiAlias,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             // brand stripe
-            Container(height: 5, decoration: const BoxDecoration(gradient: LinearGradient(colors: [brand, amber, bdGreen]))),
+            Container(height: 4, decoration: const BoxDecoration(gradient: LinearGradient(colors: [brand, amber, bdGreen]))),
+            // Pinned header: always visible at top with EN | বাংলা toggle
+            Container(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08)))),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Text(_L('NEW UPDATE', 'নতুন আপডেট'), style: TextStyle(fontFamily: _bn ? 'HindSiliguri' : 'Inter', color: amber, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.6)),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white12)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      for (final (isBn, lbl) in [(false, 'EN'), (true, 'বাংলা')])
+                        InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () => setState(() => _bn = isBn),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4.5),
+                            decoration: BoxDecoration(
+                              color: _bn == isBn ? Colors.white : Colors.transparent,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Text(lbl, style: TextStyle(fontFamily: isBn ? 'HindSiliguri' : 'Inter', fontSize: 11, fontWeight: FontWeight.w800, color: _bn == isBn ? Colors.black : Colors.white70)),
+                          ),
+                        ),
+                    ]),
+                  ),
+                ]),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [brand, amber]),
+                      boxShadow: [BoxShadow(color: brand.withValues(alpha: 0.35), blurRadius: 12)],
+                    ),
+                    child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(_L("What's new in Janala", 'জানালায় নতুন যা এসেছে'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: _bn ? 'HindSiliguri' : 'Inter', fontSize: 18.5, fontWeight: FontWeight.w800, color: const Color(0xFFF4F4F5))),
+                      Text(_L('Made from your feedback', 'আপনাদের মতামত থেকেই এই আপডেট'), style: TextStyle(fontFamily: _bn ? 'HindSiliguri' : 'Inter', color: Colors.white54, fontSize: 12)),
+                    ]),
+                  ),
+                ]),
+              ]),
+            ),
             Flexible(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
-                        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [brand, amber]),
-                        boxShadow: [BoxShadow(color: brand.withValues(alpha: 0.4), blurRadius: 16)],
-                      ),
-                      child: const Icon(Icons.auto_awesome_rounded, color: Colors.white),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(_L('NEW UPDATE', 'নতুন আপডেট'), style: const TextStyle(color: amber, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.6)),
-                        Text(_L("What's new in Janala", 'জানালায় নতুন যা এসেছে'), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
-                        Text(_L('Made from your feedback', 'আপনাদের মতামত থেকেই এই আপডেট'), style: const TextStyle(color: Colors.white54, fontSize: 13)),
-                      ]),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(20)),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        for (final (isBn, lbl) in [(false, 'EN'), (true, 'বাংলা')])
-                          InkWell(
-                            borderRadius: BorderRadius.circular(18),
-                            onTap: () => setState(() => _bn = isBn),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: _bn == isBn ? Colors.white : Colors.transparent,
-                                borderRadius: BorderRadius.circular(18),
-                              ),
-                              child: Text(lbl, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: _bn == isBn ? Colors.black : Colors.white70)),
-                            ),
-                          ),
-                      ]),
-                    ),
-                  ]),
-                  const SizedBox(height: 14),
                   ClipRect(
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 260),
-                      switchInCurve: Curves.easeOutCubic,
+                      duration: const Duration(milliseconds: 320),
+                      switchInCurve: Curves.easeOutQuart,
                       switchOutCurve: Curves.easeInCubic,
                       transitionBuilder: (child, anim) {
                         final isIncoming = child.key == ValueKey(_bn);
                         final begin = _bn
-                            ? (isIncoming ? const Offset(0.25, 0) : const Offset(-0.25, 0))
-                            : (isIncoming ? const Offset(-0.25, 0) : const Offset(0.25, 0));
+                            ? (isIncoming ? const Offset(0.14, 0) : const Offset(-0.14, 0))
+                            : (isIncoming ? const Offset(-0.14, 0) : const Offset(0.14, 0));
                         return FadeTransition(
                           opacity: anim,
                           child: SlideTransition(position: Tween(begin: begin, end: Offset.zero).animate(anim), child: child),
@@ -400,21 +412,25 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
                             _stagger(
                               i,
                               Container(
-                                margin: const EdgeInsets.only(bottom: 4),
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                margin: const EdgeInsets.only(bottom: 5),
+                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
                                 decoration: BoxDecoration(color: i.isEven ? Colors.white.withValues(alpha: 0.035) : null, borderRadius: BorderRadius.circular(12)),
                                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Container(
                                     margin: const EdgeInsets.only(top: 7, right: 10),
-                                    width: 8,
-                                    height: 8,
-                                    decoration: BoxDecoration(
+                                    width: 6.5,
+                                    height: 6.5,
+                                    decoration: const BoxDecoration(
                                       shape: BoxShape.circle,
-                                      gradient: const LinearGradient(colors: [brand, amber]),
-                                      boxShadow: [BoxShadow(color: brand.withValues(alpha: 0.7), blurRadius: 6)],
+                                      gradient: LinearGradient(colors: [brand, amber]),
                                     ),
                                   ),
-                                  Expanded(child: Text(_L(_points[i].$1, _points[i].$2), style: const TextStyle(fontSize: 14.5, height: 1.4, color: Colors.white))),
+                                  Expanded(
+                                    child: Text(
+                                      _L(_points[i].$1, _points[i].$2),
+                                      style: TextStyle(fontFamily: _bn ? 'HindSiliguri' : 'Inter', fontSize: 13.5, height: _bn ? 1.58 : 1.48, color: const Color(0xFFE4E4E7)),
+                                    ),
+                                  ),
                                 ]),
                               ),
                             ),
