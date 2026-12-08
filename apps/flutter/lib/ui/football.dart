@@ -61,6 +61,7 @@ const _leagueChans = {
   'ita.1': ['sony sports ten 2', 'sony ten 2', 'sony sports', 'bein sports', 't sports', 'star sports'],
   'ger.1': ['sony sports ten 2', 'sony ten 2', 'sony sports', 'bein sports', 't sports', 'star sports'],
   'fra.1': ['bein sports', 'sports 18', 'sony sports', 't sports', 'star sports'],
+  'cricket': ['t sports', 'gazi tv', 'gtv', 'star sports 1', 'star sports 2', 'star sports', 'sony sports', 'ptv sports', 'a sports', 'willow'],
 };
 final _sportRe = RegExp(r'\b(sport|sports|espn|bein|tsport|t sport|sony ten|star sport|ptv sport|a sport|gtv|gazi|football|soccer|willow|eurosport)\b', caseSensitive: false);
 
@@ -77,15 +78,18 @@ Channel? pickFootballChannel(FbMatch m, List<Channel> all) {
   return null;
 }
 
-Future<List<FbMatch>> fetchFootballMatches() async {
+Future<List<FbMatch>> _fetchSport(String path) async {
   try {
-    final r = await http.get(dirUri('/v1/football')).timeout(const Duration(seconds: 8));
+    final r = await http.get(dirUri(path)).timeout(const Duration(seconds: 8));
     if (r.statusCode != 200) return const [];
     return ((jsonDecode(utf8.decode(r.bodyBytes)) as Map)['matches'] as List? ?? const []).whereType<Map>().map(FbMatch.fromJson).toList();
   } catch (_) {
     return const [];
   }
 }
+
+Future<List<FbMatch>> fetchFootballMatches() => _fetchSport('/v1/football');
+Future<List<FbMatch>> fetchCricketMatches() => _fetchSport('/v1/cricket');
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -103,14 +107,19 @@ String _hhmm(DateTime? bd) {
 }
 
 class FootballPage extends StatefulWidget {
-  const FootballPage({super.key, this.initial = const []});
+  const FootballPage({super.key, this.initial = const [], this.initialCricket = const [], this.initialSport = 'football'});
   final List<FbMatch> initial;
+  final List<FbMatch> initialCricket;
+  final String initialSport;
   @override
   State<FootballPage> createState() => _FootballPageState();
 }
 
 class _FootballPageState extends State<FootballPage> {
-  late List<FbMatch> matches = widget.initial;
+  late List<FbMatch> fbMatches = widget.initial;
+  late List<FbMatch> crMatches = widget.initialCricket;
+  late String sport = widget.initialSport;
+  List<FbMatch> get matches => sport == 'cricket' ? crMatches : fbMatches;
   String league = '';
   bool loading = false;
   late Set<String> notified = (Engine.prefs.getStringList('fb-notify') ?? const []).toSet();
@@ -131,14 +140,15 @@ class _FootballPageState extends State<FootballPage> {
 
   Future<void> _refresh() async {
     if (mounted) setState(() => loading = true);
-    final list = await fetchFootballMatches();
+    final res = await Future.wait([fetchFootballMatches(), fetchCricketMatches()]);
     if (!mounted) return;
     setState(() {
-      if (list.isNotEmpty) matches = list;
+      if (res[0].isNotEmpty) fbMatches = res[0];
+      if (res[1].isNotEmpty) crMatches = res[1];
       loading = false;
     });
     // In-app reminder if a notified match just went LIVE
-    for (final m in matches) {
+    for (final m in [...fbMatches, ...crMatches]) {
       if (m.state == 'in' && notified.contains(m.id)) {
         toast(context, t('LIVE now: ${m.home} vs ${m.away}', 'এখন লাইভ: ${m.home} vs ${m.away}'));
         notified.remove(m.id);
@@ -167,7 +177,7 @@ class _FootballPageState extends State<FootballPage> {
     if (android && atMs > 0) {
       _ch.invokeMethod('scheduleMatch', {
         'id': m.id,
-        'title': '⚽ ${m.home} vs ${m.away}',
+        'title': '${m.code == 'cricket' ? '🏏' : '⚽'} ${m.home} vs ${m.away}',
         'body': t('${m.league} · Kickoff soon — tap to watch live', '${m.league} · খেলা শুরু হচ্ছে, জানালায় লাইভ দেখুন'),
         'atMs': atMs,
       }).catchError((_) => null);
@@ -213,9 +223,27 @@ class _FootballPageState extends State<FootballPage> {
       appBar: AppBar(
         backgroundColor: bg,
         surfaceTintColor: Colors.transparent,
-        title: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(t('Football', 'ফুটবল'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
-          Container(margin: const EdgeInsets.only(top: 3), width: 32, height: 2.5, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(2))),
+        title: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final (key, en, bn) in [('football', 'Football', 'ফুটবল'), ('cricket', 'Cricket', 'ক্রিকেট')])
+            Padding(
+              padding: const EdgeInsets.only(right: 18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => setState(() {
+                  sport = key;
+                  league = '';
+                }),
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(t(en, bn), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: sport == key ? Colors.white : Colors.white54)),
+                  Container(
+                    margin: const EdgeInsets.only(top: 3),
+                    width: sport == key ? 32 : 0,
+                    height: 2.5,
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ]),
+              ),
+            ),
         ]),
         actions: [
           IconButton(
@@ -371,10 +399,10 @@ class _TeamLine extends StatelessWidget {
           CachedNetworkImage(imageUrl: logo, width: 18, height: 18, fit: BoxFit.contain, errorWidget: (_, __, ___) => const SizedBox(width: 18, height: 18)),
           const SizedBox(width: 8),
         ],
-        Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700))),
+        Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700))),
         if (score.isNotEmpty) ...[
-          const SizedBox(width: 8),
-          Text(score, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+          const SizedBox(width: 6),
+          Flexible(child: Text(score, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900))),
         ],
       ]);
 }

@@ -23,7 +23,10 @@ class LiveScreen extends StatefulWidget {
 class _LiveScreenState extends State<LiveScreen> {
   String group = '';
   List<String> query = const [];
-  List<FbMatch> matches = const [];
+  List<FbMatch> fbMatches = const [];
+  List<FbMatch> crMatches = const [];
+  String sportTab = 'football';
+  List<FbMatch> get matches => sportTab == 'cricket' ? crMatches : fbMatches;
   Timer? _fbT;
 
   @override
@@ -40,8 +43,12 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   Future<void> _loadFootball() async {
-    final list = await fetchFootballMatches();
-    if (mounted && list.isNotEmpty) setState(() => matches = list);
+    final res = await Future.wait([fetchFootballMatches(), fetchCricketMatches()]);
+    if (!mounted) return;
+    setState(() {
+      if (res[0].isNotEmpty) fbMatches = res[0];
+      if (res[1].isNotEmpty) crMatches = res[1];
+    });
   }
 
   Future<void> _watchMatch(FbMatch m, List<Channel> all) async {
@@ -121,7 +128,7 @@ class _LiveScreenState extends State<LiveScreen> {
                       child: Text(t('No channel sounds like that. Try another spelling or say it again.', 'এমন নামের চ্যানেল পাওয়া যায়নি। অন্য বানানে লিখুন বা আবার বলুন।'), style: const TextStyle(color: Colors.white60)),
                     ),
                   ),
-                if (!searching && matches.isNotEmpty)
+                if (!searching && (fbMatches.isNotEmpty || crMatches.isNotEmpty))
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.only(top: 8, bottom: 4),
@@ -129,15 +136,27 @@ class _LiveScreenState extends State<LiveScreen> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                           child: Row(children: [
-                            Text(t('⚽ Live Football', '⚽ লাইভ ফুটবল'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white70)),
+                            for (final (key, en, bn) in [('football', '⚽ Football', '⚽ ফুটবল'), ('cricket', '🏏 Cricket', '🏏 ক্রিকেট')])
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(16),
+                                  onTap: () => setState(() => sportTab = key),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                    decoration: BoxDecoration(color: sportTab == key ? Colors.white : Colors.white12, borderRadius: BorderRadius.circular(16)),
+                                    child: Text(t(en, bn), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: sportTab == key ? Colors.black : Colors.white70)),
+                                  ),
+                                ),
+                              ),
                             if (matches.any((m) => m.state == 'in')) ...[
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 4),
                               Container(width: 8, height: 8, decoration: const BoxDecoration(color: brand, shape: BoxShape.circle)),
                             ],
                             const Spacer(),
                             InkWell(
                               borderRadius: BorderRadius.circular(8),
-                              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FootballPage(initial: matches))),
+                              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FootballPage(initial: fbMatches, initialCricket: crMatches, initialSport: sportTab))),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 child: Text(t('See all →', 'সব দেখুন →'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF34D399))),
