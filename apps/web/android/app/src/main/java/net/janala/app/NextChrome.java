@@ -3,6 +3,7 @@ package net.janala.app;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -49,6 +50,8 @@ final class NextChrome {
         void speed();
         /** the controls were touched: keep them on screen a while longer */
         void touched();
+        /** 🔒 screen lock switched on / off (phones): hide / show the controls */
+        void locked(boolean on);
     }
 
     interface Pick { void run(int which); }
@@ -67,6 +70,13 @@ final class NextChrome {
     private final Host host;
     private final boolean bn;
     final FrameLayout view;
+
+    // 🔒 screen lock against stray touches (phones). lockLayer sits above everything; while locked a tap
+    // shows "Tap to unlock" for 3 s and nothing else reacts.
+    boolean locked;
+    final FrameLayout lockLayer;
+    private LinearLayout unlockPill;
+    private final Runnable hideUnlock = () -> { if (unlockPill != null) unlockPill.setVisibility(View.GONE); };
     private final ImageView playBtn;
     private final TextView time, qualityBtn, fillBtn, speedBtn;
     private final SeekBar bar;
@@ -100,6 +110,13 @@ final class NextChrome {
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(dp(8), 0, dp(8), 0);
         top.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        boolean tv = (a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+            || a.getPackageManager().hasSystemFeature("android.software.leanback");
+        if (!tv) {
+            ImageView lockBtn = icon(R.drawable.ic_p_lock, 24, "Lock screen", v -> lock());
+            lockBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+            top.addView(lockBtn);
+        }
         if (live) {
             TextView l = text("LIVE", 12, true);
             l.setPadding(dp(8), dp(2), dp(8), dp(2));
@@ -107,6 +124,25 @@ final class NextChrome {
             top.addView(l);
         }
         view.addView(top, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
+
+        lockLayer = new FrameLayout(a);
+        unlockPill = new LinearLayout(a);
+        unlockPill.setGravity(Gravity.CENTER_VERTICAL);
+        unlockPill.setPadding(dp(20), dp(12), dp(22), dp(12));
+        unlockPill.setBackground(round(0xCC000000, dp(26)));
+        ImageView ul = new ImageView(a);
+        ul.setImageResource(R.drawable.ic_p_unlock);
+        ul.setColorFilter(Color.WHITE);
+        unlockPill.addView(ul, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView ut = text("Tap to unlock", 15, true);
+        ut.setPadding(dp(10), 0, 0, 0);
+        unlockPill.addView(ut);
+        unlockPill.setContentDescription("Unlock screen");
+        unlockPill.setOnClickListener(v -> unlock());
+        unlockPill.setVisibility(View.GONE);
+        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        pl.bottomMargin = dp(56);
+        lockLayer.addView(unlockPill, pl);
 
         // ── bottom: seek bar, then the control row ──
         LinearLayout bottom = new LinearLayout(a);
@@ -193,6 +229,25 @@ final class NextChrome {
 
     void setBuffering(boolean on) {
         ring.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    void lock() {
+        locked = true;
+        host.locked(true);
+    }
+
+    void unlock() {
+        locked = false;
+        lockLayer.removeCallbacks(hideUnlock);
+        unlockPill.setVisibility(View.GONE);
+        host.locked(false);
+    }
+
+    /** while locked: a tap / Back shows the unlock button for 3 s */
+    void showUnlock() {
+        unlockPill.setVisibility(View.VISIBLE);
+        lockLayer.removeCallbacks(hideUnlock);
+        lockLayer.postDelayed(hideUnlock, 3000);
     }
 
     void setFilled(boolean filled) { setScaleMode(filled ? "Crop" : "Fit", filled); }

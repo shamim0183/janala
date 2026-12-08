@@ -115,6 +115,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
         int rs = dp(72);
         root.addView(chrome.ring(), new FrameLayout.LayoutParams(rs, rs, Gravity.CENTER));
         root.addView(chrome.view, match());
+        root.addView(chrome.lockLayer, match());
 
         hud = new TextView(this);
         hud.setTextColor(Color.WHITE);
@@ -340,6 +341,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
     }
 
     private void setControls(boolean on) {
+        if (on && chrome.locked) return;
         chrome.view.setVisibility(on ? View.VISIBLE : View.GONE);
         if (on) bump(); else immersive();
     }
@@ -406,6 +408,10 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
             }
         });
         v.setOnTouchListener((view, ev) -> {
+            if (chrome.locked) { // 🔒 nothing reacts; a tap shows the unlock button
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP) chrome.showUnlock();
+                return true;
+            }
             boolean handled = gd.onTouchEvent(ev);
             int a = ev.getActionMasked();
             if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && mode != 0) {
@@ -463,7 +469,15 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
         finish();
     }
 
-    @Override public void onBackPressed() { finishWith("back"); }
+    @Override public void onBackPressed() {
+        if (chrome != null && chrome.locked) { chrome.showUnlock(); return; }
+        finishWith("back");
+    }
+
+    @Override public void locked(boolean on) {
+        setControls(!on);
+        showHud(on ? "Screen locked" : "Unlocked", 900);
+    }
 
     @Override protected void onPause() {
         super.onPause();
