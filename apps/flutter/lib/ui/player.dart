@@ -97,7 +97,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // fill the whole screen (no black sides on a long phone; a sliver of top / bottom goes) or show the
   // whole picture. Live TV fills by default (TV channels are 16:9, phones much longer); films show the
   // whole picture by default (a wide film would lose its sides). Each choice is remembered.
-  late bool fill = Engine.prefs.getBool(_fillKey) ?? item.live;
+  // picture size, like MX Player / VLC: Fit (whole picture) · Crop (fill, edges cut) · Stretch (fill, nothing cut)
+  // · 16:9 · 4:3. Films start on Fit, live TV on Stretch (no black sides); the choice is remembered.
+  static const _modeNames = ['Fit', 'Crop', 'Stretch', '16:9', '4:3'];
+  late int mode = _startMode();
+  bool get fill => mode != 0;
+  String get _modeKey => item.live ? 'player-mode-live' : 'player-mode';
+  int _startMode() {
+    final m = Engine.prefs.getInt(_modeKey);
+    if (m != null && m >= 0 && m < _modeNames.length) return m;
+    if (item.live) return (Engine.prefs.getBool(_fillKey) ?? true) ? 2 : 0;
+    return 0; // films: always the whole picture until the viewer picks something else
+  }
+
+  void _nextMode() {
+    setState(() => mode = (mode + 1) % _modeNames.length);
+    Engine.prefs.setInt(_modeKey, mode);
+    _flash(_modeNames[mode]);
+    _poke();
+  }
+
+  Widget _video() {
+    final v = Video(controller: vc, controls: NoVideoControls, fit: mode == 0 ? BoxFit.contain : mode == 1 ? BoxFit.cover : BoxFit.fill);
+    final ratio = mode == 3 ? 16 / 9 : mode == 4 ? 4 / 3 : null;
+    return ratio == null ? v : Center(child: AspectRatio(aspectRatio: ratio, child: v));
+  }
 
   // touch phones: swipe up/down on the left = brightness, right = volume; 🔒 locks the screen against stray touches
   static const _sys = MethodChannel('net.janala.next/update');
@@ -620,6 +644,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _PcButton(label: '${rate == rate.roundToDouble() ? rate.round() : rate}×', tooltip: t('Speed', 'স্পিড'), onTap: _speed),
           _PcButton(icon: Icons.hd_outlined, label: qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'), onTap: _quality),
           _PcButton(icon: Icons.subtitles_outlined, label: t('Subtitles / Audio', 'সাবটাইটেল / অডিও'), onTap: _tracks),
+          const SizedBox(width: 8),
+          _PcButton(icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded, label: _modeNames[mode], tooltip: t('Picture size: Fit, Crop, Stretch, 16:9, 4:3', 'ছবির মাপ'), onTap: _nextMode),
           if (hasNext)
             _PcButton(
               icon: Icons.skip_next_rounded,
@@ -642,7 +668,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final p = drag ?? (dur.inMilliseconds > 0 ? pos.inMilliseconds / dur.inMilliseconds : 0.0);
     final hasNext = item.next != null;
     return Stack(fit: StackFit.expand, children: [
-        Video(controller: vc, controls: NoVideoControls, fit: fill ? (item.live ? BoxFit.fill : BoxFit.cover) : BoxFit.contain),
+        _video(),
         // gestures: tap = controls, double-tap a side = jump (PC: move the mouse = controls,
         // click = play / pause, double-click = full screen)
         if (isDesktop)
@@ -713,15 +739,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         ),
                       if (_touch) IconButton(tooltip: t('Lock screen', 'স্ক্রিন লক'), icon: const Icon(Icons.lock_outline_rounded), onPressed: _lock),
                       if (!isDesktop) IconButton(tooltip: t('Audio & subtitles', 'অডিও ও সাবটাইটেল'), icon: const Icon(Icons.subtitles_outlined), onPressed: _tracks),
-                      if (!isDesktop) IconButton(
-                        tooltip: t('Fill screen', 'পুরো স্ক্রিন'),
-                        icon: Icon(fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded),
-                        onPressed: () {
-              setState(() => fill = !fill);
-              Engine.prefs.setBool(_fillKey, fill);
-              _poke();
-            },
-                      ),
+                      if (!isDesktop)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8)),
+                          onPressed: _nextMode,
+                          icon: Icon(fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded, size: 22),
+                          label: Text(_modeNames[mode], style: const TextStyle(fontWeight: FontWeight.w700)),
+                        ),
                     ]),
                     const Spacer(),
                     if (!isDesktop || item.live) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
