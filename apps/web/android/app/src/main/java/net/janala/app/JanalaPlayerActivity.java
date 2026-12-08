@@ -107,9 +107,11 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host {
         root.addView(view, match());
 
         chrome = new NextChrome(this, this, title, shortQuality(), hasNext, live, false);
+        scaleIdx = Math.max(0, Math.min(SCALES.length - 1, getSharedPreferences("janala_player", MODE_PRIVATE).getInt("exo_scale", 0)));
         int rs = dp(72);
         root.addView(chrome.ring(), new FrameLayout.LayoutParams(rs, rs, Gravity.CENTER));
         root.addView(chrome.view, match());
+        applyScale(false);
 
         hud = new TextView(this);
         hud.setTextColor(Color.WHITE);
@@ -257,11 +259,19 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host {
         }
     }
 
+    private static final String[] SCALE_NAMES = {"Fit", "Crop", "Stretch"};
+    private static final int[] SCALES = {AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL};
+    private int scaleIdx = 0;
+    private void applyScale(boolean hud) {
+        view.setResizeMode(SCALES[scaleIdx]);
+        filled = scaleIdx != 0;
+        chrome.setScaleMode(SCALE_NAMES[scaleIdx], filled);
+        if (hud) showHud(SCALE_NAMES[scaleIdx], 900);
+    }
     @Override public void fill() {
-        filled = !filled;
-        view.setResizeMode(filled ? AspectRatioFrameLayout.RESIZE_MODE_ZOOM : AspectRatioFrameLayout.RESIZE_MODE_FIT);
-        chrome.setFilled(filled);
-        showHud(filled ? "Fill screen" : "Fit", 900);
+        scaleIdx = (scaleIdx + 1) % SCALES.length;
+        getSharedPreferences("janala_player", MODE_PRIVATE).edit().putInt("exo_scale", scaleIdx).apply();
+        applyScale(true);
         bump();
     }
 

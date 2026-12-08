@@ -146,6 +146,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
             return;
         }
         mp.attachViews(videoLayout, null, true, false);
+        applyScale(false);
         mp.setEventListener(this::onVlcEvent);
 
         Media m = new Media(vlc, Uri.parse(url));
@@ -292,12 +293,25 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
         chrome.sheet(L("অডিও ও সাবটাইটেল", "Audio & subtitles"), rows);
     }
 
+    // MX / VLC style picture sizes; the choice is remembered for the next video
+    private static final String[] SCALE_NAMES = {"Fit", "Crop", "Stretch", "16:9", "4:3", "100%"};
+    private static final MediaPlayer.ScaleType[] SCALES = {MediaPlayer.ScaleType.SURFACE_BEST_FIT, MediaPlayer.ScaleType.SURFACE_FIT_SCREEN,
+        MediaPlayer.ScaleType.SURFACE_FILL, MediaPlayer.ScaleType.SURFACE_16_9, MediaPlayer.ScaleType.SURFACE_4_3, MediaPlayer.ScaleType.SURFACE_ORIGINAL};
+    private int scaleIdx = -1;
+    private void applyScale(boolean hud) {
+        if (mp == null) return;
+        if (scaleIdx < 0) scaleIdx = Math.max(0, Math.min(SCALES.length - 1, getSharedPreferences("janala_player", MODE_PRIVATE).getInt("vlc_scale", 0)));
+        mp.setVideoScale(SCALES[scaleIdx]);
+        filled = scaleIdx != 0;
+        chrome.setScaleMode(SCALE_NAMES[scaleIdx], filled);
+        if (hud) showHud(SCALE_NAMES[scaleIdx], 900);
+    }
     @Override public void fill() {
         if (mp == null) return;
-        filled = !filled;
-        mp.setVideoScale(filled ? MediaPlayer.ScaleType.SURFACE_FIT_SCREEN : MediaPlayer.ScaleType.SURFACE_BEST_FIT);
-        chrome.setFilled(filled);
-        showHud(filled ? L("পুরো স্ক্রিন", "Fill screen") : L("পুরো ছবি", "Fit"), 900);
+        if (scaleIdx < 0) applyScale(false);
+        scaleIdx = (scaleIdx + 1) % SCALES.length;
+        getSharedPreferences("janala_player", MODE_PRIVATE).edit().putInt("vlc_scale", scaleIdx).apply();
+        applyScale(true);
         bump();
     }
 

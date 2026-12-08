@@ -55,5 +55,5 @@ export function toast(text: string, kind: 'ok' | 'err' = 'ok') {
   useStore.setState({ toast: { text, kind, id } });
   setTimeout(() => {
     if (useStore.getState().toast?.id === id) useStore.setState({ toast: undefined });
-  }, 3500);
+  }, Math.min(9000, Math.max(4000, 2500 + text.length * 60))); // long enough to read: ~6–7 s for a two-line message
 }

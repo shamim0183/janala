@@ -260,7 +260,7 @@ function UpdateBar() {
     }
   }
 
-  const busy = pct !== null && !ready;
+  const busy = !!nat && pct !== null && !ready; // the 'Janala has been updated' card always has its Show now button
   const title = !nat
     ? L('Janala has been updated ✨', 'জানালা আপডেট হয়েছে ✨')
     : ready
@@ -305,7 +305,7 @@ function UpdateBar() {
         </div>
       )}
       <div className="flex justify-end gap-2 px-4 pb-4">
-        <Button variant="ghost" onPress={() => setHidden(true)} className="rounded-xl px-4 py-2.5 text-sm text-white/70">
+        <Button variant="glass" onPress={() => setHidden(true)} className="whitespace-nowrap rounded-xl px-4 py-2.5 text-sm text-white/80 ring-1 ring-white/15">
           {busy ? L('Hide', 'লুকান') : L('Later', 'পরে')}
         </Button>
         {stuck && (

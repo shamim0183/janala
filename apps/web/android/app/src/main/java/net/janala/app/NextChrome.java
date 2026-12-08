@@ -168,7 +168,7 @@ final class NextChrome {
         qualityBtn = live ? null : pill(R.drawable.ic_n_hd, qualityLabel == null || qualityLabel.isEmpty() ? "Quality" : qualityLabel, "Quality", v -> host.quality());
         if (qualityBtn != null) row.addView(qualityBtn);
         row.addView(pill(R.drawable.ic_n_subs, L("সাবটাইটেল / অডিও", "Subtitles / Audio"), "Subtitles and audio", v -> host.tracks()));
-        fillBtn = pill(R.drawable.ic_n_fill, L("ভরান", "Fill"), "Fill screen", v -> host.fill());
+        fillBtn = pill(R.drawable.ic_n_fill, "Fit", "Picture size: Fit, Crop, Stretch, 16:9, 4:3, 100%", v -> host.fill());
         row.addView(fillBtn);
         if (hasNext) row.addView(pill(R.drawable.ic_n_next, L("পরের পর্ব", "Next"), "Next episode", v -> host.next()));
         bottom.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -195,10 +195,12 @@ final class NextChrome {
         ring.setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
-    void setFilled(boolean filled) {
-        // the button says what it will do next
-        fillBtn.setText(filled ? L("পুরো ছবি", "Fit") : L("ভরান", "Fill"));
-        setIcon(fillBtn, filled ? R.drawable.ic_n_fit : R.drawable.ic_n_fill);
+    void setFilled(boolean filled) { setScaleMode(filled ? "Crop" : "Fit", filled); }
+
+    /** The button shows the current picture mode (Fit / Crop / Stretch / 16:9 / 4:3 / 100%); tap for the next one. */
+    void setScaleMode(String name, boolean fills) {
+        fillBtn.setText(name);
+        setIcon(fillBtn, fills ? R.drawable.ic_n_fit : R.drawable.ic_n_fill);
     }
 
     void setSpeed(float rate) {
