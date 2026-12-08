@@ -168,6 +168,20 @@ function Skeleton() {
   );
 }
 
+function liveClockLabel(clock: string) {
+  const c = (clock || '').trim();
+  return !c || c.toLowerCase() === 'live' ? 'LIVE NOW' : `LIVE ${c}`;
+}
+
+function TeamBadge({ logo, name }: { logo?: string; name: string }) {
+  const [bad, setBad] = useState(false);
+  if (!logo || bad) {
+    const abbr = name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '•';
+    return <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-white/15 text-[8px] font-black text-white/90">{abbr}</span>;
+  }
+  return <img src={logo} alt="" loading="lazy" onError={() => setBad(true)} className="h-4 w-4 shrink-0 object-contain" />;
+}
+
 const HOME_SPORT_RE = /\b(sport|sports|espn|bein|tsport|t sport|sony ten|star sport|ptv sport|a sport|gtv|gazi|football|soccer|willow|eurosport)\b/i;
 
 /** Shown on Home ONLY when a match is actually LIVE and this ISP has at least one reachable working sports channel */
@@ -233,19 +247,19 @@ function HomeLiveMatches() {
               <span className="truncate font-semibold opacity-70">{m.code === 'cricket' ? '🏏' : '⚽'} {m.league}</span>
               <span className="inline-flex shrink-0 items-center gap-1 rounded bg-red-600 px-1.5 py-0.5 font-black text-white">
                 <span className="jl-live-dot h-1.5 w-1.5 rounded-full bg-white" />
-                LIVE {m.clock}
+                {liveClockLabel(m.clock)}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2 text-xs font-bold">
               <span className="flex min-w-0 items-center gap-1.5 truncate">
-                {m.homeLogo && <img src={m.homeLogo} alt="" className="h-4 w-4 shrink-0 object-contain" />}
+                <TeamBadge logo={m.homeLogo} name={m.home} />
                 <span className="truncate">{m.home}</span>
               </span>
               <span className="shrink-0 font-black tabular-nums">{m.homeScore}</span>
             </div>
             <div className="mt-1 flex items-center justify-between gap-2 text-xs font-bold">
               <span className="flex min-w-0 items-center gap-1.5 truncate">
-                {m.awayLogo && <img src={m.awayLogo} alt="" className="h-4 w-4 shrink-0 object-contain" />}
+                <TeamBadge logo={m.awayLogo} name={m.away} />
                 <span className="truncate">{m.away}</span>
               </span>
               <span className="shrink-0 font-black tabular-nums">{m.awayScore}</span>

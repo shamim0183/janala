@@ -32,6 +32,27 @@ function ChannelLogo({ c }: { c: Channel }) {
 /** "Jamuna TV HD", "JAMUNA TV" … → one key (Bangla letters kept, so Bangla-named channels don't all collapse into one) */
 const keyOf = (c: Channel) => c.name.toLowerCase().replace(/[^a-z0-9ঀ-৿]/g, '') || `${c.serverId}|${c.id}`;
 
+function liveClockLabel(clock: string) {
+  const c = (clock || '').trim();
+  return !c || c.toLowerCase() === 'live' ? 'LIVE NOW' : `LIVE ${c}`;
+}
+
+function TeamBadge({ logo, name }: { logo?: string; name: string }) {
+  const [bad, setBad] = useState(false);
+  if (!logo || bad) {
+    const abbr = name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '•';
+    return <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-white/15 text-[8px] font-black text-white/90">{abbr}</span>;
+  }
+  return <img src={logo} alt="" loading="lazy" onError={() => setBad(true)} className="h-4 w-4 shrink-0 object-contain" />;
+}
+
+const CAT_ORDER = ['sport', 'bangla', 'news', 'entertain', 'movie', 'hindi', 'english', 'kid', 'music', 'docu', 'islam'];
+function catRank(name: string): number {
+  const l = name.toLowerCase();
+  const i = CAT_ORDER.findIndex((k) => l.includes(k));
+  return i >= 0 ? i : 50;
+}
+
 const LEAGUE_CHANS: Record<string, string[]> = {
   'eng.1': ['star sports select 1', 'star sports select 2', 'star sports select', 'star sports 1', 'bein sports', 't sports'],
   'uefa.champions': ['sony sports ten 2', 'sony ten 2', 'sony sports ten 1', 'sony ten 1', 'sony sports ten 5', 'sony ten 5', 'sony sports', 'bein sports', 't sports'],
@@ -228,8 +249,19 @@ export function Live() {
     for (const list of g.values()) list.sort((a, b) => rank.get(a.serverId)! - rank.get(b.serverId)!);
     return g;
   }, [all, rank]);
-  const channels = useMemo(() => [...groups.values()].map((l) => l[0]), [groups]);
-  const cats = useMemo(() => ['all', ...new Set(channels.map((c) => c.category).filter(Boolean) as string[])], [channels]);
+  const channels = useMemo(
+    () =>
+      [...groups.values()]
+        .map((l) => l[0])
+        .sort((a, b) => (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
+    [groups, rank],
+  );
+  const cats = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of channels) if (c.category) counts.set(c.category, (counts.get(c.category) ?? 0) + 1);
+    const sorted = [...counts.keys()].sort((a, b) => catRank(a) - catRank(b) || (counts.get(b) ?? 0) - (counts.get(a) ?? 0));
+    return ['all', ...sorted];
+  }, [channels]);
   const [fbMatches, setFbMatches] = useState<FootballMatch[]>([]);
   const [crMatches, setCrMatches] = useState<FootballMatch[]>([]);
   const [sportTab, setSportTab] = useState<'football' | 'cricket'>('football');
@@ -382,6 +414,10 @@ export function Live() {
     // session tokens on LiveTV panels last minutes → always ask the panel right before playing
     const src = await freshChannelUrl(pick);
     if (attempt.current.n !== n) return; // viewer already switched to something else
+    if (isAndroid() && !isTV()) {
+      const r = await playNative({ url: src, title: pick.name, engine: 'vlc', lang: bn ? 'bn' : 'en' });
+      if (r !== null) return;
+    }
     setPlay({ src, n });
   };
 
@@ -413,6 +449,7 @@ export function Live() {
     } catch {
       /* ignore */
     }
+    if (isAndroid() && !isTV()) return;
     let last: string | null = null;
     try {
       last = localStorage.getItem('janala:live-last');
@@ -647,9 +684,17 @@ export function Live() {
       </div>
     );
 
+  const androidPhone = isAndroid() && !isTV();
   return (
-    <div className="px-4 pb-10 pt-5 md:px-12 md:pt-8">
-      {/* full screen lifts this whole block above the menus (its own layer would otherwise keep the video under them) */}
+    <div className="px-4 pb-10 pt-4 md:px-12 md:pt-8">
+      {androidPhone && (
+        <div className="mb-3 flex items-center justify-between">
+          <h1 className="text-2xl font-black tracking-tight">{t('live')}</h1>
+          <span className="text-xs font-semibold text-white/50">{channels.length} {bn ? 'চ্যানেল' : 'channels'}</span>
+        </div>
+      )}
+      {/* Desktop / web / TV inline player (Android phones launch native libVLC directly on tap for instant zero-CORS playback) */}
+      {!androidPhone && (
       <div
         className={`sticky top-0 ${full ? 'z-[90]' : 'z-30'} -mx-4 grid gap-6 bg-ink-950 px-4 pb-3 pt-1 md:-mx-12 md:px-12 lg:static lg:mx-0 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0`}
       >
@@ -766,7 +811,17 @@ export function Live() {
           <p className="text-white/50">{channels.length} channels · CH+ / CH−</p>
         </div>
       </div>
-      <div className="mt-6">{(fbMatches.length > 0 || crMatches.length > 0) && (
+      )}
+      {!searching && (
+      <Zone className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:mt-5 md:px-0">
+        {cats.map((c) => (
+          <Chip key={c} active={c === cat} onPress={() => setCat(c)}>
+            {c === 'all' ? t('allChannels') : c}
+          </Chip>
+        ))}
+      </Zone>
+      )}
+      <div className="mt-3">{(fbMatches.length > 0 || crMatches.length > 0) && (
               <div className="mb-3">
                 <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-white/60">
                   <div className="flex items-center gap-1.5">
@@ -784,7 +839,7 @@ export function Live() {
                     >
                       🏏 {bn ? 'ক্রিকেট' : 'Cricket'}
                     </button>
-                    {matches.some((m) => m.state === 'in') && <span className="ml-1 h-2 w-2 animate-pulse rounded-full bg-red-500" />}
+                    {matches.some((m) => m.state === 'in') && <span className="ml-1 h-2 w-2 jl-live-dot rounded-full bg-red-500" />}
                   </div>
                   <button
                     type="button"
@@ -804,19 +859,19 @@ export function Live() {
                       <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]">
                         <span className="truncate font-semibold opacity-70">{m.league}</span>
                         <span className={`shrink-0 rounded px-1.5 py-0.5 font-bold ${m.state === 'in' ? 'bg-red-600 text-white' : 'bg-white/10 opacity-80'}`}>
-                          {m.state === 'in' ? `LIVE ${m.clock}` : m.clock}
+                          {m.state === 'in' ? liveClockLabel(m.clock) : m.clock}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2 text-xs font-semibold">
                         <span className="flex min-w-0 items-center gap-1.5 truncate">
-                          {m.homeLogo && <img src={m.homeLogo} alt="" className="h-4 w-4 shrink-0 object-contain" />}
+                          <TeamBadge logo={m.homeLogo} name={m.home} />
                           <span className="truncate">{m.home}</span>
                         </span>
                         <span className="font-black tabular-nums">{m.state === 'pre' ? '-' : m.homeScore}</span>
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-2 text-xs font-semibold">
                         <span className="flex min-w-0 items-center gap-1.5 truncate">
-                          {m.awayLogo && <img src={m.awayLogo} alt="" className="h-4 w-4 shrink-0 object-contain" />}
+                          <TeamBadge logo={m.awayLogo} name={m.away} />
                           <span className="truncate">{m.away}</span>
                         </span>
                         <span className="font-black tabular-nums">{m.state === 'pre' ? '-' : m.awayScore}</span>
@@ -827,15 +882,6 @@ export function Live() {
               </div>
             )}
             {searchBar(false)}</div>
-      {!searching && (
-      <Zone className="no-scrollbar -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:px-0">
-        {cats.map((c) => (
-          <Chip key={c} active={c === cat} onPress={() => setCat(c)}>
-            {c === 'all' ? t('allChannels') : c}
-          </Chip>
-        ))}
-      </Zone>
-      )}
       {searching && !list.length && <p className="mt-4 text-sm text-white/60">No channel sounds like “{q}”. Try another spelling or say it again.</p>}
       <Zone className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3 md:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))]">
         {list.map((c) => (
@@ -914,7 +960,7 @@ export function Live() {
                             {isLive ? (
                               <div className="flex flex-col items-center gap-0.5">
                                 <span className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-black">LIVE</span>
-                                <span className="text-[11px] font-bold text-red-400">{m.clock}</span>
+                                <span className="text-[11px] font-bold text-red-400">{m.clock.toLowerCase() === "live" ? "NOW" : m.clock}</span>
                               </div>
                             ) : (
                               <span className="text-sm font-bold text-white/75">{isPre && p ? `${p.hh}:${p.mm}` : 'FT'}</span>
@@ -923,14 +969,14 @@ export function Live() {
                           <div className="min-w-0 flex-1 space-y-1.5">
                             <div className="flex items-center justify-between gap-2 text-sm font-semibold">
                               <span className="flex min-w-0 items-center gap-2 truncate">
-                                {m.homeLogo && <img src={m.homeLogo} alt="" className="h-4 w-4 shrink-0 object-contain" />}
+                                <TeamBadge logo={m.homeLogo} name={m.home} />
                                 <span className="truncate">{m.home}</span>
                               </span>
                               {!isPre && <span className="font-black tabular-nums">{m.homeScore}</span>}
                             </div>
                             <div className="flex items-center justify-between gap-2 text-sm font-semibold">
                               <span className="flex min-w-0 items-center gap-2 truncate">
-                                {m.awayLogo && <img src={m.awayLogo} alt="" className="h-4 w-4 shrink-0 object-contain" />}
+                                <TeamBadge logo={m.awayLogo} name={m.away} />
                                 <span className="truncate">{m.away}</span>
                               </span>
                               {!isPre && <span className="font-black tabular-nums">{m.awayScore}</span>}

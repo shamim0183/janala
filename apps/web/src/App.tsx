@@ -142,8 +142,8 @@ function Shell() {
       {toast && (
         <div
           key={toast.id}
-          className={`fixed left-1/2 top-5 z-50 max-w-[90vw] animate-toastIn rounded-2xl px-5 py-3 text-sm font-semibold shadow-2xl backdrop-blur-xl ${
-            toast.kind === 'err' ? 'bg-red-600/90' : 'bg-white/95 text-black'
+          className={`fixed bottom-20 left-1/2 z-[100] max-w-[88vw] -translate-x-1/2 truncate rounded-full px-4 py-2 text-xs font-semibold shadow-2xl ring-1 ring-white/15 backdrop-blur-xl md:bottom-6 ${
+            toast.kind === 'err' ? 'bg-red-600/95 text-white' : 'bg-zinc-900/95 text-zinc-100'
           }`}
         >
           {toast.text}

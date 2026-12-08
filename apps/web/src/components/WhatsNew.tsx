@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-09c';
+const NEWS_ID = '2026-12-09d';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Live TV redesigned on Android: categories first, fastest working channels on top, instant native VLC playback on tap, cleaner notifications & fixed team badges', 'Android-এ লাইভ টিভি আরও গোছানো: ক্যাটাগরি সবার আগে, ফাস্ট ওয়ার্কিং চ্যানেল ওপরে, ট্যাপ করলেই নেটিভ VLC প্লেয়ার, ক্লিন টোস্ট ও টিম ব্যাজ ফিক্স'],
   ['Live Matches Now row on Home: whenever a Football or Cricket match is live (and a working sports channel is active on your internet), jump straight into the game in one tap', 'Home পেজে "এখন লাইভ খেলা": ফুটবল বা ক্রিকেট ম্যাচ লাইভ চললে (এবং আপনার ইন্টারনেটে স্পোর্টস চ্যানেল চালু থাকলে) এক ট্যাপেই সরাসরি খেলায় ঢুকে যান'],
   ['Live Cricket scores & schedule added alongside Football in Live TV — switch between Football & Cricket, tap Watch Live or set kickoff notifications', 'লাইভ টিভিতে ফুটবলের সাথে এখন লাইভ ক্রিকেট স্কোর ও শিডিউল — ফুটবল ও ক্রিকেট ট্যাবে সুইচ করে Watch Live বা নোটিফিকেশন সেট করুন'],
   ['Real kickoff notifications for Football matches on Android (works even when the app is closed) + switch What\'s new between English & বাংলা', 'Android-এ ফুটবল ম্যাচের আসল নোটিফিকেশন (অ্যাপ বন্ধ থাকলেও খেলা শুরুর ৫ মিনিট আগে জানাবে) + আপডেট পপআপে English ও বাংলা সুইচ'],
