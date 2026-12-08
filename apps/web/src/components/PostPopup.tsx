@@ -118,7 +118,14 @@ export function PostPopup({ hidden }: { hidden?: boolean }) {
       <Zone trap className="jl-news jl-modal relative max-h-[94vh] w-full max-w-xl overflow-auto rounded-3xl bg-ink-900 shadow-2xl ring-1 ring-white/10">
         <div onClick={(e) => e.stopPropagation()}>
           <div className="h-1.5 w-full bg-gradient-to-r from-brand via-amber-400 to-bd-green" />
-          {!!post.img && <img src={directory.postImage(post.id)} alt="" className={(tv ? "max-h-[22vh]" : "max-h-[42vh]") + " block w-full object-cover"} />}
+          {!!post.img && (
+            // the whole picture, never cut: full width so any writing in it stays readable; a very tall
+            // picture is fitted to the height cap with its own blurred colours filling the sides
+            <div className="relative overflow-hidden bg-black">
+              {!tv && <img src={directory.postImage(post.id)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-xl" />}
+              <img src={directory.postImage(post.id)} alt="" className={(tv ? "max-h-[42vh]" : "max-h-[55vh]") + " relative mx-auto block h-auto w-full object-contain"} />
+            </div>
+          )}
           <div className={tv ? "p-5" : "p-5 md:p-7"}>
             <div className="flex items-center text-xs font-bold uppercase tracking-[0.2em] text-amber-400">
               <Megaphone className="mr-2 h-4 w-4" />
