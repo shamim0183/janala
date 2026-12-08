@@ -57,7 +57,7 @@ function fileQualityRank(f: MediaFile): number {
   return q && q in QUAL_SCORE ? QUAL_SCORE[q] : 25;
 }
 
-function bestOptionRank(o: Resolved): number {
+function bestOptionRank(o: SourceOption): number {
   const list = o.files.length ? o.files : (o.episodes?.[0]?.files ?? []);
   return list.length ? Math.max(...list.map(fileQualityRank)) : 0;
 }
@@ -79,7 +79,7 @@ export function TitlePage() {
     setOpts([]);
     setLoading(true);
     resolveTitle(title, (o) => {
-      const sortedOpt: Resolved = {
+      const sortedOpt: SourceOption = {
         ...o,
         files: [...o.files].sort((a, b) => fileQualityRank(b) - fileQualityRank(a)),
         episodes: o.episodes?.map((e) => ({ ...e, files: [...e.files].sort((a, b) => fileQualityRank(b) - fileQualityRank(a)) })),
