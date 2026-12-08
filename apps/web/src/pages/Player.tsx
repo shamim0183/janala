@@ -178,6 +178,13 @@ function TracksMenu({ tracks, onClose }: { tracks: Tracks | null; onClose: () =>
   );
 }
 
+/** PC: the browser itself is in full screen (F11) — the window covers the whole screen. Phones / TVs
+ *  never count (their windows always fill the screen). */
+function browserFull(): boolean {
+  if (isTV() || !window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) return false;
+  return Math.abs(window.innerWidth - screen.width) <= 1 && Math.abs(window.innerHeight - screen.height) <= 1;
+}
+
 export function Player() {
   const nav = useNavigate();
   const pb = current;
@@ -316,15 +323,20 @@ export function Player() {
     const d = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
     const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
     if (document.fullscreenElement || d.webkitFullscreenElement) (document.exitFullscreen?.() ?? d.webkitExitFullscreen?.());
+    // the browser's own full screen (F11): a page can't leave it — say how
+    else if (browserFull()) toast(settings.get().lang === 'en' ? 'Press F11 on the keyboard to leave full screen' : 'পুরো স্ক্রিন থেকে বের হতে কি-বোর্ডে F11 চাপুন');
     else (root.requestFullscreen?.() ?? root.webkitRequestFullscreen?.())?.catch?.(() => {});
   }, []);
   useEffect(() => {
-    const on = () => setFull(!!(document.fullscreenElement || (document as Document & { webkitFullscreenElement?: Element }).webkitFullscreenElement));
+    const on = () => setFull(!!(document.fullscreenElement || (document as Document & { webkitFullscreenElement?: Element }).webkitFullscreenElement) || browserFull());
+    on();
     document.addEventListener('fullscreenchange', on);
     document.addEventListener('webkitfullscreenchange', on);
+    window.addEventListener('resize', on);
     return () => {
       document.removeEventListener('fullscreenchange', on);
       document.removeEventListener('webkitfullscreenchange', on);
+      window.removeEventListener('resize', on);
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     };
   }, []);
