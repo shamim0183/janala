@@ -93,7 +93,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late PlayItem item = widget.item;
   final subs = <StreamSubscription>[];
   Duration pos = Duration.zero, dur = Duration.zero;
-  bool playing = false, buffering = true, ui = true, fill = false, full = false;
+  bool playing = false, buffering = true, ui = true, full = false;
+  // fill the whole screen (no black sides on a long phone; a sliver of top / bottom goes) or show the
+  // whole picture. Live TV fills by default (TV channels are 16:9, phones much longer); films show the
+  // whole picture by default (a wide film would lose its sides). Each choice is remembered.
+  late bool fill = Engine.prefs.getBool(_fillKey) ?? item.live;
+  String get _fillKey => item.live ? 'player-fill-live' : 'player-fill';
   double rate = 1;
   String? flash;
   Timer? hideT, flashT, saveT;
@@ -604,6 +609,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         icon: Icon(fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded),
                         onPressed: () {
               setState(() => fill = !fill);
+              Engine.prefs.setBool(_fillKey, fill);
               _poke();
             },
                       ),
