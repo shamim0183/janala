@@ -4,6 +4,10 @@ on:
   push:
     branches: [flutter]
     paths: ['apps/flutter/**', '.github/workflows/flutter.yml']
+  # work branches (new sessions / other AIs): build + test only, never published
+  pull_request:
+    branches: [flutter]
+    paths: ['apps/flutter/**', '.github/workflows/flutter.yml']
   workflow_dispatch:
 
 permissions:
@@ -88,6 +92,7 @@ jobs:
           name: janala-next-web
           path: apps/flutter/out-web.zip
       - uses: softprops/action-gh-release@v2
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/flutter'
         with:
           tag_name: next-beta
           name: Janala Next (beta)
@@ -152,6 +157,7 @@ jobs:
           name: janala-next-windows
           path: apps/flutter/Janala-Next-Windows.zip
       - uses: softprops/action-gh-release@v2
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/flutter'
         with:
           tag_name: next-beta
           name: Janala Next (beta)
