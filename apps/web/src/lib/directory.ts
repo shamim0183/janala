@@ -64,19 +64,48 @@ export const directory = {
   postEvent: (id: number, ev: 'seen' | 'click' | 'like' | 'love' | 'meh' | 'dislike') => void call('/v1/posts/ev', post({ id, ev })),
   postImage: (id: number) => `${base()}/v1/posts/img/${id}`,
   whoami: () => call<{ asn: number; isp: string; city?: string }>('/v1/whoami'),
-  /** the community server list: the free static copy first, the worker only if that fails */
+  /** the community server list: free static snapshot first + tiny daily delta; owner's trusted devices always get fresh data */
   async servers(): Promise<DirServer[]> {
-    const file = await call<{ rows: DirServer[] }>('/v1/servers.json', undefined, 10000, CATALOG);
-    // devices the owner switched on (Insights → admin) also get the playlists still waiting for approval
+    const file = await call<{ rows: DirServer[]; at?: number; updatedAt?: number }>('/v1/servers.json', undefined, 10000, CATALOG);
     const mine = await directory.mine();
-    if (file?.rows?.length) return [...file.rows, ...mine];
-    return [...((await call<{ servers: DirServer[] }>('/v1/servers'))?.servers ?? []), ...mine];
+    if (file?.rows?.length) {
+      const since = Number(file.updatedAt ?? file.at ?? 0);
+      let delta: DirServer[] = [];
+      let lastDelta = 0;
+      try { lastDelta = Number(localStorage.getItem('janala:delta-at') || 0); } catch { /* ignore */ }
+      if (since > 0 && Date.now() - lastDelta > 86400_000) {
+        const d = await call<{ servers: DirServer[] }>('/v1/servers?since=' + since, undefined, 8000);
+        if (d) {
+          delta = d.servers ?? [];
+          try { localStorage.setItem('janala:delta-at', String(Date.now())); } catch { /* ignore */ }
+        }
+      }
+      const seen = new Set<string>();
+      return [...mine, ...delta, ...file.rows].filter((x) => x.id && !seen.has(x.id) && (seen.add(x.id), true));
+    }
+    const full = (await call<{ servers: DirServer[] }>('/v1/servers'))?.servers ?? [];
+    const seen = new Set<string>();
+    return [...mine, ...full].filter((x) => x.id && !seen.has(x.id) && (seen.add(x.id), true));
   },
-  /** playlists waiting for the owner's OK — only for devices the owner switched on; [] for everyone else */
+  /** fresh + review servers for owner's trusted devices; non-trusted devices only re-check once a week to save Worker requests */
   async mine(): Promise<DirServer[]> {
     const id = devId();
     if (!id) return [];
-    return (await call<{ servers: DirServer[] }>('/v1/servers/mine?dev=' + id, undefined, 8000))?.servers ?? [];
+    let trusted = false;
+    let checkedAt = 0;
+    try {
+      trusted = localStorage.getItem('janala:trusted') === '1';
+      checkedAt = Number(localStorage.getItem('janala:trusted-at') || 0);
+    } catch { /* ignore */ }
+    if (!trusted && checkedAt > 0 && Date.now() - checkedAt < 7 * 86400_000) return [];
+    const res = await call<{ trusted?: boolean; servers: DirServer[] }>('/v1/servers/mine?dev=' + id, undefined, 8000);
+    if (res) {
+      try {
+        localStorage.setItem('janala:trusted', res.trusted ? '1' : '0');
+        localStorage.setItem('janala:trusted-at', String(Date.now()));
+      } catch { /* ignore */ }
+    }
+    return res?.servers ?? [];
   },
   /** Share a server. Secrets are stripped here AND again on the server. */
   submit(s: ServerEntry) {
