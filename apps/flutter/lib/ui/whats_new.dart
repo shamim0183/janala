@@ -15,13 +15,14 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../engine/engine.dart';
+import '../engine/win_update.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
 
 const kNewsId = 'next-0.5.16';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.18';
+const kVersion = '0.5.19';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -254,32 +255,22 @@ Future<void> _downloadAndInstall(BuildContext context) async {
   }
 }
 
-/// Windows: a small PowerShell step waits for this app to close, unzips the new version over this
-/// folder and opens it again. If the folder can't be written (e.g. under Program Files) it opens the
-/// old app again and the ZIP in the browser instead. Lists and settings live elsewhere, so they stay.
+/// Windows: see engine/win_update.dart — a PowerShell step started on its own puts the new version in
+/// place after this app closes, and opens it again.
 Future<void> _replaceAndRestart(File zip) async {
   final exe = Platform.resolvedExecutable;
-  final dir = File(exe).parent.path;
-  String q(String s) => "'${s.replaceAll("'", "''")}'";
-  final script = File('${zip.parent.path}${Platform.pathSeparator}janala-next-update.ps1');
-  await script.writeAsString('''
-\$ErrorActionPreference = 'Stop'
-try { Wait-Process -Id $pid -Timeout 30 -ErrorAction SilentlyContinue } catch {}
-Start-Sleep -Milliseconds 500
-\$tmp = Join-Path \$env:TEMP 'janala-next-update'
-try {
-  if (Test-Path \$tmp) { Remove-Item \$tmp -Recurse -Force }
-  Expand-Archive -Path ${q(zip.path)} -DestinationPath \$tmp -Force
-  \$src = Join-Path \$tmp 'Janala Next'
-  if (-not (Test-Path \$src)) { \$src = \$tmp }
-  Copy-Item -Path (Join-Path \$src '*') -Destination ${q(dir)} -Recurse -Force
-  Start-Process -FilePath ${q(exe)}
-} catch {
-  Start-Process -FilePath ${q(exe)}
-  Start-Process 'https://janala.janala-bd.workers.dev/download/next/Janala-Next-Windows.zip'
-}
-''');
-  await Process.start('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script.path], mode: ProcessStartMode.detached);
+  final tmp = zip.parent.path;
+  final script = File('$tmp${Platform.pathSeparator}janala-next-update.ps1');
+  await script.writeAsString(winUpdateScript(
+    zip: zip.path,
+    dir: File(exe).parent.path,
+    exe: exe,
+    waitPid: pid,
+    log: '${Platform.environment['TEMP'] ?? tmp}${Platform.pathSeparator}janala-next-update.log',
+    onFail: 'https://janala.janala-bd.workers.dev/download/next/Janala-Next-Windows.zip',
+  ));
+  await winUpdateLaunch(script.path);
+  await Future<void>.delayed(const Duration(milliseconds: 600)); // let it start before this app goes
   exit(0);
 }
 

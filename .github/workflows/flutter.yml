@@ -133,6 +133,9 @@ jobs:
           K=$(printf 'janala-app-key:%s' "$CF" | sha256sum | cut -c1-40)
           echo "::add-mask::$K"
           echo "APP_KEY=$K" >> "$GITHUB_ENV"
+      # the self-update step, for real on Windows: a fake app folder gets the new version merged in
+      - name: Windows update test
+        run: flutter test test/win_update_test.dart
       - name: Build
         run: flutter build windows --release --build-number ${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=APP_KEY=$APP_KEY
       - name: ZIP
