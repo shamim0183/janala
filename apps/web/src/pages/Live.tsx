@@ -396,6 +396,23 @@ export function Live() {
 
   useEffect(() => {
     if (cur || !list[0]) return;
+    try {
+      const pending = sessionStorage.getItem('janala:live-match');
+      if (pending) {
+        sessionStorage.removeItem('janala:live-match');
+        const m = JSON.parse(pending) as FootballMatch;
+        const hit = pickFootballChannel(m, channels);
+        if (hit) {
+          const sportCat = cats.find((c) => /sport/i.test(c));
+          if (sportCat) setCat(sportCat);
+          tune(hit);
+          toast(bn ? `${m.home} vs ${m.away} — ${hit.name} চালু হচ্ছে` : `${m.home} vs ${m.away} — opening ${hit.name}`);
+          return;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
     let last: string | null = null;
     try {
       last = localStorage.getItem('janala:live-last');

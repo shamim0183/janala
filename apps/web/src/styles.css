@@ -258,3 +258,10 @@ html.lite .jl-chtile.is-focused { box-shadow: 0 0 0 3px #e50914 !important; }
 .jl-slide-l { animation: jl-slide-l 320ms cubic-bezier(.22,1,.36,1) both; }
 .jl-slide-r { animation: jl-slide-r 320ms cubic-bezier(.22,1,.36,1) both; }
 html.lite .jl-slide-l, html.lite .jl-slide-r { animation: none; }
+
+@keyframes jl-live-dot {
+  0%, 100% { opacity: 0.45; transform: scale(0.88); box-shadow: 0 0 2px rgba(239, 68, 68, 0.35); }
+  50% { opacity: 1; transform: scale(1.12); box-shadow: 0 0 12px rgba(239, 68, 68, 0.95), 0 0 20px rgba(239, 68, 68, 0.5); }
+}
+.jl-live-dot { animation: jl-live-dot 1.4s ease-in-out infinite; }
+html.lite .jl-live-dot { animation: none; }

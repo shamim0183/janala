@@ -6,7 +6,8 @@ import { Logo } from '../components/Nav';
 import { Row } from '../components/Row';
 import { BackdropMotion } from '../components/BackdropMotion';
 import { Poster } from '../components/TitleCard';
-import { Button, Empty, PageLoader, Zone } from '../components/ui';
+import { Button, Empty, F, PageLoader, Zone } from '../components/ui';
+import { directory, type FootballMatch } from '../lib/directory';
 import { canBrowseServers } from '../lib/http';
 import { t, useLang } from '../lib/i18n';
 import { isOldEngine } from '../lib/platform';
@@ -167,6 +168,95 @@ function Skeleton() {
   );
 }
 
+const HOME_SPORT_RE = /\b(sport|sports|espn|bein|tsport|t sport|sony ten|star sport|ptv sport|a sport|gtv|gazi|football|soccer|willow|eurosport)\b/i;
+
+/** Shown on Home ONLY when a match is actually LIVE and this ISP has at least one reachable working sports channel */
+function HomeLiveMatches() {
+  const nav = useNavigate();
+  const bn = useLang() === 'bn';
+  const channels = useStore((s) => s.channels);
+  const servers = useStore((s) => s.servers);
+  const [live, setLive] = useState<FootballMatch[]>([]);
+
+  const hasWorkingSport = useMemo(() => {
+    const okServers = new Set(servers.filter((sv) => sv.enabled !== false && sv.reachable !== false).map((sv) => sv.id));
+    return channels.some((c) => okServers.has(c.serverId) && HOME_SPORT_RE.test(`${c.name} ${c.category ?? ''}`));
+  }, [channels, servers]);
+
+  useEffect(() => {
+    if (!hasWorkingSport) return;
+    let alive = true;
+    const load = () => {
+      Promise.all([directory.football(), directory.cricket()]).then(([fb, cr]) => {
+        if (!alive) return;
+        setLive([...fb, ...cr].filter((m) => m.state === 'in').slice(0, 10));
+      });
+    };
+    load();
+    const id = window.setInterval(load, 120_000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [hasWorkingSport]);
+
+  if (!hasWorkingSport || !live.length) return null;
+
+  const openMatch = (m: FootballMatch) => {
+    try {
+      sessionStorage.setItem('janala:live-match', JSON.stringify(m));
+    } catch {
+      /* ignore */
+    }
+    nav('/live');
+  };
+
+  return (
+    <section className="mb-6 px-4 md:px-12">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="jl-live-dot h-2.5 w-2.5 rounded-full bg-red-500" />
+          <h2 className="text-base font-extrabold tracking-tight text-white md:text-lg">{bn ? 'এখন লাইভ খেলা' : 'Live Matches Now'}</h2>
+        </div>
+        <button type="button" onClick={() => nav('/live')} className="text-xs font-bold text-emerald-400 hover:underline">
+          {bn ? 'সব দেখুন →' : 'See all →'}
+        </button>
+      </div>
+      <Zone className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
+        {live.map((m) => (
+          <F
+            key={m.id}
+            onPress={() => openMatch(m)}
+            className="w-56 shrink-0 rounded-2xl border border-white/10 bg-ink-900/90 p-3 text-left transition hover:bg-white/10 [&.is-focused]:border-white [&.is-focused]:bg-white [&.is-focused]:text-black"
+          >
+            <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
+              <span className="truncate font-semibold opacity-70">{m.code === 'cricket' ? '🏏' : '⚽'} {m.league}</span>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-red-600 px-1.5 py-0.5 font-black text-white">
+                <span className="jl-live-dot h-1.5 w-1.5 rounded-full bg-white" />
+                LIVE {m.clock}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs font-bold">
+              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                {m.homeLogo && <img src={m.homeLogo} alt="" className="h-4 w-4 shrink-0 object-contain" />}
+                <span className="truncate">{m.home}</span>
+              </span>
+              <span className="shrink-0 font-black tabular-nums">{m.homeScore}</span>
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-2 text-xs font-bold">
+              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                {m.awayLogo && <img src={m.awayLogo} alt="" className="h-4 w-4 shrink-0 object-contain" />}
+                <span className="truncate">{m.away}</span>
+              </span>
+              <span className="shrink-0 font-black tabular-nums">{m.awayScore}</span>
+            </div>
+          </F>
+        ))}
+      </Zone>
+    </section>
+  );
+}
+
 export function Home() {
   useLang();
   const nav = useNavigate();
@@ -227,6 +317,7 @@ export function Home() {
       {heroes.length > 0 && <PhoneHero titles={heroes} />}
       <div className="hidden md:block">{heroes.length > 0 && <Hero titles={heroes} />}</div>
       <div className="relative z-10 mt-5 md:-mt-32">
+        <HomeLiveMatches />
         {rows.map((r) => (
           <Row key={r.id} row={r} />
         ))}
