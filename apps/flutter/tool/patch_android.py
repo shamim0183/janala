@@ -21,6 +21,10 @@ if 'LEANBACK_LAUNCHER' not in s:
     s = re.sub(r'(<category android:name="android.intent.category.LAUNCHER"\s*/>)',
                r'\1\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>', s, count=1)
     man.write_text(s)
+s = man.read_text()
+if 'supportsPictureInPicture' not in s:
+    s = re.sub(r'(<activity\b[^>]*android:name="\.MainActivity")', r'\1 android:supportsPictureInPicture="true"', s, count=1)
+    man.write_text(s)
 
 # launcher icons: made from the 1024px Janala artwork and kept in tool/res (the current app's
 # res folder only has Capacitor's placeholder — its real icons are generated at build time)
@@ -47,11 +51,15 @@ kt = next((app / 'android/app/src/main/kotlin').rglob('MainActivity.kt'))
 pkg = re.search(r'^package\s+([\w.]+)', kt.read_text(), re.M).group(1)
 kt.write_text(f"""package {pkg}
 
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.util.Rational
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -59,6 +67,62 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {{
+    private var ch: MethodChannel? = null
+    private var pipAllowed = false
+
+    private fun isTv(): Boolean {{
+        val uiMode = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
+        return uiMode == Configuration.UI_MODE_TYPE_TELEVISION ||
+            packageManager.hasSystemFeature("android.software.leanback")
+    }}
+
+    private fun canPip(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !isTv() &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun updateAutoPip() {{
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canPip()) {{
+            try {{
+                setPictureInPictureParams(
+                    PictureInPictureParams.Builder()
+                        .setAspectRatio(Rational(16, 9))
+                        .setAutoEnterEnabled(pipAllowed)
+                        .build()
+                )
+            }} catch (_: Exception) {{}}
+        }}
+    }}
+
+    private fun enterPip(): Boolean {{
+        if (!canPip()) return false
+        return try {{
+            enterPictureInPictureMode(
+                PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build()
+            )
+        }} catch (_: Exception) {{
+            false
+        }}
+    }}
+
+    override fun onUserLeaveHint() {{
+        super.onUserLeaveHint()
+        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
+        if (pipAllowed && !inPip && canPip()) enterPip()
+    }}
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {{
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        ch?.invokeMethod("pipChanged", isInPictureInPictureMode)
+    }}
+
+    override fun onStop() {{
+        super.onStop()
+        if (pipAllowed) ch?.invokeMethod("pipClosed", null)
+    }}
+
     // Google's speech dialog (live TV search): its guesses go back to the app, best first
     private var voiceResult: MethodChannel.Result? = null
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {{
@@ -71,10 +135,19 @@ class MainActivity : FlutterActivity() {{
 
     override fun configureFlutterEngine(engine: FlutterEngine) {{
         super.configureFlutterEngine(engine)
-        MethodChannel(engine.dartExecutor.binaryMessenger, "net.janala.next/update").setMethodCallHandler {{ call, result ->
+        val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "net.janala.next/update")
+        ch = channel
+        channel.setMethodCallHandler {{ call, result ->
             when (call.method) {{
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
                 "tv" -> result.success(packageManager.hasSystemFeature("android.software.leanback"))
+                "pipSupported" -> result.success(canPip())
+                "pipAllow" -> {{
+                    pipAllowed = call.argument<Boolean>("on") == true
+                    updateAutoPip()
+                    result.success(true)
+                }}
+                "pipEnter" -> result.success(enterPip())
                 // player swipes (phones): screen brightness for this window, media volume
                 "brightness" -> {{
                     val v = call.argument<Double>("v")

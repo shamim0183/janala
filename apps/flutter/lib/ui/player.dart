@@ -128,6 +128,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool get _touch => !isDesktop && !Engine.tv && defaultTargetPlatform == TargetPlatform.android;
   bool locked = false;
   bool unlockShown = false;
+  bool _pipOk = false;
+  bool _inPip = false;
   Timer? unlockT;
   double? _swipeStart; // brightness / volume when the swipe began
   double _swipeDy = 0;
@@ -213,6 +215,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (mounted) setState(() => dur = d);
       }),
       player.stream.playing.listen((v) {
+        if (_touch) _sys.invokeMethod('pipAllow', {'on': v}).catchError((_) => null);
         if (mounted) setState(() => playing = v);
       }),
       player.stream.buffering.listen((v) {
@@ -225,9 +228,43 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (mounted) toast(context, t('Could not play this copy', 'এই কপিটা চালানো গেল না'));
       }),
     ]);
+    if (_touch) {
+      _sys.setMethodCallHandler((call) async {
+        if (!mounted) return;
+        if (call.method == 'pipChanged') {
+          final on = call.arguments == true;
+          setState(() {
+            _inPip = on;
+            if (on) {
+              ui = false;
+              flash = null;
+              unlockShown = false;
+            }
+          });
+        } else if (call.method == 'pipClosed') {
+          if (player.state.playing) player.pause();
+        }
+      });
+      _sys.invokeMethod<bool>('pipSupported').then((ok) {
+        if (mounted && ok == true) setState(() => _pipOk = true);
+      }).catchError((_) {});
+    }
     _open(item);
     saveT = Timer.periodic(const Duration(seconds: 10), (_) => _save());
     _poke();
+  }
+
+  Future<void> _enterPip() async {
+    if (!_pipOk) return;
+    hideT?.cancel();
+    setState(() {
+      ui = false;
+      flash = null;
+      unlockShown = false;
+    });
+    try {
+      await _sys.invokeMethod('pipEnter');
+    } catch (_) {}
   }
 
   @override
@@ -238,6 +275,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       s.cancel();
     }
     unlockT?.cancel();
+    if (_touch) {
+      _sys.invokeMethod('pipAllow', {'on': false}).catchError((_) => null);
+      _sys.setMethodCallHandler(null);
+    }
     if (_brightTouched) _sysSet('brightness', -1); // back to the phone's own brightness
     hideT?.cancel();
     flashT?.cancel();
@@ -481,6 +522,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_inPip) return Scaffold(backgroundColor: Colors.black, body: _video());
     final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
     if (item.live && portrait) {
       // portrait live TV: the picture on top, every channel underneath
@@ -737,6 +779,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           icon: const Icon(Icons.hd_outlined, size: 22),
                           label: Text(qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'), style: const TextStyle(fontWeight: FontWeight.w700)),
                         ),
+                      if (_pipOk) IconButton(tooltip: t('Picture-in-picture', 'ছোট উইন্ডো (PiP)'), icon: const Icon(Icons.picture_in_picture_alt_rounded), onPressed: _enterPip),
                       if (_touch) IconButton(tooltip: t('Lock screen', 'স্ক্রিন লক'), icon: const Icon(Icons.lock_outline_rounded), onPressed: _lock),
                       if (!isDesktop) IconButton(tooltip: t('Audio & subtitles', 'অডিও ও সাবটাইটেল'), icon: const Icon(Icons.subtitles_outlined), onPressed: _tracks),
                       if (!isDesktop)
