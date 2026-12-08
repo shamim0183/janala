@@ -45,6 +45,23 @@ function fileTags(name: string): string[] {
   return out;
 }
 
+const CAM_RE = /\b(hd-?cam|cam-?rip|camrip|hdts|hdtc|telesync|predvd|dvdscr)\b/i;
+const QUAL_RE = /\b(2160p|4k|uhd|1080p|720p|576p|480p|360p)\b/i;
+const QUAL_SCORE: Record<string, number> = { '2160p': 60, '4k': 60, uhd: 60, '1080p': 50, '720p': 40, '576p': 30, '480p': 20, '360p': 10 };
+
+/** 4K → 1080p → 720p → SD → Unknown → CAM (even "1080p HDCAM" ranks below real prints) */
+function fileQualityRank(f: MediaFile): number {
+  const text = `${f.name ?? ''} ${f.url ?? ''}`;
+  if (CAM_RE.test(text)) return -100;
+  const q = (f.quality ?? QUAL_RE.exec(text)?.[1])?.toLowerCase();
+  return q && q in QUAL_SCORE ? QUAL_SCORE[q] : 25;
+}
+
+function bestOptionRank(o: Resolved): number {
+  const list = o.files.length ? o.files : (o.episodes?.[0]?.files ?? []);
+  return list.length ? Math.max(...list.map(fileQualityRank)) : 0;
+}
+
 export function TitlePage() {
   useLang();
   const nav = useNavigate();
@@ -61,7 +78,18 @@ export function TitlePage() {
     ensureMeta(title);
     setOpts([]);
     setLoading(true);
-    resolveTitle(title, (o) => setOpts((p) => [...p, o].sort((a, b) => (a.server.latencyMs ?? 9e9) - (b.server.latencyMs ?? 9e9)))).finally(() => setLoading(false));
+    resolveTitle(title, (o) => {
+      const sortedOpt: Resolved = {
+        ...o,
+        files: [...o.files].sort((a, b) => fileQualityRank(b) - fileQualityRank(a)),
+        episodes: o.episodes?.map((e) => ({ ...e, files: [...e.files].sort((a, b) => fileQualityRank(b) - fileQualityRank(a)) })),
+      };
+      setOpts((p) =>
+        [...p, sortedOpt].sort(
+          (a, b) => bestOptionRank(b) - bestOptionRank(a) || (a.server.latencyMs ?? 9e9) - (b.server.latencyMs ?? 9e9),
+        ),
+      );
+    }).finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [title?.key]);
 
@@ -74,7 +102,17 @@ export function TitlePage() {
 
   /** the same episode on every server (other qualities / copies), for the player's Quality menu */
   const epFiles = (ep: Episode) => {
-    const all = [...ep.files, ...opts.flatMap((o) => o.episodes?.find((x) => x.season === ep.season && x.episode === ep.episode)?.files ?? [])];
+    const tagged = [
+      ...ep.files.map((f) => ({ f, lat: cur?.server.latencyMs ?? 9e9 })),
+      ...opts.flatMap((o) =>
+        (o.episodes?.find((x) => x.season === ep.season && x.episode === ep.episode)?.files ?? []).map((f) => ({
+          f,
+          lat: o.server.latencyMs ?? 9e9,
+        })),
+      ),
+    ];
+    tagged.sort((a, b) => fileQualityRank(b.f) - fileQualityRank(a.f) || a.lat - b.lat);
+    const all = tagged.map((x) => x.f);
     return all.filter((f, i) => all.findIndex((y) => y.url === f.url) === i);
   };
   const toPlayback = (file: MediaFile, label: string, alternatives: MediaFile[], ep?: Episode): Playback => {
@@ -84,7 +122,7 @@ export function TitlePage() {
     const nx = i >= 0 ? eps[i + 1] : undefined;
     return {
       file, alternatives, title: m?.title ?? title.title, label, progressKey: pkey, poster: m?.backdrop, imdbId: m?.imdbId, type: title.type, season: ep?.season, episode: ep?.episode,
-      next: nx?.files[0] ? () => toPlayback(nx.files[0], `S${nx.season} E${nx.episode}`, epFiles(nx).slice(1), nx) : undefined,
+      next: nx?.files[0] ? () => { const ef = epFiles(nx); return toPlayback(ef[0] ?? nx.files[0], `S${nx.season} E${nx.episode}`, ef.slice(1), nx); } : undefined,
     };
   };
   const play = (file: MediaFile, label: string, alternatives: MediaFile[], ep?: Episode) => {
@@ -93,7 +131,9 @@ export function TitlePage() {
   };
 
   const bestMovie = () => {
-    const all = opts.flatMap((o) => o.files);
+    const tagged = opts.flatMap((o) => o.files.map((f) => ({ f, lat: o.server.latencyMs ?? 9e9 })));
+    tagged.sort((a, b) => fileQualityRank(b.f) - fileQualityRank(a.f) || a.lat - b.lat);
+    const all = tagged.map((x) => x.f).filter((f, i, a) => a.findIndex((y) => y.url === f.url) === i);
     if (all.length) play(all[0], title.title, all.slice(1));
   };
   const firstEp = cur?.episodes?.[0];
@@ -159,7 +199,7 @@ export function TitlePage() {
                 </Button>
               ) : (
                 firstEp && (
-                  <Button autoFocus icon={<Play className="h-5 w-5 fill-current" />} onPress={() => play(firstEp.files[0], firstEp.title, epFiles(firstEp).slice(1), firstEp)} className="px-8 text-base">
+                  <Button autoFocus icon={<Play className="h-5 w-5 fill-current" />} onPress={() => { const ef = epFiles(firstEp); play(ef[0] ?? firstEp.files[0], firstEp.title, ef.slice(1), firstEp); }} className="px-8 text-base">
                     {t('play')} S{firstEp.season} E{firstEp.episode}
                   </Button>
                 )
@@ -232,7 +272,7 @@ export function TitlePage() {
                       return (
                         <F
                           key={e.season + 'x' + e.episode + e.files[0]?.url}
-                          onPress={() => play(e.files[0], `S${e.season} E${e.episode}`, epFiles(e).slice(1), e)}
+                          onPress={() => { const ef = epFiles(e); play(ef[0] ?? e.files[0], `S${e.season} E${e.episode}`, ef.slice(1), e); }}
                           className="relative flex items-center gap-3 overflow-hidden rounded-xl bg-white/5 px-4 py-3 text-left hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black"
                         >
                           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-black/40 text-sm font-bold">{e.episode}</span>
