@@ -106,7 +106,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host {
         root.setBackgroundColor(Color.BLACK);
         root.addView(view, match());
 
-        chrome = new NextChrome(this, this, title, shortQuality(), hasNext, live);
+        chrome = new NextChrome(this, this, title, shortQuality(), hasNext, live, false);
         int rs = dp(72);
         root.addView(chrome.ring(), new FrameLayout.LayoutParams(rs, rs, Gravity.CENTER));
         root.addView(chrome.view, match());
@@ -266,6 +266,24 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host {
     }
 
     @Override public void next() { finishWith("next"); }
+
+    // playback speed, like the PC player's 1× button
+    private float rate = 1f;
+    private static final float[] RATES = { 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f };
+    @Override public void speed() {
+        String[] labels = new String[RATES.length];
+        int cur = 2;
+        for (int i = 0; i < RATES.length; i++) {
+            labels[i] = (RATES[i] == Math.rint(RATES[i]) ? String.valueOf((int) RATES[i]) : String.valueOf(RATES[i])) + "×";
+            if (RATES[i] == rate) cur = i;
+        }
+        chrome.pick("Speed", labels, cur, w -> {
+            float r = RATES[w];
+            try { player.setPlaybackSpeed(r); } catch (Exception ignored) { return; }
+            rate = r;
+            chrome.setSpeed(r);
+        });
+    }
 
     @Override public void touched() {
         if (chrome.dragging()) ui.removeCallbacks(hideControls); else bump();

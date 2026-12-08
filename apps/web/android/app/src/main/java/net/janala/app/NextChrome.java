@@ -25,12 +25,13 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * The player controls of Janala Next, rebuilt for the Android app so both of its engines (VLC and
- * ExoPlayer) look and work the same as Next:
- *   top:    ←  title  ·  [HD 1080p]  [audio & subtitles]  [fill screen]
- *   middle: (⟲10)  ( ▶ )  (10⟳)  — see-through round buttons
- *   bottom: 0:00 ━━━━●──── 1:52:10  [⏭ Next]
- * plus a white loading ring and dark bottom sheets for the menus. The activity supplies a Host.
+ * The player controls for the Android app (both engines, VLC and ExoPlayer), laid out like the
+ * Janala PC player:
+ *   top:     ←  title  (LIVE)
+ *   bottom:  ━━━━━━━━●──────────────────────  (seek bar, full width)
+ *            ⟲10  [▶]  10⟳   9:49 / 1:30:06          [1×] [HD 1080p] [Subtitles / Audio] [Fill] [Next ⏭]
+ * plus a white loading ring and dark bottom sheets for the menus. English unless the app is in বাংলা.
+ * The activity supplies a Host.
  */
 final class NextChrome {
     static final int BRAND = 0xFFE50914;
@@ -44,6 +45,8 @@ final class NextChrome {
         void tracks();
         void fill();
         void next();
+        /** playback speed menu */
+        void speed();
         /** the controls were touched: keep them on screen a while longer */
         void touched();
     }
@@ -62,33 +65,37 @@ final class NextChrome {
 
     private final Activity a;
     private final Host host;
+    private final boolean bn;
     final FrameLayout view;
-    private final ImageView playBtn, fillBtn;
-    private final TextView timeNow, timeLen, qualityBtn;
+    private final ImageView playBtn;
+    private final TextView time, qualityBtn, fillBtn, speedBtn;
     private final SeekBar bar;
     private final ProgressBar ring;
-    private final View rew, fwd;
     private long lengthMs = 0;
     private boolean dragging = false;
 
     NextChrome(Activity a, Host host, String title, String qualityLabel, boolean hasNext, boolean live) {
+        this(a, host, title, qualityLabel, hasNext, live, false);
+    }
+
+    NextChrome(Activity a, Host host, String title, String qualityLabel, boolean hasNext, boolean live, boolean bn) {
         this.a = a;
         this.host = host;
+        this.bn = bn;
         view = new FrameLayout(a);
-        // dark at the top and bottom, clear in the middle (like Next)
         View shadeTop = new View(a);
-        shadeTop.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xDD000000, 0x00000000 }));
-        view.addView(shadeTop, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120), Gravity.TOP));
+        shadeTop.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xCC000000, 0x00000000 }));
+        view.addView(shadeTop, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96), Gravity.TOP));
         View shadeBottom = new View(a);
-        shadeBottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xDD000000, 0x00000000 }));
-        view.addView(shadeBottom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(130), Gravity.BOTTOM));
+        shadeBottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xEE000000, 0x00000000 }));
+        view.addView(shadeBottom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150), Gravity.BOTTOM));
 
-        // ── top row ──
+        // ── top: ← title (LIVE) ──
         LinearLayout top = new LinearLayout(a);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(16), dp(10), dp(16), 0);
+        top.setPadding(dp(14), dp(8), dp(16), 0);
         top.addView(icon(R.drawable.ic_n_back, 26, "Back", v -> host.back()));
-        TextView name = text(title == null ? "" : title, 17, true);
+        TextView name = text(title == null ? "" : title, 18, true);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(dp(8), 0, dp(8), 0);
@@ -98,59 +105,27 @@ final class NextChrome {
             l.setPadding(dp(8), dp(2), dp(8), dp(2));
             l.setBackground(round(BRAND, dp(6)));
             top.addView(l);
-            qualityBtn = null;
-        } else {
-            qualityBtn = text(qualityLabel == null || qualityLabel.isEmpty() ? "Quality" : qualityLabel, 15, true);
-            android.graphics.drawable.Drawable d = a.getDrawable(R.drawable.ic_n_hd);
-            if (d != null) d.setBounds(0, 0, dp(22), dp(22));
-            qualityBtn.setCompoundDrawablesRelative(d, null, null, null);
-            qualityBtn.setCompoundDrawablePadding(dp(8));
-            qualityBtn.setGravity(Gravity.CENTER_VERTICAL);
-            qualityBtn.setPadding(dp(10), dp(10), dp(12), dp(10));
-            qualityBtn.setBackground(focusBg(false));
-            qualityBtn.setFocusable(true);
-            qualityBtn.setContentDescription("Quality");
-            qualityBtn.setOnClickListener(v -> host.quality());
-            top.addView(qualityBtn);
         }
-        top.addView(icon(R.drawable.ic_n_subs, 24, "Audio & subtitles", v -> host.tracks()));
-        fillBtn = icon(R.drawable.ic_n_fit, 24, "Fill screen", v -> host.fill());
-        top.addView(fillBtn);
         view.addView(top, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
-        // ── middle: ⟲10 ▶ 10⟳ ──
-        LinearLayout mid = new LinearLayout(a);
-        mid.setGravity(Gravity.CENTER);
-        rew = round(R.drawable.ic_n_replay10, 34, "Back 10 seconds", v -> host.skip(-10));
-        playBtn = round(R.drawable.ic_n_play, 54, "Play / Pause", v -> host.playPause());
-        fwd = round(R.drawable.ic_n_forward10, 34, "Forward 10 seconds", v -> host.skip(10));
-        if (!live) mid.addView(rew);
-        mid.addView(playBtn);
-        if (!live) mid.addView(fwd);
-        ((LinearLayout.LayoutParams) playBtn.getLayoutParams()).setMargins(dp(36), 0, dp(36), 0);
-        view.addView(mid, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-
-        // ── bottom: time ━━●── length  ⏭ Next ──
+        // ── bottom: seek bar, then the control row ──
         LinearLayout bottom = new LinearLayout(a);
-        bottom.setGravity(Gravity.CENTER_VERTICAL);
-        bottom.setPadding(dp(24), 0, dp(20), dp(14));
-        timeNow = text("0:00", 13, false);
-        timeLen = text("", 13, false);
-        timeLen.setTextColor(0xB3FFFFFF);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setPadding(dp(14), 0, dp(14), dp(12));
         bar = new SeekBar(a);
         bar.setMax(1000);
-        bar.setPadding(dp(16), dp(12), dp(16), dp(12));
+        bar.setPadding(dp(8), dp(10), dp(8), dp(10));
         bar.setProgressTintList(ColorStateList.valueOf(BRAND));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0x3DFFFFFF));
-        bar.setSecondaryProgressTintList(ColorStateList.valueOf(0x3DFFFFFF));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0x40FFFFFF));
+        bar.setSecondaryProgressTintList(ColorStateList.valueOf(0x40FFFFFF));
         GradientDrawable thumb = new GradientDrawable();
         thumb.setShape(GradientDrawable.OVAL);
-        thumb.setColor(BRAND);
-        thumb.setSize(dp(16), dp(16));
+        thumb.setColor(Color.WHITE);
+        thumb.setSize(dp(14), dp(14));
         bar.setThumb(thumb);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
-                if (user && lengthMs > 0) timeNow.setText(fmt(lengthMs * p / 1000));
+                if (user && lengthMs > 0) time.setText(fmt(lengthMs * p / 1000) + " / " + fmt(lengthMs));
             }
             @Override public void onStartTrackingTouch(SeekBar s) { dragging = true; host.touched(); }
             @Override public void onStopTrackingTouch(SeekBar s) {
@@ -159,31 +134,53 @@ final class NextChrome {
                 host.touched();
             }
         });
-        bottom.addView(timeNow);
-        bottom.addView(bar, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        bottom.addView(timeLen);
-        if (hasNext) {
-            TextView n = text("Next", 15, false);
-            android.graphics.drawable.Drawable d = a.getDrawable(R.drawable.ic_n_next);
-            if (d != null) d.setBounds(0, 0, dp(22), dp(22));
-            n.setCompoundDrawablesRelative(d, null, null, null);
-            n.setCompoundDrawablePadding(dp(6));
-            n.setGravity(Gravity.CENTER_VERTICAL);
-            n.setPadding(dp(10), dp(8), dp(10), dp(8));
-            n.setBackground(focusBg(false));
-            n.setFocusable(true);
-            n.setOnClickListener(v -> host.next());
-            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            nlp.leftMargin = dp(8);
-            bottom.addView(n, nlp);
-        }
-        if (!live) view.addView(bottom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        if (!live) bottom.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout row = new LinearLayout(a);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        if (!live) row.addView(icon(R.drawable.ic_n_replay10, 24, "Back 10 seconds", v -> host.skip(-10)));
+        // the play button: a white rounded square with a dark icon, like the PC player
+        playBtn = new ImageView(a);
+        playBtn.setImageResource(R.drawable.ic_n_play);
+        playBtn.setImageTintList(ColorStateList.valueOf(0xFF111111));
+        int pp = dp(10);
+        playBtn.setPadding(pp, pp, pp, pp);
+        StateListDrawable pb = new StateListDrawable();
+        GradientDrawable pbOn = round(Color.WHITE, dp(12));
+        pbOn.setStroke(dp(3), BRAND);
+        pb.addState(new int[] { android.R.attr.state_focused }, pbOn);
+        pb.addState(new int[] {}, round(Color.WHITE, dp(12)));
+        playBtn.setBackground(pb);
+        playBtn.setFocusable(true);
+        playBtn.setContentDescription("Play / Pause");
+        playBtn.setOnClickListener(v -> host.playPause());
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        plp.setMargins(dp(6), 0, dp(6), 0);
+        row.addView(playBtn, plp);
+        if (!live) row.addView(icon(R.drawable.ic_n_forward10, 24, "Forward 10 seconds", v -> host.skip(10)));
+        time = text(live ? "" : "0:00", 14, false);
+        time.setTextColor(0xE6FFFFFF);
+        time.setPadding(dp(10), 0, dp(6), 0);
+        row.addView(time);
+        row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
+        speedBtn = live ? null : pill(0, "1×", "Speed", v -> host.speed());
+        if (speedBtn != null) row.addView(speedBtn);
+        qualityBtn = live ? null : pill(R.drawable.ic_n_hd, qualityLabel == null || qualityLabel.isEmpty() ? "Quality" : qualityLabel, "Quality", v -> host.quality());
+        if (qualityBtn != null) row.addView(qualityBtn);
+        row.addView(pill(R.drawable.ic_n_subs, L("সাবটাইটেল / অডিও", "Subtitles / Audio"), "Subtitles and audio", v -> host.tracks()));
+        fillBtn = pill(R.drawable.ic_n_fill, L("ভরান", "Fill"), "Fill screen", v -> host.fill());
+        row.addView(fillBtn);
+        if (hasNext) row.addView(pill(R.drawable.ic_n_next, L("পরের পর্ব", "Next"), "Next episode", v -> host.next()));
+        bottom.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        view.addView(bottom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
 
         ring = new ProgressBar(a);
         ring.setIndeterminate(true);
         ring.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
         ring.setVisibility(View.GONE);
     }
+
+    private String L(String bnText, String en) { return bn ? bnText : en; }
 
     /** the loading ring sits on the video, outside the controls, so it shows while they are hidden */
     ProgressBar ring() { return ring; }
@@ -196,20 +193,22 @@ final class NextChrome {
 
     void setBuffering(boolean on) {
         ring.setVisibility(on ? View.VISIBLE : View.GONE);
-        playBtn.setVisibility(on ? View.INVISIBLE : View.VISIBLE);
     }
 
     void setFilled(boolean filled) {
-        fillBtn.setImageResource(filled ? R.drawable.ic_n_fill : R.drawable.ic_n_fit);
+        // the button says what it will do next
+        fillBtn.setText(filled ? L("পুরো ছবি", "Fit") : L("ভরান", "Fill"));
+        setIcon(fillBtn, filled ? R.drawable.ic_n_fit : R.drawable.ic_n_fill);
+    }
+
+    void setSpeed(float rate) {
+        if (speedBtn != null) speedBtn.setText((rate == Math.rint(rate) ? String.valueOf((int) rate) : String.valueOf(rate)) + "×");
     }
 
     void setTime(long nowMs, long lenMs) {
-        if (lenMs > 0 && lenMs != lengthMs) {
-            lengthMs = lenMs;
-            timeLen.setText(fmt(lenMs));
-        }
+        if (lenMs > 0) lengthMs = lenMs;
         if (!dragging) {
-            timeNow.setText(fmt(nowMs));
+            time.setText(lengthMs > 0 ? fmt(nowMs) + " / " + fmt(lengthMs) : fmt(nowMs));
             if (lengthMs > 0) bar.setProgress((int) (1000L * nowMs / lengthMs));
         }
     }
@@ -336,6 +335,37 @@ final class NextChrome {
         sl.addState(new int[] { android.R.attr.state_focused }, f);
         sl.addState(new int[] {}, new ColorDrawable(Color.TRANSPARENT));
         return sl;
+    }
+
+    /** a dark rounded "pill" with an icon and a word, like the PC player's buttons */
+    private TextView pill(int iconRes, String label, String desc, View.OnClickListener l) {
+        TextView t = text(label, 14, true);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setSingleLine(true);
+        if (iconRes != 0) setIcon(t, iconRes);
+        t.setCompoundDrawablePadding(dp(6));
+        t.setPadding(dp(12), dp(9), dp(14), dp(9));
+        StateListDrawable sl = new StateListDrawable();
+        GradientDrawable on = round(0x40FFFFFF, dp(12));
+        on.setStroke(dp(2), Color.WHITE);
+        sl.addState(new int[] { android.R.attr.state_focused }, on);
+        sl.addState(new int[] { android.R.attr.state_pressed }, round(0x40FFFFFF, dp(12)));
+        sl.addState(new int[] {}, round(0x26FFFFFF, dp(12)));
+        t.setBackground(sl);
+        t.setFocusable(true);
+        t.setClickable(true);
+        t.setContentDescription(desc);
+        t.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(6);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private void setIcon(TextView t, int res) {
+        android.graphics.drawable.Drawable d = a.getDrawable(res);
+        if (d != null) d.setBounds(0, 0, dp(18), dp(18));
+        t.setCompoundDrawablesRelative(d, null, null, null);
     }
 
     /** plain icon button (top row) */
