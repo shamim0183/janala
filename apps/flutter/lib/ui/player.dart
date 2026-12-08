@@ -98,6 +98,68 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // whole picture. Live TV fills by default (TV channels are 16:9, phones much longer); films show the
   // whole picture by default (a wide film would lose its sides). Each choice is remembered.
   late bool fill = Engine.prefs.getBool(_fillKey) ?? item.live;
+
+  // touch phones: swipe up/down on the left = brightness, right = volume; 🔒 locks the screen against stray touches
+  static const _sys = MethodChannel('net.janala.next/update');
+  bool get _touch => !isDesktop && !Engine.tv && defaultTargetPlatform == TargetPlatform.android;
+  bool locked = false;
+  bool unlockShown = false;
+  Timer? unlockT;
+  double? _swipeStart; // brightness / volume when the swipe began
+  double _swipeDy = 0;
+  bool _brightTouched = false;
+
+  Future<double?> _sysGet(String what) async {
+    try {
+      return (await _sys.invokeMethod<num>(what))?.toDouble();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _sysSet(String what, double v) {
+    _sys.invokeMethod(what, {'v': v}).catchError((_) => null);
+  }
+
+  Future<void> _swipeBegin(bool left) async {
+    _swipeDy = 0;
+    _swipeStart = await _sysGet(left ? 'brightness' : 'volume') ?? 0.5;
+  }
+
+  void _swipeMove(bool left, DragUpdateDetails d, double height) {
+    final start = _swipeStart;
+    if (start == null) return;
+    _swipeDy += d.delta.dy;
+    final v = (start - _swipeDy / (height * 0.7)).clamp(left ? 0.02 : 0.0, 1.0);
+    _sysSet(left ? 'brightness' : 'volume', v);
+    if (left) _brightTouched = true;
+    _flash('${left ? '☀' : (v == 0 ? '🔇' : '🔊')}  ${(v * 100).round()}%');
+  }
+
+  void _lock() {
+    setState(() {
+      locked = true;
+      ui = false;
+    });
+    _flash(t('Screen locked', 'স্ক্রিন লক'));
+  }
+
+  void _showUnlock() {
+    unlockT?.cancel();
+    setState(() => unlockShown = true);
+    unlockT = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => unlockShown = false);
+    });
+  }
+
+  void _unlock() {
+    unlockT?.cancel();
+    setState(() {
+      locked = false;
+      unlockShown = false;
+    });
+    _poke();
+  }
   String get _fillKey => item.live ? 'player-fill-live' : 'player-fill';
   double rate = 1;
   String? flash;
@@ -151,6 +213,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     for (final s in subs) {
       s.cancel();
     }
+    unlockT?.cancel();
+    if (_brightTouched) _sysSet('brightness', -1); // back to the phone's own brightness
     hideT?.cancel();
     flashT?.cancel();
     saveT?.cancel();
@@ -250,6 +314,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _toggleUi() {
+    if (locked) return _showUnlock();
     if (ui) {
       setState(() => ui = false);
     } else {
@@ -395,18 +460,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
     if (item.live && portrait) {
       // portrait live TV: the picture on top, every channel underneath
-      return Scaffold(
+      return PopScope(
+        canPop: !locked,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && locked) _showUnlock();
+        },
+        child: Scaffold(
         backgroundColor: bg,
         body: SafeArea(
           child: Column(children: [
             AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: Colors.black, child: _stage(context, portrait: true))),
             const SizedBox(height: 8),
-            Expanded(child: LiveGuide(playingId: _playingId, onPick: _switch, playingFocus: _guide)),
+            Expanded(child: IgnorePointer(ignoring: locked, child: AnimatedOpacity(opacity: locked ? 0.35 : 1, duration: const Duration(milliseconds: 200), child: LiveGuide(playingId: _playingId, onPick: _switch, playingFocus: _guide)))),
           ]),
         ),
+      ),
       );
     }
-    return Scaffold(backgroundColor: Colors.black, body: _keys(_stage(context)));
+    return PopScope(
+      canPop: !locked,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && locked) _showUnlock();
+      },
+      child: Scaffold(backgroundColor: Colors.black, body: _keys(_stage(context))),
+    );
   }
 
   /// keyboard (PC) and TV remote: Space / Enter / OK play-pause, ← → 10 s, Esc back;
@@ -581,11 +658,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
               onDoubleTap: () => _fullScreen(),
             ),
           )
+        else if (locked)
+          GestureDetector(behavior: HitTestBehavior.opaque, onTap: _showUnlock)
         else
-          Row(children: [
-            Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggleUi, onDoubleTap: () => _jump(-10))),
-            Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggleUi, onDoubleTap: () => _jump(10))),
-          ]),
+          LayoutBuilder(builder: (context, box) {
+            Widget side(bool left) => GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _toggleUi,
+                  onDoubleTap: () => _jump(left ? -10 : 10),
+                  onVerticalDragStart: _touch ? (_) => _swipeBegin(left) : null,
+                  onVerticalDragUpdate: _touch ? (d) => _swipeMove(left, d, box.maxHeight) : null,
+                  onVerticalDragEnd: _touch ? (_) => _swipeStart = null : null,
+                );
+            return Row(children: [Expanded(child: side(true)), Expanded(child: side(false))]);
+          }),
         if (buffering) const Center(child: IgnorePointer(child: LoaderRing(size: 72))),
         if (flash != null)
           Align(
@@ -597,10 +683,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ),
         AnimatedOpacity(
-          opacity: ui ? 1 : 0,
+          opacity: ui && !locked ? 1 : 0,
           duration: const Duration(milliseconds: 220),
           child: IgnorePointer(
-            ignoring: !ui,
+            ignoring: !ui || locked,
             child: DecoratedBox(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.black87, Colors.transparent, Colors.transparent, Colors.black87], stops: [0, 0.25, 0.65, 1]),
@@ -625,6 +711,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           icon: const Icon(Icons.hd_outlined, size: 22),
                           label: Text(qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'), style: const TextStyle(fontWeight: FontWeight.w700)),
                         ),
+                      if (_touch) IconButton(tooltip: t('Lock screen', 'স্ক্রিন লক'), icon: const Icon(Icons.lock_outline_rounded), onPressed: _lock),
                       if (!isDesktop) IconButton(tooltip: t('Audio & subtitles', 'অডিও ও সাবটাইটেল'), icon: const Icon(Icons.subtitles_outlined), onPressed: _tracks),
                       if (!isDesktop) IconButton(
                         tooltip: t('Fill screen', 'পুরো স্ক্রিন'),
@@ -696,6 +783,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ),
         ),
+        // locked: a tap shows this for 3 s; nothing else reacts to touch
+        if (locked && unlockShown)
+          SafeArea(
+            child: Align(
+              alignment: const Alignment(0, 0.75),
+              child: Material(
+                color: Colors.black.withValues(alpha: 0.7),
+                shape: const StadiumBorder(side: BorderSide(color: Colors.white24)),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: _unlock,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.lock_open_rounded, size: 22),
+                      const SizedBox(width: 10),
+                      Text(t('Tap to unlock', 'আনলক করতে চাপুন'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ]);
   }
 }
