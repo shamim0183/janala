@@ -67,8 +67,16 @@ export const directory = {
   /** the community server list: the free static copy first, the worker only if that fails */
   async servers(): Promise<DirServer[]> {
     const file = await call<{ rows: DirServer[] }>('/v1/servers.json', undefined, 10000, CATALOG);
-    if (file?.rows?.length) return file.rows;
-    return (await call<{ servers: DirServer[] }>('/v1/servers'))?.servers ?? [];
+    // devices the owner switched on (Insights → admin) also get the playlists still waiting for approval
+    const mine = await directory.mine();
+    if (file?.rows?.length) return [...file.rows, ...mine];
+    return [...((await call<{ servers: DirServer[] }>('/v1/servers'))?.servers ?? []), ...mine];
+  },
+  /** playlists waiting for the owner's OK — only for devices the owner switched on; [] for everyone else */
+  async mine(): Promise<DirServer[]> {
+    const id = devId();
+    if (!id) return [];
+    return (await call<{ servers: DirServer[] }>('/v1/servers/mine?dev=' + id, undefined, 8000))?.servers ?? [];
   },
   /** Share a server. Secrets are stripped here AND again on the server. */
   submit(s: ServerEntry) {
@@ -111,16 +119,29 @@ export const directory = {
   pairUrl: (code: string) => `${base()}/pair/${code}`,
 };
 
-/** Once a day: tells the directory "one device used Janala today" with a random id (nothing else). */
-export function sayHello() {
+/** this device's random id (made once, nothing personal in it); '' where storage isn't allowed */
+export function devId(): string {
   try {
-    const day = new Date().toDateString();
-    if (localStorage.getItem('janala:hello-day') === day) return;
     let dev = localStorage.getItem('janala:dev-id');
     if (!dev) {
       dev = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
       localStorage.setItem('janala:dev-id', dev);
     }
+    return dev;
+  } catch {
+    return '';
+  }
+}
+/** the short code the owner types in Insights to switch this device on (first 6 of the id) */
+export const deviceCode = () => devId().slice(0, 6);
+
+/** Once a day: tells the directory "one device used Janala today" with a random id (nothing else). */
+export function sayHello() {
+  try {
+    const day = new Date().toDateString();
+    if (localStorage.getItem('janala:hello-day') === day) return;
+    const dev = devId();
+    if (!dev) return;
     const usage = settings.get().shareServers === false ? [] : pendingUsage();
     void call('/v1/hello', post({ dev, plat: usagePlatform(), model: deviceModel(), usage })).then((r) => {
       if (!r) return;

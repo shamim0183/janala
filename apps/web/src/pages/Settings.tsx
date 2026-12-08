@@ -10,6 +10,7 @@ import { nativeLevel, nativeVersion } from '../lib/updater';
 import { APP_VERSION } from '../lib/version';
 import { showWhatsNew } from '../components/WhatsNew';
 import { settings } from '../lib/settings';
+import { deviceCode } from '../lib/directory';
 
 function Toggle({ on, onPress, label, sub }: { on: boolean; onPress: () => void; label: string; sub?: string }) {
   return (
@@ -258,6 +259,10 @@ export function SettingsPage() {
             {apk && <> · {lang === 'bn' ? 'অ্যাপ (APK)' : 'app (APK)'} {apk}</>} · free · © Md Shamim Hossain.
           </p>
           <p className="mt-2">{t('disclaimer')}</p>
+          {/* the owner switches devices on with this code (Insights → admin) */}
+          <p className="mt-2 text-white/50">
+            {lang === 'bn' ? 'ডিভাইস কোড' : 'Device code'}: <span className="select-all font-mono font-semibold tracking-widest text-white/80">{deviceCode()}</span>
+          </p>
           <a href="https://github.com/shamim0183/janala" target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 font-semibold text-black">
             <Github className="h-4 w-4" /> Star on GitHub <Heart className="h-4 w-4 fill-brand text-brand" />
           </a>
