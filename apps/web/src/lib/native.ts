@@ -207,3 +207,28 @@ export async function listenAll(onPartial?: (s: string) => void, lang: VoiceLang
     rec.start();
   });
 }
+
+interface MatchNotifyPlugin {
+  schedule(o: { id: string; title: string; body: string; atMs: number }): Promise<{ ok: boolean }>;
+  cancel(o: { id: string }): Promise<{ ok: boolean }>;
+}
+const MatchNotify = registerPlugin<MatchNotifyPlugin>('MatchNotify');
+
+export async function scheduleMatchNotify(id: string, title: string, body: string, atMs: number): Promise<boolean> {
+  if (!isAndroid()) return false;
+  try {
+    const r = await MatchNotify.schedule({ id, title, body, atMs });
+    return !!r?.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function cancelMatchNotify(id: string): Promise<void> {
+  if (!isAndroid()) return;
+  try {
+    await MatchNotify.cancel({ id });
+  } catch {
+    /* ignore */
+  }
+}

@@ -8,7 +8,7 @@ import { Video } from '../components/Video';
 import { AvVideo, avplay } from '../components/AvVideo';
 import { freshChannelUrl } from '../lib/engine';
 import { t, useLang } from '../lib/i18n';
-import { backGuard, immersive, playNative } from '../lib/native';
+import { backGuard, cancelMatchNotify, immersive, playNative, scheduleMatchNotify } from '../lib/native';
 import { isAndroid, isTV } from '../lib/platform';
 import { search as findChannels } from '../lib/chanMatch';
 import { listenAll, voiceSupported } from '../lib/native';
@@ -259,13 +259,28 @@ export function Live() {
     try { return JSON.parse(localStorage.getItem('janala:fb-notify') || '[]'); } catch { return []; }
   });
   const toggleNotify = (m: FootballMatch) => {
-    setFbNotify((prev) => {
-      const has = prev.includes(m.id);
-      const next = has ? prev.filter((x) => x !== m.id) : [...prev, m.id];
-      try { localStorage.setItem('janala:fb-notify', JSON.stringify(next)); } catch { /* ignore */ }
-      toast(has ? (bn ? 'রিমাইন্ডার সরানো হয়েছে' : 'Reminder removed') : (bn ? 'রিমাইন্ডার সেভ হয়েছে (অ্যাপ খোলা থাকলে লাইভ হলে জানাবে)' : 'Reminder saved (in-app alert when live)'));
-      return next;
-    });
+    const has = fbNotify.includes(m.id);
+    const next = has ? fbNotify.filter((x) => x !== m.id) : [...fbNotify, m.id];
+    setFbNotify(next);
+    try { localStorage.setItem('janala:fb-notify', JSON.stringify(next)); } catch { /* ignore */ }
+    if (has) {
+      void cancelMatchNotify(m.id);
+      toast(bn ? 'রিমাইন্ডার সরানো হয়েছে' : 'Reminder removed');
+    } else {
+      const kick = Date.parse(m.start);
+      const atMs = !Number.isNaN(kick) ? Math.max(Date.now() + 10_000, kick - 5 * 60_000) : 0;
+      if (atMs > 0 && isAndroid()) {
+        void scheduleMatchNotify(
+          m.id,
+          `⚽ ${m.home} vs ${m.away}`,
+          bn ? `${m.league} · খেলা শুরু হচ্ছে, জানালায় লাইভ দেখুন` : `${m.league} · Kickoff soon — tap to watch live`,
+          atMs,
+        );
+        toast(bn ? 'নোটিফিকেশন সেট হয়েছে — খেলা শুরুর ৫ মিনিট আগে জানাবে' : 'Notification set — alerts 5 min before kickoff');
+      } else {
+        toast(bn ? 'রিমাইন্ডার সেভ হয়েছে' : 'Reminder saved');
+      }
+    }
   };
   const refreshFootball = async () => {
     setFbRefreshing(true);

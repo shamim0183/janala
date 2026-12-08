@@ -252,3 +252,9 @@ html.lite .jl-chtile.is-focused { box-shadow: 0 0 0 3px #e50914 !important; }
 /* chips (category, year, season, language): same look as the live TV categories — where the
    remote is: brand red with a white ring (no zoom); the chosen one stays white */
 .jl-chip.is-focused { background: #e50914 !important; color: #fff !important; box-shadow: 0 0 0 3px #fff !important; }
+
+@keyframes jl-slide-l { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes jl-slide-r { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: translateX(0); } }
+.jl-slide-l { animation: jl-slide-l 260ms cubic-bezier(.22,1,.36,1) both; }
+.jl-slide-r { animation: jl-slide-r 260ms cubic-bezier(.22,1,.36,1) both; }
+html.lite .jl-slide-l, html.lite .jl-slide-r { animation: none; }

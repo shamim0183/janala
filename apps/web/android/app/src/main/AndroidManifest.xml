@@ -61,6 +61,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <receiver android:name=".MatchNotifyReceiver" android:exported="false" />
     </application>
 
     <!-- Permissions -->
@@ -68,4 +69,5 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- "Update" inside the app: Android shows its own install screen for the downloaded APK -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

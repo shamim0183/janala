@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-08f';
+const NEWS_ID = '2026-12-09a';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Real kickoff notifications for Football matches on Android (works even when the app is closed) + switch What\'s new between English & বাংলা', 'Android-এ ফুটবল ম্যাচের আসল নোটিফিকেশন (অ্যাপ বন্ধ থাকলেও খেলা শুরুর ৫ মিনিট আগে জানাবে) + আপডেট পপআপে English ও বাংলা সুইচ'],
   ['Full Football schedule page (Live TV → See all): filter by league, see BD kickoff times, Watch Live in one tap, or save match reminders', 'পূর্ণাঙ্গ ফুটবল শিডিউল পেজ (লাইভ টিভি → সব দেখুন): লিগ অনুযায়ী ফিল্টার, বাংলাদেশ সময়ে খেলার সূচি, এক ট্যাপে Watch Live আর রিমাইন্ডার সেভ'],
   ['Live Football scores in Live TV: see live match scores at the top and tap any match to jump straight into a matching sports channel', 'লাইভ টিভিতে ফুটবল লাইভ স্কোর: উপরে এখন চলা ম্যাচের স্কোর দেখুন, আর যেকোনো ম্যাচে ক্লিক করলেই সংশ্লিষ্ট স্পোর্টস চ্যানেলে খেলা চালু হবে'],
   ['Much faster Live TV & IPTV: IPTV channels now scan first before movies, fall back to native playback on CORS blocks, and offer 1-tap VLC playback on Android', 'আরও দ্রুত লাইভ টিভি ও IPTV: মুভি স্ক্যানের আগেই এখন IPTV লোড হবে, CORS ব্লকে নেটিভ প্লেব্যাক ফ্যালব্যাক কাজ করবে এবং Android-এ এক ট্যাপে VLC প্লেয়ার অপশন থাকবে'],
@@ -48,8 +49,10 @@ const POINTS: [string, string][] = [
 export function WhatsNew({ hidden }: { hidden?: boolean }) {
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
+  const [cardLang, setCardLang] = useState<'en' | 'bn'>('en');
+  const [slideDir, setSlideDir] = useState<'l' | 'r' | ''>('');
   useEffect(() => {
-    const show = () => (setMore(false), setOpen(true));
+    const show = () => (setMore(false), setCardLang('en'), setSlideDir(''), setOpen(true));
     window.addEventListener('janala:whats-new', show);
     return () => window.removeEventListener('janala:whats-new', show);
   }, []);
@@ -115,8 +118,13 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
   }
   if (!open || hidden) return null;
   const tv = isTV();
-  const bn = settings.get().lang === 'bn';
+  const bn = cardLang === 'bn';
   const L = (en: string, b: string) => (bn ? b : en);
+  const pickLang = (next: 'en' | 'bn') => {
+    if (next === cardLang) return;
+    setSlideDir(next === 'bn' ? 'l' : 'r');
+    setCardLang(next);
+  };
   return (
     <div className="jl-news-bg fixed inset-0 z-[95] grid place-items-center bg-black/80 p-4" onClick={close}>
       <Zone trap className="jl-news jl-modal relative max-h-[94vh] w-full max-w-3xl overflow-auto rounded-3xl bg-ink-900 shadow-2xl ring-1 ring-white/10">
@@ -125,24 +133,32 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
           <div className="h-1.5 w-full bg-gradient-to-r from-brand via-amber-400 to-bd-green" />
           <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-[28rem] -translate-x-1/2 rounded-full bg-brand/25 blur-3xl" />
           <div className="relative p-5 md:px-8 md:py-6">
-            <div className="flex items-center gap-4">
-              <div className="jl-news-icon grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand to-amber-400 text-white shadow-lg shadow-brand/30">
-                <Sparkles className="h-6 w-6" />
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-4">
+                <div className="jl-news-icon grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand to-amber-400 text-white shadow-lg shadow-brand/30">
+                  <Sparkles className="h-6 w-6" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-[0.2em] text-amber-400">{L('New update', 'নতুন আপডেট')}</div>
+                  <h2 className="bg-gradient-to-r from-white to-white/80 bg-clip-text text-2xl font-black text-transparent">{L("What's new in Janala", 'জানালায় নতুন যা এসেছে')}</h2>
+                  <p className="text-sm text-white/55">{L('Made from your feedback', 'আপনাদের মতামত থেকেই এই আপডেট')} ❤️</p>
+                </div>
               </div>
-              <div>
-                <div className="text-xs font-bold uppercase tracking-[0.2em] text-amber-400">{L('New update', 'নতুন আপডেট')}</div>
-                <h2 className="bg-gradient-to-r from-white to-white/80 bg-clip-text text-2xl font-black text-transparent">{L("What's new in Janala", 'জানালায় নতুন যা এসেছে')}</h2>
-                <p className="text-sm text-white/55">{L('Made from your feedback', 'আপনাদের মতামত থেকেই এই আপডেট')} ❤️</p>
+              <div className="inline-flex shrink-0 rounded-full bg-white/10 p-0.5 text-xs font-bold">
+                <button type="button" onClick={() => pickLang('en')} className={`rounded-full px-3 py-1 transition ${!bn ? 'bg-white text-black' : 'text-white/75 hover:text-white'}`}>EN</button>
+                <button type="button" onClick={() => pickLang('bn')} className={`rounded-full px-3 py-1 transition ${bn ? 'bg-white text-black' : 'text-white/75 hover:text-white'}`}>বাংলা</button>
               </div>
             </div>
-            <ul className="mt-3 space-y-1">
-              {(more ? POINTS : POINTS.slice(0, FIRST)).map(([en, b], i) => (
-                <li key={en} className="jl-news-li flex gap-3 rounded-xl px-3 py-1 text-[0.95rem] leading-snug text-white/90 odd:bg-white/[0.03]" style={{ animationDelay: `${250 + i * 90}ms` }}>
-                  <span className="mt-[0.45rem] h-2 w-2 shrink-0 rounded-full bg-gradient-to-br from-brand to-amber-400 shadow-[0_0_8px] shadow-brand/70" />
-                  <span>{L(en, b)}</span>
-                </li>
-              ))}
-            </ul>
+            <div className="overflow-hidden">
+              <ul key={cardLang} className={`mt-3 space-y-1 ${slideDir === 'l' ? 'jl-slide-l' : slideDir === 'r' ? 'jl-slide-r' : ''}`}>
+                {(more ? POINTS : POINTS.slice(0, FIRST)).map(([en, b], i) => (
+                  <li key={en} className="jl-news-li flex gap-3 rounded-xl px-3 py-1 text-[0.95rem] leading-snug text-white/90 odd:bg-white/[0.03]" style={slideDir ? undefined : { animationDelay: `${250 + i * 90}ms` }}>
+                    <span className="mt-[0.45rem] h-2 w-2 shrink-0 rounded-full bg-gradient-to-br from-brand to-amber-400 shadow-[0_0_8px] shadow-brand/70" />
+                    <span>{L(en, b)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
             {!more && POINTS.length > FIRST && (
               <Button variant="ghost" onPress={() => (setMore(true), setTimeout(() => setFocus('NEWS_OK'), 30))} className="mt-1 !px-3 !py-1.5 text-sm font-semibold text-amber-400">
                 {L(`See ${POINTS.length - FIRST} more`, `আরও ${String(POINTS.length - FIRST).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d])}টা দেখুন`)} ▾
