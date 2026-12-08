@@ -61,6 +61,8 @@ class _JanalaAppState extends State<JanalaApp> {
     return ValueListenableBuilder<String>(
       valueListenable: AppState.lang,
       builder: (_, __, ___) => MaterialApp(
+        // PC: rows and lists can be dragged with the mouse too (Flutter allows only touch by default)
+        scrollBehavior: const MaterialScrollBehavior().copyWith(dragDevices: PointerDeviceKind.values.toSet()),
         title: 'Janala',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
