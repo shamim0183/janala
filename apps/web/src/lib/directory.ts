@@ -77,6 +77,7 @@ export const directory = {
   /** the owner's announcements (admin page → popup) */
   posts: async () => (await call<{ posts: Post[] }>('/v1/posts'))?.posts ?? [],
   football: async () => (await call<{ matches: FootballMatch[] }>('/v1/football'))?.matches ?? [],
+  cricket: async () => (await call<{ matches: FootballMatch[] }>('/v1/cricket'))?.matches ?? [],
   postEvent: (id: number, ev: 'seen' | 'click' | 'like' | 'love' | 'meh' | 'dislike') => void call('/v1/posts/ev', post({ id, ev })),
   postImage: (id: number) => `${base()}/v1/posts/img/${id}`,
   whoami: () => call<{ asn: number; isp: string; city?: string }>('/v1/whoami'),

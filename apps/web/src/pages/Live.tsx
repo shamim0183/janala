@@ -40,6 +40,7 @@ const LEAGUE_CHANS: Record<string, string[]> = {
   'ita.1': ['sony sports ten 2', 'sony ten 2', 'sony sports', 'bein sports', 't sports', 'star sports'],
   'ger.1': ['sony sports ten 2', 'sony ten 2', 'sony sports', 'bein sports', 't sports', 'star sports'],
   'fra.1': ['bein sports', 'sports 18', 'sony sports', 't sports', 'star sports'],
+  cricket: ['t sports', 'gazi tv', 'gtv', 'star sports 1', 'star sports 2', 'star sports', 'sony sports', 'ptv sports', 'a sports', 'willow'],
 };
 const SPORT_RE = /\b(sport|sports|espn|bein|tsport|t sport|sony ten|star sport|ptv sport|a sport|gtv|gazi|football|soccer|willow|eurosport)\b/i;
 
@@ -229,10 +230,16 @@ export function Live() {
   }, [all, rank]);
   const channels = useMemo(() => [...groups.values()].map((l) => l[0]), [groups]);
   const cats = useMemo(() => ['all', ...new Set(channels.map((c) => c.category).filter(Boolean) as string[])], [channels]);
-  const [matches, setMatches] = useState<FootballMatch[]>([]);
+  const [fbMatches, setFbMatches] = useState<FootballMatch[]>([]);
+  const [crMatches, setCrMatches] = useState<FootballMatch[]>([]);
+  const [sportTab, setSportTab] = useState<'football' | 'cricket'>('football');
+  const matches = sportTab === 'cricket' ? crMatches : fbMatches;
   useEffect(() => {
     let alive = true;
-    const load = () => void directory.football().then((ms) => alive && setMatches(ms));
+    const load = () => {
+      void directory.football().then((ms) => alive && setFbMatches(ms));
+      void directory.cricket().then((ms) => alive && setCrMatches(ms));
+    };
     load();
     const id = window.setInterval(load, 120_000);
     return () => {
@@ -272,7 +279,7 @@ export function Live() {
       if (atMs > 0 && isAndroid()) {
         void scheduleMatchNotify(
           m.id,
-          `⚽ ${m.home} vs ${m.away}`,
+          `${m.code === 'cricket' ? '🏏' : '⚽'} ${m.home} vs ${m.away}`,
           bn ? `${m.league} · খেলা শুরু হচ্ছে, জানালায় লাইভ দেখুন` : `${m.league} · Kickoff soon — tap to watch live`,
           atMs,
         );
@@ -284,12 +291,13 @@ export function Live() {
   };
   const refreshFootball = async () => {
     setFbRefreshing(true);
-    const ms = await directory.football();
-    if (ms.length) setMatches(ms);
+    const [fb, cr] = await Promise.all([directory.football(), directory.cricket()]);
+    if (fb.length) setFbMatches(fb);
+    if (cr.length) setCrMatches(cr);
     setFbRefreshing(false);
   };
   useEffect(() => {
-    for (const m of matches) {
+    for (const m of [...fbMatches, ...crMatches]) {
       if (m.state === 'in' && fbNotify.includes(m.id)) {
         toast(bn ? `এখন লাইভ: ${m.home} vs ${m.away}` : `LIVE now: ${m.home} vs ${m.away}`);
         setFbNotify((prev) => {
@@ -300,7 +308,7 @@ export function Live() {
         break;
       }
     }
-  }, [matches, fbNotify, bn]);
+  }, [fbMatches, crMatches, fbNotify, bn]);
   // search: typed or spoken (all the recogniser's guesses are tried), across every category
   const [q, setQ] = useState('');
   const [heard, setHeard] = useState<string[]>([]);
@@ -741,17 +749,30 @@ export function Live() {
           <p className="text-white/50">{channels.length} channels · CH+ / CH−</p>
         </div>
       </div>
-      <div className="mt-6">{matches.length > 0 && (
+      <div className="mt-6">{(fbMatches.length > 0 || crMatches.length > 0) && (
               <div className="mb-3">
-                <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-white/60">
-                  <div className="flex items-center gap-2">
-                    <span>⚽ {bn ? 'লাইভ ফুটবল' : 'Live Football'}</span>
-                    {matches.some((m) => m.state === 'in') && <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />}
+                <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-white/60">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => (setSportTab('football'), setFbLeague(''))}
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold transition ${sportTab === 'football' ? 'bg-white text-black' : 'bg-white/10 text-white/75 hover:text-white'}`}
+                    >
+                      ⚽ {bn ? 'ফুটবল' : 'Football'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => (setSportTab('cricket'), setFbLeague(''))}
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold transition ${sportTab === 'cricket' ? 'bg-white text-black' : 'bg-white/10 text-white/75 hover:text-white'}`}
+                    >
+                      🏏 {bn ? 'ক্রিকেট' : 'Cricket'}
+                    </button>
+                    {matches.some((m) => m.state === 'in') && <span className="ml-1 h-2 w-2 animate-pulse rounded-full bg-red-500" />}
                   </div>
                   <button
                     type="button"
                     onClick={() => setFbOpen(true)}
-                    className="rounded-md px-2 py-0.5 text-[11px] font-bold normal-case text-emerald-400 hover:bg-white/10"
+                    className="rounded-md px-2 py-0.5 text-[11px] font-bold text-emerald-400 hover:bg-white/10"
                   >
                     {bn ? 'সব দেখুন →' : 'See all →'}
                   </button>
@@ -827,14 +848,18 @@ export function Live() {
         return (
           <div className="fixed inset-0 z-[95] flex flex-col bg-ink-950">
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-4">
                 <button type="button" onClick={() => setFbOpen(false)} className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10">
                   <ArrowLeft className="h-5 w-5" />
                 </button>
-                <div>
-                  <div className="text-base font-black">{bn ? 'ফুটবল' : 'Football'}</div>
-                  <div className="mt-0.5 h-0.5 w-8 rounded bg-white" />
-                </div>
+                {(['football', 'cricket'] as const).map((sp) => (
+                  <button key={sp} type="button" onClick={() => (setSportTab(sp), setFbLeague(''))} className="text-left">
+                    <div className={`text-base font-black transition ${sportTab === sp ? 'text-white' : 'text-white/50 hover:text-white/80'}`}>
+                      {sp === 'football' ? (bn ? 'ফুটবল' : 'Football') : (bn ? 'ক্রিকেট' : 'Cricket')}
+                    </div>
+                    <div className={`mt-0.5 h-0.5 rounded transition-all ${sportTab === sp ? 'w-8 bg-white' : 'w-0 bg-transparent'}`} />
+                  </button>
+                ))}
               </div>
               <button type="button" onClick={() => void refreshFootball()} className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-emerald-400 hover:bg-white/20">
                 <RefreshCw className={`h-4 w-4 ${fbRefreshing ? 'animate-spin' : ''}`} />
