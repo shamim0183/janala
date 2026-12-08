@@ -1,4 +1,5 @@
 import 'package:window_manager/window_manager.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
