@@ -4,6 +4,7 @@ library;
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -12,7 +13,7 @@ import 'widgets.dart';
 
 const _ch = MethodChannel('net.janala.next/update');
 
-bool get voiceAvailable => Platform.isAndroid;
+bool get voiceAvailable => !kIsWeb && (Platform.isAndroid || Platform.isWindows);
 
 /// Google's speech dialog; returns its guesses (best first), empty if cancelled / not available
 Future<List<String>> listenForNames() async {
@@ -23,6 +24,20 @@ Future<List<String>> listenForNames() async {
   } catch (_) {
     return const [];
   }
+}
+
+/// Windows 10 / 11: triggers native Voice Typing (Win+H) into the focused search box
+Future<void> _startWindowsVoiceTyping() async {
+  const ps = r'''
+Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);' -Name K -Namespace W
+[W.K]::keybd_event(0x5B,0,0,[UIntPtr]::Zero)
+[W.K]::keybd_event(0x48,0,0,[UIntPtr]::Zero)
+[W.K]::keybd_event(0x48,0,2,[UIntPtr]::Zero)
+[W.K]::keybd_event(0x5B,0,2,[UIntPtr]::Zero)
+''';
+  try {
+    await Process.start('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps]);
+  } catch (_) {}
 }
 
 class ChannelSearchBar extends StatefulWidget {
@@ -44,16 +59,24 @@ class ChannelSearchBar extends StatefulWidget {
 
 class _ChannelSearchBarState extends State<ChannelSearchBar> {
   final _text = TextEditingController();
+  final _focus = FocusNode();
   bool listening = false;
 
   @override
   void dispose() {
     _text.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
   Future<void> _voice() async {
     widget.onTouch?.call();
+    if (!kIsWeb && Platform.isWindows) {
+      _focus.requestFocus();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await _startWindowsVoiceTyping();
+      return;
+    }
     setState(() => listening = true);
     final alts = await listenForNames();
     if (!mounted) return;
@@ -80,6 +103,7 @@ class _ChannelSearchBarState extends State<ChannelSearchBar> {
           height: 40,
           child: TextField(
             controller: _text,
+            focusNode: _focus,
             onChanged: (v) {
               widget.onTouch?.call();
               widget.onChanged(v.trim().isEmpty ? const [] : [v]);
@@ -108,14 +132,17 @@ class _ChannelSearchBarState extends State<ChannelSearchBar> {
       ),
       if (voiceAvailable) ...[
         const SizedBox(width: 8),
-        Material(
-          color: listening ? brand : fill,
-          shape: const CircleBorder(),
-          child: Pressable(
-            radius: 20,
-            ringInside: true,
-            onTap: _voice,
-            child: const SizedBox(width: 40, height: 40, child: Icon(Icons.mic_rounded, size: 20, color: Colors.white)),
+        Tooltip(
+          message: !kIsWeb && Platform.isWindows ? t('Voice search (Win+H)', 'ভয়েস সার্চ (Win+H)') : t('Voice search', 'ভয়েস সার্চ'),
+          child: Material(
+            color: listening ? brand : fill,
+            shape: const CircleBorder(),
+            child: Pressable(
+              radius: 20,
+              ringInside: true,
+              onTap: _voice,
+              child: const SizedBox(width: 40, height: 40, child: Icon(Icons.mic_rounded, size: 20, color: Colors.white)),
+            ),
           ),
         ),
       ],
