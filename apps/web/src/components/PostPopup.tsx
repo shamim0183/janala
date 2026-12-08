@@ -150,6 +150,7 @@ export function PostPopup({ hidden }: { hidden?: boolean }) {
                 <p className="ml-4 text-sm text-white/70">{bn ? 'ফোনের ক্যামেরা দিয়ে স্ক্যান করুন' : "Scan with your phone's camera"}</p>
               </div>
             )}
+            <Reactions id={post.id} bn={bn} />
             <div className="mt-5 border-t border-white/10 pt-4">
               {post.link && !tv ? (
                 <>
@@ -171,6 +172,51 @@ export function PostPopup({ hidden }: { hidden?: boolean }) {
           </div>
         </div>
       </Zone>
+    </div>
+  );
+}
+
+/** 👍 ❤️ 😐 👎: one tap, once per device per announcement (counted in admin) */
+const REACTS = [
+  ['like', '👍'],
+  ['love', '❤️'],
+  ['meh', '😐'],
+  ['dislike', '👎'],
+] as const;
+function Reactions({ id, bn }: { id: number; bn: boolean }) {
+  const key = 'janala:post-react-' + id;
+  const [mine, setMine] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  });
+  const pick = (r: (typeof REACTS)[number][0]) => {
+    if (mine) return;
+    setMine(r);
+    try {
+      localStorage.setItem(key, r);
+    } catch {
+      /* private mode */
+    }
+    directory.postEvent(id, r);
+  };
+  return (
+    <div className="mt-4 flex items-center gap-2">
+      <span className="mr-1 text-sm text-white/60">{mine ? (bn ? 'ধন্যবাদ!' : 'Thanks!') : bn ? 'কেমন লাগল?' : 'Your feedback'}</span>
+      {REACTS.map(([r, e]) => (
+        <button
+          key={r}
+          type="button"
+          aria-label={r}
+          disabled={!!mine}
+          onClick={() => pick(r)}
+          className={`grid h-11 w-11 place-items-center rounded-full text-xl transition active:scale-90 ${mine === r ? 'bg-white/25 ring-2 ring-white' : 'bg-white/10'} ${mine && mine !== r ? 'opacity-40' : ''}`}
+        >
+          {e}
+        </button>
+      ))}
     </div>
   );
 }
