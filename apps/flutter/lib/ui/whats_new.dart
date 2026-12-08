@@ -19,10 +19,10 @@ import '../engine/win_update.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
 
-const kNewsId = 'next-0.5.37';
+const kNewsId = 'next-0.5.38';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.37';
+const kVersion = '0.5.38';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -31,6 +31,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Live Matches Now row on Home: whenever a Football or Cricket match is live (and a working sports channel is active on your internet), jump straight into the game in one tap', 'Home পেজে "এখন লাইভ খেলা": ফুটবল বা ক্রিকেট ম্যাচ লাইভ চললে (এবং আপনার ইন্টারনেটে স্পোর্টস চ্যানেল চালু থাকলে) এক ট্যাপেই সরাসরি খেলায় ঢুকে যান'),
       ('Live Cricket scores & schedule added alongside Football in Live TV — switch between Football & Cricket, tap Watch Live or set kickoff notifications', 'লাইভ টিভিতে ফুটবলের সাথে এখন লাইভ ক্রিকেট স্কোর ও শিডিউল — ফুটবল ও ক্রিকেট ট্যাবে সুইচ করে Watch Live বা নোটিফিকেশন সেট করুন'),
       ('Real kickoff notifications for Football matches on Android (works even when the app is closed) + switch What\'s new between English & বাংলা', 'Android-এ ফুটবল ম্যাচের আসল নোটিফিকেশন (অ্যাপ বন্ধ থাকলেও খেলা শুরুর ৫ মিনিট আগে জানাবে) + আপডেট পপআপে English ও বাংলা সুইচ'),
       ('Full Football schedule page (Live TV → See all): filter by league, see BD kickoff times, Watch Live in one tap, or save match reminders', 'পূর্ণাঙ্গ ফুটবল শিডিউল পেজ (লাইভ টিভি → সব দেখুন): লিগ অনুযায়ী ফিল্টার, বাংলাদেশ সময়ে খেলার সূচি, এক ট্যাপে Watch Live আর রিমাইন্ডার সেভ'),

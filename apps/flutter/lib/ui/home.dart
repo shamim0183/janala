@@ -2,13 +2,18 @@
 /// Trending, New movies, New series and every category.
 library;
 
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide Title;
 
 import '../core/catalog.dart';
+import '../core/types.dart';
 import '../engine/engine.dart';
 import 'app.dart';
 import 'browse.dart';
+import 'football.dart';
+import 'player.dart';
 import 'widgets.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -55,6 +60,7 @@ class HomeScreen extends StatelessWidget {
               const SliverFillRemaining(hasScrollBody: false, child: Center(child: EmptyHint()))
             else ...[
               if (hero != null) SliverToBoxAdapter(child: _Hero(hero)),
+              const SliverToBoxAdapter(child: _HomeLiveMatches()),
               SliverList.builder(
                 itemCount: shelves.length,
                 itemBuilder: (_, i) {
@@ -164,4 +170,174 @@ class _Hero extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// Breathing red LIVE beacon dot (smoothly rises & dims in brightness + glow)
+class _LiveGlowDot extends StatefulWidget {
+  const _LiveGlowDot({this.size = 9, this.color = brand});
+  final double size;
+  final Color color;
+  @override
+  State<_LiveGlowDot> createState() => _LiveGlowDotState();
+}
+
+class _LiveGlowDotState extends State<_LiveGlowDot> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300))..repeat(reverse: true);
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        builder: (_, __) {
+          final v = Curves.easeInOut.transform(_c.value);
+          return Container(
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: widget.color.withValues(alpha: 0.45 + 0.55 * v),
+              boxShadow: [BoxShadow(color: widget.color.withValues(alpha: 0.3 + 0.65 * v), blurRadius: 4 + 10 * v, spreadRadius: 1.5 * v)],
+            ),
+          );
+        },
+      );
+}
+
+/// Shown on Home ONLY when a Football/Cricket match is LIVE AND a working reachable sports channel exists on this ISP.
+class _HomeLiveMatches extends StatefulWidget {
+  const _HomeLiveMatches();
+  @override
+  State<_HomeLiveMatches> createState() => _HomeLiveMatchesState();
+}
+
+class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
+  List<FbMatch> live = const [];
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _t = Timer.periodic(const Duration(minutes: 2), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final res = await Future.wait([fetchFootballMatches(), fetchCricketMatches()]);
+    if (!mounted) return;
+    final allLive = [...res[0], ...res[1]].where((m) => m.state == 'in').take(10).toList();
+    setState(() => live = allLive);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([Engine.channels, AppState.lang]),
+      builder: (context, _) {
+        final chans = Engine.channels.value;
+        // Only show live matches that actually have a working reachable sports channel on this internet
+        final items = <(FbMatch, Channel)>[
+          for (final m in live)
+            if (pickFootballChannel(m, chans) != null) (m, pickFootballChannel(m, chans)!),
+        ];
+        if (items.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 16, bottom: 4),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Row(children: [
+                const _LiveGlowDot(size: 9.5),
+                const SizedBox(width: 8),
+                Text(t('Live Matches Now', 'এখন লাইভ খেলা'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                const Spacer(),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FootballPage())),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Text(t('See all →', 'সব দেখুন →'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF34D399))),
+                  ),
+                ),
+              ]),
+            ),
+            SizedBox(
+              height: 104,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (_, i) {
+                  final (m, ch) = items[i];
+                  return SizedBox(
+                    width: 215,
+                    child: Material(
+                      color: ink800,
+                      borderRadius: BorderRadius.circular(14),
+                      clipBehavior: Clip.antiAlias,
+                      child: Pressable(
+                        radius: 14,
+                        ringInside: true,
+                        onTap: () async {
+                          toast(context, t('${m.home} vs ${m.away} — opening ${ch.name}', '${m.home} vs ${m.away} — ${ch.name} চালু হচ্ছে'));
+                          final url = await Engine.channelUrl(ch);
+                          if (!context.mounted) return;
+                          await playFile(context, PlayItem(title: ch.name, file: MediaFile(url: url, name: ch.name, format: 'hls'), titleKey: 'live:${ch.id}', live: true));
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                            Row(children: [
+                              Expanded(child: Text('${m.code == 'cricket' ? '🏏' : '⚽'} ${m.league}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white60, fontWeight: FontWeight.w700))),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(5)),
+                                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                  const _LiveGlowDot(size: 5.5, color: Colors.white),
+                                  const SizedBox(width: 4),
+                                  Text('LIVE ${m.clock}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
+                                ]),
+                              ),
+                            ]),
+                            _LiveTeamRow(name: m.home, logo: m.homeLogo, score: m.homeScore),
+                            _LiveTeamRow(name: m.away, logo: m.awayLogo, score: m.awayScore),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+class _LiveTeamRow extends StatelessWidget {
+  const _LiveTeamRow({required this.name, required this.logo, required this.score});
+  final String name, logo, score;
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        if (logo.isNotEmpty) ...[
+          CachedNetworkImage(imageUrl: logo, width: 16, height: 16, fit: BoxFit.contain, errorWidget: (_, __, ___) => const SizedBox(width: 16, height: 16)),
+          const SizedBox(width: 6),
+        ],
+        Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700))),
+        const SizedBox(width: 6),
+        Flexible(child: Text(score, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900))),
+      ]);
 }
