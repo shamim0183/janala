@@ -1,5 +1,5 @@
 import type { Channel } from '@janala/core';
-import { ArrowLeft, Maximize2, Mic, Minimize2, Radio, Search as SearchIcon, X, RectangleHorizontal, VolumeX } from 'lucide-react';
+import { ArrowLeft, Bell, BellRing, Maximize2, Mic, Minimize2, Radio, RefreshCw, Search as SearchIcon, X, RectangleHorizontal, VolumeX } from 'lucide-react';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -50,6 +50,22 @@ function pickFootballChannel(m: FootballMatch, channels: Channel[]): Channel | u
     if (hit) return hit;
   }
   return channels.find((c) => SPORT_RE.test(`${c.name} ${c.category ?? ''}`));
+}
+
+const FB_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FB_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function bdParts(iso: string) {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  const d = new Date(t + 6 * 3600_000);
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth(), day: d.getUTCDate(), w: d.getUTCDay(), hh: String(d.getUTCHours()).padStart(2, '0'), mm: String(d.getUTCMinutes()).padStart(2, '0') };
+}
+function fbDateHeader(iso: string, bn: boolean) {
+  const p = bdParts(iso);
+  if (!p) return bn ? 'আসন্ন' : 'Upcoming';
+  const now = new Date(Date.now() + 6 * 3600_000);
+  if (p.y === now.getUTCFullYear() && p.m === now.getUTCMonth() && p.day === now.getUTCDate()) return bn ? 'আজ' : 'Today';
+  return `${p.day} ${FB_MONTHS[p.m]} (${FB_DAYS[p.w]})`;
 }
 
 export function Live() {
@@ -232,9 +248,44 @@ export function Live() {
     }
     const sportCat = cats.find((c) => /sport/i.test(c));
     if (sportCat) setCat(sportCat);
+    setFbOpen(false);
     tune(ch);
     toast(bn ? `${m.home} vs ${m.away} — ${ch.name} চালু হচ্ছে` : `${m.home} vs ${m.away} — opening ${ch.name}`);
   };
+  const [fbOpen, setFbOpen] = useState(false);
+  const [fbLeague, setFbLeague] = useState('');
+  const [fbRefreshing, setFbRefreshing] = useState(false);
+  const [fbNotify, setFbNotify] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem('janala:fb-notify') || '[]'); } catch { return []; }
+  });
+  const toggleNotify = (m: FootballMatch) => {
+    setFbNotify((prev) => {
+      const has = prev.includes(m.id);
+      const next = has ? prev.filter((x) => x !== m.id) : [...prev, m.id];
+      try { localStorage.setItem('janala:fb-notify', JSON.stringify(next)); } catch { /* ignore */ }
+      toast(has ? (bn ? 'রিমাইন্ডার সরানো হয়েছে' : 'Reminder removed') : (bn ? 'রিমাইন্ডার সেভ হয়েছে (অ্যাপ খোলা থাকলে লাইভ হলে জানাবে)' : 'Reminder saved (in-app alert when live)'));
+      return next;
+    });
+  };
+  const refreshFootball = async () => {
+    setFbRefreshing(true);
+    const ms = await directory.football();
+    if (ms.length) setMatches(ms);
+    setFbRefreshing(false);
+  };
+  useEffect(() => {
+    for (const m of matches) {
+      if (m.state === 'in' && fbNotify.includes(m.id)) {
+        toast(bn ? `এখন লাইভ: ${m.home} vs ${m.away}` : `LIVE now: ${m.home} vs ${m.away}`);
+        setFbNotify((prev) => {
+          const next = prev.filter((x) => x !== m.id);
+          try { localStorage.setItem('janala:fb-notify', JSON.stringify(next)); } catch { /* ignore */ }
+          return next;
+        });
+        break;
+      }
+    }
+  }, [matches, fbNotify, bn]);
   // search: typed or spoken (all the recogniser's guesses are tried), across every category
   const [q, setQ] = useState('');
   const [heard, setHeard] = useState<string[]>([]);
@@ -677,9 +728,18 @@ export function Live() {
       </div>
       <div className="mt-6">{matches.length > 0 && (
               <div className="mb-3">
-                <div className="mb-1.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white/60">
-                  <span>⚽ {bn ? 'লাইভ ফুটবল' : 'Live Football'}</span>
-                  {matches.some((m) => m.state === 'in') && <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />}
+                <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-white/60">
+                  <div className="flex items-center gap-2">
+                    <span>⚽ {bn ? 'লাইভ ফুটবল' : 'Live Football'}</span>
+                    {matches.some((m) => m.state === 'in') && <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFbOpen(true)}
+                    className="rounded-md px-2 py-0.5 text-[11px] font-bold normal-case text-emerald-400 hover:bg-white/10"
+                  >
+                    {bn ? 'সব দেখুন →' : 'See all →'}
+                  </button>
                 </div>
                 <Zone className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
                   {matches.map((m) => (
@@ -738,6 +798,118 @@ export function Live() {
           </F>
         ))}
       </Zone>
+      {fbOpen && (() => {
+        const leagues = [...new Set(matches.map((m) => m.league).filter(Boolean))];
+        const filtered = fbLeague ? matches.filter((m) => m.league === fbLeague) : matches;
+        const grouped: [string, FootballMatch[]][] = [];
+        const map = new Map<string, FootballMatch[]>();
+        for (const m of filtered) {
+          const k = m.state === 'in' ? (bn ? 'এখন চলছে' : 'Live Now') : fbDateHeader(m.start, bn);
+          let arr = map.get(k);
+          if (!arr) { arr = []; map.set(k, arr); grouped.push([k, arr]); }
+          arr.push(m);
+        }
+        return (
+          <div className="fixed inset-0 z-[95] flex flex-col bg-ink-950">
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+              <div className="flex items-center gap-3">
+                <button type="button" onClick={() => setFbOpen(false)} className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10">
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
+                <div>
+                  <div className="text-base font-black">{bn ? 'ফুটবল' : 'Football'}</div>
+                  <div className="mt-0.5 h-0.5 w-8 rounded bg-white" />
+                </div>
+              </div>
+              <button type="button" onClick={() => void refreshFootball()} className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-emerald-400 hover:bg-white/20">
+                <RefreshCw className={`h-4 w-4 ${fbRefreshing ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+            <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3">
+              {['', ...leagues].map((lg) => (
+                <button
+                  key={lg || 'all'}
+                  type="button"
+                  onClick={() => setFbLeague(lg)}
+                  className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition ${fbLeague === lg ? 'bg-white text-black' : 'bg-white/10 text-white hover:bg-white/20'}`}
+                >
+                  {lg || (bn ? 'সব' : 'All')}
+                </button>
+              ))}
+            </div>
+            <div className="flex-1 overflow-y-auto px-4 pb-10">
+              {grouped.map(([hdr, list]) => (
+                <div key={hdr} className="mb-4">
+                  <div className="mb-2 text-xs font-bold text-white/60">{hdr}</div>
+                  <div className="space-y-2.5">
+                    {list.map((m) => {
+                      const p = bdParts(m.start);
+                      const isLive = m.state === 'in';
+                      const isPre = m.state === 'pre';
+                      const saved = fbNotify.includes(m.id);
+                      return (
+                        <div
+                          key={m.id}
+                          onClick={() => watchMatch(m)}
+                          className="flex cursor-pointer items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3.5 py-3 transition hover:bg-white/10"
+                        >
+                          <div className="w-12 shrink-0 text-center">
+                            {isLive ? (
+                              <div className="flex flex-col items-center gap-0.5">
+                                <span className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-black">LIVE</span>
+                                <span className="text-[11px] font-bold text-red-400">{m.clock}</span>
+                              </div>
+                            ) : (
+                              <span className="text-sm font-bold text-white/75">{isPre && p ? `${p.hh}:${p.mm}` : 'FT'}</span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 text-sm font-semibold">
+                              <span className="flex min-w-0 items-center gap-2 truncate">
+                                {m.homeLogo && <img src={m.homeLogo} alt="" className="h-4 w-4 shrink-0 object-contain" />}
+                                <span className="truncate">{m.home}</span>
+                              </span>
+                              {!isPre && <span className="font-black tabular-nums">{m.homeScore}</span>}
+                            </div>
+                            <div className="flex items-center justify-between gap-2 text-sm font-semibold">
+                              <span className="flex min-w-0 items-center gap-2 truncate">
+                                {m.awayLogo && <img src={m.awayLogo} alt="" className="h-4 w-4 shrink-0 object-contain" />}
+                                <span className="truncate">{m.away}</span>
+                              </span>
+                              {!isPre && <span className="font-black tabular-nums">{m.awayScore}</span>}
+                            </div>
+                          </div>
+                          <div className="h-8 w-px shrink-0 bg-white/10" />
+                          {isLive ? (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); watchMatch(m); }}
+                              className="shrink-0 rounded-lg bg-brand px-3 py-1.5 text-xs font-extrabold text-white"
+                            >
+                              {bn ? 'দেখুন' : 'Watch'}
+                            </button>
+                          ) : isPre ? (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); toggleNotify(m); }}
+                              className={`flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold text-emerald-300 ${saved ? 'bg-emerald-800/80' : 'bg-teal-900/70'}`}
+                            >
+                              {saved ? <BellRing className="h-3.5 w-3.5" /> : <Bell className="h-3.5 w-3.5" />}
+                              <span>{saved ? (bn ? 'সেভ' : 'Saved') : (bn ? 'জানাও' : 'Notify')}</span>
+                            </button>
+                          ) : (
+                            <span className="shrink-0 text-[11px] text-white/40">{m.league}</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
