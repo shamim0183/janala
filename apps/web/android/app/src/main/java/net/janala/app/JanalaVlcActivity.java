@@ -1,13 +1,18 @@
 package net.janala.app;
 
 import android.app.Activity;
+import android.app.PictureInPictureParams;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.Rational;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.GestureDetector;
@@ -180,10 +185,12 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
                     preferLanguages();
                 }
                 chrome.setPlaying(true);
+                updateAutoPip(true);
                 bump();
                 break;
             case MediaPlayer.Event.Paused:
                 chrome.setPlaying(false);
+                updateAutoPip(false);
                 break;
             case MediaPlayer.Event.Buffering:
                 if (started) {
@@ -341,7 +348,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
     }
 
     private void setControls(boolean on) {
-        if (on && chrome.locked) return;
+        if (on && (chrome.locked || inPip())) return;
         chrome.view.setVisibility(on ? View.VISIBLE : View.GONE);
         if (on) bump(); else immersive();
     }
@@ -408,6 +415,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
             }
         });
         v.setOnTouchListener((view, ev) -> {
+            if (inPip()) return false;
             if (chrome.locked) { // 🔒 nothing reacts; a tap shows the unlock button
                 if (ev.getActionMasked() == MotionEvent.ACTION_UP) chrome.showUnlock();
                 return true;
@@ -479,8 +487,74 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
         showHud(on ? "Screen locked" : "Unlocked", 900);
     }
 
+    private boolean isTv() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+                || getPackageManager().hasSystemFeature("android.software.leanback");
+    }
+
+    private boolean canPip() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !isTv()
+                && getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+    }
+
+    private boolean inPip() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode();
+    }
+
+    private void updateAutoPip(boolean playing) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canPip()) {
+            try {
+                setPictureInPictureParams(new PictureInPictureParams.Builder()
+                        .setAspectRatio(new Rational(16, 9))
+                        .setAutoEnterEnabled(playing)
+                        .build());
+            } catch (Throwable ignored) { }
+        }
+    }
+
+    private void enterPip() {
+        if (!canPip() || isFinishing() || handedOver) return;
+        ui.removeCallbacks(hideControls);
+        chrome.view.setVisibility(View.GONE);
+        chrome.lockLayer.setVisibility(View.GONE);
+        hud.setVisibility(View.GONE);
+        try {
+            PictureInPictureParams.Builder b = new PictureInPictureParams.Builder()
+                    .setAspectRatio(new Rational(16, 9));
+            enterPictureInPictureMode(b.build());
+        } catch (Throwable ignored) { }
+    }
+
+    @Override public void pip() { enterPip(); }
+
+    @Override protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (canPip() && !inPip() && mp != null && mp.isPlaying() && !isFinishing() && !handedOver) {
+            enterPip();
+        }
+    }
+
+    @Override public void onPictureInPictureModeChanged(boolean isInPip, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPip, newConfig);
+        if (isInPip) {
+            ui.removeCallbacks(hideControls);
+            chrome.view.setVisibility(View.GONE);
+            chrome.lockLayer.setVisibility(View.GONE);
+            hud.setVisibility(View.GONE);
+        } else {
+            chrome.lockLayer.setVisibility(View.VISIBLE);
+            immersive();
+        }
+    }
+
     @Override protected void onPause() {
         super.onPause();
+        if (!inPip() && mp != null && mp.isPlaying()) mp.pause();
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
         if (mp != null && mp.isPlaying()) mp.pause();
     }
 

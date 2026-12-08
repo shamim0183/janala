@@ -3,7 +3,9 @@ package net.janala.app;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.res.ColorStateList;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.os.Build;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -52,6 +54,8 @@ final class NextChrome {
         void touched();
         /** 🔒 screen lock switched on / off (phones): hide / show the controls */
         void locked(boolean on);
+        /** Picture-in-Picture (phones only) */
+        void pip();
     }
 
     interface Pick { void run(int which); }
@@ -113,6 +117,12 @@ final class NextChrome {
         boolean tv = (a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
             || a.getPackageManager().hasSystemFeature("android.software.leanback");
         if (!tv) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    && a.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+                ImageView pipBtn = icon(R.drawable.ic_p_pip, 24, "Picture-in-picture", v -> host.pip());
+                pipBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+                top.addView(pipBtn);
+            }
             ImageView lockBtn = icon(R.drawable.ic_p_lock, 24, "Lock screen", v -> lock());
             lockBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
             top.addView(lockBtn);

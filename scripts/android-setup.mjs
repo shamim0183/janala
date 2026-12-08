@@ -65,6 +65,7 @@ if (!m.includes('JanalaPlayerActivity'))
   m = m.replace('        </activity>\n', `        </activity>
         <activity
             android:name=".JanalaPlayerActivity"
+            android:supportsPictureInPicture="true"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation"
             android:theme="@style/AppTheme.NoActionBar"
             android:screenOrientation="sensorLandscape"
@@ -73,6 +74,7 @@ if (!m.includes('JanalaPlayerActivity'))
 if (!m.includes('JanalaVlcActivity'))
   m = m.replace('        <activity\n            android:name=".JanalaPlayerActivity"', `        <activity
             android:name=".JanalaVlcActivity"
+            android:supportsPictureInPicture="true"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation"
             android:theme="@style/AppTheme.NoActionBar"
             android:screenOrientation="sensorLandscape"
