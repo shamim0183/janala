@@ -19,10 +19,10 @@ import '../engine/win_update.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
 
-const kNewsId = 'next-0.5.16';
+const kNewsId = 'next-0.5.28';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.27';
+const kVersion = '0.5.28';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -31,6 +31,10 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Picture-in-Picture on Android phones: tap the PiP button or press Home while watching to keep the video playing in a floating mini window', 'Android ফোনে Picture-in-Picture: দেখার সময় PiP বাটন বা Home চাপলে ছোট ভাসমান উইন্ডোতে ভিডিও চলতেই থাকবে'),
+      ('Picture size modes like MX / VLC (Fit, Crop, Stretch, 16:9, 4:3) — films start on Fit, live TV on Stretch', 'MX / VLC-র মতো ছবির মাপ (Fit, Crop, Stretch, 16:9, 4:3) — মুভি শুরু হয় Fit-এ, লাইভ টিভি Stretch-এ'),
+      ('Touch gestures & screen lock on Android phones: swipe left/right sides for brightness and volume, and lock the screen against stray touches', 'Android ফোনে জেসচার ও স্ক্রিন লক: বাম/ডান পাশে সোয়াইপ করে ব্রাইটনেস ও ভলিউম কমান-বাড়ান, আর স্ক্রিন লক করুন'),
+      ('PC: drag rows, live TV categories and channel lists smoothly with the mouse', 'PC: মাউস দিয়ে ড্র্যাগ করে সারি, লাইভ টিভি ক্যাটাগরি ও চ্যানেল তালিকা সহজে স্ক্রল করুন'),
       ('Add your own server: Settings → Add a server — an IP, a web address or an IPTV (m3u) link', 'নিজের সার্ভার যোগ করুন: Settings → সার্ভার যোগ করুন — IP, ওয়েব ঠিকানা বা IPTV (m3u) লিংক'),
       ('Settings shows whether you have the newest version, and Check for updates finds it any time', 'Settings-এ দেখায় সর্বশেষ ভার্সন কিনা, আর "আপডেট আছে কিনা দেখুন" যেকোনো সময় খোঁজে'),
       ('Windows: updates install themselves — tap Download, the app closes and opens again in the new version', 'Windows: আপডেট নিজেই বসে যায় — ডাউনলোড চাপলে অ্যাপ বন্ধ হয়ে নতুন ভার্সনে আবার খোলে'),
