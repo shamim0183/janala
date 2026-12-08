@@ -543,7 +543,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final p = drag ?? (dur.inMilliseconds > 0 ? pos.inMilliseconds / dur.inMilliseconds : 0.0);
     final hasNext = item.next != null;
     return Stack(fit: StackFit.expand, children: [
-        Video(controller: vc, controls: NoVideoControls, fit: fill ? BoxFit.cover : BoxFit.contain),
+        Video(controller: vc, controls: NoVideoControls, fit: fill ? (item.live ? BoxFit.fill : BoxFit.cover) : BoxFit.contain),
         // gestures: tap = controls, double-tap a side = jump (PC: move the mouse = controls,
         // click = play / pause, double-click = full screen)
         if (isDesktop)
