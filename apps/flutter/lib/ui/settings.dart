@@ -62,6 +62,15 @@ class SettingsScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
               onTap: () => WhatsNew.show(context),
             ),
+            // the owner switches a device on with this code (Insights → admin): it then also gets the
+            // IPTV playlists still waiting for his OK
+            if ((Engine.prefs.getString('dev-id') ?? '').length >= 6)
+              ListTile(
+                leading: const Icon(Icons.qr_code_2_rounded, color: Colors.white54),
+                title: Text(t('Device code', 'ডিভাইস কোড')),
+                subtitle: SelectableText(Engine.prefs.getString('dev-id')!.substring(0, 6),
+                    style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w700, letterSpacing: 3, color: Colors.white)),
+              ),
             const SizedBox(height: 24),
           ]),
         );

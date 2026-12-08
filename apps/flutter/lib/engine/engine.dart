@@ -188,6 +188,14 @@ class Engine {
       } catch (_) {}
     }
     if (rows == null || rows.isEmpty) return;
+    // devices the owner switched on (Insights → admin) also get the IPTV playlists waiting for his OK
+    final dev = prefs.getString('dev-id') ?? '';
+    if (!bundled && dev.length >= 12) {
+      try {
+        final r = await http.get(dirUri('/v1/servers/mine?dev=$dev')).timeout(const Duration(seconds: 8));
+        if (r.statusCode == 200) rows = [...rows, ...((jsonDecode(utf8.decode(r.bodyBytes)) as Map)['servers'] as List? ?? const [])];
+      } catch (_) {}
+    }
     final mine = {for (final sv in servers.value) sv.id: sv};
     final merged = <ServerEntry>[];
     for (final r in rows.whereType<Map>()) {
