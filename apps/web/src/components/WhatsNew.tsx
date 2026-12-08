@@ -125,35 +125,40 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
     setSlideDir(next === 'bn' ? 'l' : 'r');
     setCardLang(next);
   };
+  const fontStyle = { fontFamily: bn ? "'Hind Siliguri', 'Inter', system-ui, sans-serif" : "'Inter', system-ui, sans-serif" };
   return (
-    <div className="jl-news-bg fixed inset-0 z-[95] grid place-items-center bg-black/80 p-4" onClick={close}>
-      <Zone trap className="jl-news jl-modal relative max-h-[94vh] w-full max-w-3xl overflow-auto rounded-3xl bg-ink-900 shadow-2xl ring-1 ring-white/10">
-        <div onClick={(e) => e.stopPropagation()}>
-          {/* brand stripe + soft glow */}
-          <div className="h-1.5 w-full bg-gradient-to-r from-brand via-amber-400 to-bd-green" />
-          <div className="pointer-events-none absolute -top-24 left-1/2 h-48 w-[28rem] -translate-x-1/2 rounded-full bg-brand/25 blur-3xl" />
-          <div className="relative p-5 md:px-8 md:py-6">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-4">
-                <div className="jl-news-icon grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand to-amber-400 text-white shadow-lg shadow-brand/30">
-                  <Sparkles className="h-6 w-6" />
-                </div>
-                <div>
-                  <div className="text-xs font-bold uppercase tracking-[0.2em] text-amber-400">{L('New update', 'নতুন আপডেট')}</div>
-                  <h2 className="bg-gradient-to-r from-white to-white/80 bg-clip-text text-2xl font-black text-transparent">{L("What's new in Janala", 'জানালায় নতুন যা এসেছে')}</h2>
-                  <p className="text-sm text-white/55">{L('Made from your feedback', 'আপনাদের মতামত থেকেই এই আপডেট')} ❤️</p>
-                </div>
-              </div>
-              <div className="inline-flex shrink-0 rounded-full bg-white/10 p-0.5 text-xs font-bold">
-                <button type="button" onClick={() => pickLang('en')} className={`rounded-full px-3 py-1 transition ${!bn ? 'bg-white text-black' : 'text-white/75 hover:text-white'}`}>EN</button>
-                <button type="button" onClick={() => pickLang('bn')} className={`rounded-full px-3 py-1 transition ${bn ? 'bg-white text-black' : 'text-white/75 hover:text-white'}`}>বাংলা</button>
+    <div className="jl-news-bg fixed inset-0 z-[95] grid place-items-center bg-black/80 p-3 sm:p-4" onClick={close}>
+      <Zone trap className="jl-news jl-modal relative flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-[#121218] shadow-2xl ring-1 ring-white/10">
+        <div className="flex min-h-0 flex-1 flex-col" style={fontStyle} onClick={(e) => e.stopPropagation()}>
+          {/* brand stripe + soft ambient glow */}
+          <div className="h-1 w-full shrink-0 bg-gradient-to-r from-brand via-amber-400 to-bd-green" />
+          <div className="pointer-events-none absolute -top-24 left-1/2 h-44 w-[24rem] -translate-x-1/2 rounded-full bg-brand/15 blur-3xl" />
+          {/* Pinned header: always visible at top, never scrolls away */}
+          <div className="relative shrink-0 border-b border-white/[0.08] px-5 pb-3.5 pt-4 sm:px-7">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-amber-400/90">{L('New update', 'নতুন আপডেট')}</span>
+              <div className="inline-flex shrink-0 rounded-full bg-white/[0.08] p-0.5 text-[11px] font-bold ring-1 ring-white/10">
+                <button type="button" onClick={() => pickLang('en')} className={`rounded-full px-3 py-1 transition-all duration-200 ${!bn ? 'bg-white text-zinc-950 shadow-sm' : 'text-zinc-300 hover:text-white'}`}>EN</button>
+                <button type="button" onClick={() => pickLang('bn')} className={`rounded-full px-3 py-1 transition-all duration-200 ${bn ? 'bg-white text-zinc-950 shadow-sm' : 'text-zinc-300 hover:text-white'}`}>বাংলা</button>
               </div>
             </div>
+            <div className="mt-2.5 flex items-center gap-3">
+              <div className="jl-news-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand to-amber-400 text-white shadow-md shadow-brand/25">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="truncate text-lg font-extrabold tracking-tight text-zinc-100 sm:text-xl">{L("What's new in Janala", 'জানালায় নতুন যা এসেছে')}</h2>
+                <p className="text-xs text-zinc-400">{L('Made from your feedback', 'আপনাদের মতামত থেকেই এই আপডেট')} ❤️</p>
+              </div>
+            </div>
+          </div>
+          {/* Scrollable middle list: always starts at top (OK button sits outside) */}
+          <div className="relative min-h-0 flex-1 overflow-y-auto px-5 py-3.5 sm:px-7">
             <div className="overflow-hidden">
-              <ul key={cardLang} className={`mt-3 space-y-1 ${slideDir === 'l' ? 'jl-slide-l' : slideDir === 'r' ? 'jl-slide-r' : ''}`}>
+              <ul key={cardLang} className={`space-y-1.5 ${slideDir === 'l' ? 'jl-slide-l' : slideDir === 'r' ? 'jl-slide-r' : ''}`}>
                 {(more ? POINTS : POINTS.slice(0, FIRST)).map(([en, b], i) => (
-                  <li key={en} className="jl-news-li flex gap-3 rounded-xl px-3 py-1 text-[0.95rem] leading-snug text-white/90 odd:bg-white/[0.03]" style={slideDir ? undefined : { animationDelay: `${250 + i * 90}ms` }}>
-                    <span className="mt-[0.45rem] h-2 w-2 shrink-0 rounded-full bg-gradient-to-br from-brand to-amber-400 shadow-[0_0_8px] shadow-brand/70" />
+                  <li key={en} className={`jl-news-li flex gap-3 rounded-xl px-3 py-2 text-[13.5px] text-zinc-200 odd:bg-white/[0.03] ${bn ? 'leading-[1.6]' : 'leading-[1.5]'}`} style={slideDir ? undefined : { animationDelay: `${180 + i * 65}ms` }}>
+                    <span className="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-gradient-to-br from-brand to-amber-400" />
                     <span>{L(en, b)}</span>
                   </li>
                 ))}
@@ -196,11 +201,14 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
                   </button>
                 );
               })()}
-              <div className="mt-4 flex justify-center border-t border-white/10 pt-4">
-                <Button autoFocus focusKey="NEWS_OK" variant="danger" onPress={close} className={(tv ? 'min-w-[12rem] px-10' : 'w-full') + ' justify-center text-base font-bold'}>
-                  {L('OK', 'ঠিক আছে')}
-                </Button>
-              </div>
+            </div>
+          </div>
+          {/* Pinned footer: OK always visible at bottom */}
+          <div className="shrink-0 border-t border-white/[0.08] px-5 py-3.5 sm:px-7">
+            <div className="flex justify-center">
+              <Button autoFocus focusKey="NEWS_OK" variant="danger" onPress={close} className={(tv ? 'min-w-[12rem] px-10' : 'w-full') + ' justify-center text-sm font-bold'}>
+                {L('OK', 'ঠিক আছে')}
+              </Button>
             </div>
           </div>
         </div>
