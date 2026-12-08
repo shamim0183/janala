@@ -1,5 +1,5 @@
 import type { Channel } from '@janala/core';
-import { ArrowLeft, Maximize2, Minimize2, Radio, RectangleHorizontal, VolumeX } from 'lucide-react';
+import { ArrowLeft, Maximize2, Mic, Minimize2, Radio, Search as SearchIcon, X, RectangleHorizontal, VolumeX } from 'lucide-react';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -10,7 +10,9 @@ import { freshChannelUrl } from '../lib/engine';
 import { t, useLang } from '../lib/i18n';
 import { backGuard, immersive } from '../lib/native';
 import { isAndroid, isTV } from '../lib/platform';
-import { useStore } from '../lib/store';
+import { search as findChannels } from '../lib/chanMatch';
+import { listenAll, voiceSupported } from '../lib/native';
+import { toast, useStore } from '../lib/store';
 
 function ChannelLogo({ c }: { c: Channel }) {
   const [bad, setBad] = useState(false);
@@ -190,7 +192,59 @@ export function Live() {
   }, [all, rank]);
   const channels = useMemo(() => [...groups.values()].map((l) => l[0]), [groups]);
   const cats = useMemo(() => ['all', ...new Set(channels.map((c) => c.category).filter(Boolean) as string[])], [channels]);
-  const list = cat === 'all' ? channels : channels.filter((c) => c.category === cat);
+  // search: typed or spoken (all the recogniser's guesses are tried), across every category
+  const [q, setQ] = useState('');
+  const [heard, setHeard] = useState<string[]>([]);
+  const [listening, setListening] = useState(false);
+  const searching = !!q.trim() || heard.length > 0;
+  const list = searching ? findChannels(channels, heard.length ? heard : [q]) : cat === 'all' ? channels : channels.filter((c) => c.category === cat);
+  const speak = async () => {
+    if (listening) return;
+    setListening(true);
+    try {
+      const alts = await listenAll((p) => setQ(p));
+      if (alts.length) {
+        setQ(alts[0]);
+        setHeard(alts);
+        const hit = findChannels(channels, alts)[0];
+        if (hit && isTV()) tune(hit); // TV: saying a channel's name plays it
+      }
+    } catch {
+      toast(t('voiceUnavailable'), 'err');
+    } finally {
+      setListening(false);
+    }
+  };
+  const searchBar = (big: boolean) => (
+    <div className={`flex items-center gap-2 ${big ? 'mb-3' : 'mb-3 mt-1'}`}>
+      <label className={`flex min-w-0 flex-1 items-center gap-2 rounded-full bg-white/10 px-4 ring-1 ring-white/10 focus-within:ring-2 focus-within:ring-white/60 ${big ? 'h-12 text-lg' : 'h-11 text-sm'}`}>
+        <SearchIcon className="h-4 w-4 shrink-0 opacity-60" />
+        <input
+          value={q}
+          onChange={(e) => (setQ(e.target.value), setHeard([]))}
+          placeholder={listening ? 'Listening… say a channel name' : 'Search channels (any spelling, English or বাংলা)'}
+          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-white/40"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              const hit = list[0];
+              if (hit) tune(hit);
+            } else if (e.key === 'Escape') (setQ(''), setHeard([]));
+            e.stopPropagation();
+          }}
+        />
+        {searching && (
+          <button type="button" aria-label="Clear search" onClick={() => (setQ(''), setHeard([]))} className="grid h-7 w-7 place-items-center rounded-full opacity-70 hover:bg-white/10">
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </label>
+      {voiceSupported() && (
+        <F onPress={speak} className={`grid shrink-0 place-items-center rounded-full ${big ? 'h-12 w-12' : 'h-11 w-11'} ${listening ? 'animate-pulse bg-brand text-white' : 'bg-white/10 text-white'} [&.is-focused]:bg-white [&.is-focused]:text-black`}>
+          <Mic className="h-5 w-5" />
+        </F>
+      )}
+    </div>
+  );
 
   const tune = async (c: Channel, alt = 0, again = false) => {
     const key = keyOf(c);
@@ -388,6 +442,7 @@ export function Live() {
           )}
           {/* categories: moving onto one opens it straight away (one clear red style: where the
               remote is = the category you see) */}
+          <Zone className="w-[min(46rem,100%)]">{searchBar(true)}</Zone>
           <Zone className="no-scrollbar flex overflow-x-auto py-1.5">
             {cats.map((c) => (
               <F
@@ -569,6 +624,8 @@ export function Live() {
           <p className="text-white/50">{channels.length} channels · CH+ / CH−</p>
         </div>
       </div>
+      <div className="mt-6">{searchBar(false)}</div>
+      {!searching && (
       <Zone className="no-scrollbar -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:px-0">
         {cats.map((c) => (
           <Chip key={c} active={c === cat} onPress={() => setCat(c)}>
@@ -576,6 +633,8 @@ export function Live() {
           </Chip>
         ))}
       </Zone>
+      )}
+      {searching && !list.length && <p className="mt-4 text-sm text-white/60">No channel sounds like “{q}”. Try another spelling or say it again.</p>}
       <Zone className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3 md:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))]">
         {list.map((c) => (
           <F

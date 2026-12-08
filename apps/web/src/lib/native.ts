@@ -179,3 +179,31 @@ export function openUrl(url: string) {
     location.href = url;
   }
 }
+
+/** Listen once and return every guess the recogniser made (Google gives a few; a channel name can be in any of them). */
+export async function listenAll(onPartial?: (s: string) => void, lang: VoiceLang = voiceLang()): Promise<string[]> {
+  if (isAndroid()) {
+    const perm = await SpeechRecognition.checkPermissions();
+    if (perm.speechRecognition !== 'granted') await SpeechRecognition.requestPermissions();
+    const r = await SpeechRecognition.start({ language: lang, maxResults: 5, popup: true, partialResults: false });
+    return (r.matches ?? []).filter(Boolean);
+  }
+  const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  if (!Ctor) throw new Error('Voice not supported');
+  return new Promise((resolve, reject) => {
+    const rec: SR = new Ctor();
+    rec.lang = lang;
+    rec.interimResults = true;
+    rec.maxAlternatives = 5;
+    let alts: string[] = [];
+    rec.onresult = (e: any) => {
+      const res = Array.from(e.results as ArrayLike<any>);
+      const last = res[res.length - 1] as any;
+      alts = Array.from({ length: last?.length ?? 0 }, (_, i) => String(last[i].transcript || '').trim()).filter(Boolean);
+      onPartial?.(alts[0] ?? '');
+    };
+    rec.onerror = () => reject(new Error('voice error'));
+    rec.onend = () => resolve(alts);
+    rec.start();
+  });
+}
