@@ -7,9 +7,11 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'engine.dart';
+import 'usage.dart';
 
 /// Once a day: tells the directory "one Janala Next device was used today" with a random id and the
-/// phone's model (for the owner's device list). Nothing about what is watched; no name or IP kept.
+/// phone's model (for the owner's device list), plus the finished days' screen time (usage.dart).
+/// Nothing about what is watched; no name or IP kept.
 class Hello {
   static const _ch = MethodChannel('net.janala.next/update');
 
@@ -34,11 +36,17 @@ class Hello {
           model = await _ch.invokeMethod<String>('model') ?? '';
         } catch (_) {}
       }
+      final usage = await Usage.pending();
       final res = await http
           .post(dirUri('/v1/hello'),
-              headers: {'Content-Type': 'application/json'}, body: jsonEncode({'dev': dev, 'plat': 'next', 'model': model}))
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({'dev': dev, 'plat': 'next', 'model': model, 'usage': usage}))
           .timeout(const Duration(seconds: 10));
-      if (res.statusCode == 200) await prefs.setString('hello-day', day);
+      if (res.statusCode == 200) {
+        await prefs.setString('hello-day', day);
+        // sent once only: the directory adds each day to the totals, so a resend would count it twice
+        await Usage.clear(usage.map((u) => u['day'] as String));
+      }
     } catch (_) {
       // offline or the directory is down: try again next time the app opens
     }
