@@ -17,3 +17,16 @@ ships to every user within minutes** (website, live updates, release files). So:
 
 Start by reading the project guide. The full one is in the owner's private repo
 `shamim0183/janala-server` → `docs/JANALA-PROJECT-GUIDE.md`. In this repo: `docs/HANDOFF.md`.
+
+## Going back if something breaks (rollback)
+
+- **Known-good snapshots** are kept as branches named `stable/<date>-normal` / `-next` / `-server`
+  (first one: `stable/2026-12-08-*`, the state on 8 Dec 2026 evening). They never deploy anything.
+  Make a new one before merging anything big: `git push origin <good-commit>:refs/heads/stable/<date>-normal`.
+- **Undo one change (normal way):** on GitHub open the merged pull request → **Revert** → merge the revert PR.
+  CI ships the old behaviour again. Web live updates, the PC hub and Samsung/LG pick it up by themselves.
+- **Native Android / Janala Next:** Android won't install a lower version, so a rollback is
+  "old code + a *higher* version number" (bump versionCode + ANDROID_LEVEL, or pubspec + kVersion).
+- **Back to a whole snapshot:** branch `ai/rollback-<date>` from the base branch, run
+  `git checkout stable/<date>-normal -- .` (or `-next` / `-server`), commit, open a PR, the owner merges.
+  Never force-push `main` / `flutter`.
