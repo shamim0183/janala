@@ -476,11 +476,12 @@
           <span class="tg">নতুন · বেটা</span>
           <h4>Janala Next<small>নিজের ফোন বা কম্পিউটারে দেখার জন্য</small></h4>
           <ul>
-            <li class="y">Android ফোন আর Windows PC-তে চলে</li>
+            <li class="y">Android ফোন, নতুন Android TV আর Windows PC-তে চলে</li>
             <li class="y">আরও দ্রুত আর হালকা</li>
             <li class="y">নিজস্ব প্লেয়ার: MKV/HEVC সরাসরি চলে, Quality বাটন</li>
             <li class="y">PC-তে সাধারণ অ্যাপের মতো খোলে, মাউস আর কীবোর্ডে চলে</li>
-            <li class="n">Smart TV আর TV রিমোটের জন্য এখনো না</li>
+            <li class="y">Android TV / Google TV ১৪ বা নতুন হলে TV-তেও রিমোটে চলে, আরও মসৃণ</li>
+            <li class="n">Samsung আর LG Smart TV-তে চলে না</li>
             <li class="n">বেটা: মাঝে মাঝে ছোটখাটো সমস্যা হতে পারে</li>
           </ul>
           <div class="pick-for"><b>এটা নিন যদি:</b> শুধু নিজের ফোনে বা অফিস/বাসার PC-তে বসে দেখবেন।</div>
@@ -502,7 +503,9 @@
       <div class="pick-q">
         <a href="#next"><span>শুধু ফোনে দেখব</span><b>→ Janala Next</b></a>
         <a href="#next"><span>অফিস বা নিজের PC-তে দেখব</span><b>→ Janala Next</b></a>
-        <a href="#tv"><span>Smart TV / Android TV-তে দেখব</span><b>→ Janala</b></a>
+        <a href="#androidtv"><span>Android TV / Google TV ১৪ বা নতুন</span><b>→ Janala Next</b></a>
+        <a href="#androidtv"><span>পুরনো Android TV বা TV বক্স</span><b>→ Janala</b></a>
+        <a href="#tv"><span>Samsung বা LG Smart TV</span><b>→ Janala</b></a>
         <a href="#iphone"><span>iPhone বা বাসার সবাই মিলে</span><b>→ Janala Hub (PC)</b></a>
       </div>
       <p class="pick-note">দুটো আলাদা অ্যাপ, একসাথে দুটোই রাখতে পারেন।</p>
@@ -525,10 +528,38 @@
         <a class="btn outline" href="/download/next/Janala-Next-Windows.zip"><svg class="i"><use href="#i-pc"/></svg><span>Windows PC — নিজে দেখার অ্যাপ<small>Windows 10 / 11 · ZIP খুলে Janala Next চালান</small></span></a>
       </div>
     </div>
+    <!-- Android TV / Google TV: which app, by the TV's Android version -->
+    <div class="pick rv" id="androidtv">
+      <h3>Android TV / Google TV: কোনটা নামাবেন?</h3>
+      <p>আপনার TV-র Android ভার্সন দেখে নিন: TV-র <b>Settings → System → About → Android TV OS version</b> (কিছু TV-তে <b>Settings → Device Preferences → About → Version</b>)।</p>
+      <div class="pick-grid">
+        <div class="pick-c nx">
+          <span class="tg">বেশি মসৃণ</span>
+          <h4>Android TV / Google TV ১৪ বা নতুন<small>Janala Next · নতুন TCL, Mi, Walton ও অন্যান্য Google TV</small></h4>
+          <ul>
+            <li class="y">রিমোট দিয়ে পুরো অ্যাপ চলে: পোস্টার, ব্যানার, প্লেয়ার</li>
+            <li class="y">নিজস্ব প্লেয়ার, MKV/HEVC সরাসরি চলে</li>
+            <li class="y">আপডেট অ্যাপের ভেতরেই আসে</li>
+          </ul>
+          <a class="btn primary" href="/download/next/Janala-Next-TV-armv7.apk"><svg class="i"><use href="#i-down"/></svg>Janala Next (TV) নামান</a>
+        </div>
+        <div class="pick-c cl">
+          <span class="tg">সব TV-তে চলে</span>
+          <h4>Android TV ১৩ বা পুরনো, TV বক্স<small>Janala · পুরনো বা কম RAM-এর TV, Mi Box, অন্যান্য বক্স</small></h4>
+          <ul>
+            <li class="y">পুরনো ও দুর্বল TV-তেও চলে</li>
+            <li class="y">Next চালিয়ে ধীর লাগলে এটা নিন</li>
+            <li class="y">একই ফাইল ফোনেও চলে</li>
+          </ul>
+          <a class="btn outline" href="/download/Janala-Android.apk"><svg class="i"><use href="#i-down"/></svg>Janala নামান</a>
+        </div>
+      </div>
+      <p class="pick-note">দুটো আলাদা অ্যাপ, চাইলে একই TV-তে দুটোই রাখতে পারেন। Install-এর সময় "Unknown apps" চাইলে Allow দিন।</p>
+    </div>
     <div class="dl">
       <div class="card rv" id="android" data-os="android">
         <span class="rec-tag">আপনার জন্য</span>
-        <div class="head"><div class="ico g1"><svg class="i"><use href="#i-phone"/></svg></div><div><h3>Android ফোন / TV</h3><small>ফোন, Android TV, Mi Box, TV বক্স</small></div></div>
+        <div class="head"><div class="ico g1"><svg class="i"><use href="#i-phone"/></svg></div><div><h3>Android ফোন / TV</h3><small>ফোন, পুরনো Android TV, Mi Box, TV বক্স</small></div></div>
         <ol>
           <li>নিচের বাটন চেপে APK নামান</li>
           <li>ফাইলটা খুলুন → <b>Install</b></li>
