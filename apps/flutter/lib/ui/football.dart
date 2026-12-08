@@ -91,6 +91,27 @@ Future<List<FbMatch>> _fetchSport(String path) async {
 Future<List<FbMatch>> fetchFootballMatches() => _fetchSport('/v1/football');
 Future<List<FbMatch>> fetchCricketMatches() => _fetchSport('/v1/cricket');
 
+String liveClockLabel(String clock) {
+  final c = clock.trim();
+  return c.isEmpty || c.toLowerCase() == 'live' ? 'LIVE NOW' : 'LIVE $c';
+}
+
+Widget teamLogoBadge(String logo, String name, {double size = 16}) {
+  Widget fallback() {
+    final abbr = name.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+    final txt = abbr.length >= 2 ? abbr.substring(0, 2).toUpperCase() : (abbr.isNotEmpty ? abbr.toUpperCase() : '•');
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: Colors.white12, shape: BoxShape.circle),
+      child: Text(txt, style: TextStyle(fontSize: size * 0.48, fontWeight: FontWeight.w900, color: Colors.white70)),
+    );
+  }
+  if (logo.isEmpty) return fallback();
+  return CachedNetworkImage(imageUrl: logo, width: size, height: size, fit: BoxFit.contain, errorWidget: (_, __, ___) => fallback());
+}
+
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -345,7 +366,7 @@ class _MatchRowCard extends StatelessWidget {
                         child: const Text('LIVE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
                       ),
                       const SizedBox(height: 3),
-                      Text(m.clock, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFFF87171))),
+                      Text(m.clock.trim().toLowerCase() == 'live' ? 'NOW' : m.clock, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFFF87171))),
                     ])
                   : Text(isPre ? _hhmm(m.bdTime) : 'FT', textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white70)),
             ),
@@ -395,10 +416,8 @@ class _TeamLine extends StatelessWidget {
   final String name, logo, score;
   @override
   Widget build(BuildContext context) => Row(children: [
-        if (logo.isNotEmpty) ...[
-          CachedNetworkImage(imageUrl: logo, width: 18, height: 18, fit: BoxFit.contain, errorWidget: (_, __, ___) => const SizedBox(width: 18, height: 18)),
-          const SizedBox(width: 8),
-        ],
+        teamLogoBadge(logo, name, size: 18),
+        const SizedBox(width: 8),
         Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700))),
         if (score.isNotEmpty) ...[
           const SizedBox(width: 6),

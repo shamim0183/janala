@@ -78,7 +78,16 @@ class _LiveScreenState extends State<LiveScreen> {
           final g = c.category?.trim().isNotEmpty == true ? c.category!.trim() : t('Other', 'অন্যান্য');
           groups[g] = (groups[g] ?? 0) + 1;
         }
-        final names = groups.keys.toList()..sort((a, b) => groups[b]!.compareTo(groups[a]!));
+        const catOrder = ['sport', 'bangla', 'news', 'entertain', 'movie', 'hindi', 'english', 'kid', 'music', 'docu', 'islam'];
+        int catRank(String n) {
+          final l = n.toLowerCase();
+          final idx = catOrder.indexWhere((k) => l.contains(k));
+          return idx >= 0 ? idx : 50;
+        }
+        final names = groups.keys.toList()..sort((a, b) {
+          final r = catRank(a).compareTo(catRank(b));
+          return r != 0 ? r : groups[b]!.compareTo(groups[a]!);
+        });
         final searching = query.isNotEmpty;
         final list = searching ? searchByName<Channel>(all, (c) => c.name, query) : group.isEmpty ? all : all.where((c) => (c.category?.trim() ?? '') == group || (group == t('Other', 'অন্যান্য') && (c.category?.trim().isEmpty ?? true))).toList();
         return Scaffold(
@@ -192,7 +201,7 @@ class _LiveScreenState extends State<LiveScreen> {
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                             decoration: BoxDecoration(color: m.state == 'in' ? brand : Colors.white12, borderRadius: BorderRadius.circular(5)),
-                                            child: Text(m.state == 'in' ? 'LIVE ${m.clock}' : m.clock, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+                                            child: Text(m.state == 'in' ? liveClockLabel(m.clock) : m.clock, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
                                           ),
                                         ]),
                                         _TeamRow(name: m.home, logo: m.homeLogo, score: m.state == 'pre' ? '-' : m.homeScore),
@@ -281,10 +290,8 @@ class _TeamRow extends StatelessWidget {
   final String name, logo, score;
   @override
   Widget build(BuildContext context) => Row(children: [
-        if (logo.isNotEmpty) ...[
-          CachedNetworkImage(imageUrl: logo, width: 16, height: 16, fit: BoxFit.contain, errorWidget: (_, __, ___) => const SizedBox(width: 16, height: 16)),
-          const SizedBox(width: 6),
-        ],
+        teamLogoBadge(logo, name, size: 16),
+        const SizedBox(width: 6),
         Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700))),
         const SizedBox(width: 8),
         Text(score, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),

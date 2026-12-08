@@ -306,7 +306,7 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
                                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                                   const _LiveGlowDot(size: 5.5, color: Colors.white),
                                   const SizedBox(width: 4),
-                                  Text('LIVE ${m.clock}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
+                                  Text(liveClockLabel(m.clock), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
                                 ]),
                               ),
                             ]),
@@ -332,10 +332,8 @@ class _LiveTeamRow extends StatelessWidget {
   final String name, logo, score;
   @override
   Widget build(BuildContext context) => Row(children: [
-        if (logo.isNotEmpty) ...[
-          CachedNetworkImage(imageUrl: logo, width: 16, height: 16, fit: BoxFit.contain, errorWidget: (_, __, ___) => const SizedBox(width: 16, height: 16)),
-          const SizedBox(width: 6),
-        ],
+        teamLogoBadge(logo, name, size: 16),
+        const SizedBox(width: 6),
         Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700))),
         const SizedBox(width: 6),
         Flexible(child: Text(score, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900))),
