@@ -138,6 +138,15 @@ async function pickPlayer(e: (typeof PLAYERS)[number][0], name: string, bn: bool
 
 export function SettingsPage() {
   const lang = useLang();
+  // "Check for updates": a card with a spinner, then the answer
+  const [chk, setChk] = useState<null | 'checking' | 'new' | 'latest' | 'offline'>(null);
+  const runCheck = async () => {
+    setChk('checking');
+    const t0 = Date.now();
+    const r = await checkNow();
+    await new Promise((ok) => setTimeout(ok, Math.max(0, 900 - (Date.now() - t0)))); // a flash looks like a glitch
+    setChk(r);
+  };
   const s = useSyncExternalStore(settings.subscribe, settings.get);
   const [hub, setHub] = useState(s.hubUrl);
   const [apk, setApk] = useState<string | null>(null);
@@ -258,25 +267,10 @@ export function SettingsPage() {
             </button>
             {apk && <> · {lang === 'bn' ? 'অ্যাপ (APK)' : 'app (APK)'} {apk}</>} · free · © Md Shamim Hossain.
           </p>
-          <Button
-            variant="glass"
-            className="mt-3 rounded-xl px-4 py-2 text-sm"
-            onPress={async () => {
-              const bn = settings.get().lang !== 'en';
-              toast(bn ? 'আপডেট খোঁজা হচ্ছে…' : 'Checking for updates…');
-              const r = await checkNow();
-              toast(
-                r === 'new'
-                  ? bn ? 'নতুন ভার্সন আছে — নিচের কার্ড থেকে নিন' : 'A new version is out — take it from the card below'
-                  : r === 'latest'
-                    ? bn ? 'সর্বশেষ ভার্সনই আছে' : 'You have the newest version'
-                    : bn ? 'এখন দেখা গেল না — ইন্টারনেট দেখে আবার চেষ্টা করুন' : "Couldn't check — try again",
-                r === 'offline' ? 'err' : 'ok',
-              );
-            }}
-          >
+          <Button variant="glass" className="mt-3 rounded-xl px-4 py-2 text-sm" onPress={() => void runCheck()}>
             {lang === 'bn' ? 'আপডেট আছে কিনা দেখুন' : 'Check for updates'}
           </Button>
+          {chk && <UpdateCheckCard state={chk} onClose={() => setChk(null)} />}
           <p className="mt-2">{t('disclaimer')}</p>
           {/* the owner switches devices on with this code (Insights → admin) */}
           <p className="mt-2 text-white/50">
@@ -288,5 +282,50 @@ export function SettingsPage() {
         </div>
       </Card>
     </Zone>
+  );
+}
+
+/** the "Check for updates" answer: spinner → tick / new version / no internet. Enter, Esc or Back closes it. */
+function UpdateCheckCard({ state, onClose }: { state: 'checking' | 'new' | 'latest' | 'offline'; onClose: () => void }) {
+  const bn = settings.get().lang !== 'en';
+  const L = (en: string, b: string) => (bn ? b : en);
+  useEffect(() => {
+    if (state === 'checking') return;
+    const k = (e: KeyboardEvent) => {
+      if (['Enter', 'Escape', 'Backspace', 'GoBack', 'XF86Back'].includes(e.key) || e.keyCode === 10009 || e.keyCode === 461) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', k, true);
+    return () => window.removeEventListener('keydown', k, true);
+  }, [state, onClose]);
+  const [icon, title, sub] =
+    state === 'latest'
+      ? [<span key="ok" className="grid h-[4.5rem] w-[4.5rem] animate-popIn place-items-center rounded-full bg-emerald-500/20 text-4xl text-emerald-400">✓</span>, L('You have the newest version', 'সর্বশেষ ভার্সন আছে'), `Janala ${APP_VERSION}`]
+      : state === 'new'
+        ? [<span key="new" className="grid h-[4.5rem] w-[4.5rem] animate-popIn place-items-center rounded-full bg-brand/20 text-4xl text-brand">↓</span>, L('A new version is out', 'নতুন ভার্সন এসেছে'), L('Take it from the card at the bottom of the screen', 'স্ক্রিনের নিচের কার্ড থেকে নিন')]
+        : state === 'offline'
+          ? [<span key="off" className="grid h-[4.5rem] w-[4.5rem] animate-popIn place-items-center rounded-full bg-amber-500/20 text-3xl text-amber-400">!</span>, L("Couldn't check", 'এখন দেখা গেল না'), L('Check the internet and try again', 'ইন্টারনেট দেখে আবার চেষ্টা করুন')]
+          : [<span key="spin" className="block h-[4.5rem] w-[4.5rem] animate-spin rounded-full border-[6px] border-white/10 border-t-brand" />, L('Checking for updates…', 'আপডেট খোঁজা হচ্ছে…'), `Janala ${APP_VERSION}`];
+  return (
+    <div className="fixed inset-0 z-[70] grid animate-fadeIn place-items-center bg-black/60 p-4" onClick={state === 'checking' ? undefined : onClose}>
+      <div className="w-[min(21rem,100%)] animate-cardIn overflow-hidden rounded-3xl bg-ink-900 shadow-2xl ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>
+        <div className="h-1.5 bg-gradient-to-r from-brand via-amber-400 to-emerald-500" />
+        <div className="flex flex-col items-center px-6 pb-6 pt-7 text-center">
+          {icon}
+          <p className="mt-4 text-lg font-bold">{title}</p>
+          <p className="mt-1 text-sm text-white/60">{sub}</p>
+          {state === 'checking' ? (
+            <div className="mt-5 h-12" />
+          ) : (
+            <button type="button" autoFocus onClick={onClose} className="mt-5 w-full rounded-xl bg-brand py-3 font-semibold text-white focus:outline-none focus:ring-4 focus:ring-white/60">
+              {L('OK', 'ঠিক আছে')}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
