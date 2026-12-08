@@ -80,7 +80,9 @@ export function Search() {
   // TV remotes with a search / mic key
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'BrowserSearch' || e.key === 'Search' || e.keyCode === 84) {
+      // keyCode 84 is also the letter T on a keyboard: only a TV remote's search key counts
+      // (on a PC, typing "t" was turning the microphone on)
+      if (e.key === 'BrowserSearch' || e.key === 'Search' || (isTV() && e.keyCode === 84 && e.key.toLowerCase() !== 't')) {
         e.preventDefault();
         if (voiceSupported()) micRef.current();
         else input.current?.focus();
