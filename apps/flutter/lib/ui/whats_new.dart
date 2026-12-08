@@ -19,10 +19,10 @@ import '../engine/win_update.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
 
-const kNewsId = 'next-0.5.29';
+const kNewsId = 'next-0.5.30';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.29';
+const kVersion = '0.5.30';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -31,6 +31,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Faster, lighter server updates: uses the static server snapshot with small daily updates so servers stay reliable even at peak hours', 'আরও দ্রুত ও হালকা সার্ভার আপডেট: স্ট্যাটিক স্ন্যাপশট ও দৈনিক ছোট আপডেটের ফলে ব্যস্ত সময়েও সার্ভার তালিকা নির্বিঘ্নে লোড হবে'),
       ('Best print plays first: movies and episodes now pick 4K → 1080p → 720p → SD automatically, keeping CAM prints last (fastest server wins on a tie)', 'সেরা প্রিন্ট আগে চলবে: মুভি ও এপিসোডে এখন 4K → 1080p → 720p → SD আগে প্লে হবে, CAM প্রিন্ট সবার শেষে থাকবে (একই কোয়ালিটিতে ফাস্ট সার্ভার আগে)'),
       ('Picture-in-Picture on Android phones: tap the PiP button or press Home while watching to keep the video playing in a floating mini window', 'Android ফোনে Picture-in-Picture: দেখার সময় PiP বাটন বা Home চাপলে ছোট ভাসমান উইন্ডোতে ভিডিও চলতেই থাকবে'),
       ('Picture size modes like MX / VLC (Fit, Crop, Stretch, 16:9, 4:3) — films start on Fit, live TV on Stretch', 'MX / VLC-র মতো ছবির মাপ (Fit, Crop, Stretch, 16:9, 4:3) — মুভি শুরু হয় Fit-এ, লাইভ টিভি Stretch-এ'),

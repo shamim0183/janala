@@ -166,12 +166,33 @@ class Engine {
   /// the community list, at most every 12 hours (a free static file first, the worker only if that fails)
   static Future<void> _fetchServerList({bool force = false}) async {
     final last = prefs.getInt('servers-at') ?? 0;
-    if (!force && servers.value.isNotEmpty && DateTime.now().millisecondsSinceEpoch - last < 12 * 3600 * 1000) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final isTrusted = prefs.getBool('dev-trusted') ?? false;
+    final refreshGap = isTrusted ? 12 * 3600 * 1000 : 24 * 3600 * 1000;
+    if (!force && servers.value.isNotEmpty && nowMs - last < refreshGap) return;
     List? rows;
+    var snapAt = 0;
     try {
       final r = await http.get(Uri.parse('$catalogUrl/v1/servers.json')).timeout(const Duration(seconds: 10));
-      if (r.statusCode == 200) rows = (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['rows'] as List?;
+      if (r.statusCode == 200) {
+        final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map;
+        rows = j['rows'] as List?;
+        snapAt = ((j['updatedAt'] ?? j['at']) as num?)?.toInt() ?? 0;
+      }
     } catch (_) {}
+    if (rows != null && rows.isNotEmpty && snapAt > 0) {
+      final lastDelta = prefs.getInt('servers-delta-at') ?? 0;
+      if (force || nowMs - lastDelta > 24 * 3600 * 1000) {
+        try {
+          final r = await http.get(dirUri('/v1/servers?since=$snapAt')).timeout(const Duration(seconds: 8));
+          if (r.statusCode == 200) {
+            final extra = (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['servers'] as List? ?? const [];
+            if (extra.isNotEmpty) rows = [...extra, ...rows];
+            await prefs.setInt('servers-delta-at', nowMs);
+          }
+        } catch (_) {}
+      }
+    }
     if (rows == null || rows.isEmpty) {
       try {
         final r = await http.get(dirUri('/v1/servers')).timeout(const Duration(seconds: 10));
@@ -188,12 +209,20 @@ class Engine {
       } catch (_) {}
     }
     if (rows == null || rows.isEmpty) return;
-    // devices the owner switched on (Insights → admin) also get the IPTV playlists waiting for his OK
+    // owner's trusted devices always get fresh + review servers; others only re-check trust once a week
     final dev = prefs.getString('dev-id') ?? '';
-    if (!bundled && dev.length >= 12) {
+    final trustAt = prefs.getInt('dev-trusted-at') ?? 0;
+    final checkMine = !bundled && dev.length >= 12 && (isTrusted || force || trustAt == 0 || nowMs - trustAt > 7 * 86400 * 1000);
+    if (checkMine) {
       try {
         final r = await http.get(dirUri('/v1/servers/mine?dev=$dev')).timeout(const Duration(seconds: 8));
-        if (r.statusCode == 200) rows = [...rows, ...((jsonDecode(utf8.decode(r.bodyBytes)) as Map)['servers'] as List? ?? const [])];
+        if (r.statusCode == 200) {
+          final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map;
+          await prefs.setBool('dev-trusted', j['trusted'] == true);
+          await prefs.setInt('dev-trusted-at', nowMs);
+          final mineList = j['servers'] as List? ?? const [];
+          if (mineList.isNotEmpty) rows = [...mineList, ...rows];
+        }
       } catch (_) {}
     }
     final mine = {for (final sv in servers.value) sv.id: sv};
