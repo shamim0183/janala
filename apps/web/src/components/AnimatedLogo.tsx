@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
 import { playIntroSound } from '../lib/sound';
+import { settings } from '../lib/settings';
 /**
  * The Janala window logo, alive: the green shutters swing open, the red sun rises,
  * and the play button pops in. Used on the splash screen and in onboarding.
  */
 export function AnimatedLogo({ size = 160, play = true }: { size?: number; play?: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 512 512" role="img" aria-label="জানালা" className={play ? 'jl-anim' : ''}>
+    <svg width={size} height={size} viewBox="0 0 512 512" role="img" aria-label="Janala" className={play ? 'jl-anim' : ''}>
       <defs>
         <linearGradient id="jl-sky" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#FFE29A" />
@@ -66,8 +67,14 @@ export function Splash({ leaving }: { leaving?: boolean }) {
       <div className="flex flex-col items-center gap-6">
         <AnimatedLogo size={176} />
         <div className="jl-word text-center">
-          <div className="font-bn text-5xl font-semibold leading-none">জানালা</div>
-          <div className="mt-2 text-xs font-semibold tracking-[.5em] text-amber-400">JANALA</div>
+          {settings.get().lang === 'bn' ? (
+            <>
+              <div className="font-bn text-5xl font-semibold leading-none">জানালা</div>
+              <div className="mt-2 text-xs font-semibold tracking-[.5em] text-amber-400">JANALA</div>
+            </>
+          ) : (
+            <div className="text-5xl font-black leading-none tracking-tight">Janala</div>
+          )}
         </div>
       </div>
     </div>

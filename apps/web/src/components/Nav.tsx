@@ -16,15 +16,20 @@ const ITEMS: { to: string; icon: typeof Home; label: TKey }[] = [
 ];
 
 export function Logo({ small }: { small?: boolean }) {
+  // English is the default everywhere: the name is "Janala"; বাংলা shows জানালা with JANALA under it
+  const bn = useLang() === 'bn';
   return (
     <div className="flex items-center gap-2 select-none">
-      <img src="./icon.svg" alt="জানালা" className={small ? 'h-9 w-9' : 'h-11 w-11'} />
-      {!small && (
-        <span className="flex flex-col leading-none">
-          <span className="font-bn text-[1.65rem] font-semibold">জানালা</span>
-          <span className="mt-1 text-[0.6rem] font-semibold tracking-[.45em] text-amber-400">JANALA</span>
-        </span>
-      )}
+      <img src="./icon.svg" alt="Janala" className={small ? 'h-9 w-9' : 'h-11 w-11'} />
+      {!small &&
+        (bn ? (
+          <span className="flex flex-col leading-none">
+            <span className="font-bn text-[1.65rem] font-semibold">জানালা</span>
+            <span className="mt-1 text-[0.6rem] font-semibold tracking-[.45em] text-amber-400">JANALA</span>
+          </span>
+        ) : (
+          <span className="text-[1.6rem] font-black leading-none tracking-tight">Janala</span>
+        ))}
     </div>
   );
 }
