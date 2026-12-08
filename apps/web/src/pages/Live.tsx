@@ -104,6 +104,20 @@ export function Live() {
     document.addEventListener('fullscreenchange', on);
     return () => document.removeEventListener('fullscreenchange', on);
   }, []);
+  // PC: F toggles full screen, like the movie player (not while typing in a box)
+  useEffect(() => {
+    if (isAndroid() || isTV()) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== 'f' && e.key !== 'F') || e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      e.preventDefault();
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else box.current?.requestFullscreen?.().catch(() => {});
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const enterFull = (rotate: boolean) => {
     if (!isAndroid()) {
       if (document.fullscreenElement) {
@@ -497,7 +511,7 @@ export function Live() {
           <button
             type="button"
             aria-label={full || pcFull ? 'Exit full screen' : 'Full screen'}
-            title={full || pcFull ? 'Exit full screen (Esc)' : 'Full screen (double-click the picture)'}
+            title={full || pcFull ? 'Exit full screen (F / Esc)' : 'Full screen (F or double-click the picture)'}
             onClick={(e) => {
               e.stopPropagation();
               if (full || pcFull) exitFull();
