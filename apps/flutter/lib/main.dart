@@ -5,6 +5,7 @@ import 'package:media_kit/media_kit.dart';
 
 import 'engine/engine.dart';
 import 'engine/hello.dart';
+import 'engine/usage.dart';
 import 'ui/app.dart';
 import 'ui/browse.dart';
 import 'ui/home.dart';
@@ -117,6 +118,7 @@ class _ShellState extends State<Shell> {
     // what's new in this update (once), then a quiet check for a newer version
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) WhatsNew.run(context).then((_) => mounted ? Posts.start(context) : null);
+      Usage.start(); // screen time on this device, sent with tomorrow's hello
       Hello.send(); // once a day: counted on the owner's admin page (random id + phone model)
     });
   }
