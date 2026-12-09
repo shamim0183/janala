@@ -4,6 +4,7 @@ import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Chip, Empty, F, LoaderRing, Zone } from '../components/ui';
+import { PopupLangToggle } from '../components/SyncPanels';
 import { Video } from '../components/Video';
 import { AvVideo, avplay } from '../components/AvVideo';
 import { freshChannelUrl } from '../lib/engine';
@@ -1226,13 +1227,16 @@ export function Live() {
                   {scoreOnlyMatch.league}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setScoreOnlyMatch(null)}
-                className="rounded-lg p-1 text-white/50 hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <PopupLangToggle />
+                <button
+                  type="button"
+                  onClick={() => setScoreOnlyMatch(null)}
+                  className="rounded-lg p-1 text-white/50 hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             <div className="mb-3.5 space-y-2 rounded-xl border border-white/10 bg-ink-800/80 px-3.5 py-3">

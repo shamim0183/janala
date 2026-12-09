@@ -1,8 +1,10 @@
-import { Bookmark, Clapperboard, Home, Radio, Search, Server, Settings, Tv } from 'lucide-react';
+import { Bookmark, Clapperboard, Heart, Home, Radio, Search, Server, Settings, Tv } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { t, useLang, type TKey } from '../lib/i18n';
 import { useStore } from '../lib/store';
+import { useSyncState } from '../lib/sync';
+import { triggerSupportPopupPreview } from './SyncPanels';
 import { F, Zone } from './ui';
 
 const ITEMS: { to: string; icon: typeof Home; label: TKey }[] = [
@@ -129,6 +131,23 @@ export function SideNav() {
           </F>
         );
       })}
+      {/* Remote-focusable ❤️ Support rail item (especially easy 1-click access on Samsung/LG/Android TV) */}
+      {!useSyncState().supporter && (
+        <F
+          focusKey="NAV:/support"
+          onPress={() => {
+            clearTimeout(peek);
+            triggerSupportPopupPreview();
+          }}
+          title={useLang() === 'bn' ? 'সাপোর্ট' : 'Support'}
+          className="relative mt-2 grid h-12 w-12 place-items-center rounded-2xl text-pink-400 hover:bg-pink-500/20 hover:text-pink-300 [&.is-focused]:bg-[#E2136E] [&.is-focused]:text-white"
+        >
+          <Heart className="h-6 w-6 fill-current" strokeWidth={2} />
+          <span className="pointer-events-none absolute left-14 whitespace-nowrap rounded-lg bg-[#E2136E] px-2.5 py-1 text-sm font-bold text-white opacity-0 shadow-lg [.is-focused>&]:opacity-100">
+            ❤️ {useLang() === 'bn' ? 'সাপোর্ট' : 'Support'}
+          </span>
+        </F>
+      )}
       {/* busy signal: one small turning green ring at the bottom of the menu; auto-hides after 1 min
           so long background scans stay quiet and never irritate the user */}
       {sig.busy && !hideScan && (

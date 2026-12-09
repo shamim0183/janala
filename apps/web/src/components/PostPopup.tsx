@@ -10,10 +10,11 @@ import { useEffect, useState } from 'react';
 import { directory, type Post } from '../lib/directory';
 import { backGuard, openUrl } from '../lib/native';
 import { isTV } from '../lib/platform';
+import { useLang } from '../lib/i18n';
 import { settings } from '../lib/settings';
 import { toast } from '../lib/store';
 import { usagePlatform } from '../lib/usage';
-import { Button, Zone } from './ui';
+import { Button, F, Zone } from './ui';
 
 const SEEN = 'janala:posts-seen';
 const CHECK_EVERY = 6 * 3600_000;
@@ -39,7 +40,7 @@ export function PostPopup({ hidden }: { hidden?: boolean }) {
   const [post, setPost] = useState<Post | null>(null);
   const [qr, setQr] = useState('');
   const tv = isTV();
-  const bn = settings.get().lang === 'bn';
+  const bn = useLang() === 'bn';
 
   // fetch a few seconds after start (after What's new), then every 6 hours while the app is open
   useEffect(() => {
@@ -127,12 +128,28 @@ export function PostPopup({ hidden }: { hidden?: boolean }) {
             </div>
           )}
           <div className={tv ? "p-5" : "p-5 md:p-7"}>
-            <div className="flex items-center text-xs font-bold uppercase tracking-[0.2em] text-amber-400">
-              <Megaphone className="mr-2 h-4 w-4" />
-              {bn ? 'জানালা থেকে' : 'From Janala'}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center text-xs font-bold uppercase tracking-[0.2em] text-amber-400">
+                <Megaphone className="mr-2 h-4 w-4" />
+                {bn ? 'জানালা থেকে' : 'From Janala'}
+              </div>
+              <F
+                onPress={() => settings.set({ lang: bn ? 'en' : 'bn' })}
+                className="flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-extrabold text-white/80 hover:bg-white/15 [&.is-focused]:bg-white [&.is-focused]:text-black"
+              >
+                <span className={bn ? 'opacity-50' : 'text-amber-300 [.is-focused>&]:text-black'}>EN</span>
+                <span className="opacity-35">|</span>
+                <span className={bn ? 'text-amber-300 [.is-focused>&]:text-black' : 'opacity-50'}>বাংলা</span>
+              </F>
             </div>
-            {post.title && <h2 className="mt-2 text-2xl font-black leading-snug">{post.title}</h2>}
-            {post.body && <p className="mt-2 max-h-[30vh] overflow-auto whitespace-pre-line text-[0.98rem] leading-relaxed text-white/80">{post.body}</p>}
+            {(bn && post.title_bn ? post.title_bn : post.title) && (
+              <h2 className="mt-2 text-2xl font-black leading-snug">{bn && post.title_bn ? post.title_bn : post.title}</h2>
+            )}
+            {(bn && post.body_bn ? post.body_bn : post.body) && (
+              <p className="mt-2 max-h-[30vh] overflow-auto whitespace-pre-line text-[0.98rem] leading-relaxed text-white/80">
+                {bn && post.body_bn ? post.body_bn : post.body}
+              </p>
+            )}
             {post.copy && (
               <div className="mt-4 flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
                 <span className="select-all text-xl font-black tracking-wide">{post.copy}</span>
