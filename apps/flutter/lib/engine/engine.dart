@@ -182,7 +182,7 @@ class Engine {
     } catch (_) {}
     if (rows != null && rows.isNotEmpty && snapAt > 0) {
       final lastDelta = prefs.getInt('servers-delta-at') ?? 0;
-      if (force || nowMs - lastDelta > 24 * 3600 * 1000) {
+      if (force || nowMs - lastDelta > 6 * 3600 * 1000) {
         try {
           final r = await http.get(dirUri('/v1/servers?since=$snapAt')).timeout(const Duration(seconds: 8));
           if (r.statusCode == 200) {
@@ -435,23 +435,29 @@ class Engine {
   static Future<String?> addServer(String input, {required String Function(String en, String bn) t}) async {
     final text = input.trim();
     if (text.isEmpty) return t('Type an address', 'একটা ঠিকানা লিখুন');
-    final r = await probe(_ctx, text.contains('://') ? text : 'http://$text', timeout: const Duration(seconds: 5));
+    final targetUrl = text.contains('://') ? text : 'http://$text';
+    final r = await probe(_ctx, targetUrl, timeout: const Duration(seconds: 5));
+    if (!r.ok) {
+      return t("Couldn't reach it (HTTP 200 required) — not saved", 'এই ঠিকানা থেকে রেসপন্স আসেনি (HTTP 200 পাওয়া যায়নি) — সেভ করা হয়নি');
+    }
     final sv = await detectServer(_ctx, text, source: 'user');
     if (sv == null) {
-      return r.ok
-          ? t("It answers, but it isn't a server Janala can read", 'ঠিকানাটা খোলে, কিন্তু জানালা পড়তে পারে এমন সার্ভার না')
-          : t("Couldn't reach it from this internet — check the address", 'এই ইন্টারনেট থেকে খোলা গেল না — ঠিকানাটা দেখে নিন');
+      return t("It answers, but it isn't a server Janala can read", 'ঠিকানাটা খোলে, কিন্তু জানালা পড়তে পারে এমন সার্ভার না');
     }
     if (!supportedKinds.contains(sv.kind)) {
       return t('This kind of server (${sv.kind}) works in Janala, not yet in Janala Next', 'এই ধরনের সার্ভার (${sv.kind}) Janala-য় চলে, Janala Next-এ এখনো না');
     }
+    final verified = sv.url == targetUrl ? r : await probe(_ctx, sv.url, timeout: const Duration(seconds: 5));
+    if (!verified.ok) {
+      return t("Server did not return HTTP 200 — not saved", 'সার্ভার থেকে HTTP 200 পাওয়া যায়নি — সেভ করা হয়নি');
+    }
     sv
       ..enabled = true
       ..reachable = true
-      ..latencyMs = r.ok ? r.ms : null;
+      ..latencyMs = verified.ms;
     servers.value = [...servers.value.where((x) => x.id != sv.id), sv];
     await _saveServers();
-    // share it (the directory strips any password in the link; an m3u waits for the owner's OK)
+    // share it only after strict HTTP 200 verification (an m3u waits for the owner's OK)
     unawaited(http
         .post(dirUri('/v1/servers'), headers: {'Content-Type': 'application/json'}, body: jsonEncode({'url': sv.url, 'kind': sv.kind, 'name': sv.name, 'roots': sv.roots}))
         .timeout(const Duration(seconds: 10))

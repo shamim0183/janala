@@ -1095,11 +1095,6 @@ class SupportPage extends StatefulWidget {
 }
 
 class _SupportPageState extends State<SupportPage> {
-  final _codeCtrl = TextEditingController();
-  final _nameCtrl = TextEditingController();
-  bool _redeeming = false;
-  bool _showCodeBox = false;
-
   @override
   void initState() {
     super.initState();
@@ -1107,25 +1102,6 @@ class _SupportPageState extends State<SupportPage> {
     if (SyncEngine.paired.value) {
       unawaited(SyncEngine.pull(force: true));
     }
-  }
-
-  @override
-  void dispose() {
-    _codeCtrl.dispose();
-    _nameCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _redeem() async {
-    setState(() => _redeeming = true);
-    final (ok, msg) = await SyncEngine.redeemSupporterCode(_codeCtrl.text, wallName: _nameCtrl.text);
-    if (!mounted) return;
-    setState(() => _redeeming = false);
-    if (ok) {
-      _codeCtrl.clear();
-      _nameCtrl.clear();
-    }
-    toast(context, msg);
   }
 
   @override
@@ -1315,57 +1291,6 @@ class _SupportPageState extends State<SupportPage> {
                   const _SupportSubmitCard(),
                   const SizedBox(height: 12),
                 ],
-
-                // Backup: Collapsible Redeem Supporter Code (SUP-XXXX-XXXX)
-                Container(
-                  decoration: BoxDecoration(color: AppTheme.surface800, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
-                  child: Column(children: [
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.key_rounded, size: 19, color: Colors.white70),
-                      title: Text(t('Have a Supporter Code (SUP-…)?', 'Supporter কোড (SUP-…) আছে?'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                      trailing: Icon(_showCodeBox ? Icons.expand_less_rounded : Icons.expand_more_rounded),
-                      onTap: () => setState(() => _showCodeBox = !_showCodeBox),
-                    ),
-                    if (_showCodeBox)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          TextField(
-                            controller: _codeCtrl,
-                            textCapitalization: TextCapitalization.characters,
-                            decoration: InputDecoration(
-                              hintText: 'SUP-XXXX-XXXX',
-                              filled: true,
-                              fillColor: AppTheme.surface900,
-                              isDense: true,
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: Colors.white24)),
-                            ),
-                            style: const TextStyle(fontFamily: 'monospace', letterSpacing: 1.5),
-                          ),
-                          const SizedBox(height: 8),
-                          TextField(
-                            controller: _nameCtrl,
-                            decoration: InputDecoration(
-                              hintText: t('Your name for Supporters Wall (optional)', 'Supporters Wall-এ দেখানোর নাম (ঐচ্ছিক)'),
-                              filled: true,
-                              fillColor: AppTheme.surface900,
-                              isDense: true,
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: Colors.white24)),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          FilledButton(
-                            style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white),
-                            onPressed: _redeeming ? null : _redeem,
-                            child: _redeeming
-                                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                : Text(t('Redeem Code', 'কোড অ্যাক্টিভ করুন')),
-                          ),
-                        ]),
-                      ),
-                  ]),
-                ),
 
                 if (info != null && info.telegram.isNotEmpty) ...[
                   const SizedBox(height: 8),
