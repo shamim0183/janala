@@ -800,6 +800,13 @@ export async function freshChannelUrl(c: Channel): Promise<string> {
 }
 
 let progressTimer: ReturnType<typeof setTimeout> | null = null;
+let syncFlushHook: (() => void) | null = null;
+export function registerProgressSyncHook(fn: () => void) {
+  syncFlushHook = fn;
+}
+export function triggerRebuildFromSync() {
+  scheduleRebuild(100);
+}
 export function saveProgress(key: string, p: Progress, flush = false) {
   useStore.setState((s) => {
     const progress = { ...s.progress, [key]: p };
@@ -810,6 +817,7 @@ export function saveProgress(key: string, p: Progress, flush = false) {
     progressTimer = null;
     db.set('progress', useStore.getState().progress);
     scheduleRebuild(100);
+    if (flush) syncFlushHook?.();
   };
   if (flush) write();
   else progressTimer = setTimeout(write, 1500);

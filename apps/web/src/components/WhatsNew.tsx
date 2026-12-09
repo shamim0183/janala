@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-09e';
+const NEWS_ID = '2026-12-09f';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,8 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Cross-Device QR Sync (No Login, 100% Free): open Settings → Link Devices to pair Web, Android, LG/Samsung TV & Janala Next (PC/Tablet) — Continue Watching, exact resume time & Watchlist stay synced automatically', 'ক্রস-ডিভাইস QR সিংক (লগইন ছাড়াই, ১০০% ফ্রি): Settings → ডিভাইস লিংক থেকে Web, Android, LG/Samsung TV আর Janala Next (PC/ট্যাবলেট) পেয়ার করুন — Continue Watching, ঠিক যেখানে থেমেছিলেন আর Watchlist অটোমেটিক সিংক থাকবে'],
+  ['Voluntary Support Janala & Themes: all core features stay 100% free forever — voluntary supporters unlock the Supporter badge & 5 extra themes (OLED Black, BD Emerald, Royal Gold, Midnight Blue, AMOLED Violet) across every linked device', 'স্বেচ্ছায় সাপোর্ট ও এক্সট্রা থিম: সব ফিচার সবসময় ১০০% ফ্রি — স্বেচ্ছায় সাপোর্ট করলে Supporter ব্যাজ ও ৫টি এক্সট্রা থিম আপনার সব পেয়ার্ড ডিভাইসে আনলক হবে'],
   ['Full compatibility for older Smart TVs & browsers (including LG webOS 3.x / Chromium 38, Samsung Tizen & older Android WebViews) + animated Bangla error screen if anything fails to load', 'পুরোনো স্মার্ট টিভি ও যেকোনো ব্রাউজারে (LG webOS 3.x / Chromium 38, Samsung Tizen ও পুরোনো Android WebView) পূর্ণ সাপোর্ট + কোনো কারণে লোড না হলে সুন্দর অ্যানিমেটেড বাংলা এরর স্ক্রিন'],
   ['Live TV redesigned on Android: categories first, fastest working channels on top, instant native VLC playback on tap, cleaner notifications & fixed team badges', 'Android-এ লাইভ টিভি আরও গোছানো: ক্যাটাগরি সবার আগে, ফাস্ট ওয়ার্কিং চ্যানেল ওপরে, ট্যাপ করলেই নেটিভ VLC প্লেয়ার, ক্লিন টোস্ট ও টিম ব্যাজ ফিক্স'],
   ['Live Matches Now row on Home: whenever a Football or Cricket match is live (and a working sports channel is active on your internet), jump straight into the game in one tap', 'Home পেজে "এখন লাইভ খেলা": ফুটবল বা ক্রিকেট ম্যাচ লাইভ চললে (এবং আপনার ইন্টারনেটে স্পোর্টস চ্যানেল চালু থাকলে) এক ট্যাপেই সরাসরি খেলায় ঢুকে যান'],

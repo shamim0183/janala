@@ -7,7 +7,8 @@ import { ScanDone } from './components/ScanDone';
 import { WhatsNew } from './components/WhatsNew';
 import { PostPopup } from './components/PostPopup';
 import { Button, PageLoader, Zone } from './components/ui';
-import { init } from './lib/engine';
+import { init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
+import { initSync, pushSyncNow, registerSyncRebuild } from './lib/sync';
 import { applyUpdateNow, initUpdater } from './lib/updater';
 import { t, useLang } from './lib/i18n';
 import { openUrl } from './lib/native';
@@ -53,6 +54,11 @@ function Shell() {
   navRef.current = nav;
   useEffect(() => {
     init();
+    registerSyncRebuild(triggerRebuildFromSync);
+    registerProgressSyncHook(() => {
+      pushSyncNow();
+    });
+    initSync();
     initUpdater();
     // safety net: if the remote's cursor is ever lost (its button vanished with a page), the next
     // arrow key brings it back to the side menu instead of doing nothing
