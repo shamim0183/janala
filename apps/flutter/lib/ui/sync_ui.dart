@@ -1160,7 +1160,15 @@ class _SupportPageState extends State<SupportPage> {
                 // Branded bKash Support Card (configured in Admin — never hardcoded in public repo!)
                 if (info != null && (info.bkash.isNotEmpty || info.hasQr)) ...[
                   Text(t('SUPPORT VIA BKASH', 'বিকাশ-এর মাধ্যমে সাপোর্ট'), style: const TextStyle(color: Color(0xFFE2136E), fontWeight: FontWeight.w900, fontSize: 12.5, letterSpacing: 0.7)),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
+                  Text(
+                    t(
+                      'Janala is 100% free & ad-free. To help cover server & maintenance costs, you can support with any amount you wish — once verified, all 5 extra themes & your Supporter badge unlock across all linked devices.',
+                      'জানালা সম্পূর্ণ ফ্রি এবং বিজ্ঞাপনমুক্ত। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি আপনার সাধ্যমতো যেকোনো পরিমাণ টাকা দিয়ে সাপোর্ট করতে পারেন — ভেরিফাই হলেই আপনার সব ডিভাইসে ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ অটো আনলক হয়ে যাবে।',
+                    ),
+                    style: const TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.45),
+                  ),
+                  const SizedBox(height: 12),
                   if (wide && info.hasQr)
                     Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Container(
@@ -1430,36 +1438,55 @@ class _BkashPayCardState extends State<_BkashPayCard> {
         ],
       ),
       child: Row(children: [
-        _BkashLogoMark(size: widget.compact ? 40 : 48),
-        const SizedBox(width: 14),
+        _BkashLogoMark(size: widget.compact ? 42 : 46),
+        const SizedBox(width: 12),
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              const Text('bKash', style: TextStyle(color: Color(0xFFFF4D94), fontWeight: FontWeight.w900, fontSize: 15)),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(color: const Color(0xFFE2136E).withValues(alpha: 0.22), borderRadius: BorderRadius.circular(99)),
-                child: Text(t('Send Money · Personal', 'সেন্ড মানি · পার্সোনাল'), style: const TextStyle(color: Colors.white70, fontSize: 10.5, fontWeight: FontWeight.w700)),
-              ),
-            ]),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            const Text('bKash', style: TextStyle(color: Color(0xFFFF4D94), fontWeight: FontWeight.w900, fontSize: 14.5, height: 1.1)),
             const SizedBox(height: 4),
-            SelectableText(
-              _prettyNumber(widget.number),
-              style: TextStyle(fontFamily: 'monospace', fontSize: widget.compact ? 17 : 20, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Colors.white),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(color: const Color(0xFFE2136E).withValues(alpha: 0.24), borderRadius: BorderRadius.circular(99)),
+              child: Text(
+                t('Send Money · Personal', 'সেন্ড মানি · পার্সোনাল'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: 5),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                _prettyNumber(widget.number),
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: widget.compact ? 16 : 17.5,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.9,
+                  color: Colors.white,
+                ),
+              ),
             ),
           ]),
         ),
         const SizedBox(width: 10),
-        FilledButton.icon(
+        FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: _copied ? bdGreen : const Color(0xFFE2136E),
             foregroundColor: Colors.white,
-            padding: EdgeInsets.symmetric(horizontal: widget.compact ? 12 : 16, vertical: widget.compact ? 10 : 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            minimumSize: Size.zero,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           onPressed: _copy,
-          icon: Icon(_copied ? Icons.check_rounded : Icons.copy_rounded, size: 17),
-          label: Text(_copied ? t('Copied', 'কপি হয়েছে') : t('Copy', 'কপি'), style: const TextStyle(fontWeight: FontWeight.w800)),
+          child: Text(
+            _copied ? t('Copied ✓', 'কপি হয়েছে ✓') : t('Copy', 'কপি'),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+          ),
         ),
       ]),
     );

@@ -10,6 +10,7 @@ import '../core/types.dart';
 import '../engine/engine.dart';
 import '../features/live_tv/data/isp_channel_prober.dart';
 import '../features/live_tv/domain/isp_channel_probe.dart';
+import '../features/live_tv/presentation/score_only_dialog.dart';
 import 'app.dart';
 import 'channel_search.dart';
 import 'football.dart';
@@ -71,26 +72,27 @@ class _LiveScreenState extends State<LiveScreen> {
     final seen = <String>{};
     final liveList = [
       for (final m in ordered)
-        if (seen.add(m.id) && !_activeChans.containsKey(m.id)) m,
+        if (seen.add(m.id)) m,
     ].take(10).toList();
     if (liveList.isEmpty) return;
-    await Future.wait(liveList.map((m) async {
-      final ch = await IspChannelProber.resolveActiveChannel(m, all);
-      if (!mounted) return;
-      setState(() => _activeChans[m.id] = ch);
-    }));
+    final assigned = await IspChannelProber.resolveExclusiveActiveChannels(liveList, all);
+    if (!mounted) return;
+    setState(() => _activeChans.addAll(assigned));
   }
 
   Future<void> _watchMatch(FbMatch m, List<Channel> all) async {
-    final ch = _activeChans.containsKey(m.id)
-        ? _activeChans[m.id]
-        : await IspChannelProber.resolveActiveChannel(m, all);
-    if (!mounted) return;
-    if (!_activeChans.containsKey(m.id)) {
-      setState(() => _activeChans[m.id] = ch);
+    Channel? ch;
+    if (_activeChans.containsKey(m.id)) {
+      ch = _activeChans[m.id];
+    } else {
+      final liveList = [...fbMatches, ...crMatches].where((x) => x.state == 'in').take(10).toList();
+      final assigned = await IspChannelProber.resolveExclusiveActiveChannels(liveList.isEmpty ? [m] : liveList, all);
+      if (!mounted) return;
+      setState(() => _activeChans.addAll(assigned));
+      ch = _activeChans[m.id];
     }
     if (ch == null) {
-      toast(context, t('This match channel is not active or not found on your working Live TV IP', 'এই ম্যাচের চ্যানেল আপনার চালু Live TV IP-তে পাওয়া যায়নি'));
+      await showScoreOnlyMatchDialog(context, m);
       return;
     }
     toast(context, t('${m.home} vs ${m.away} — opening ${ch.name}', '${m.home} vs ${m.away} — ${ch.name} চালু হচ্ছে'));

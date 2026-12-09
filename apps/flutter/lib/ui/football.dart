@@ -13,9 +13,9 @@ import 'package:http/http.dart' as http;
 import '../core/types.dart';
 import '../engine/engine.dart';
 import '../features/live_tv/data/isp_channel_prober.dart';
+import '../features/live_tv/presentation/score_only_dialog.dart';
 import 'app.dart';
 import 'player.dart';
-import 'widgets.dart';
 
 class FbMatch {
   final String id, league, code, home, away, homeLogo, awayLogo, homeScore, awayScore, state, clock, start;
@@ -210,10 +210,15 @@ class _FootballPageState extends State<FootballPage> {
   }
 
   Future<void> _watch(FbMatch m) async {
-    final ch = await IspChannelProber.resolveActiveChannel(m, Engine.channels.value);
+    final liveList = [...fbMatches, ...crMatches].where((x) => x.state == 'in').take(10).toList();
+    final assigned = await IspChannelProber.resolveExclusiveActiveChannels(
+      liveList.any((x) => x.id == m.id) ? liveList : [m],
+      Engine.channels.value,
+    );
     if (!mounted) return;
+    final ch = assigned[m.id];
     if (ch == null) {
-      toast(context, t('No active sports channel on your ISP right now', 'আপনার এই ইন্টারনেটে এখন কোনো অ্যাক্টিভ স্পোর্টস চ্যানেল নেই'));
+      await showScoreOnlyMatchDialog(context, m);
       return;
     }
     toast(context, t('${m.home} vs ${m.away} — opening ${ch.name}', '${m.home} vs ${m.away} — ${ch.name} চালু হচ্ছে'));

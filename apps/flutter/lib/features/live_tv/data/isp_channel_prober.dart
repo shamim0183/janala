@@ -92,4 +92,35 @@ class IspChannelProber {
     }
     return null;
   }
+
+  /// Resolves active ISP channels across all simultaneous [liveMatches] together
+  /// so a single TV channel (e.g. `T-SPORTS-HD`) is NEVER assigned to two live matches at once.
+  static Future<Map<String, Channel?>> resolveExclusiveActiveChannels(
+    List<FbMatch> liveMatches,
+    List<Channel> all,
+  ) async {
+    final candsByMatch = <String, List<Channel>>{};
+    final uniqueChans = <String, Channel>{};
+    for (final m in liveMatches) {
+      final cands = pickMatchCandidates(m, all, limit: 8);
+      candsByMatch[m.id] = cands;
+      for (final c in cands) {
+        uniqueChans[c.id] = c;
+      }
+    }
+    final toProbe = uniqueChans.values.toList();
+    final activeIds = <String>{};
+    for (var i = 0; i < toProbe.length; i += 6) {
+      final batch = toProbe.sublist(i, (i + 6).clamp(0, toProbe.length));
+      final results = await Future.wait(batch.map(isActiveOnIsp));
+      for (var j = 0; j < batch.length; j++) {
+        if (results[j]) activeIds.add(batch[j].id);
+      }
+    }
+    final activeByMatch = <String, List<Channel>>{
+      for (final m in liveMatches)
+        m.id: (candsByMatch[m.id] ?? const []).where((c) => activeIds.contains(c.id)).toList(),
+    };
+    return assignExclusiveChannels(liveMatches, activeByMatch);
+  }
 }

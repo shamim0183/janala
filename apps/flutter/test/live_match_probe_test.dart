@@ -57,7 +57,7 @@ void main() {
     );
     expect(pickMatchCandidates(engSa, channels).first.id, 'isp_sony5');
 
-    // ILT20 picks T-SPORTS-HD first (hyphenated name normalized!)
+    // ILT20 must NOT falsely pick T-SPORTS-HD (South Asia TV rights are Zee network)
     const ilt20 = FbMatch(
       id: 'c3',
       league: 'ILT20',
@@ -72,6 +72,68 @@ void main() {
       clock: 'LIVE',
       start: '',
     );
-    expect(pickMatchCandidates(ilt20, channels).first.id, 'isp_tsports');
+    expect(pickMatchCandidates(ilt20, channels), isEmpty);
+
+    // ISPL (CHS vs MAM) maps to T-SPORTS-HD
+    const ispl = FbMatch(
+      id: 'c4',
+      league: 'Indian Street Premier League',
+      code: 'cricket',
+      home: 'CHS',
+      away: 'MAM',
+      homeLogo: '',
+      awayLogo: '',
+      homeScore: '92/3',
+      awayScore: '',
+      state: 'in',
+      clock: 'LIVE',
+      start: '',
+    );
+    expect(pickMatchCandidates(ispl, channels).first.id, 'isp_tsports');
+  });
+
+  test('assignExclusiveChannels never assigns the same TV channel to two simultaneous live matches', () {
+    const m1 = FbMatch(
+      id: 'm1',
+      league: 'BPL',
+      code: 'cricket',
+      home: 'BAN',
+      away: 'COM',
+      homeLogo: '',
+      awayLogo: '',
+      homeScore: '120/2',
+      awayScore: '',
+      state: 'in',
+      clock: 'LIVE',
+      start: '',
+    );
+    const m2 = FbMatch(
+      id: 'm2',
+      league: 'Indian Street Premier League',
+      code: 'cricket',
+      home: 'CHS',
+      away: 'MAM',
+      homeLogo: '',
+      awayLogo: '',
+      homeScore: '88/1',
+      awayScore: '',
+      state: 'in',
+      clock: 'LIVE',
+      start: '',
+    );
+    final tSportsHd = Channel(id: 'ch1', serverId: 's1', name: 'T-SPORTS-HD', url: 'http://172.20.5.50/tsports.m3u8', category: 'Sports');
+    final tSportsSd = Channel(id: 'ch2', serverId: 's1', name: 'T Sports SD', url: 'http://172.20.5.50/tsports_sd.m3u8', category: 'Sports');
+    final sony2 = Channel(id: 'ch3', serverId: 's1', name: 'SONY-SPORTS-TEN-2', url: 'http://172.20.5.50/sony2.m3u8', category: 'Sports');
+
+    // Both matches want T Sports first; m1 gets T-SPORTS-HD, m2 must NOT also get T Sports SD (same physical channel), so m2 falls back to Sony Ten 2!
+    final assigned = assignExclusiveChannels(
+      [m1, m2],
+      {
+        'm1': [tSportsHd, tSportsSd],
+        'm2': [tSportsHd, tSportsSd, sony2],
+      },
+    );
+    expect(assigned['m1']?.id, 'ch1');
+    expect(assigned['m2']?.id, 'ch3');
   });
 }

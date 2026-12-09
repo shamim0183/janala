@@ -16,37 +16,64 @@ const Map<String, List<String>> leagueChannelKeywords = {
   'cricket': ['star sports 1', 'star sports 2', 't sports', 'sony sports ten 5', 'sony sports ten 1', 'sony sports', 'ptv sports', 'a sports', 'willow', 'gazi tv', 'gtv'],
 };
 
-final RegExp _sportRe = RegExp(
-  r'\b(sport|sports|espn|bein|tsport|t sport|sony ten|star sport|ptv sport|a sport|gtv|gazi|football|soccer|willow|eurosport|supersport|sky sport|fox cricket)\b',
-  caseSensitive: false,
-);
-
 /// Normalizes hyphens, underscores, and extra punctuation so `T-SPORTS-HD` matches `t sports`.
 String normalizeChannelName(String name) =>
     name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
 
-/// Picks broadcaster preference order tailored to the specific match league & teams.
+/// Canonical TV channel identity so `T-SPORTS-HD`, `T Sports`, and `T-Sports FHD`
+/// all resolve to the same physical broadcast channel (`t sports`) and cannot be
+/// assigned to two simultaneous live matches at once.
+String canonicalChannelKey(String name) => normalizeChannelName(name)
+    .replaceAll(RegExp(r'\b(hd|fhd|uhd|sd|4k|live|bd|backup|server|ch\d*)\b'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+/// Domestic first-class / minor tournaments that are not televised on BD/South-Asia IPTV sports channels.
+bool isUnbroadcastDomestic(FbMatch match) {
+  if (match.code != 'cricket') return false;
+  final text = normalizeChannelName('${match.league} ${match.home} ${match.away}');
+  return RegExp(
+    r'\b(csa 4 day|logan cup|plunket shield|sheffield shield|ranji trophy|duleep trophy|vijay hazare|syed mushtaq|quaid e azam|county championship|one day cup|ford trophy|super smash|marsh cup)\b',
+  ).hasMatch(text);
+}
+
+/// Picks STRICT verified South Asia / BD broadcaster preference order for [match].
+/// Returns empty list when a tournament has no verified TV broadcaster — so the UI
+/// honestly shows "Score only" instead of falsely guessing a channel.
 List<String> keywordsForMatch(FbMatch match) {
   if (match.code != 'cricket') {
-    return leagueChannelKeywords[match.code] ?? const ['t sports', 'sony sports', 'star sports', 'bein sports'];
+    return leagueChannelKeywords[match.code] ?? const [];
   }
+  if (isUnbroadcastDomestic(match)) return const [];
+
   final text = normalizeChannelName('${match.league} ${match.home} ${match.away}');
-  if (RegExp(r'\b(ban|bangladesh|bpl)\b').hasMatch(text)) {
-    return const ['t sports', 'gazi tv', 'gtv', 'star sports 1', 'sony sports'];
+
+  // Bangladesh / BPL / Asia Cup
+  if (RegExp(r'\b(ban|bangladesh|bpl|asia cup)\b').hasMatch(text)) {
+    return const ['t sports', 'gazi tv', 'gtv'];
   }
+  // ILT20 (South Asia TV rights: Zee network — NOT T Sports)
+  if (RegExp(r'\b(ilt20|international league t20)\b').hasMatch(text)) {
+    return const ['zee cinema', 'zee tv', 'and pictures', 'zee action', 'zee anmol cinema'];
+  }
+  // Indian Street Premier League (ISPL — airs on T Sports / Sony Sports Ten 2 in BD)
+  if (RegExp(r'\b(ispl|indian street premier|street premier|chs|mam)\b').hasMatch(text)) {
+    return const ['t sports', 'sony sports ten 2', 'sony ten 2', 'sony sports ten 1', 'sony ten 1'];
+  }
+  // Pakistan / PSL
   if (RegExp(r'\b(pak|pakistan|psl)\b').hasMatch(text)) {
-    return const ['ptv sports', 'a sports', 't sports', 'sony sports ten 5', 'star sports 1'];
+    return const ['ptv sports', 'a sports', 't sports', 'sony sports ten 5'];
   }
-  if (RegExp(r'\b(ilt20|uae|t10|abu dhabi)\b').hasMatch(text)) {
-    return const ['t sports', 'sony sports ten 5', 'sony sports ten 2', 'star sports 1', 'ptv sports'];
+  // England / South Africa / Sri Lanka / West Indies / Zimbabwe / Ireland bilateral
+  if (RegExp(r'\b(england|eng|south africa|sa w|sa|sri lanka|sl|west indies|wi|zimbabwe|zim|ireland|ire)\b').hasMatch(text)) {
+    return const ['sony sports ten 5', 'sony ten 5', 'sony sports 5', 'sony sports ten 1', 'sony ten 1', 'sony sports ten 2', 'sony ten 2', 'sony sports', 'supersport'];
   }
-  if (RegExp(r'\b(england|eng|south africa|sa|sri lanka|sl|west indies|wi|csa)\b').hasMatch(text)) {
-    return const ['sony sports ten 5', 'sony sports ten 1', 'sony sports ten 2', 'sony sports', 'star sports 2', 'star sports 1', 'supersport', 't sports'];
+  // India / IPL / Australia / New Zealand / BBL / ICC World Cup / Champions Trophy / Ashes
+  if (RegExp(r'\b(australia|aus|new zealand|nz|india|ind|ipl|bbl|big bash|icc|world cup|champions trophy|ashes|wpl)\b').hasMatch(text)) {
+    return const ['star sports 1', 'star sports 2', 'star sports select 1', 'star sports select 2', 'star sports', 'willow'];
   }
-  if (RegExp(r'\b(australia|aus|new zealand|nz|india|ind|ipl|bbl|icc|world cup)\b').hasMatch(text)) {
-    return const ['star sports 1', 'star sports 2', 'star sports select 1', 'star sports select 2', 'star sports', 't sports', 'willow', 'sony sports'];
-  }
-  return leagueChannelKeywords['cricket']!;
+  // Unknown / unverified tournament: never guess a random sports channel!
+  return const [];
 }
 
 /// True when the channel URL looks like a local ISP / BDIX IPTV IP (rather than a global public playlist).
@@ -64,13 +91,6 @@ bool isLocalIspChannelUrl(String url) {
   if (a == 192 && b == 168) return true;
   if (a == 100 && b >= 64 && b <= 127) return true; // CGNAT ISP IPTV
   return true; // Direct numeric IPv4 IPTV servers in BD are overwhelmingly local ISP
-}
-
-/// Domestic first-class tournaments that are not televised on BD/South-Asia IPTV sports channels.
-bool isUnbroadcastDomestic(FbMatch match) {
-  if (match.code != 'cricket') return false;
-  final text = normalizeChannelName('${match.league} ${match.home} ${match.away}');
-  return RegExp(r'\b(csa 4 day|logan cup|plunket shield|sheffield shield|ranji trophy|duleep trophy|quaid e azam)\b').hasMatch(text);
 }
 
 /// Short host/IP label for display on verified active ISP match cards.
@@ -97,8 +117,8 @@ String cleanLiveCategory(String? raw) {
 /// Returns ordered unique candidate channels for [match] that STRICTLY match the match's broadcaster
 /// (never falls back to unrelated golf/wrestling/generic sports channels).
 List<Channel> pickMatchCandidates(FbMatch match, List<Channel> all, {int limit = 12}) {
-  if (isUnbroadcastDomestic(match)) return const [];
   final prefs = keywordsForMatch(match);
+  if (prefs.isEmpty) return const [];
   final scored = <(Channel, int)>[];
   final seenIds = <String>{};
 
@@ -125,4 +145,28 @@ List<Channel> pickMatchCandidates(FbMatch match, List<Channel> all, {int limit =
 
   scored.sort((a, b) => b.$2.compareTo(a.$2));
   return scored.take(limit).map((e) => e.$1).toList();
+}
+
+/// Assigns at most ONE physical TV channel per live match so the same channel
+/// (e.g. `T-SPORTS-HD`) can NEVER appear on two simultaneous live matches.
+Map<String, Channel?> assignExclusiveChannels(
+  List<FbMatch> liveMatches,
+  Map<String, List<Channel>> activeCandidatesByMatch,
+) {
+  final assigned = <String, Channel?>{};
+  final usedKeys = <String>{};
+  for (final m in liveMatches) {
+    final cands = activeCandidatesByMatch[m.id] ?? const [];
+    Channel? picked;
+    for (final c in cands) {
+      final key = canonicalChannelKey(c.name);
+      if (key.isEmpty || !usedKeys.contains(key)) {
+        picked = c;
+        if (key.isNotEmpty) usedKeys.add(key);
+        break;
+      }
+    }
+    assigned[m.id] = picked;
+  }
+  return assigned;
 }
