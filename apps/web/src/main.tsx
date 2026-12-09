@@ -14,6 +14,20 @@ import { isOldEngine, isTV } from './lib/platform';
 import { sayHello } from './lib/directory';
 import { startUsageClock } from './lib/usage';
 
+// Prevent React 18 NotFoundError ('removeChild' / 'insertBefore' on detached nodes) on Samsung Tizen / LG webOS / older WebViews
+if (typeof Node === 'function' && Node.prototype) {
+  const origRemove = Node.prototype.removeChild;
+  Node.prototype.removeChild = function <T extends Node>(child: T): T {
+    if (child && child.parentNode !== this) return child;
+    return origRemove.call(this, child) as T;
+  };
+  const origInsert = Node.prototype.insertBefore;
+  Node.prototype.insertBefore = function <T extends Node>(newNode: T, refNode: Node | null): T {
+    if (refNode && refNode.parentNode !== this) return newNode;
+    return origInsert.call(this, newNode, refNode) as T;
+  };
+}
+
 // developers only: lets the app reach mock servers on 127.0.0.1 (localStorage janala:dev = 1)
 try {
   if (import.meta.env.DEV || localStorage.getItem('janala:dev') === '1') netPolicy.allowLoopback = true;
