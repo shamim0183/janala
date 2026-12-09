@@ -630,6 +630,7 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                                 style: const TextStyle(color: Colors.white54, fontSize: 12)),
                           ]),
                         ),
+                        const PopupLangToggle(),
                         IconButton(
                           icon: const Icon(Icons.close_rounded, color: Colors.white54, size: 20),
                           onPressed: () => Navigator.of(context).pop(),
@@ -638,10 +639,10 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                       const SizedBox(height: 12),
                       Text(
                         t(
-                          'Janala has zero ads & zero subscriptions. Voluntary support helps pay for servers & domain — once verified, this popup stays hidden for 30 days and unlocks 5 extra themes + Supporter badge across all your devices.',
-                          'জানালায় কোনো বিজ্ঞাপন বা সাবস্ক্রিপশন নেই। স্বেচ্ছায় সাপোর্ট করলে সার্ভার ও ডোমেইন খরচ চালানো সহজ হয় — ভেরিফাই হলেই পুরো ৩০ দিন এই পপআপ আর আসবে না, আর আপনার সব ডিভাইসে ৫টি থিম ও Supporter ব্যাজ আনলক হবে।',
+                          'Janala is 100% free & ad-free. To help cover server & maintenance costs, you can support with any amount you wish — once verified, this popup stays hidden for 30 days and unlocks 5 extra themes + Supporter badge across all your devices.',
+                          'জানালা সম্পূর্ণ ফ্রি এবং বিজ্ঞাপনমুক্ত। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি আপনার সাধ্যমতো যেকোনো পরিমাণ টাকা দিয়ে সাপোর্ট করতে পারেন — ভেরিফাই হলেই পুরো ৩০ দিন এই পপআপ আর আসবে না, আর আপনার সব ডিভাইসে ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ আনলক হবে।',
                         ),
-                        style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.48),
+                        style: const TextStyle(color: Colors.white70, fontSize: 12.8, height: 1.48),
                       ),
                       const SizedBox(height: 14),
                       if (info != null && info.hasQr) ...[
@@ -649,7 +650,7 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                           child: Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-                            child: Image.network(SyncEngine.supportQrUrl, width: 155, height: 155, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                            child: Image.network(SyncEngine.supportQrUrl, width: AppState.tv ? 190 : 155, height: AppState.tv ? 190 : 155, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -693,6 +694,38 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                 ]),
               ),
             ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Reusable compact EN | বাংলা language toggle pill for popups & dialogs (D-pad focusable on TV).
+class PopupLangToggle extends StatelessWidget {
+  const PopupLangToggle({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<String>(
+      valueListenable: AppState.lang,
+      builder: (_, lang, __) {
+        final bn = lang == 'bn';
+        return InkWell(
+          borderRadius: BorderRadius.circular(99),
+          onTap: () => AppState.setLang(bn ? 'en' : 'bn'),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: Colors.white24),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('EN', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: bn ? Colors.white38 : amber)),
+              const Text(' | ', style: TextStyle(fontSize: 10, color: Colors.white24)),
+              Text('বাংলা', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: bn ? amber : Colors.white38)),
+            ]),
           ),
         );
       },

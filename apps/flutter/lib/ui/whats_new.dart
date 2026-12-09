@@ -18,6 +18,7 @@ import '../engine/engine.dart';
 import '../engine/win_update.dart';
 import 'app.dart';
 import 'settings.dart' show telegram;
+import 'sync_ui.dart';
 
 const kNewsId = 'next-0.5.41';
 
@@ -162,19 +163,26 @@ class WhatsNew {
       if (!context.mounted) return;
       final go = await showDialog<bool>(
         context: context,
-        builder: (c) => AlertDialog(
-          backgroundColor: ink900,
-          icon: const Icon(Icons.system_update_rounded, color: brand, size: 36),
-          title: Text(t('A new version is out', 'নতুন ভার্সন এসেছে')),
-          content: Text(isAndroidApp
-              ? t('Download it and install over this one — your lists and settings stay.', 'নামিয়ে এটার উপরেই ইনস্টল করুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')
-              : Platform.isWindows
-                  ? t('It downloads, the app closes and opens again in the new version — your lists and settings stay.', 'নামানো হবে, তারপর অ্যাপ বন্ধ হয়ে নতুন ভার্সনে আবার খুলবে — আপনার তালিকা আর সেটিংস থেকে যাবে।')
-                  : t('Download the new ZIP and unzip it over this folder — your lists and settings stay.', 'নতুন ZIP নামিয়ে এই ফোল্ডারের উপরেই খুলুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(t('Later', 'পরে'))),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(t('Download', 'ডাউনলোড'))),
-          ],
+        builder: (c) => ValueListenableBuilder<String>(
+          valueListenable: AppState.lang,
+          builder: (_, __, ___) => AlertDialog(
+            backgroundColor: ink900,
+            icon: const Icon(Icons.system_update_rounded, color: brand, size: 36),
+            title: Row(children: [
+              Expanded(child: Text(t('A new version is out', 'নতুন ভার্সন এসেছে'))),
+              const SizedBox(width: 8),
+              const PopupLangToggle(),
+            ]),
+            content: Text(isAndroidApp
+                ? t('Download it and install over this one — your lists and settings stay.', 'নামিয়ে এটার উপরেই ইনস্টল করুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')
+                : Platform.isWindows
+                    ? t('It downloads, the app closes and opens again in the new version — your lists and settings stay.', 'নামানো হবে, তারপর অ্যাপ বন্ধ হয়ে নতুন ভার্সনে আবার খুলবে — আপনার তালিকা আর সেটিংস থেকে যাবে।')
+                    : t('Download the new ZIP and unzip it over this folder — your lists and settings stay.', 'নতুন ZIP নামিয়ে এই ফোল্ডারের উপরেই খুলুন — আপনার তালিকা আর সেটিংস থেকে যাবে।')),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(t('Later', 'পরে'))),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(t('Download', 'ডাউনলোড'))),
+            ],
+          ),
         ),
       );
       if (go == true) {
