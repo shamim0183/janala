@@ -870,7 +870,6 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
               for (final (id, label, color) in [
                 ('bkash', 'bKash', const Color(0xFFE2136E)),
                 ('nagad', 'Nagad', const Color(0xFFF97316)),
-                ('bmac', 'BMAC', amber),
               ])
                 ChoiceChip(
                   label: Text(label, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: _method == id ? Colors.white : Colors.white70)),
