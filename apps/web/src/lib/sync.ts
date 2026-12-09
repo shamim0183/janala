@@ -716,7 +716,12 @@ export function initSync() {
     })
     .catch(() => {});
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && getSyncKey()) pullSync();
+    if (!getSyncKey()) return;
+    if (document.hidden) pushSyncNow();
+    else pullSync();
+  });
+  window.addEventListener('pagehide', () => {
+    if (getSyncKey()) pushSyncNow();
   });
   setInterval(() => {
     if (!document.hidden && getSyncKey()) pullSync();

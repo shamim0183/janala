@@ -17,7 +17,6 @@ import {
   markSupportPopupShown,
   pairWithInputResult,
   pullSync,
-  pushSyncNow,
   qrPayloadFor,
   setAppTheme,
   shouldShowSupportPopup,
@@ -207,11 +206,6 @@ export function LinkDevicesCard() {
     setScanOpen(true);
   };
 
-  const onSyncNow = async () => {
-    const ok = await pushSyncNow();
-    toast(ok ? (bn ? 'এইমাত্র সিংক হয়েছে ✓' : 'Synced just now ✓') : bn ? 'এখন সিংক করা যায়নি' : 'Could not sync right now', ok ? 'ok' : 'err');
-  };
-
   const onUnlink = () => {
     unlinkSync();
     setRoomKey('');
@@ -303,11 +297,6 @@ export function LinkDevicesCard() {
             <Button variant="glass" onPress={() => setShowInput((v) => !v)}>
               {bn ? '৪ ডিজিটের কোড দিন' : 'Enter 4-Digit Code'}
             </Button>
-            {roomKey ? (
-              <Button variant="glass" onPress={onSyncNow}>
-                {st.syncing ? (bn ? 'সিংক হচ্ছে…' : 'Syncing…') : bn ? 'এখন সিংক করুন' : 'Sync now'}
-              </Button>
-            ) : null}
             {st.paired ? (
               <Button variant="glass" className="text-red-300" onPress={onUnlink}>
                 {bn ? 'আনলিংক' : 'Unlink'}
