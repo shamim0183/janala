@@ -114,8 +114,19 @@ class PlayerScreen extends StatefulWidget {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  final player = Player(configuration: const PlayerConfiguration(bufferSize: 64 * 1024 * 1024, title: 'Janala'));
-  late final vc = VideoController(player);
+  final player = Player(
+    configuration: PlayerConfiguration(
+      bufferSize: (isDesktop ? 64 : 24) * 1024 * 1024,
+      title: 'Janala',
+    ),
+  );
+  late final vc = VideoController(
+    player,
+    configuration: const VideoControllerConfiguration(
+      enableHardwareAcceleration: true,
+      androidAttachSurfaceAfterVideoParameters: false,
+    ),
+  );
   late PlayItem item = widget.item;
   final subs = <StreamSubscription>[];
   Duration pos = Duration.zero, dur = Duration.zero;
