@@ -147,6 +147,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       SyncEngine.checkDeepLink();
       if (SyncEngine.paired.value) SyncEngine.pull();
+    } else if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      if (SyncEngine.paired.value) SyncEngine.pushNow();
     }
   }
 

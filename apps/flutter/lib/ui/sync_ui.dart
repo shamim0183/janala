@@ -413,19 +413,6 @@ class _LinkDevicesPageState extends ConsumerState<LinkDevicesPage> {
           label: Text(t('Enter 4-Digit Code', '৪ ডিজিটের কোড দিন')),
         ),
         if (paired)
-          OutlinedButton.icon(
-            onPressed: syncing
-                ? null
-                : () async {
-                    final ok = await ref.read(syncControllerProvider.notifier).syncNow();
-                    if (context.mounted) {
-                      toast(context, ok ? t('Synced just now ✓', 'এইমাত্র সিংক হয়েছে ✓') : t('Could not sync right now', 'এখন সিংক করা যায়নি'), ok: ok);
-                    }
-                  },
-            icon: const Icon(Icons.sync_rounded, size: 17),
-            label: Text(t('Sync now', 'এখন সিংক করুন')),
-          ),
-        if (paired)
           TextButton.icon(
             style: TextButton.styleFrom(foregroundColor: const Color(0xFFF87171)),
             onPressed: _unlink,
