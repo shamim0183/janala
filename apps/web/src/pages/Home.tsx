@@ -11,7 +11,7 @@ import { Button, Empty, F, PageLoader, Zone } from '../components/ui';
 import { directory, type FootballMatch } from '../lib/directory';
 import { canBrowseServers } from '../lib/http';
 import { t, useLang } from '../lib/i18n';
-import { isOldEngine } from '../lib/platform';
+import { isOldEngine, isTV } from '../lib/platform';
 import { useStore } from '../lib/store';
 import { toggleList, useList } from '../lib/mylist';
 
@@ -316,10 +316,12 @@ export function Home() {
 
   return (
     <div className="relative pb-10">
-      {/* desktop top-right pulsing ❤️ Support corner pill */}
-      <div className="fixed right-6 top-5 z-30 hidden md:block">
-        <SupportCornerPill />
-      </div>
+      {/* desktop top-right pulsing ❤️ Support corner pill (hidden on TV where Left Rail has a remote-focusable ❤️ Support button) */}
+      {!isTV() && (
+        <div className="fixed right-6 top-5 z-30 hidden md:block">
+          <SupportCornerPill />
+        </div>
+      )}
       {/* phones: logo + Support + My List on top, then one banner card like Janala Next */}
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] md:hidden">
         <Logo />

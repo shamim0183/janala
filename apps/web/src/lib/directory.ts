@@ -64,6 +64,8 @@ export interface Post {
   id: number;
   title: string;
   body: string;
+  title_bn?: string | null;
+  body_bn?: string | null;
   img: number | boolean;
   button?: string | null;
   link?: string | null;

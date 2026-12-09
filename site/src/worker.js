@@ -6,7 +6,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     // Janala Next (beta) lives on the GitHub "next-beta" release: count the download, then send the file
-    const nx = url.pathname.match(/^\/download\/next\/(Janala-Next-[\w.-]+\.(apk|zip))$/);
+    const nx = url.pathname.match(/^\/download\/next\/(Janala-Next-[\w.-]+\.(apk|zip|ipa))$/);
     if (nx) {
       ctx.waitUntil(
         fetch('https://janala-directory.janala-bd.workers.dev/v1/dl', {

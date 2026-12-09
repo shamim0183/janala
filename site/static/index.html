@@ -526,6 +526,7 @@
         <a class="btn primary" href="/download/next/Janala-Next-arm64.apk"><svg class="i"><use href="#i-down"/></svg><span>Android ফোন<small>বেশিরভাগ ফোন (২০১৭ ও পরের)</small></span></a>
         <a class="btn outline" href="/download/next/Janala-Next-armv7.apk"><svg class="i"><use href="#i-down"/></svg><span>পুরনো ফোন / TV বক্স<small>arm64 না চললে এটা</small></span></a>
         <a class="btn outline" href="/download/next/Janala-Next-Windows.zip"><svg class="i"><use href="#i-pc"/></svg><span>Windows PC — নিজে দেখার অ্যাপ<small>Windows 10 / 11 · ZIP খুলে Janala Next চালান</small></span></a>
+        <a class="btn outline" href="/download/next/Janala-Next-iOS.ipa"><svg class="i"><use href="#i-phone"/></svg><span>iPhone / iPad (.ipa)<small>Sideload করে সরাসরি চালাতে (নিচে সহজ গাইড)</small></span></a>
       </div>
     </div>
     <!-- Android TV / Google TV: which app, by the TV's Android version -->
@@ -606,11 +607,19 @@
       </div>
       <div class="card rv" id="iphone" data-os="ios">
         <span class="rec-tag">আপনার জন্য</span>
-        <div class="head"><div class="ico g3"><svg class="i"><use href="#i-phone"/></svg></div><div><h3>iPhone / iPad</h3><small>বাসার PC-র মাধ্যমে</small></div></div>
+        <div class="head"><div class="ico g3"><svg class="i"><use href="#i-phone"/></svg></div><div><h3>iPhone / iPad</h3><small>নেটিভ অ্যাপ (.ipa) অথবা Wi-Fi Hub Share</small></div></div>
+        <p style="margin:6px 0 8px;font-size:13px;opacity:.85"><b>উপায় ১ — সরাসরি অ্যাপ ইনস্টল (PC/Android ছাড়াই স্বাধীনভাবে চলবে):</b></p>
         <ol>
-          <li>বাসার PC বা Mac-এ জানালা চালু রাখুন</li>
-          <li>PC-র উইন্ডোর <b>QR কোড</b> iPhone-এর ক্যামেরা দিয়ে স্ক্যান করুন — একই WiFi-তে থাকতে হবে</li>
-          <li>Share → <b>Add to Home Screen</b> — অ্যাপের মতো আইকন পাবেন</li>
+          <li>নিচের বাটন থেকে <b>Janala-Next-iOS.ipa</b> ফাইলটা নামান</li>
+          <li><b>পিসি থাকলে (১ম বার):</b> ফ্রি <b>Sideloadly</b>, <b>AltStore</b> বা <b>SideStore</b> দিয়ে <code>.ipa</code> ফাইলটি iPhone-এ ইনস্টল করুন <i>(SideStore নিলে পরে আর পিসি লাগে না)</i></li>
+          <li><b>পিসি ছাড়া:</b> আপনার ফোনে <b>TrollStore</b> বা <b>ESign</b> থাকলে সরাসরি <code>.ipa</code> ফাইলটি সিলেক্ট করে ইনস্টল করুন</li>
+          <li>ইনস্টল শেষে iPhone-এর <b>Settings → General → VPN &amp; Device Management</b>-এ গিয়ে প্রোফাইল <b>Trust</b> করুন (iOS 16+ হলে <b>Privacy &amp; Security → Developer Mode</b> চালু করুন)</li>
+        </ol>
+        <a class="btn primary" href="/download/next/Janala-Next-iOS.ipa"><svg class="i"><use href="#i-down"/></svg>Janala-Next-iOS.ipa</a>
+        <p style="margin:12px 0 6px;font-size:13px;opacity:.85"><b>উপায় ২ — কোনো ইনস্টল ছাড়াই (Wi-Fi Hub Share):</b></p>
+        <ol>
+          <li>একই Wi-Fi-তে থাকা Android বা PC-তে Janala খুলে <b>Settings → Wi-Fi Hub Share</b> চালু করুন</li>
+          <li>iPhone ক্যামেরা দিয়ে <b>QR কোড</b> স্ক্যান করুন → Safari-তে Share → <b>Add to Home Screen</b> চাপুন</li>
         </ol>
       </div>
       <div class="card rv" data-os="lg">
