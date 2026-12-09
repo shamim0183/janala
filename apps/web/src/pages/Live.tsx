@@ -103,7 +103,22 @@ function isLocalIspChannelUrl(url: string): boolean {
   }
 }
 
+function isUnbroadcastDomestic(m: FootballMatch): boolean {
+  if (m.code !== 'cricket') return false;
+  const text = normalizeChannelName(`${m.league} ${m.home} ${m.away}`);
+  return /\b(csa 4 day|logan cup|plunket shield|sheffield shield|ranji trophy|duleep trophy|quaid e azam)\b/.test(text);
+}
+
+function channelHostLabel(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
 function pickFootballCandidates(m: FootballMatch, channels: Channel[], limit = 12): Channel[] {
+  if (isUnbroadcastDomestic(m)) return [];
   const prefs = keywordsForMatch(m);
   const scored: { c: Channel; s: number }[] = [];
   const seen = new Set<string>();
@@ -136,7 +151,7 @@ async function probeChannelActive(c: Channel): Promise<boolean> {
   try {
     const url = await freshChannelUrl(c);
     const res = await fetch(url, { method: 'GET', signal: ctrl.signal });
-    const ok = res.ok || (res.status >= 200 && res.status < 400);
+    const ok = res.status === 200;
     try {
       res.body?.cancel();
     } catch { /* ignore */ }
@@ -379,15 +394,14 @@ export function Live() {
   useEffect(() => {
     if (!channels.length) return;
     let alive = true;
-    const liveList = [...fbMatches, ...crMatches].filter((m) => m.state === 'in').slice(0, 8);
-    (async () => {
-      for (const m of liveList) {
-        if (!alive) return;
+    const liveList = [...fbMatches, ...crMatches].filter((m) => m.state === 'in').slice(0, 10);
+    void Promise.all(
+      liveList.map(async (m) => {
         const ch = await resolveActiveMatchChannel(m, channels);
         if (!alive) return;
         setActiveChans((prev) => ({ ...prev, [m.id]: ch ?? null }));
-      }
-    })();
+      }),
+    );
     return () => {
       alive = false;
     };
@@ -994,7 +1008,7 @@ export function Live() {
                         return (
                           <div className={`mt-1.5 truncate text-[10px] font-bold ${ch ? 'text-emerald-400' : 'text-white/45'}`}>
                             {ch
-                              ? `▶ ${ch.name}`
+                              ? `▶ ${ch.name}${channelHostLabel(ch.url) ? ` · ${channelHostLabel(ch.url)}` : ''}`
                               : probed
                                 ? bn ? 'শুধু স্কোর (ISP-তে চ্যানেল নেই)' : 'Score only (no active ISP channel)'
                                 : bn ? 'ISP চ্যানেল যাচাই হচ্ছে…' : 'Checking ISP channel…'}
