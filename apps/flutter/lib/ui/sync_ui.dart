@@ -265,9 +265,12 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
               const SizedBox(width: 8),
             ],
           ),
-          body: ListView(
-            padding: EdgeInsets.symmetric(horizontal: wide ? 32 : 16, vertical: 16),
-            children: [
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 780),
+              child: ListView(
+                padding: EdgeInsets.symmetric(horizontal: wide ? 24 : 16, vertical: 16),
+                children: [
               Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -367,7 +370,9 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
               ],
 
               const SizedBox(height: 28),
-            ],
+                ],
+              ),
+            ),
           ),
         );
       },
@@ -1183,9 +1188,12 @@ class _SupportPageState extends State<SupportPage> {
             ],
           ),
           body: Stack(children: [
-            ListView(
-              padding: EdgeInsets.fromLTRB(wide ? 32 : 16, 16, wide ? 32 : 16, previewSec > 0 ? 84 : 28),
-              children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 780),
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(wide ? 24 : 16, 16, wide ? 24 : 16, previewSec > 0 ? 84 : 28),
+                  children: [
                 // Intro banner
                 Container(
                   padding: const EdgeInsets.all(16),
@@ -1238,9 +1246,9 @@ class _SupportPageState extends State<SupportPage> {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: kJanalaThemes.length,
-                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: wide ? 235 : 210,
-                    mainAxisExtent: wide ? 140 : 144,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: wide ? 3 : 2,
+                    mainAxisExtent: wide ? 150 : 144,
                     mainAxisSpacing: 11,
                     crossAxisSpacing: 11,
                   ),
@@ -1415,6 +1423,8 @@ class _SupportPageState extends State<SupportPage> {
                   ]),
                 ],
               ],
+            ),
+              ),
             ),
             const ThemePreviewBanner(),
           ]),
