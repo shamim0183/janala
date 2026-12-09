@@ -8,7 +8,7 @@ import { db } from './db';
 import { exportListForSync, applyRemoteList, onListChange } from './mylist';
 import { platform } from './platform';
 import { settings } from './settings';
-import { indexProgress, useStore, type Progress } from './store';
+import { indexProgress, toast, useStore, type Progress } from './store';
 import { deviceModel } from './usage';
 
 export interface SyncDeviceInfo {
@@ -58,6 +58,8 @@ export interface SyncSnapshot {
   previewLeft: number;
   devices: SyncDeviceInfo[];
   lastSyncAt: number;
+  pairPin: string;
+  pairPinExpiresAt: number;
   supportInfo: SupportPublicInfo | null;
 }
 
@@ -122,6 +124,8 @@ let snapshot: SyncSnapshot = {
     }
   })(),
   lastSyncAt: Number(lsGet(KEY_AT) || '0') || 0,
+  pairPin: '',
+  pairPinExpiresAt: 0,
   supportInfo: null,
 };
 
@@ -469,18 +473,101 @@ export async function ensureSyncRoom(): Promise<string> {
     k = generateKey();
     lsSet(KEY_SYNC, k);
     emit({ paired: true });
-    pushSyncNow();
+    await pushSyncNow();
   }
   return k;
 }
 
-export async function pairWithInput(raw: string): Promise<boolean> {
-  const k = parsePairInput(raw);
-  if (!k) return false;
+export async function createPairPin(refresh = false): Promise<string | null> {
+  const k = await ensureSyncRoom();
+  try {
+    const path = refresh ? '/v1/sync/pin?new=1' : '/v1/sync/pin';
+    const r = await fetch(`${dirBase()}${path}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${k}`, ...appKeyHeaders() },
+    });
+    if (r.ok) {
+      const j = (await r.json()) as { ok?: boolean; pin?: string; expiresAt?: number };
+      const pin = String(j.pin || '');
+      if (/^\d{4}$/.test(pin)) {
+        emit({ pairPin: pin, pairPinExpiresAt: Number(j.expiresAt || 0) });
+        return pin;
+      }
+    }
+  } catch {
+    /* offline */
+  }
+  return null;
+}
+
+export async function pairWithInputResult(raw: string): Promise<{ ok: boolean; msg: string }> {
+  const bn = settings.get().lang === 'bn';
+  const trimmed = (raw || '').trim();
+  if (!trimmed) {
+    return { ok: false, msg: bn ? '৪ ডিজিটের পেয়ার কোড দিন বা QR স্ক্যান করুন' : 'Enter the 4-digit Pair Code or scan a QR code' };
+  }
+
+  let k: string | null = null;
+  const digits = trimmed.replace(/\s+/g, '');
+  if (/^\d{4}$/.test(digits)) {
+    try {
+      const r = await fetch(`${dirBase()}/v1/sync/pin/claim`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...appKeyHeaders() },
+        body: JSON.stringify({ pin: digits }),
+      });
+      const j = (await r.json()) as { ok?: boolean; key?: string; error?: string };
+      if (r.ok && j.ok && j.key) {
+        k = String(j.key);
+      } else {
+        return { ok: false, msg: j.error || (bn ? '৪ ডিজিটের কোডটি ভুল বা মেয়াদ শেষ' : '4-digit code is invalid or expired') };
+      }
+    } catch {
+      return { ok: false, msg: bn ? 'সিংক সার্ভারে সংযোগ হয়নি — ইন্টারনেট চেক করুন' : 'Could not reach sync server — check internet' };
+    }
+  } else {
+    k = parsePairInput(trimmed);
+  }
+
+  if (!k) {
+    return { ok: false, msg: bn ? 'সঠিক ৪ ডিজিটের কোড বা QR নয়' : 'Invalid 4-digit code or QR payload' };
+  }
+
+  const prevKey = getSyncKey();
+  const prevAt = lsGet(KEY_AT);
   lsSet(KEY_SYNC, k);
   lsSet(KEY_AT, '0');
   emit({ paired: true });
-  return await pushSyncNow();
+
+  const ok = await pushSyncNow();
+  if (!ok) {
+    if (prevKey) {
+      lsSet(KEY_SYNC, prevKey);
+      if (prevAt) lsSet(KEY_AT, prevAt);
+      emit({ paired: true });
+    } else {
+      lsDel(KEY_SYNC);
+      lsDel(KEY_AT);
+      emit({ paired: false });
+    }
+    return { ok: false, msg: bn ? 'সিংক হয়নি — ইন্টারনেট বা সার্ভার চেক করুন' : 'Sync failed — check internet or server status' };
+  }
+
+  emit({ pairPin: '', pairPinExpiresAt: 0 });
+  const devs = snapshot.devices.length;
+  const msg =
+    devs > 1
+      ? bn
+        ? `ডিভাইস লিংক ও সিংক সম্পন্ন! (${devs}টি ডিভাইস · Watchlist আপডেট হয়েছে) ✓`
+        : `Devices linked & synced! (${devs} devices · Watchlist updated) ✓`
+      : bn
+        ? 'ক্লাউডের সাথে লিংক ও সিংক সম্পন্ন! Watchlist ও Continue Watching সেভ হয়েছে ✓'
+        : 'Linked & synced with cloud! Watchlist & Continue Watching saved ✓';
+  return { ok: true, msg };
+}
+
+export async function pairWithInput(raw: string): Promise<boolean> {
+  return (await pairWithInputResult(raw)).ok;
 }
 
 export function unlinkSync() {
@@ -488,7 +575,7 @@ export function unlinkSync() {
   lsDel(KEY_SYNC);
   lsDel(KEY_AT);
   lsDel(KEY_DEVS);
-  emit({ paired: false, devices: [], lastSyncAt: 0 });
+  emit({ paired: false, devices: [], pairPin: '', pairPinExpiresAt: 0, lastSyncAt: 0 });
 }
 
 export function supportQrUrl(): string {
@@ -606,11 +693,28 @@ export function markSupportPopupShown(now = Date.now()) {
   lsSet(KEY_POPUP_AT, String(now));
 }
 
+async function handleIncomingPairUrl(url?: string | null) {
+  if (!url || !/(?:^janala:\/\/pair|[?&#](?:k|key)=)/i.test(url)) return;
+  const res = await pairWithInputResult(url);
+  toast(res.msg, res.ok ? 'ok' : 'err');
+}
+
 export function initSync() {
   if (!lsGet(KEY_FIRST)) lsSet(KEY_FIRST, String(Date.now()));
   applyThemeDom(snapshot.theme);
   onListChange(pushSyncSoon);
   if (getSyncKey()) pullSync();
+  handleIncomingPairUrl(window.location.href);
+  import('@capacitor/app')
+    .then(({ App }) => {
+      App.getLaunchUrl()
+        .then((u) => handleIncomingPairUrl(u?.url))
+        .catch(() => {});
+      App.addListener('appUrlOpen', (ev) => {
+        handleIncomingPairUrl(ev?.url);
+      });
+    })
+    .catch(() => {});
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && getSyncKey()) pullSync();
   });

@@ -1,21 +1,22 @@
-import { Camera, ImagePlus, X } from 'lucide-react';
+import { Camera, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from './ui';
 import { encodeQrMatrix } from '../lib/qr';
-import { openUrl } from '../lib/native';
-import { isTV } from '../lib/platform';
+import { openUrl, scanQrNative } from '../lib/native';
+import { isAndroid, isTV, platform } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { useLang } from '../lib/i18n';
 import { toast } from '../lib/store';
 import {
+  createPairPin,
   ensureSyncRoom,
   fetchSupportInfo,
   formatPairCode,
   getSyncKey,
   JANALA_THEMES,
   markSupportPopupShown,
-  pairWithInput,
+  pairWithInputResult,
   pullSync,
   pushSyncNow,
   qrPayloadFor,
@@ -31,7 +32,7 @@ import {
   useSyncState,
 } from '../lib/sync';
 
-function QrSvg({ data, size = 168 }: { data: string; size?: number }) {
+function QrSvg({ data, size = 180 }: { data: string; size?: number }) {
   const matrix = useMemo(() => {
     try {
       return encodeQrMatrix(data);
@@ -41,19 +42,19 @@ function QrSvg({ data, size = 168 }: { data: string; size?: number }) {
   }, [data]);
   if (!matrix) return null;
   const n = matrix.length;
-  const pad = 2;
+  const pad = 4;
   const vb = n + pad * 2;
   return (
     <svg
       viewBox={`0 0 ${vb} ${vb}`}
       width={size}
       height={size}
-      className="shrink-0 rounded-2xl bg-white p-1.5 shadow-lg"
+      className="shrink-0 rounded-2xl bg-white p-1 shadow-lg"
       aria-label="Janala Pairing QR Code"
     >
       <rect width={vb} height={vb} fill="#ffffff" />
       {matrix.map((row, r) =>
-        row.map((dark, c) => (dark ? <rect key={`${r}-${c}`} x={c + pad} y={r + pad} width={1.04} height={1.04} fill="#07070a" /> : null)),
+        row.map((dark, c) => (dark ? <rect key={`${r}-${c}`} x={c + pad} y={r + pad} width={1.06} height={1.06} fill="#000000" /> : null)),
       )}
     </svg>
   );
@@ -89,11 +90,10 @@ function SyncQrScanModal({
   bn: boolean;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [photo, setPhoto] = useState(() => !window.isSecureContext || !navigator.mediaDevices?.getUserMedia);
-  const [busy, setBusy] = useState(false);
+  const [noCam, setNoCam] = useState(() => !window.isSecureContext || !navigator.mediaDevices?.getUserMedia);
 
   useEffect(() => {
-    if (photo) return;
+    if (noCam) return;
     let scanner: { start(): Promise<void>; destroy(): void } | null = null;
     let alive = true;
     import('qr-scanner').then(({ default: QrScanner }) => {
@@ -106,35 +106,13 @@ function SyncQrScanModal({
         },
         { highlightScanRegion: true, returnDetailedScanResult: true },
       ) as unknown as { start(): Promise<void>; destroy(): void };
-      scanner.start().catch(() => alive && setPhoto(true));
+      scanner.start().catch(() => alive && setNoCam(true));
     });
     return () => {
       alive = false;
       scanner?.destroy();
     };
-  }, [onResult, photo]);
-
-  const pickImage = (capture: boolean) => {
-    const inp = document.createElement('input');
-    inp.type = 'file';
-    inp.accept = 'image/*';
-    if (capture) inp.setAttribute('capture', 'environment');
-    inp.onchange = async () => {
-      const f = inp.files?.[0];
-      if (!f) return;
-      setBusy(true);
-      try {
-        const { default: QrScanner } = await import('qr-scanner');
-        const r = await QrScanner.scanImage(f, { returnDetailedScanResult: true });
-        onResult(r.data);
-      } catch {
-        toast(bn ? 'ছবিতে কোনো QR কোড পাওয়া যায়নি — আরেকটু পরিষ্কার করে তুলুন' : 'No QR code found in image — please try closer', 'err');
-      } finally {
-        setBusy(false);
-      }
-    };
-    inp.click();
-  };
+  }, [onResult, noCam]);
 
   return (
     <div className="fixed inset-0 z-[98] grid place-items-center bg-black/90 p-5" onClick={onClose}>
@@ -145,29 +123,24 @@ function SyncQrScanModal({
             <X className="h-4 w-4" />
           </button>
         </div>
-        {photo ? (
+        {noCam ? (
           <div className="space-y-3 rounded-2xl bg-white/5 p-5">
-            <Camera className="mx-auto h-12 w-12 text-amber-400" />
+            <Camera className="mx-auto h-11 w-11 text-amber-400" />
             <p className="text-xs leading-relaxed text-white/75">
               {bn
-                ? 'অন্য ডিভাইসের (PC/TV/ফোন) QR কোডের ছবি তুলুন অথবা গ্যালারি থেকে QR ছবি সিলেক্ট করুন।'
-                : 'Take a photo of the QR code on your PC/TV/other phone, or pick a QR image from gallery.'}
+                ? 'এই ব্রাউজারে লাইভ ক্যামেরা পাওয়া যায়নি। অন্য ডিভাইস থেকে পাওয়া ৪ ডিজিটের কোডটি "৪ ডিজিটের কোড দিন" বক্সে লিখুন অথবা ফোন অ্যাপ দিয়ে স্ক্যান করুন।'
+                : 'No live camera detected in this browser. Tap "Enter 4-Digit Code" and type the 4 digits shown on your other device, or scan with the Android app.'}
             </p>
-            <Button variant="primary" className="w-full" icon={<Camera className="h-4 w-4" />} onPress={() => pickImage(true)}>
-              {busy ? (bn ? 'স্ক্যান হচ্ছে…' : 'Scanning…') : bn ? 'ক্যামেরা দিয়ে ছবি তুলুন' : 'Take Photo of QR'}
-            </Button>
-            <Button variant="glass" className="w-full" icon={<ImagePlus className="h-4 w-4" />} onPress={() => pickImage(false)}>
-              {bn ? 'গ্যালারি থেকে ছবি দিন' : 'Pick QR Image'}
+            <Button variant="primary" className="w-full" onPress={onClose}>
+              {bn ? 'ঠিক আছে' : 'Got it'}
             </Button>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-2">
             <video ref={video} className="aspect-square w-full rounded-2xl bg-black object-cover" />
-            <div className="flex gap-2">
-              <Button variant="glass" className="flex-1 text-xs" icon={<Camera className="h-4 w-4" />} onPress={() => setPhoto(true)}>
-                {bn ? 'ছবি তুলে স্ক্যান' : 'Use Photo Instead'}
-              </Button>
-            </div>
+            <p className="text-xs text-white/60">
+              {bn ? 'PC বা TV-র QR কোডের দিকে ক্যামেরা ধরুন' : 'Point your camera at the QR code on PC or TV'}
+            </p>
           </div>
         )}
       </div>
@@ -187,30 +160,54 @@ export function LinkDevicesCard() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (st.paired && !roomKey) setRoomKey(getSyncKey());
-    if (!st.paired) setRoomKey('');
-  }, [st.paired, roomKey]);
+    const k = getSyncKey();
+    if (k) {
+      if (!roomKey) setRoomKey(k);
+      if (!st.pairPin) createPairPin();
+    } else if (isTV() || platform() === 'hub' || platform() === 'web') {
+      ensureSyncRoom().then((created) => {
+        setRoomKey(created);
+        createPairPin();
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [st.paired]);
 
   const onShowQr = async () => {
     const k = await ensureSyncRoom();
     setRoomKey(k);
+    createPairPin();
   };
 
   const onPair = async (override?: string) => {
     const val = (override ?? inputVal).trim();
     if (!val) return;
     setBusy(true);
-    const ok = await pairWithInput(val);
+    const res = await pairWithInputResult(val);
     setBusy(false);
-    if (ok) {
+    toast(res.msg, res.ok ? 'ok' : 'err');
+    if (res.ok) {
       setRoomKey(getSyncKey());
       setInputVal('');
       setShowInput(false);
       setScanOpen(false);
-      toast(bn ? 'ডিভাইস লিংক হয়েছে! Continue Watching ও Watchlist সিংক সম্পন্ন ✓' : 'Devices linked! Continue Watching & Watchlist synced ✓');
-    } else {
-      toast(bn ? 'কোড বা QR সঠিক নয় বা ইন্টারনেট নেই' : 'Invalid QR / pair code or offline', 'err');
+      createPairPin();
     }
+  };
+
+  const onScanClick = async () => {
+    if (isAndroid()) {
+      const native = await scanQrNative();
+      if (native) {
+        if (native.denied) {
+          toast(bn ? 'QR স্ক্যান করতে ক্যামেরা পারমিশন দিন' : 'Please allow camera permission to scan QR', 'err');
+          return;
+        }
+        if (native.value) onPair(native.value);
+        return;
+      }
+    }
+    setScanOpen(true);
   };
 
   const onSyncNow = async () => {
@@ -257,40 +254,67 @@ export function LinkDevicesCard() {
 
       <p className="text-sm text-white/65">
         {bn
-          ? 'কোনো অ্যাকাউন্ট বা লগইন ছাড়াই! ফোনের ক্যামেরা দিয়ে QR স্ক্যান করে PC, Android ফোন/ট্যাবলেট আর টিভিতে Continue Watching, ঠিক যেখানে থেমেছিলেন আর Watchlist অটো সিংক রাখুন।'
-          : 'No account or login needed. Scan the QR code with your phone camera (or enter Pair Code) to auto-sync Continue Watching, exact playback position & Watchlist across PC, Android & Smart TVs.'}
+          ? 'কোনো অ্যাকাউন্ট বা লগইন ছাড়াই! QR স্ক্যান করুন অথবা ৪ ডিজিটের পেয়ার কোড দিন — PC, Android ফোন ও টিভিতে Continue Watching, ঠিক যেখানে থেমেছিলেন আর Watchlist সিংক থাকবে।'
+          : 'No account or login needed. Scan the QR code or enter the 4-digit Pair Code to sync Continue Watching, exact playback position & Watchlist across PC, Android & TV.'}
       </p>
 
       <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
         {roomKey ? (
-          <div className="flex flex-col items-center gap-2">
-            <QrSvg data={qrPayloadFor(roomKey)} size={168} />
-            <span className="text-xs text-white/55">{bn ? 'ফোনের ক্যামেরা দিয়ে QR স্ক্যান করুন' : 'Scan with your phone camera'}</span>
+          <div className="flex flex-col items-center gap-2.5">
+            <QrSvg data={qrPayloadFor(roomKey)} size={180} />
+            <div className="flex items-center gap-2 rounded-xl bg-black/50 px-3 py-1.5 ring-1 ring-white/15">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                  {bn ? '৪ ডিজিটের পেয়ার কোড' : '4-DIGIT PAIR CODE'}
+                </p>
+                <p className="font-mono text-lg font-black tracking-[0.22em] text-white">
+                  {st.pairPin ? st.pairPin.split('').join(' ') : '• • • •'}
+                </p>
+              </div>
+              {st.pairPin ? (
+                <button
+                  type="button"
+                  onClick={() => copyText(st.pairPin, bn ? '৪ ডিজিট কোড' : '4-digit code', bn)}
+                  className="rounded-lg bg-white/10 px-2 py-1 text-xs font-bold text-white hover:bg-white/20"
+                >
+                  {bn ? 'কপি' : 'Copy'}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                aria-label="Refresh code"
+                onClick={() => createPairPin(true)}
+                className="rounded-lg bg-white/10 p-1.5 text-white/80 hover:bg-white/20"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         ) : null}
 
         <div className="flex-1 space-y-3">
           <div className="flex flex-wrap gap-2">
             {!isTV() ? (
-              <Button variant="primary" icon={<Camera className="h-4 w-4" />} onPress={() => setScanOpen(true)}>
+              <Button variant="primary" icon={<Camera className="h-4 w-4" />} onPress={onScanClick}>
                 {bn ? 'QR কোড স্ক্যান' : 'Scan QR Code'}
               </Button>
             ) : null}
             {!roomKey ? (
               <Button variant="glass" onPress={onShowQr}>
-                {bn ? 'QR কোড দেখুন' : 'Show QR Code'}
+                {bn ? 'আমার QR ও কোড দেখুন' : 'Show My QR & Code'}
               </Button>
-            ) : (
+            ) : null}
+            <Button variant="glass" onPress={() => setShowInput((v) => !v)}>
+              {bn ? '৪ ডিজিটের কোড দিন' : 'Enter 4-Digit Code'}
+            </Button>
+            {roomKey ? (
               <Button variant="glass" onPress={onSyncNow}>
                 {st.syncing ? (bn ? 'সিংক হচ্ছে…' : 'Syncing…') : bn ? 'এখন সিংক করুন' : 'Sync now'}
               </Button>
-            )}
-            <Button variant="glass" onPress={() => setShowInput((v) => !v)}>
-              {bn ? 'পেয়ার কোড দিন' : 'Enter Pair Code'}
-            </Button>
+            ) : null}
             {roomKey ? (
               <Button variant="glass" onPress={() => setShowCode((v) => !v)}>
-                {showCode ? (bn ? 'কোড লুকান' : 'Hide Code') : bn ? 'ব্যাকআপ / পেয়ার কোড' : 'Backup / Pair Code'}
+                {showCode ? (bn ? 'ব্যাকআপ লুকান' : 'Hide Backup') : bn ? 'ব্যাকআপ কী' : 'Backup Key'}
               </Button>
             ) : null}
             {st.paired ? (
@@ -303,10 +327,10 @@ export function LinkDevicesCard() {
           {showCode && roomKey ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/40 p-3 ring-1 ring-white/10">
               <div className="min-w-0">
-                <p className="text-xs text-white/50">{bn ? 'প্রাইভেট পেয়ার / ব্যাকআপ কোড:' : 'Private Pair / Backup Code:'}</p>
-                <p className="mt-0.5 break-all font-mono text-sm font-bold tracking-wider text-white">{formatPairCode(roomKey)}</p>
+                <p className="text-xs text-white/50">{bn ? 'স্থায়ী ব্যাকআপ কী (ভবিষ্যতে রিস্টোরের জন্য):' : 'Permanent Backup Key (for future restore):'}</p>
+                <p className="mt-0.5 break-all font-mono text-xs font-bold tracking-wider text-white">{formatPairCode(roomKey)}</p>
               </div>
-              <Button variant="glass" className="text-xs" onPress={() => copyText(formatPairCode(roomKey), bn ? 'পেয়ার কোড' : 'Pair code', bn)}>
+              <Button variant="glass" className="text-xs" onPress={() => copyText(formatPairCode(roomKey), bn ? 'ব্যাকআপ কী' : 'Backup key', bn)}>
                 {bn ? 'কপি' : 'Copy'}
               </Button>
             </div>
@@ -320,8 +344,8 @@ export function LinkDevicesCard() {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') onPair();
                 }}
-                placeholder="JNL-XXXX-XXXX-…"
-                className="min-w-0 flex-1 rounded-xl bg-ink-800 px-3 py-2 font-mono text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
+                placeholder={bn ? '৪ ডিজিট কোড (যেমন 4829) বা ব্যাকআপ কী' : 'Enter 4-digit code (e.g. 4829) or backup key'}
+                className="min-w-0 flex-1 rounded-xl bg-ink-800 px-3 py-2 font-mono text-sm font-bold tracking-wider text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
               />
               <Button variant="primary" onPress={() => onPair()}>
                 {busy ? '…' : bn ? 'লিংক করুন' : 'Link'}

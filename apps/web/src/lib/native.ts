@@ -232,3 +232,18 @@ export async function cancelMatchNotify(id: string): Promise<void> {
     /* ignore */
   }
 }
+
+interface JanalaQrPlugin {
+  scan(): Promise<{ value?: string; denied?: boolean }>;
+}
+const JanalaQr = registerPlugin<JanalaQrPlugin>('JanalaQr');
+
+export async function scanQrNative(): Promise<{ value: string; denied?: boolean } | null> {
+  if (!isAndroid()) return null;
+  try {
+    const r = await JanalaQr.scan();
+    return { value: String(r?.value || ''), denied: !!r?.denied };
+  } catch {
+    return null;
+  }
+}
