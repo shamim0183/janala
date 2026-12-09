@@ -163,3 +163,51 @@ jobs:
           name: Janala Next (beta)
           prerelease: true
           files: apps/flutter/Janala-Next-Windows.zip
+
+  # iPhone / iPad: unsigned IPA for AltStore / SideStore / Sideloadly / TrollStore / ESign
+  ios:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/flutter
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: iOS project
+        run: |
+          flutter create --org net.janala --project-name janala_next --platforms ios .
+          python3 tool/patch_ios.py
+      - name: Bundle the current server list
+        run: python3 tool/bundle_servers.py
+      - run: flutter pub get
+      - name: App key
+        shell: bash
+        env:
+          CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF" ]; then echo "APP_KEY=" >> "$GITHUB_ENV"; exit 0; fi
+          K=$(printf 'janala-app-key:%s' "$CF" | sha256sum | cut -c1-40)
+          echo "::add-mask::$K"
+          echo "APP_KEY=$K" >> "$GITHUB_ENV"
+      - name: Build unsigned IPA
+        run: |
+          flutter build ios --release --no-codesign --build-number ${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=APP_KEY=$APP_KEY
+          rm -rf Payload Janala-Next-iOS.ipa
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
+          zip -qr Janala-Next-iOS.ipa Payload
+          ls -lh Janala-Next-iOS.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janala-next-ios
+          path: apps/flutter/Janala-Next-iOS.ipa
+      - uses: softprops/action-gh-release@v2
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/flutter'
+        with:
+          tag_name: next-beta
+          name: Janala Next (beta)
+          prerelease: true
+          files: apps/flutter/Janala-Next-iOS.ipa
