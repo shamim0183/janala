@@ -112,7 +112,8 @@ function pickFootballCandidates(m: FootballMatch, channels: Channel[], limit = 1
     if (seen.has(c.id)) continue;
     seen.add(c.id);
     const norm = normalizeChannelName(c.name);
-    const kwRank = prefs.findIndex((kw) => norm.includes(kw));
+    const padded = ` ${norm} `;
+    const kwRank = prefs.findIndex((kw) => padded.includes(` ${kw} `));
     const isSport = kwRank >= 0 || SPORT_RE.test(`${norm} ${c.category ?? ''}`);
     if (!isSport) continue;
     const localBonus = isLocalIspChannelUrl(c.url) ? 1000 : 0;
@@ -554,14 +555,8 @@ export function Live() {
       if (pending) {
         sessionStorage.removeItem('janala:live-match');
         const m = JSON.parse(pending) as FootballMatch;
-        const hit = pickFootballChannel(m, channels);
-        if (hit) {
-          const sportCat = cats.find((c) => /sport/i.test(c));
-          if (sportCat) setCat(sportCat);
-          tune(hit);
-          toast(bn ? `${m.home} vs ${m.away} — ${hit.name} চালু হচ্ছে` : `${m.home} vs ${m.away} — opening ${hit.name}`);
-          return;
-        }
+        void watchMatch(m);
+        return;
       }
     } catch {
       /* ignore */
