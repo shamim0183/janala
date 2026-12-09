@@ -12,7 +12,6 @@ import {
   createPairPin,
   ensureSyncRoom,
   fetchSupportInfo,
-  formatPairCode,
   getSyncKey,
   JANALA_THEMES,
   markSupportPopupShown,
@@ -153,7 +152,6 @@ export function LinkDevicesCard() {
   const bn = lang === 'bn';
   const st = useSyncState();
   const [roomKey, setRoomKey] = useState<string>(() => getSyncKey());
-  const [showCode, setShowCode] = useState(false);
   const [showInput, setShowInput] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [inputVal, setInputVal] = useState('');
@@ -218,7 +216,6 @@ export function LinkDevicesCard() {
   const onUnlink = () => {
     unlinkSync();
     setRoomKey('');
-    setShowCode(false);
     toast(bn ? 'ডিভাইস আনলিংক হয়েছে (লোকাল হিস্ট্রি নিরাপদ আছে)' : 'Unlinked device (local watch history kept)');
   };
 
@@ -312,11 +309,6 @@ export function LinkDevicesCard() {
                 {st.syncing ? (bn ? 'সিংক হচ্ছে…' : 'Syncing…') : bn ? 'এখন সিংক করুন' : 'Sync now'}
               </Button>
             ) : null}
-            {roomKey ? (
-              <Button variant="glass" onPress={() => setShowCode((v) => !v)}>
-                {showCode ? (bn ? 'ব্যাকআপ লুকান' : 'Hide Backup') : bn ? 'ব্যাকআপ কী' : 'Backup Key'}
-              </Button>
-            ) : null}
             {st.paired ? (
               <Button variant="glass" className="text-red-300" onPress={onUnlink}>
                 {bn ? 'আনলিংক' : 'Unlink'}
@@ -324,28 +316,18 @@ export function LinkDevicesCard() {
             ) : null}
           </div>
 
-          {showCode && roomKey ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/40 p-3 ring-1 ring-white/10">
-              <div className="min-w-0">
-                <p className="text-xs text-white/50">{bn ? 'স্থায়ী ব্যাকআপ কী (ভবিষ্যতে রিস্টোরের জন্য):' : 'Permanent Backup Key (for future restore):'}</p>
-                <p className="mt-0.5 break-all font-mono text-xs font-bold tracking-wider text-white">{formatPairCode(roomKey)}</p>
-              </div>
-              <Button variant="glass" className="text-xs" onPress={() => copyText(formatPairCode(roomKey), bn ? 'ব্যাকআপ কী' : 'Backup key', bn)}>
-                {bn ? 'কপি' : 'Copy'}
-              </Button>
-            </div>
-          ) : null}
-
           {showInput ? (
             <div className="flex flex-wrap gap-2">
               <input
+                inputMode="numeric"
+                maxLength={4}
                 value={inputVal}
-                onChange={(e) => setInputVal(e.target.value)}
+                onChange={(e) => setInputVal(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') onPair();
                 }}
-                placeholder={bn ? '৪ ডিজিট কোড (যেমন 4829) বা ব্যাকআপ কী' : 'Enter 4-digit code (e.g. 4829) or backup key'}
-                className="min-w-0 flex-1 rounded-xl bg-ink-800 px-3 py-2 font-mono text-sm font-bold tracking-wider text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
+                placeholder={bn ? '৪ ডিজিটের কোড (যেমন 4829)' : '4-digit code (e.g. 4829)'}
+                className="min-w-0 flex-1 rounded-xl bg-ink-800 px-3 py-2 font-mono text-base font-extrabold tracking-[0.28em] text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
               />
               <Button variant="primary" onPress={() => onPair()}>
                 {busy ? '…' : bn ? 'লিংক করুন' : 'Link'}
