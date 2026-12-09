@@ -626,7 +626,7 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(t('Keep Janala 100% Free & Ad-Free', 'জানালা ১০০% ফ্রি ও বিজ্ঞাপনমুক্ত রাখুন'),
                                 style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5)),
-                            Text(t('Voluntary monthly support · hides popup all month', 'স্বেচ্ছায় সাপোর্ট · পুরো মাস পপআপ বন্ধ থাকবে'),
+                            Text(t('Voluntary support · unlocks 5 extra themes & Supporter badge', 'স্বেচ্ছায় সাপোর্ট · ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ আনলক'),
                                 style: const TextStyle(color: Colors.white54, fontSize: 12)),
                           ]),
                         ),
@@ -639,8 +639,8 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                       const SizedBox(height: 12),
                       Text(
                         t(
-                          'Janala is 100% free & ad-free. To help cover server & maintenance costs, you can support with any amount you wish — once verified, this popup stays hidden for 30 days and unlocks 5 extra themes + Supporter badge across all your devices.',
-                          'জানালা সম্পূর্ণ ফ্রি এবং বিজ্ঞাপনমুক্ত। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি আপনার সাধ্যমতো যেকোনো পরিমাণ টাকা দিয়ে সাপোর্ট করতে পারেন — ভেরিফাই হলেই পুরো ৩০ দিন এই পপআপ আর আসবে না, আর আপনার সব ডিভাইসে ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ আনলক হবে।',
+                          'Janala is 100% free & ad-free. To help cover server & maintenance costs, you can support with any amount you wish — once verified, 5 extra themes + Supporter badge unlock automatically across all your linked devices.',
+                          'জানালা সম্পূর্ণ ফ্রি এবং বিজ্ঞাপনমুক্ত। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি আপনার সাধ্যমতো যেকোনো পরিমাণ টাকা দিয়ে সাপোর্ট করতে পারেন — ভেরিফাই হলেই আপনার সব ডিভাইসে ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ অটো আনলক হয়ে যাবে।',
                         ),
                         style: const TextStyle(color: Colors.white70, fontSize: 12.8, height: 1.48),
                       ),
@@ -1307,10 +1307,9 @@ class _SupportCornerPillState extends State<SupportCornerPill> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([SyncEngine.supporter, SyncEngine.supporterUntil, AppState.lang]),
-      builder: (_, __) {
-        if (SyncEngine.isSupporterActive) return const SizedBox.shrink();
+    return ValueListenableBuilder<String>(
+      valueListenable: AppState.lang,
+      builder: (_, __, ___) {
         return AnimatedBuilder(
           animation: _pulse,
           builder: (_, child) {
