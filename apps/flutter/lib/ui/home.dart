@@ -14,6 +14,7 @@ import 'app.dart';
 import 'browse.dart';
 import 'football.dart';
 import 'player.dart';
+import 'sync_ui.dart';
 import 'widgets.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -22,7 +23,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([Engine.catalog, Engine.changed, AppState.lang]),
+      listenable: Listenable.merge([Engine.catalog, Engine.changed, AppState.lang, AppTheme.current]),
       builder: (context, _) {
         final cat = Engine.catalog.value;
         final shelves = buildRows(cat, continueKeys: Progress.continueKeys(), lists: [
@@ -31,20 +32,24 @@ class HomeScreen extends StatelessWidget {
         ]);
         final hero = _pickHero(cat);
         return RefreshIndicator(
-          color: brand,
+          color: AppTheme.accent,
           onRefresh: () => Engine.start(force: true),
           child: CustomScrollView(slivers: [
             SliverAppBar(
               floating: true,
-              backgroundColor: bg.withValues(alpha: 0.92),
+              backgroundColor: AppTheme.surfaceBg.withValues(alpha: 0.92),
               surfaceTintColor: Colors.transparent,
               titleSpacing: 16,
               // wide windows already show the logo in the side menu: no second one here
-              title: MediaQuery.sizeOf(context).width >= 900 ? null : Row(children: [
-                ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/icon.png', width: 30, height: 30)),
-                const SizedBox(width: 10),
-                Text(t('Janala', 'জানালা'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 22)),
-              ]),
+              title: MediaQuery.sizeOf(context).width >= 900
+                  ? const SupporterBadge(compact: true)
+                  : Row(children: [
+                      ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/icon.png', width: 30, height: 30)),
+                      const SizedBox(width: 10),
+                      Text(t('Janala', 'জানালা'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 22)),
+                      const SizedBox(width: 8),
+                      const SupporterBadge(compact: true),
+                    ]),
               actions: [
                 // My List: Watch later + Favourites
                 IconButton(
@@ -56,6 +61,7 @@ class HomeScreen extends StatelessWidget {
               ],
             ),
             const SliverToBoxAdapter(child: StatusStrip()),
+            const SliverToBoxAdapter(child: SupporterNudgeCard()),
             if (cat.isEmpty)
               const SliverFillRemaining(hasScrollBody: false, child: Center(child: EmptyHint()))
             else ...[

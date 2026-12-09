@@ -109,6 +109,8 @@ class _TitlePageState extends State<TitlePage> {
         file: n.files.first,
         alternatives: n.files.skip(1).toList(),
         titleKey: s.key,
+        season: n.season,
+        episode: n.episode,
         onStart: () => Progress.setLastEpisode(s.key, n.season, n.episode),
         next: () => nextOf(n),
       );
@@ -122,6 +124,8 @@ class _TitlePageState extends State<TitlePage> {
         // every other copy (other qualities / servers) for the player's Quality menu
         alternatives: [...(ep?.files ?? _files().map((x) => x.$2)).where((x) => x.url != f.url)],
         titleKey: s.key,
+        season: ep?.season,
+        episode: ep?.episode,
         next: ep == null ? null : () => nextOf(ep),
       ),
     );
@@ -246,8 +250,8 @@ class _TitlePageState extends State<TitlePage> {
                 itemCount: eps.where((e) => e.season == season).length,
                 itemBuilder: (_, i) {
                   final e = eps.where((x) => x.season == season).elementAt(i);
-                  final key = e.files.first.url;
-                  final done = Progress.pos(key);
+                  final pkey = Progress.keyFor(s.key, season: e.season, episode: e.episode);
+                  final done = Progress.pos(pkey, legacyUrl: e.files.first.url);
                   final last = Progress.lastEpisode(s.key) == '${e.season}:${e.episode}';
                   return ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),

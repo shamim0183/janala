@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart';
 
 import 'engine/engine.dart';
 import 'engine/hello.dart';
+import 'engine/sync.dart';
 import 'ui/app.dart';
 import 'ui/browse.dart';
 import 'ui/home.dart';
@@ -52,6 +53,7 @@ class _JanalaAppState extends State<JanalaApp> {
     () async {
       await Engine.init();
       AppState.load();
+      SyncEngine.init();
       ready.value = true;
       Engine.start();
     }();
@@ -59,9 +61,11 @@ class _JanalaAppState extends State<JanalaApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<String>(
-      valueListenable: AppState.lang,
-      builder: (_, __, ___) => MaterialApp(
+    return ListenableBuilder(
+      listenable: Listenable.merge([AppState.lang, AppTheme.current]),
+      builder: (_, __) {
+        final th = AppTheme.spec;
+        return MaterialApp(
         // PC: rows and lists can be dragged with the mouse too (Flutter allows only touch by default)
         scrollBehavior: const MaterialScrollBehavior().copyWith(dragDevices: PointerDeviceKind.values.toSet()),
         title: 'Janala',
@@ -71,20 +75,20 @@ class _JanalaAppState extends State<JanalaApp> {
           useMaterial3: true,
           fontFamily: 'Inter',
           fontFamilyFallback: const ['HindSiliguri'],
-          scaffoldBackgroundColor: bg,
-          colorScheme: const ColorScheme.dark(primary: brand, secondary: amber, surface: ink900),
+          scaffoldBackgroundColor: th.bg,
+          colorScheme: ColorScheme.dark(primary: th.accent, secondary: amber, surface: th.ink900),
           // the TV remote / keyboard: whatever is selected gets a clear white ring
           focusColor: Colors.white.withValues(alpha: 0.18),
-          filledButtonTheme: FilledButtonThemeData(style: ButtonStyle(side: _ring(brand))),
+          filledButtonTheme: FilledButtonThemeData(style: ButtonStyle(side: _ring(th.accent))),
           outlinedButtonTheme: OutlinedButtonThemeData(style: ButtonStyle(side: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 3) : null))),
           textButtonTheme: TextButtonThemeData(style: ButtonStyle(side: _ring(Colors.white))),
           iconButtonTheme: IconButtonThemeData(style: ButtonStyle(side: _ring(Colors.white))),
           chipTheme: const ChipThemeData(side: BorderSide.none),
-          snackBarTheme: const SnackBarThemeData(backgroundColor: ink700, contentTextStyle: TextStyle(color: Colors.white)),
-          // bottom menu in Janala's colours: the chosen tab is a solid brand-red pill with a white icon
+          snackBarTheme: SnackBarThemeData(backgroundColor: th.ink700, contentTextStyle: const TextStyle(color: Colors.white)),
+          // bottom menu in Janala's colours: the chosen tab is a solid accent pill with a white icon
           navigationBarTheme: NavigationBarThemeData(
-            backgroundColor: ink900,
-            indicatorColor: brand,
+            backgroundColor: th.ink900,
+            indicatorColor: th.accent,
             iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? Colors.white : Colors.white60, size: 24)),
             labelTextStyle: WidgetStateProperty.resolveWith(
               (s) => TextStyle(fontSize: 11, color: s.contains(WidgetState.selected) ? Colors.white : Colors.white60, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500),
@@ -98,7 +102,8 @@ class _JanalaAppState extends State<JanalaApp> {
           duration: const Duration(milliseconds: 450),
           child: splash ? Splash(key: const ValueKey('splash'), ready: ready, onDone: () => setState(() => splash = false)) : const Shell(key: ValueKey('shell')),
         ),
-      ),
+      );
+      },
     );
   }
 }
@@ -109,13 +114,14 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends State<Shell> with WidgetsBindingObserver {
   int tab = 0;
   final _pages = const [HomeScreen(), BrowseScreen(type: 'movie'), BrowseScreen(type: 'series'), LiveScreen(), SearchScreen(), SettingsScreen()];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Engine.scanDone.addListener(_done);
     // what's new in this update (once), then a quiet check for a newer version
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -125,7 +131,15 @@ class _ShellState extends State<Shell> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && SyncEngine.paired.value) {
+      SyncEngine.pull();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     Engine.scanDone.removeListener(_done);
     super.dispose();
   }
@@ -167,11 +181,11 @@ class _ShellState extends State<Shell> {
           return Scaffold(
             body: Row(children: [
               NavigationRail(
-                backgroundColor: ink900,
+                backgroundColor: AppTheme.surface900,
                 selectedIndex: tab,
                 onDestinationSelected: (i) => setState(() => tab = i),
                 labelType: NavigationRailLabelType.all,
-                indicatorColor: brand,
+                indicatorColor: AppTheme.accent,
                 minWidth: 88,
                 groupAlignment: -0.85,
                 leading: Padding(

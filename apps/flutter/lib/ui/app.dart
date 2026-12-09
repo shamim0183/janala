@@ -20,10 +20,73 @@ const brand = Color(0xFFE50914);
 const amber = Color(0xFFFBBF24);
 const bdGreen = Color(0xFF22C55E);
 
+class JanalaThemeSpec {
+  final String id, nameEn, nameBn;
+  final Color bg, ink900, ink800, ink700, accent;
+  final bool free;
+  const JanalaThemeSpec({
+    required this.id,
+    required this.nameEn,
+    required this.nameBn,
+    required this.bg,
+    required this.ink900,
+    required this.ink800,
+    required this.ink700,
+    required this.accent,
+    this.free = false,
+  });
+}
+
+const kJanalaThemes = [
+  JanalaThemeSpec(id: 'red', nameEn: 'Janala Red', nameBn: 'জানালা রেড', bg: Color(0xFF07070A), ink900: Color(0xFF101016), ink800: Color(0xFF16161D), ink700: Color(0xFF22222B), accent: Color(0xFFE50914), free: true),
+  JanalaThemeSpec(id: 'oled', nameEn: 'OLED Black', nameBn: 'OLED ব্ল্যাক', bg: Color(0xFF000000), ink900: Color(0xFF060608), ink800: Color(0xFF0E0E12), ink700: Color(0xFF1B1B22), accent: Color(0xFFE50914)),
+  JanalaThemeSpec(id: 'emerald', nameEn: 'BD Emerald', nameBn: 'এমেরাল্ড গ্রিন', bg: Color(0xFF050908), ink900: Color(0xFF0A1310), ink800: Color(0xFF101D18), ink700: Color(0xFF1B2F27), accent: Color(0xFF10B981)),
+  JanalaThemeSpec(id: 'gold', nameEn: 'Royal Gold', nameBn: 'রয়্যাল গোল্ড', bg: Color(0xFF090805), ink900: Color(0xFF13110B), ink800: Color(0xFF1C1911), ink700: Color(0xFF2C271B), accent: Color(0xFFF59E0B)),
+  JanalaThemeSpec(id: 'blue', nameEn: 'Midnight Blue', nameBn: 'মিডনাইট ব্লু', bg: Color(0xFF050810), ink900: Color(0xFF0B1120), ink800: Color(0xFF121B31), ink700: Color(0xFF1E2C4D), accent: Color(0xFF3B82F6)),
+  JanalaThemeSpec(id: 'violet', nameEn: 'AMOLED Violet', nameBn: 'ভায়োলেট', bg: Color(0xFF040308), ink900: Color(0xFF0B0814), ink800: Color(0xFF140F24), ink700: Color(0xFF241B3E), accent: Color(0xFFA855F7)),
+];
+
+class AppTheme {
+  static final current = ValueNotifier<String>('red');
+  static VoidCallback? onChanged;
+
+  static JanalaThemeSpec get spec => kJanalaThemes.firstWhere((x) => x.id == current.value, orElse: () => kJanalaThemes.first);
+  static Color get surfaceBg => spec.bg;
+  static Color get surface900 => spec.ink900;
+  static Color get surface800 => spec.ink800;
+  static Color get surface700 => spec.ink700;
+  static Color get accent => spec.accent;
+  static int get updatedAt => Engine.prefs.getInt('theme:at') ?? 0;
+
+  static void load() {
+    final saved = Engine.prefs.getString('theme:id') ?? 'red';
+    final isSup = Engine.prefs.getBool('sync:supporter') ?? false;
+    final found = kJanalaThemes.where((x) => x.id == saved).firstOrNull;
+    current.value = (found != null && (found.free || isSup)) ? found.id : 'red';
+  }
+
+  static void setTheme(String id, {int? atMs, bool notifySync = true}) {
+    final found = kJanalaThemes.where((x) => x.id == id).firstOrNull;
+    if (found == null) return;
+    final isSup = Engine.prefs.getBool('sync:supporter') ?? false;
+    if (!found.free && !isSup) return;
+    current.value = found.id;
+    Engine.prefs.setString('theme:id', found.id);
+    Engine.prefs.setInt('theme:at', atMs ?? DateTime.now().millisecondsSinceEpoch);
+    if (notifySync) onChanged?.call();
+  }
+}
+
 class AppState {
   static final lang = ValueNotifier<String>('en');
 
-  static void load() => lang.value = Engine.prefs.getString('lang') ?? 'en'; // English unless the viewer picks বাংলা
+  static void load() {
+    lang.value = Engine.prefs.getString('lang') ?? 'en'; // English unless the viewer picks বাংলা
+    AppTheme.load();
+    if (!Engine.prefs.containsKey('first-open-at')) {
+      Engine.prefs.setInt('first-open-at', DateTime.now().millisecondsSinceEpoch);
+    }
+  }
 
   static void setLang(String l) {
     lang.value = l;
@@ -72,9 +135,32 @@ void toast(BuildContext context, String msg) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 3)));
 
-/// Where you stopped, per file / episode, and the "Continue watching" row (title keys, newest first).
+/// Where you stopped, per movie / episode (using Normal Janala's cross-server key format:
+/// `titleKey|movie` & `titleKey|SxE`), and the "Continue watching" row (newest first).
 class Progress {
-  static int pos(String fileKey) => Engine.prefs.getInt('pos:$fileKey') ?? 0;
+  static VoidCallback? onChanged;
+
+  static String keyFor(String titleKey, {int? season, int? episode}) =>
+      season != null && episode != null ? '$titleKey|${season}x$episode' : '$titleKey|movie';
+
+  static Map<String, dynamic> _syncProgMap() => readJson('sync:prog');
+  static Map<String, dynamic> _syncEpMap() => readJson('sync:ep');
+  static Map<String, dynamic> _syncContMap() => readJson('sync:continue');
+
+  static int pos(String key, {String? legacyUrl}) {
+    final sp = _syncProgMap()[key];
+    if (sp is Map) {
+      final p = (sp['p'] as num?)?.toInt();
+      if (p != null) return p;
+    }
+    final direct = Engine.prefs.getInt('pos:$key');
+    if (direct != null) return direct;
+    if (legacyUrl != null && legacyUrl.isNotEmpty) {
+      return Engine.prefs.getInt('pos:$legacyUrl') ?? 0;
+    }
+    return 0;
+  }
+
   static double? fraction(String titleKey) {
     final d = Engine.prefs.getInt('dur:$titleKey') ?? 0;
     final p = Engine.prefs.getInt('tpos:$titleKey') ?? 0;
@@ -83,37 +169,215 @@ class Progress {
 
   static List<String> continueKeys() => Engine.prefs.getStringList('continue') ?? const [];
 
-  static void save(String titleKey, String fileKey, int pos, int dur) {
+  static void save(String titleKey, String progressKey, int pos, int dur, {String? legacyUrl, String? label, int? atMs, bool notifySync = true}) {
     if (dur <= 0) return;
+    final now = atMs ?? DateTime.now().millisecondsSinceEpoch;
     final done = pos > dur - 120 || pos > dur * 0.95;
-    Engine.prefs.setInt('pos:$fileKey', done ? 0 : pos);
-    Engine.prefs.setInt('tpos:$titleKey', done ? 0 : pos);
+    final savedPos = done ? 0 : pos;
+    Engine.prefs.setInt('pos:$progressKey', savedPos);
+    if (legacyUrl != null && legacyUrl.isNotEmpty) Engine.prefs.setInt('pos:$legacyUrl', savedPos);
+    Engine.prefs.setInt('tpos:$titleKey', savedPos);
     Engine.prefs.setInt('dur:$titleKey', dur);
+
+    final sp = _syncProgMap();
+    sp[progressKey] = {'p': savedPos, 'd': dur, 'u': now, if (label != null && label.isNotEmpty) 'l': label};
+    // Keep newest 150 entries
+    if (sp.length > 150) {
+      final sorted = sp.entries.toList()..sort((a, b) => (((b.value as Map)['u'] as num?)?.toInt() ?? 0).compareTo((((a.value as Map)['u'] as num?)?.toInt() ?? 0)));
+      sp
+        ..clear()
+        ..addEntries(sorted.take(150));
+    }
+    Engine.prefs.setString('sync:prog', jsonEncode(sp));
+
+    final contMeta = _syncContMap();
     final l = [...continueKeys()]..remove(titleKey);
-    if (!done && pos >= 60) l.insert(0, titleKey);
+    if (!done && pos >= 60) {
+      l.insert(0, titleKey);
+      contMeta[titleKey] = {'u': now};
+    } else if (done) {
+      contMeta[titleKey] = {'u': now, 'del': 1};
+    }
+    Engine.prefs.setString('sync:continue', jsonEncode(contMeta));
     Engine.prefs.setStringList('continue', l.take(30).toList());
     Engine.changed.value++;
+    if (notifySync) onChanged?.call();
   }
 
   /// "remove from Continue watching"
-  static void forget(String titleKey) {
+  static void forget(String titleKey, {bool notifySync = true}) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final contMeta = _syncContMap();
+    contMeta[titleKey] = {'u': now, 'del': 1};
+    Engine.prefs.setString('sync:continue', jsonEncode(contMeta));
     Engine.prefs.setStringList('continue', [...continueKeys()]..remove(titleKey));
     Engine.changed.value++;
+    if (notifySync) onChanged?.call();
   }
 
   /// the last episode played of a series: "s:e"
   static String? lastEpisode(String titleKey) => Engine.prefs.getString('ep:$titleKey');
-  static void setLastEpisode(String titleKey, int s, int e) => Engine.prefs.setString('ep:$titleKey', '$s:$e');
+  static void setLastEpisode(String titleKey, int s, int e, {int? atMs, bool notifySync = true}) {
+    final now = atMs ?? DateTime.now().millisecondsSinceEpoch;
+    Engine.prefs.setString('ep:$titleKey', '$s:$e');
+    final eps = _syncEpMap();
+    eps[titleKey] = {'v': '$s:$e', 'u': now};
+    Engine.prefs.setString('sync:ep', jsonEncode(eps));
+    if (notifySync) onChanged?.call();
+  }
+
+  static Map<String, dynamic> exportProg() => _syncProgMap();
+  static Map<String, dynamic> exportEp() => _syncEpMap();
+  static List<Map<String, dynamic>> exportContinue() {
+    final meta = _syncContMap();
+    final out = <String, Map<String, dynamic>>{};
+    for (final e in meta.entries) {
+      if (e.value is Map) {
+        final m = e.value as Map;
+        out[e.key] = {'k': e.key, 'u': (m['u'] as num?)?.toInt() ?? 0, if (m['del'] == 1) 'del': 1};
+      }
+    }
+    final cur = continueKeys();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (var i = 0; i < cur.length; i++) {
+      out.putIfAbsent(cur[i], () => {'k': cur[i], 'u': now - i * 1000});
+    }
+    return out.values.toList();
+  }
+
+  /// Applies merged remote progress & continue-watching without clobbering newer local items.
+  static void applyRemote(Map<String, dynamic> data) {
+    var dirty = false;
+    final localProg = _syncProgMap();
+    final remoteProg = data['prog'];
+    if (remoteProg is Map) {
+      for (final e in remoteProg.entries) {
+        if (e.value is! Map) continue;
+        final rv = Map<String, dynamic>.from(e.value as Map);
+        final ru = (rv['u'] as num?)?.toInt() ?? 0;
+        final lv = localProg[e.key];
+        final lu = lv is Map ? ((lv['u'] as num?)?.toInt() ?? 0) : -1;
+        if (ru >= lu) {
+          localProg['${e.key}'] = rv;
+          final p = (rv['p'] as num?)?.toInt() ?? 0;
+          final d = (rv['d'] as num?)?.toInt() ?? 0;
+          final tk = '${e.key}'.split('|').first;
+          Engine.prefs.setInt('pos:${e.key}', p);
+          if (d > 0) {
+            Engine.prefs.setInt('tpos:$tk', p);
+            Engine.prefs.setInt('dur:$tk', d);
+          }
+          dirty = true;
+        }
+      }
+      Engine.prefs.setString('sync:prog', jsonEncode(localProg));
+    }
+
+    final localEp = _syncEpMap();
+    final remoteEp = data['ep'];
+    if (remoteEp is Map) {
+      for (final e in remoteEp.entries) {
+        if (e.value is! Map) continue;
+        final rv = Map<String, dynamic>.from(e.value as Map);
+        final ru = (rv['u'] as num?)?.toInt() ?? 0;
+        final lv = localEp[e.key];
+        final lu = lv is Map ? ((lv['u'] as num?)?.toInt() ?? 0) : -1;
+        final v = '${rv['v'] ?? ''}';
+        if (ru >= lu && v.contains(':')) {
+          localEp['${e.key}'] = rv;
+          Engine.prefs.setString('ep:${e.key}', v);
+          dirty = true;
+        }
+      }
+      Engine.prefs.setString('sync:ep', jsonEncode(localEp));
+    }
+
+    final remoteCont = data['continue'];
+    if (remoteCont is List) {
+      final meta = _syncContMap();
+      for (final item in remoteCont) {
+        if (item is! Map) continue;
+        final k = '${item['k'] ?? ''}';
+        if (k.isEmpty) continue;
+        final ru = (item['u'] as num?)?.toInt() ?? 0;
+        final lv = meta[k];
+        final lu = lv is Map ? ((lv['u'] as num?)?.toInt() ?? 0) : -1;
+        if (ru >= lu) {
+          meta[k] = {'u': ru, if (item['del'] == 1) 'del': 1};
+          dirty = true;
+        }
+      }
+      Engine.prefs.setString('sync:continue', jsonEncode(meta));
+      final active = meta.entries
+          .where((e) => e.value is Map && (e.value as Map)['del'] != 1)
+          .toList()
+        ..sort((a, b) => (((b.value as Map)['u'] as num?)?.toInt() ?? 0).compareTo((((a.value as Map)['u'] as num?)?.toInt() ?? 0)));
+      Engine.prefs.setStringList('continue', active.map((e) => e.key).take(30).toList());
+    }
+    if (dirty) Engine.changed.value++;
+  }
 }
 
-/// Watch later / Favourite: title keys kept on this phone.
+/// Watch later / Favourite: title keys kept on this phone (with sync tombstones).
 class MyLists {
+  static VoidCallback? onChanged;
+
   static List<String> keys(String list) => Engine.prefs.getStringList('list:$list') ?? const [];
   static bool has(String list, String key) => keys(list).contains(key);
-  static void toggle(String list, String key) {
+  static Map<String, dynamic> _meta(String list) => readJson('sync:list:$list');
+
+  static void toggle(String list, String key, {bool notifySync = true}) {
     final l = [...keys(list)];
-    l.contains(key) ? l.remove(key) : l.insert(0, key);
+    final removing = l.contains(key);
+    removing ? l.remove(key) : l.insert(0, key);
     Engine.prefs.setStringList('list:$list', l);
+    final m = _meta(list);
+    m[key] = {'u': DateTime.now().millisecondsSinceEpoch, if (removing) 'del': 1};
+    Engine.prefs.setString('sync:list:$list', jsonEncode(m));
+    Engine.changed.value++;
+    if (notifySync) onChanged?.call();
+  }
+
+  static List<Map<String, dynamic>> exportList(String list) {
+    final m = _meta(list);
+    final out = <String, Map<String, dynamic>>{};
+    for (final e in m.entries) {
+      if (e.value is Map) {
+        final v = e.value as Map;
+        out[e.key] = {'k': e.key, 'u': (v['u'] as num?)?.toInt() ?? 0, if (v['del'] == 1) 'del': 1};
+      }
+    }
+    final cur = keys(list);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (var i = 0; i < cur.length; i++) {
+      out.putIfAbsent(cur[i], () => {'k': cur[i], 'u': now - i * 1000});
+    }
+    return out.values.toList();
+  }
+
+  static void applyRemote(String list, dynamic remote) {
+    if (remote is! List) return;
+    final m = _meta(list);
+    var dirty = false;
+    for (final item in remote) {
+      if (item is! Map) continue;
+      final k = '${item['k'] ?? ''}';
+      if (k.isEmpty) continue;
+      final ru = (item['u'] as num?)?.toInt() ?? 0;
+      final lv = m[k];
+      final lu = lv is Map ? ((lv['u'] as num?)?.toInt() ?? 0) : -1;
+      if (ru >= lu) {
+        m[k] = {'u': ru, if (item['del'] == 1) 'del': 1};
+        dirty = true;
+      }
+    }
+    if (!dirty) return;
+    Engine.prefs.setString('sync:list:$list', jsonEncode(m));
+    final active = m.entries
+        .where((e) => e.value is Map && (e.value as Map)['del'] != 1)
+        .toList()
+      ..sort((a, b) => (((b.value as Map)['u'] as num?)?.toInt() ?? 0).compareTo((((a.value as Map)['u'] as num?)?.toInt() ?? 0)));
+    Engine.prefs.setStringList('list:$list', active.map((e) => e.key).toList());
     Engine.changed.value++;
   }
 }

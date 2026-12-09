@@ -25,6 +25,16 @@ s = man.read_text()
 if 'supportsPictureInPicture' not in s:
     s = re.sub(r'(<activity\b[^>]*android:name="\.MainActivity")', r'\1 android:supportsPictureInPicture="true"', s, count=1)
     man.write_text(s)
+s = man.read_text()
+if 'android:scheme="janala"' not in s:
+    s = s.replace('</activity>', """            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="janala" android:host="pair"/>
+            </intent-filter>
+        </activity>""", 1)
+    man.write_text(s)
 
 # launcher icons: made from the 1024px Janala artwork and kept in tool/res (the current app's
 # res folder only has Capacitor's placeholder — its real icons are generated at build time)
@@ -112,6 +122,20 @@ import java.io.File
 class MainActivity : FlutterActivity() {{
     private var ch: MethodChannel? = null
     private var pipAllowed = false
+    private var pendingPairKey: String? = null
+
+    private fun capturePairIntent(i: Intent?) {{
+        val d = i?.data ?: return
+        if (d.scheme == "janala" && d.host == "pair") {{
+            val k = d.getQueryParameter("k") ?: d.fragment
+            if (!k.isNullOrEmpty()) pendingPairKey = k
+        }}
+    }}
+
+    override fun onNewIntent(intent: Intent) {{
+        super.onNewIntent(intent)
+        capturePairIntent(intent)
+    }}
 
     private fun isTv(): Boolean {{
         val uiMode = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
@@ -178,10 +202,16 @@ class MainActivity : FlutterActivity() {{
 
     override fun configureFlutterEngine(engine: FlutterEngine) {{
         super.configureFlutterEngine(engine)
+        capturePairIntent(intent)
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "net.janala.next/update")
         ch = channel
         channel.setMethodCallHandler {{ call, result ->
             when (call.method) {{
+                "pairKey" -> {{
+                    val k = pendingPairKey
+                    pendingPairKey = null
+                    result.success(k)
+                }}
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
                 "tv" -> result.success(packageManager.hasSystemFeature("android.software.leanback"))
                 "pipSupported" -> result.success(canPip())
