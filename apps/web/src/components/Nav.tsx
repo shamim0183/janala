@@ -1,4 +1,5 @@
 import { Bookmark, Clapperboard, Home, Radio, Search, Server, Settings, Tv } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { t, useLang, type TKey } from '../lib/i18n';
 import { useStore } from '../lib/store';
@@ -88,6 +89,17 @@ export function SideNav() {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const sig = useIpSignal();
+  const [hideScan, setHideScan] = useState(false);
+
+  useEffect(() => {
+    if (!sig.busy) {
+      setHideScan(false);
+      return;
+    }
+    const id = window.setTimeout(() => setHideScan(true), 60_000);
+    return () => clearTimeout(id);
+  }, [sig.busy]);
+
   // coming into the menu, the remote lands on the page you are on (not whichever icon is nearest)
   const here = ITEMS.find(({ to }) => (to === '/' ? pathname === '/' : pathname.startsWith(to)))?.to ?? '/';
   return (
@@ -117,9 +129,9 @@ export function SideNav() {
           </F>
         );
       })}
-      {/* busy signal: one small turning green ring at the bottom of the menu, with what it is doing
-          underneath (IP 12/40 while checking servers, the title count while scanning) */}
-      {sig.busy && (
+      {/* busy signal: one small turning green ring at the bottom of the menu; auto-hides after 1 min
+          so long background scans stay quiet and never irritate the user */}
+      {sig.busy && !hideScan && (
         <div className="relative mt-auto flex flex-col items-center gap-1" title={sig.tooltip}>
           <div className="relative grid h-10 w-10 place-items-center">
             <span className="absolute h-10 w-10 animate-spin rounded-full border-[3px] border-bd-green/20 border-t-bd-green" style={{ animationDuration: '1.1s' }} />
