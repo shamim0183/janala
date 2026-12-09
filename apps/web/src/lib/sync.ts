@@ -290,7 +290,7 @@ export function pushSyncSoon() {
   pushTimer = setTimeout(() => {
     pushTimer = null;
     pushSyncNow();
-  }, 8000);
+  }, 2000);
 }
 
 function buildPayload() {
@@ -718,4 +718,7 @@ export function initSync() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && getSyncKey()) pullSync();
   });
+  setInterval(() => {
+    if (!document.hidden && getSyncKey()) pullSync();
+  }, 60_000);
 }
