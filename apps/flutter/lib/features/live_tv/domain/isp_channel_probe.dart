@@ -76,7 +76,26 @@ bool isUnbroadcastDomestic(FbMatch match) {
 /// Short host/IP label for display on verified active ISP match cards.
 String channelHostLabel(String url) => Uri.tryParse(url)?.host ?? '';
 
-/// Returns ordered unique candidate channels for [match], prioritizing local ISP IPTV channels first.
+/// Collapses messy M3U group-title strings (`News;Sports`, `SPORTS CHANNELS`, `Undefined`) into clean categories.
+String cleanLiveCategory(String? raw) {
+  final l = (raw ?? '').toLowerCase().trim();
+  if (l.isEmpty || l == 'undefined' || l == 'uncategorized' || l == 'unknown') return 'Other';
+  if (l.contains('sport') || l.contains('cricket') || l.contains('football')) return 'Sports';
+  if (l.contains('bangla') || l == 'bd' || l.contains('bengali')) return 'Bangla';
+  if (l.contains('news')) return 'News';
+  if (l.contains('movie') || l.contains('cinema') || l.contains('film')) return 'Movies';
+  if (l.contains('kid') || l.contains('cartoon') || l.contains('anim')) return 'Kids';
+  if (l.contains('hindi') || l.contains('india') || l.contains('bollywood')) return 'Hindi / India';
+  if (l.contains('english') || l.contains('hollywood')) return 'English';
+  if (l.contains('music')) return 'Music';
+  if (l.contains('docu') || l.contains('science') || l.contains('nature') || l.contains('history')) return 'Documentary';
+  if (l.contains('islam') || l.contains('relig') || l.contains('quran')) return 'Islamic';
+  if (l.contains('entertain') || l.contains('general') || l.contains('drama') || l.contains('lifestyle')) return 'Entertainment';
+  return 'Other';
+}
+
+/// Returns ordered unique candidate channels for [match] that STRICTLY match the match's broadcaster
+/// (never falls back to unrelated golf/wrestling/generic sports channels).
 List<Channel> pickMatchCandidates(FbMatch match, List<Channel> all, {int limit = 12}) {
   if (isUnbroadcastDomestic(match)) return const [];
   final prefs = keywordsForMatch(match);
@@ -95,11 +114,11 @@ List<Channel> pickMatchCandidates(FbMatch match, List<Channel> all, {int limit =
         break;
       }
     }
-    final isSport = kwRank >= 0 || _sportRe.hasMatch('$normName ${c.category ?? ''}');
-    if (!isSport) continue;
+    // Strict broadcaster match only: never open random unrelated sports/wrestling channels!
+    if (kwRank < 0) continue;
 
     final localBonus = isLocalIspChannelUrl(c.url) ? 1000 : 0;
-    final kwScore = kwRank >= 0 ? (300 - kwRank * 20) : 20;
+    final kwScore = 300 - kwRank * 20;
     final orderBonus = (50 - (i ~/ 200)).clamp(0, 50);
     scored.add((c, localBonus + kwScore + orderBonus));
   }

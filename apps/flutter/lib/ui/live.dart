@@ -90,7 +90,7 @@ class _LiveScreenState extends State<LiveScreen> {
       setState(() => _activeChans[m.id] = ch);
     }
     if (ch == null) {
-      toast(context, t('No active sports channel on your ISP right now', 'আপনার এই ইন্টারনেটে এখন কোনো অ্যাক্টিভ স্পোর্টস চ্যানেল নেই'));
+      toast(context, t('This match channel is not active or not found on your working Live TV IP', 'এই ম্যাচের চ্যানেল আপনার চালু Live TV IP-তে পাওয়া যায়নি'));
       return;
     }
     toast(context, t('${m.home} vs ${m.away} — opening ${ch.name}', '${m.home} vs ${m.away} — ${ch.name} চালু হচ্ছে'));
@@ -111,13 +111,12 @@ class _LiveScreenState extends State<LiveScreen> {
         final all = Engine.channels.value;
         final groups = <String, int>{};
         for (final c in all) {
-          final g = c.category?.trim().isNotEmpty == true ? c.category!.trim() : t('Other', 'অন্যান্য');
+          final g = cleanLiveCategory(c.category);
           groups[g] = (groups[g] ?? 0) + 1;
         }
-        const catOrder = ['sport', 'bangla', 'news', 'entertain', 'movie', 'hindi', 'english', 'kid', 'music', 'docu', 'islam'];
+        const catOrder = ['Sports', 'Bangla', 'News', 'Entertainment', 'Movies', 'Hindi / India', 'English', 'Kids', 'Music', 'Documentary', 'Islamic', 'Other'];
         int catRank(String n) {
-          final l = n.toLowerCase();
-          final idx = catOrder.indexWhere((k) => l.contains(k));
+          final idx = catOrder.indexOf(n);
           return idx >= 0 ? idx : 50;
         }
         final names = groups.keys.toList()..sort((a, b) {
@@ -125,7 +124,7 @@ class _LiveScreenState extends State<LiveScreen> {
           return r != 0 ? r : groups[b]!.compareTo(groups[a]!);
         });
         final searching = query.isNotEmpty;
-        final list = searching ? searchByName<Channel>(all, (c) => c.name, query) : group.isEmpty ? all : all.where((c) => (c.category?.trim() ?? '') == group || (group == t('Other', 'অন্যান্য') && (c.category?.trim().isEmpty ?? true))).toList();
+        final list = searching ? searchByName<Channel>(all, (c) => c.name, query) : group.isEmpty ? all : all.where((c) => cleanLiveCategory(c.category) == group).toList();
         return Scaffold(
           backgroundColor: bg,
           body: SafeArea(

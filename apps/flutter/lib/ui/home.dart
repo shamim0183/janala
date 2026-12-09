@@ -273,7 +273,7 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
     if (!mounted) return;
     if (!_activeChans.containsKey(m.id)) setState(() => _activeChans[m.id] = ch);
     if (ch == null) {
-      toast(context, t('No active sports channel on your ISP right now', 'আপনার এই ইন্টারনেটে এখন কোনো অ্যাক্টিভ স্পোর্টস চ্যানেল নেই'));
+      toast(context, t('This match channel is not active or not found on your working Live TV IP', 'এই ম্যাচের চ্যানেল আপনার চালু Live TV IP-তে পাওয়া যায়নি'));
       return;
     }
     toast(context, t('${m.home} vs ${m.away} — opening ${ch.name}', '${m.home} vs ${m.away} — ${ch.name} চালু হচ্ছে'));
