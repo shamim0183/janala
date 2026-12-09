@@ -321,7 +321,6 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
           [
             ['bkash', 'bKash', '#e2136e'],
             ['nagad', 'Nagad', '#f97316'],
-            ['bmac', 'BMAC', '#f59e0b'],
           ] as const
         ).map(([id, label, color]) => (
           <button
