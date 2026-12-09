@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ScreenPlugin.class);
         registerPlugin(ApkUpdatePlugin.class);
         registerPlugin(MatchNotifyPlugin.class);
+        registerPlugin(QrScanPlugin.class);
         super.onCreate(savedInstanceState);
         // intro sound + auto-play next video without an extra tap
         WebSettings ws = this.bridge.getWebView().getSettings();

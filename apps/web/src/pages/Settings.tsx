@@ -9,6 +9,7 @@ import { toast } from '../lib/store';
 import { checkNow, nativeLevel, nativeVersion } from '../lib/updater';
 import { APP_VERSION } from '../lib/version';
 import { showWhatsNew } from '../components/WhatsNew';
+import { LinkDevicesCard, SupportThemesCard } from '../components/SyncPanels';
 import { settings } from '../lib/settings';
 import { deviceCode } from '../lib/directory';
 
@@ -156,6 +157,8 @@ export function SettingsPage() {
   return (
     <Zone className="mx-auto max-w-2xl space-y-8 px-4 pb-16 pt-6 md:pt-10">
       <h1 className="text-3xl font-black md:text-4xl">{t('settings')}</h1>
+      <LinkDevicesCard />
+      <SupportThemesCard />
       <Card>
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('language')}</h3>
         <div className="flex gap-2">

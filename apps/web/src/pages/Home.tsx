@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Nav';
 import { Row } from '../components/Row';
+import { SupportCornerPill } from '../components/SyncPanels';
 import { BackdropMotion } from '../components/BackdropMotion';
 import { Poster } from '../components/TitleCard';
 import { Button, Empty, F, PageLoader, Zone } from '../components/ui';
@@ -315,18 +316,25 @@ export function Home() {
 
   return (
     <div className="relative pb-10">
-      {/* phones: logo + My List on top, then one banner card like Janala Next (no rotating banner) */}
+      {/* desktop top-right pulsing ❤️ Support corner pill */}
+      <div className="fixed right-6 top-5 z-30 hidden md:block">
+        <SupportCornerPill />
+      </div>
+      {/* phones: logo + Support + My List on top, then one banner card like Janala Next */}
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] md:hidden">
         <Logo />
-        <button
-          type="button"
-          onClick={() => nav('/mylist')}
-          aria-label={t('myList')}
-          className="flex items-center rounded-full border border-white/15 bg-ink-900 px-3 py-2 text-xs font-semibold text-white active:scale-95"
-        >
-          <Bookmark className="mr-1.5 h-4 w-4 text-brand" />
-          {t('myList')}
-        </button>
+        <div className="flex items-center gap-2">
+          <SupportCornerPill />
+          <button
+            type="button"
+            onClick={() => nav('/mylist')}
+            aria-label={t('myList')}
+            className="flex items-center rounded-full border border-white/15 bg-ink-900 px-3 py-2 text-xs font-semibold text-white active:scale-95"
+          >
+            <Bookmark className="mr-1.5 h-4 w-4 text-brand" />
+            {t('myList')}
+          </button>
+        </div>
       </div>
       {heroes.length > 0 && <PhoneHero titles={heroes} />}
       <div className="hidden md:block">{heroes.length > 0 && <Hero titles={heroes} />}</div>

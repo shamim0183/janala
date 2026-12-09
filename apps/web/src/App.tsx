@@ -6,8 +6,10 @@ import { BottomNav, SideNav } from './components/Nav';
 import { ScanDone } from './components/ScanDone';
 import { WhatsNew } from './components/WhatsNew';
 import { PostPopup } from './components/PostPopup';
+import { SupportPopupModal, ThemePreviewBar } from './components/SyncPanels';
 import { Button, PageLoader, Zone } from './components/ui';
-import { init } from './lib/engine';
+import { init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
+import { initSync, pushSyncNow, registerSyncRebuild } from './lib/sync';
 import { applyUpdateNow, initUpdater } from './lib/updater';
 import { t, useLang } from './lib/i18n';
 import { openUrl } from './lib/native';
@@ -53,6 +55,11 @@ function Shell() {
   navRef.current = nav;
   useEffect(() => {
     init();
+    registerSyncRebuild(triggerRebuildFromSync);
+    registerProgressSyncHook(() => {
+      pushSyncNow();
+    });
+    initSync();
     initUpdater();
     // safety net: if the remote's cursor is ever lost (its button vanished with a page), the next
     // arrow key brings it back to the side menu instead of doing nothing
@@ -118,6 +125,8 @@ function Shell() {
       {!fullscreen && <ScanDone />}
       <WhatsNew hidden={fullscreen} />
       <PostPopup hidden={fullscreen} />
+      <SupportPopupModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
+      <ThemePreviewBar />
       <main className={fullscreen ? '' : 'pb-20 md:pb-0 md:pl-[4.75rem]'}>
         <Suspense
           fallback={<PageLoader />}

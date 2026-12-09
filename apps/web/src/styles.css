@@ -274,3 +274,33 @@ html.lite .jl-live-dot { animation: none; }
   0% { transform: scale(0.92); opacity: 0.85; }
   100% { transform: scale(1.45); opacity: 0; }
 }
+
+/* ── Voluntary Supporter Themes (solid hex fallbacks: safe even on LG webOS 3.9 / Chrome 38) ── */
+html.theme-oled, html.theme-oled body, html.theme-oled #root { background: #000000 !important; }
+html.theme-oled .bg-ink-950 { background-color: #000000 !important; }
+html.theme-oled .bg-ink-900 { background-color: #060608 !important; }
+
+html.theme-emerald, html.theme-emerald body, html.theme-emerald #root { background: #050908 !important; }
+html.theme-emerald .bg-ink-950 { background-color: #050908 !important; }
+html.theme-emerald .bg-ink-900 { background-color: #0a1310 !important; }
+html.theme-emerald .bg-brand { background-color: #10b981 !important; }
+html.theme-emerald .text-brand { color: #10b981 !important; }
+
+html.theme-gold, html.theme-gold body, html.theme-gold #root { background: #090805 !important; }
+html.theme-gold .bg-ink-950 { background-color: #090805 !important; }
+html.theme-gold .bg-ink-900 { background-color: #13110b !important; }
+html.theme-gold .bg-brand { background-color: #f59e0b !important; }
+html.theme-gold .text-brand { color: #f59e0b !important; }
+
+html.theme-blue, html.theme-blue body, html.theme-blue #root { background: #050810 !important; }
+html.theme-blue .bg-ink-950 { background-color: #050810 !important; }
+html.theme-blue .bg-ink-900 { background-color: #0b1120 !important; }
+html.theme-blue .bg-brand { background-color: #3b82f6 !important; }
+html.theme-blue .text-brand { color: #3b82f6 !important; }
+
+html.theme-violet, html.theme-violet body, html.theme-violet #root { background: #040308 !important; }
+html.theme-violet .bg-ink-950 { background-color: #040308 !important; }
+html.theme-violet .bg-ink-900 { background-color: #0b0814 !important; }
+html.theme-violet .bg-brand { background-color: #a855f7 !important; }
+html.theme-violet .text-brand { color: #a855f7 !important; }
+

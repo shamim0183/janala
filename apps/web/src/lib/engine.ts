@@ -578,13 +578,18 @@ function noteAsn(w: { asn: number; isp: string } | null | undefined) {
 /** User typed / scanned / paired a link. Returns how many servers were added. */
 export async function addServer(input: string): Promise<{ added: ServerEntry[] }> {
   const d = await detectServer(ctx(), input);
-  const found = d.kind === 'portal' ? await expandDiscovered(ctx(), d.discovered) : [d];
+  const candidates = d.kind === 'portal' ? await expandDiscovered(ctx(), d.discovered) : [d];
   if (d.kind !== 'portal' && d.discovered.length) {
     // partner servers listed on the page ("Partner FTP", portals)
     expandDiscovered(ctx(), d.discovered).then((more) => more.forEach((x) => upsert(toServerEntry(x, 'discovered'))));
   }
-  if (!found.length) throw new Error(t('notReachable'));
-  const added = found.map((x) => upsert(toServerEntry(x, 'user')));
+  const verified = [];
+  for (const x of candidates) {
+    const res = await probe(ctx(), x.url, 5000);
+    if (res.ok) verified.push(x);
+  }
+  if (!verified.length) throw new Error(t('notReachable'));
+  const added = verified.map((x) => upsert(toServerEntry(x, 'user')));
   return { added };
 }
 
@@ -800,6 +805,13 @@ export async function freshChannelUrl(c: Channel): Promise<string> {
 }
 
 let progressTimer: ReturnType<typeof setTimeout> | null = null;
+let syncFlushHook: (() => void) | null = null;
+export function registerProgressSyncHook(fn: () => void) {
+  syncFlushHook = fn;
+}
+export function triggerRebuildFromSync() {
+  scheduleRebuild(100);
+}
 export function saveProgress(key: string, p: Progress, flush = false) {
   useStore.setState((s) => {
     const progress = { ...s.progress, [key]: p };
@@ -810,6 +822,7 @@ export function saveProgress(key: string, p: Progress, flush = false) {
     progressTimer = null;
     db.set('progress', useStore.getState().progress);
     scheduleRebuild(100);
+    if (flush) syncFlushHook?.();
   };
   if (flush) write();
   else progressTimer = setTimeout(write, 1500);
