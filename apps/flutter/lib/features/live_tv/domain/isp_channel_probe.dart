@@ -1,4 +1,5 @@
-/// Domain logic for ranking sports channels on the user's own ISP IPTV first.
+/// Domain logic for ranking sports channels on the user's own ISP IPTV first,
+/// with hyphen-safe name normalization and series/team-aware broadcaster matching.
 library;
 
 import '../../../core/types.dart';
@@ -12,13 +13,41 @@ const Map<String, List<String>> leagueChannelKeywords = {
   'ita.1': ['sony sports ten 2', 'sony ten 2', 'sony sports', 'bein sports', 't sports', 'star sports'],
   'ger.1': ['sony sports ten 2', 'sony ten 2', 'sony sports', 'bein sports', 't sports', 'star sports'],
   'fra.1': ['bein sports', 'sports 18', 'sony sports', 't sports', 'star sports'],
-  'cricket': ['t sports', 'gazi tv', 'gtv', 'star sports 1', 'star sports 2', 'star sports', 'sony sports', 'ptv sports', 'a sports', 'willow'],
+  'cricket': ['star sports 1', 'star sports 2', 't sports', 'sony sports ten 5', 'sony sports ten 1', 'sony sports', 'ptv sports', 'a sports', 'willow', 'gazi tv', 'gtv'],
 };
 
 final RegExp _sportRe = RegExp(
-  r'\b(sport|sports|espn|bein|tsport|t sport|sony ten|star sport|ptv sport|a sport|gtv|gazi|football|soccer|willow|eurosport)\b',
+  r'\b(sport|sports|espn|bein|tsport|t sport|sony ten|star sport|ptv sport|a sport|gtv|gazi|football|soccer|willow|eurosport|supersport|sky sport|fox cricket)\b',
   caseSensitive: false,
 );
+
+/// Normalizes hyphens, underscores, and extra punctuation so `T-SPORTS-HD` matches `t sports`.
+String normalizeChannelName(String name) =>
+    name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+
+/// Picks broadcaster preference order tailored to the specific match league & teams.
+List<String> keywordsForMatch(FbMatch match) {
+  if (match.code != 'cricket') {
+    return leagueChannelKeywords[match.code] ?? const ['t sports', 'sony sports', 'star sports', 'bein sports'];
+  }
+  final text = normalizeChannelName('${match.league} ${match.home} ${match.away}');
+  if (RegExp(r'\b(ban|bangladesh|bpl)\b').hasMatch(text)) {
+    return const ['t sports', 'gazi tv', 'gtv', 'star sports 1', 'sony sports'];
+  }
+  if (RegExp(r'\b(pak|pakistan|psl)\b').hasMatch(text)) {
+    return const ['ptv sports', 'a sports', 't sports', 'sony sports ten 5', 'star sports 1'];
+  }
+  if (RegExp(r'\b(ilt20|uae|t10|abu dhabi)\b').hasMatch(text)) {
+    return const ['t sports', 'sony sports ten 5', 'sony sports ten 2', 'star sports 1', 'ptv sports'];
+  }
+  if (RegExp(r'\b(england|eng|south africa|sa|sri lanka|sl|west indies|wi|csa)\b').hasMatch(text)) {
+    return const ['sony sports ten 5', 'sony sports ten 1', 'sony sports ten 2', 'sony sports', 'star sports 2', 'star sports 1', 'supersport', 't sports'];
+  }
+  if (RegExp(r'\b(australia|aus|new zealand|nz|india|ind|ipl|bbl|icc|world cup)\b').hasMatch(text)) {
+    return const ['star sports 1', 'star sports 2', 'star sports select 1', 'star sports select 2', 'star sports', 't sports', 'willow', 'sony sports'];
+  }
+  return leagueChannelKeywords['cricket']!;
+}
 
 /// True when the channel URL looks like a local ISP / BDIX IPTV IP (rather than a global public playlist).
 bool isLocalIspChannelUrl(String url) {
@@ -39,27 +68,26 @@ bool isLocalIspChannelUrl(String url) {
 
 /// Returns ordered unique candidate channels for [match], prioritizing local ISP IPTV channels first.
 List<Channel> pickMatchCandidates(FbMatch match, List<Channel> all, {int limit = 12}) {
-  final prefs = leagueChannelKeywords[match.code] ?? const ['t sports', 'sony sports', 'star sports', 'bein sports'];
+  final prefs = keywordsForMatch(match);
   final scored = <(Channel, int)>[];
   final seenIds = <String>{};
 
   for (var i = 0; i < all.length; i++) {
     final c = all[i];
     if (!seenIds.add(c.id)) continue;
-    final nameLow = c.name.toLowerCase();
+    final normName = normalizeChannelName(c.name);
     var kwRank = -1;
     for (var k = 0; k < prefs.length; k++) {
-      if (nameLow.contains(prefs[k])) {
+      if (normName.contains(prefs[k])) {
         kwRank = k;
         break;
       }
     }
-    final isSport = kwRank >= 0 || _sportRe.hasMatch('${c.name} ${c.category ?? ''}');
+    final isSport = kwRank >= 0 || _sportRe.hasMatch('$normName ${c.category ?? ''}');
     if (!isSport) continue;
 
     final localBonus = isLocalIspChannelUrl(c.url) ? 1000 : 0;
-    final kwScore = kwRank >= 0 ? (200 - kwRank * 10) : 20;
-    // Slight preference for channels earlier in Engine.channels (which is already sorted by fastest ISP server)
+    final kwScore = kwRank >= 0 ? (300 - kwRank * 20) : 20;
     final orderBonus = (50 - (i ~/ 200)).clamp(0, 50);
     scored.add((c, localBonus + kwScore + orderBonus));
   }
