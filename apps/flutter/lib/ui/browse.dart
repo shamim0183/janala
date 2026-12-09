@@ -1,10 +1,13 @@
 /// Movies / Series pages: category chips, year chips, a poster grid (newest first). Also "See all".
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Title;
 
 import '../core/catalog.dart';
 import '../engine/engine.dart';
+import '../engine/sync.dart';
 import 'app.dart';
 import 'widgets.dart';
 
@@ -232,6 +235,21 @@ class _MyListPageState extends State<MyListPage> {
   late String list = widget.list;
 
   @override
+  void initState() {
+    super.initState();
+    if (SyncEngine.paired.value) unawaited(SyncEngine.pull());
+  }
+
+  static (String, String) _labelFromKey(String key) {
+    final parts = key.split(':');
+    final kind = parts.isNotEmpty && parts[0] == 'series' ? t('Series', 'সিরিজ') : t('Movie', 'মুভি');
+    final raw = (parts.length > 1 ? parts[1] : key).replaceAll(RegExp(r'[-_]+'), ' ').trim();
+    final title = raw.isNotEmpty ? '${raw[0].toUpperCase()}${raw.substring(1)}' : key;
+    final year = parts.length > 2 ? parts[2] : '';
+    return (title, year.isNotEmpty ? '$kind · $year' : kind);
+  }
+
+  @override
   Widget build(BuildContext context) {
     Widget chip(String id, IconData icon, String label) {
       final on = list == id;
@@ -258,7 +276,17 @@ class _MyListPageState extends State<MyListPage> {
       body: ListenableBuilder(
         listenable: Listenable.merge([Engine.catalog, Engine.changed]),
         builder: (_, __) {
-          final items = MyLists.keys(list).map(Engine.byKey).whereType<Title>().toList();
+          final keys = MyLists.keys(list);
+          final items = <Title>[];
+          final unmatched = <String>[];
+          for (final k in keys) {
+            final tt = Engine.byKey(k);
+            if (tt != null) {
+              items.add(tt);
+            } else {
+              unmatched.add(k);
+            }
+          }
           return Column(children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -268,7 +296,7 @@ class _MyListPageState extends State<MyListPage> {
               ]),
             ),
             Expanded(
-              child: items.isEmpty
+              child: items.isEmpty && unmatched.isEmpty
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(32),
@@ -279,7 +307,57 @@ class _MyListPageState extends State<MyListPage> {
                         ),
                       ),
                     )
-                  : PosterGrid(items: items),
+                  : unmatched.isEmpty
+                      ? PosterGrid(items: items)
+                      : ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                          children: [
+                            if (items.isNotEmpty) ...[
+                              SizedBox(
+                                height: ((items.length / 3).ceil() * 210).toDouble().clamp(210, 620),
+                                child: PosterGrid(items: items),
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                            Text(
+                              t('SYNCED FROM YOUR OTHER DEVICE', 'অন্য ডিভাইস থেকে সিংক করা'),
+                              style: const TextStyle(color: amber, fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: 0.6),
+                            ),
+                            const SizedBox(height: 8),
+                            for (final k in unmatched)
+                              Builder(builder: (_) {
+                                final (title, meta) = _labelFromKey(k);
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.surface800,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: Colors.white12),
+                                  ),
+                                  child: Row(children: [
+                                    Icon(list == 'fav' ? Icons.favorite_rounded : Icons.bookmark_rounded, color: AppTheme.accent, size: 20),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                        Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '$meta · ${t('Available on your home BDIX servers', 'আপনার হোম BDIX সার্ভারে পাওয়া যাবে')}',
+                                          style: const TextStyle(color: Colors.white54, fontSize: 12),
+                                        ),
+                                      ]),
+                                    ),
+                                    IconButton(
+                                      tooltip: t('Remove', 'সরান'),
+                                      icon: const Icon(Icons.close_rounded, size: 18, color: Colors.white60),
+                                      onPressed: () => MyLists.toggle(list, k),
+                                    ),
+                                  ]),
+                                );
+                              }),
+                          ],
+                        ),
             ),
           ]);
         },

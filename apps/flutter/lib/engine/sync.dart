@@ -61,6 +61,7 @@ class SyncEngine {
   static final pairNotice = ValueNotifier<(bool, String)?>(null);
 
   static Timer? _pushTimer;
+  static Timer? _pollTimer;
   static bool _inFlight = false;
   static bool _deepLinkBusy = false;
   static String _cachedDeviceName = '';
@@ -176,6 +177,10 @@ class SyncEngine {
     if (paired.value) {
       unawaited(pull());
     }
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (paired.value) unawaited(pull());
+    });
     // Check if Android launched Janala Next via a `janala://pair?k=...` QR deep link
     if (isAndroidApp) {
       unawaited(checkDeepLink());
@@ -325,7 +330,7 @@ class SyncEngine {
   static void pushSoon() {
     if (!paired.value) return;
     _pushTimer?.cancel();
-    _pushTimer = Timer(const Duration(seconds: 8), () => unawaited(pushNow()));
+    _pushTimer = Timer(const Duration(seconds: 2), () => unawaited(pushNow()));
   }
 
   static Future<bool> pull({bool force = false}) async {
