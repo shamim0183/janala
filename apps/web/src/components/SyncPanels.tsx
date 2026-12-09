@@ -422,29 +422,9 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
         </p>
         <p className="mt-0.5 text-xs text-white/60">
           {bn
-            ? 'bKash/Nagad-এ পাঠিয়ে থাকলে TrxID বা শেষ ৪ ডিজিট দিন — অ্যাপ্রুভ করলেই পুরো মাস পপআপ বন্ধ থাকবে ও ৫টি থিম অটো আনলক হবে।'
-            : 'Sent via bKash/Nagad? Submit your TrxID or last 4 digits — once approved, popup hides for 30 days & all 5 themes unlock automatically.'}
+            ? 'bKash-এ পাঠিয়ে থাকলে TrxID বা শেষ ৪ ডিজিট দিন — অ্যাপ্রুভ করলেই পুরো মাস পপআপ বন্ধ থাকবে ও ৫টি থিম অটো আনলক হবে।'
+            : 'Sent via bKash? Submit your TrxID or last 4 digits — once approved, popup hides for 30 days & all 5 themes unlock automatically.'}
         </p>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        {(
-          [
-            ['bkash', 'bKash', '#e2136e'],
-            ['nagad', 'Nagad', '#f97316'],
-          ] as const
-        ).map(([id, label, color]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setMethod(id)}
-            style={method === id ? { backgroundColor: color, color: '#ffffff' } : undefined}
-            className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-              method === id ? '' : 'bg-ink-800 text-white/70 ring-1 ring-white/15'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
       </div>
       <input
         value={trxId}
@@ -546,35 +526,12 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
 
           {info?.hasQr ? (
             <div className="flex flex-col items-center gap-1.5">
-              <img src={supportQrUrl()} alt="bKash / Nagad QR" className="h-36 w-36 rounded-xl bg-white object-contain p-1.5" />
-              <span className="text-[11px] text-white/55">{bn ? 'bKash / Nagad অ্যাপ দিয়ে স্ক্যান করুন' : 'Scan with bKash / Nagad app'}</span>
+              <img src={supportQrUrl()} alt="bKash QR" className="h-36 w-36 rounded-xl bg-white object-contain p-1.5" />
+              <span className="text-[11px] text-white/55">{bn ? 'bKash অ্যাপ দিয়ে স্ক্যান করুন' : 'Scan with bKash app'}</span>
             </div>
           ) : null}
 
-          <div className="space-y-2">
-            {info?.bkash ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2">
-                <div>
-                  <p className="text-[11px] font-bold text-pink-400">bKash (Personal)</p>
-                  <p className="font-mono text-sm font-bold text-white">{info.bkash}</p>
-                </div>
-                <Button variant="glass" className="text-xs" onPress={() => copyText(info.bkash, 'bKash', bn)}>
-                  {bn ? 'কপি' : 'Copy'}
-                </Button>
-              </div>
-            ) : null}
-            {info?.nagad ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2">
-                <div>
-                  <p className="text-[11px] font-bold text-orange-400">Nagad (Personal)</p>
-                  <p className="font-mono text-sm font-bold text-white">{info.nagad}</p>
-                </div>
-                <Button variant="glass" className="text-xs" onPress={() => copyText(info.nagad, 'Nagad', bn)}>
-                  {bn ? 'কপি' : 'Copy'}
-                </Button>
-              </div>
-            ) : null}
-          </div>
+          {info?.bkash ? <BkashPayCard number={info.bkash} bn={bn} compact /> : null}
 
           {st.pendingRequest || showForm ? (
             <SupportSubmitBox compact onSubmitted={() => setShowForm(false)} />
@@ -661,9 +618,6 @@ export function SupportThemesCard() {
             </span>
           ) : null}
         </div>
-        <Button variant="glass" className="text-xs" onPress={triggerSupportPopupPreview}>
-          👁 {bn ? 'সাপোর্ট পপআপ প্রিভিউ' : 'Preview Support Popup'}
-        </Button>
       </div>
 
       <p className="text-sm text-white/65">
@@ -763,62 +717,24 @@ export function SupportThemesCard() {
         })}
       </div>
 
-      {info && (info.bkash || info.nagad || info.bmac || info.hasQr) ? (
-        <div className="space-y-2 border-t border-white/10 pt-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-white/50">{bn ? 'যেভাবে সাপোর্ট করবেন' : 'How to support'}</p>
+      {info && (info.bkash || info.hasQr) ? (
+        <div className="space-y-2.5 border-t border-white/10 pt-3">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-pink-400">{bn ? 'বিকাশ-এর মাধ্যমে সাপোর্ট' : 'Support via bKash'}</p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
             {info.hasQr ? (
-              <div className="flex shrink-0 flex-col items-center gap-1.5 rounded-xl bg-white/5 p-3">
-                <img src={supportQrUrl()} alt="bKash / Nagad QR" className="h-36 w-36 rounded-xl bg-white object-contain p-1.5" />
-                <p className="text-xs text-white/65">{bn ? 'bKash / Nagad দিয়ে স্ক্যান' : 'Scan with bKash / Nagad'}</p>
+              <div className="flex shrink-0 flex-col items-center gap-1.5 rounded-2xl border border-pink-500/40 bg-white/5 p-3">
+                <img src={supportQrUrl()} alt="bKash QR" className="h-36 w-36 rounded-xl bg-white object-contain p-1.5" />
+                <p className="text-xs font-semibold text-white/70">{bn ? 'bKash অ্যাপ দিয়ে স্ক্যান' : 'Scan with bKash app'}</p>
               </div>
             ) : null}
-            <div className="flex-1 space-y-2">
-              {info.bkash ? (
-                <div className="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2.5">
-                  <div>
-                    <p className="text-xs font-bold text-pink-400">bKash (Personal)</p>
-                    <p className="font-mono text-sm text-white">{info.bkash}</p>
-                  </div>
-                  <Button variant="glass" className="text-xs" onPress={() => copyText(info.bkash, 'bKash', bn)}>
-                    {bn ? 'কপি' : 'Copy'}
-                  </Button>
-                </div>
-              ) : null}
-              {info.nagad ? (
-                <div className="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2.5">
-                  <div>
-                    <p className="text-xs font-bold text-orange-400">Nagad (Personal)</p>
-                    <p className="font-mono text-sm text-white">{info.nagad}</p>
-                  </div>
-                  <Button variant="glass" className="text-xs" onPress={() => copyText(info.nagad, 'Nagad', bn)}>
-                    {bn ? 'কপি' : 'Copy'}
-                  </Button>
-                </div>
-              ) : null}
-              {info.bmac ? (
-                <div className="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2.5">
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-amber-300">Buy Me a Coffee</p>
-                    <p className="truncate text-xs text-white/60">{info.bmac}</p>
-                  </div>
-                  <Button variant="glass" className="text-xs" onPress={() => openUrl(info.bmac)}>
-                    {bn ? 'খুলুন' : 'Open'}
-                  </Button>
-                </div>
-              ) : null}
+            <div className="flex-1">
+              {info.bkash ? <BkashPayCard number={info.bkash} bn={bn} /> : null}
             </div>
           </div>
         </div>
       ) : null}
 
       {!st.supporter ? <SupportSubmitBox /> : null}
-
-      {info?.telegram ? (
-        <Button variant="glass" className="text-xs text-sky-300" onPress={() => openUrl(info.telegram)}>
-          {bn ? 'সাহায্য লাগলে Telegram-এ মেসেজ দিন →' : 'Need help? Contact on Telegram →'}
-        </Button>
-      ) : null}
 
       {info && info.supporters.length > 0 ? (
         <div className="space-y-2 border-t border-white/10 pt-3">
@@ -833,6 +749,83 @@ export function SupportThemesCard() {
         </div>
       ) : null}
     </div>
+  );
+}
+
+function BkashLogoMark({ size = 44 }: { size?: number }) {
+  return (
+    <div
+      style={{ width: size, height: size }}
+      className="grid shrink-0 place-items-center rounded-xl bg-white shadow-[0_0_14px_rgba(226,19,110,0.4)]"
+    >
+      <svg viewBox="0 0 40 40" width={size * 0.78} height={size * 0.78} aria-hidden="true">
+        <polygon points="8,8 22,19 17,23" fill="#E2136E" />
+        <polygon points="22,19 33,13 26,26" fill="#D12053" />
+        <polygon points="17,23 26,26 13,33" fill="#E2136E" />
+        <polygon points="29,15 35,14 31,18" fill="#9E1540" />
+      </svg>
+    </div>
+  );
+}
+
+function BkashPayCard({ number, bn, compact = false }: { number: string; bn: boolean; compact?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const digits = number.replace(/\D/g, '');
+  const pretty = digits.length === 11 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : number;
+
+  const onCopy = () => {
+    copyText(number, 'bKash', bn);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div
+      className={`flex items-center justify-between gap-3 rounded-2xl border border-[#E2136E]/65 bg-gradient-to-br from-[#E2136E]/25 to-ink-900 shadow-[0_4px_20px_rgba(226,19,110,0.2)] ${
+        compact ? 'p-3' : 'p-4'
+      }`}
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <BkashLogoMark size={compact ? 40 : 46} />
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-sm font-black text-[#FF4D94]">bKash</span>
+            <span className="rounded-full bg-[#E2136E]/25 px-2 py-0.5 text-[10px] font-bold text-white/80">
+              {bn ? 'সেন্ড মানি · পার্সোনাল' : 'Send Money · Personal'}
+            </span>
+          </div>
+          <p className={`mt-0.5 truncate font-mono font-black tracking-wider text-white ${compact ? 'text-base' : 'text-lg'}`}>
+            {pretty}
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={onCopy}
+        className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-extrabold text-white transition active:scale-95 ${
+          copied ? 'bg-emerald-600' : 'bg-[#E2136E] hover:bg-[#c91060]'
+        }`}
+      >
+        {copied ? (bn ? 'কপি হয়েছে ✓' : 'Copied ✓') : bn ? 'কপি' : 'Copy'}
+      </button>
+    </div>
+  );
+}
+
+/** Subtle pulsing ❤️ Support pill for the top-right corner of Home (opens Support modal on click). */
+export function SupportCornerPill() {
+  const st = useSyncState();
+  const bn = useLang() === 'bn';
+  if (st.supporter) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => triggerSupportPopupPreview()}
+      className="inline-flex animate-pulse items-center gap-1.5 rounded-full border border-white/25 bg-gradient-to-r from-[#E2136E] to-red-600 px-3 py-1.5 text-xs font-extrabold text-white shadow-[0_0_16px_rgba(226,19,110,0.5)] transition hover:scale-105 hover:animate-none active:scale-95"
+    >
+      <span>❤️</span>
+      <span>{bn ? 'সাপোর্ট' : 'Support'}</span>
+    </button>
   );
 }
 
