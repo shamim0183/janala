@@ -6,8 +6,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../engine/sync.dart';
+import '../features/sync/presentation/providers/sync_providers.dart';
+import '../features/sync/presentation/screens/qr_scanner_screen.dart';
 import 'app.dart';
 import 'qr.dart';
 import 'settings.dart' show telegram;
@@ -124,37 +127,25 @@ class SupporterNudgeCard extends StatelessWidget {
   }
 }
 
-class LinkDevicesPage extends StatefulWidget {
+class LinkDevicesPage extends ConsumerStatefulWidget {
   const LinkDevicesPage({super.key});
   @override
-  State<LinkDevicesPage> createState() => _LinkDevicesPageState();
+  ConsumerState<LinkDevicesPage> createState() => _LinkDevicesPageState();
 }
 
-class _LinkDevicesPageState extends State<LinkDevicesPage> {
+class _LinkDevicesPageState extends ConsumerState<LinkDevicesPage> {
   final _codeCtrl = TextEditingController();
   bool _showCodeInput = false;
   bool _showBackupCode = false;
-  bool _busy = false;
-  String? _roomKey;
 
   @override
   void initState() {
     super.initState();
-    _initRoom();
-  }
-
-  Future<void> _initRoom() async {
-    final k = SyncEngine.syncKey;
-    if (k != null && k.isNotEmpty) {
-      setState(() => _roomKey = k);
-      unawaited(SyncEngine.pull(force: true));
-      unawaited(SyncEngine.createPairPin());
-    } else if (isDesktop || AppState.tv) {
-      // On PC & TV, show a ready-to-scan QR + 4-digit code immediately!
-      final created = await SyncEngine.ensureRoom();
-      if (mounted) setState(() => _roomKey = created);
-      unawaited(SyncEngine.createPairPin());
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(ref.read(syncControllerProvider.notifier).initRoom(autoCreate: isDesktop || AppState.tv));
+      }
+    });
   }
 
   @override
@@ -166,73 +157,53 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
   Future<void> _pairFromInput() async {
     final raw = _codeCtrl.text.trim();
     if (raw.isEmpty) return;
-    setState(() => _busy = true);
-    final (ok, msg) = await SyncEngine.pairWithInputResult(raw);
+    final res = await ref.read(syncControllerProvider.notifier).pair(raw);
     if (!mounted) return;
-    setState(() {
-      _busy = false;
-      if (ok) {
-        _roomKey = SyncEngine.syncKey;
-        _codeCtrl.clear();
-        _showCodeInput = false;
-      }
-    });
-    if (ok) unawaited(SyncEngine.createPairPin());
-    toast(context, msg, ok: ok);
+    if (res.ok) {
+      _codeCtrl.clear();
+      setState(() => _showCodeInput = false);
+    }
+    toast(context, res.message, ok: res.ok);
   }
 
   Future<void> _generateQr() async {
-    final k = await SyncEngine.ensureRoom();
-    if (mounted) setState(() => _roomKey = k);
-    unawaited(SyncEngine.createPairPin());
+    await ref.read(syncControllerProvider.notifier).generateQrAndCode();
   }
 
   Future<void> _scanQr(BuildContext context) async {
-    if (_busy) return;
-    final raw = await SyncEngine.scanQrCamera();
+    if (ref.read(syncControllerProvider).busy) return;
+    final raw = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const QrScannerScreen()),
+    );
     if (!mounted || raw == null || raw.trim().isEmpty) return;
-    setState(() => _busy = true);
-    final (ok, msg) = await SyncEngine.pairWithInputResult(raw);
+    final res = await ref.read(syncControllerProvider.notifier).pair(raw);
     if (!mounted) return;
-    setState(() {
-      _busy = false;
-      if (ok) {
-        _roomKey = SyncEngine.syncKey;
-        _showCodeInput = false;
-      }
-    });
-    if (ok) unawaited(SyncEngine.createPairPin());
-    toast(context, msg, ok: ok);
+    if (res.ok) setState(() => _showCodeInput = false);
+    toast(context, res.message, ok: res.ok);
   }
 
   Future<void> _unlink() async {
-    await SyncEngine.unlink();
+    await ref.read(syncControllerProvider.notifier).unlink();
     if (!mounted) return;
-    setState(() {
-      _roomKey = null;
-      _showBackupCode = false;
-    });
+    setState(() => _showBackupCode = false);
     toast(context, t('Unlinked this device. Local watch history was kept.', 'ডিভাইস আনলিংক হয়েছে। লোকাল হিস্ট্রি নিরাপদ আছে।'));
   }
 
   @override
   Widget build(BuildContext context) {
+    final syncState = ref.watch(syncControllerProvider);
     return ListenableBuilder(
       listenable: Listenable.merge([
         AppState.lang,
         AppTheme.current,
-        SyncEngine.paired,
-        SyncEngine.syncing,
-        SyncEngine.devices,
-        SyncEngine.pairPin,
       ]),
       builder: (context, _) {
         final wide = MediaQuery.sizeOf(context).width >= 760;
         final accent = AppTheme.accent;
-        final paired = SyncEngine.paired.value;
-        final devs = SyncEngine.devices.value;
-        final key = _roomKey ?? SyncEngine.syncKey;
-        final pin = SyncEngine.pairPin.value;
+        final paired = syncState.paired;
+        final devs = syncState.devices;
+        final key = syncState.roomKey;
+        final pin = syncState.pairPin;
 
         return Scaffold(
           backgroundColor: AppTheme.surfaceBg,
@@ -244,11 +215,11 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
               if (paired)
                 IconButton(
                   tooltip: t('Sync now', 'এখন সিংক করুন'),
-                  icon: SyncEngine.syncing.value
+                  icon: syncState.syncing
                       ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: bdGreen))
                       : const Icon(Icons.sync_rounded),
                   onPressed: () async {
-                    final ok = await SyncEngine.pushNow();
+                    final ok = await ref.read(syncControllerProvider.notifier).syncNow();
                     if (context.mounted) {
                       toast(context, ok ? t('Synced just now ✓', 'এইমাত্র সিংক হয়েছে ✓') : t('Could not sync right now', 'এখন সিংক করা যায়নি'), ok: ok);
                     }
@@ -299,14 +270,14 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
                               _qrAndPinBlock(context, key, pin, accent, AppState.tv ? 210 : 185),
                               const SizedBox(width: 28),
                             ],
-                            Expanded(child: _pairingControls(context, key, accent, paired)),
+                            Expanded(child: _pairingControls(context, key, accent, paired, syncState.busy, syncState.syncing)),
                           ])
                         : Column(children: [
                             if (key != null) ...[
                               _qrAndPinBlock(context, key, pin, accent, 180),
                               const SizedBox(height: 16),
                             ],
-                            _pairingControls(context, key, accent, paired),
+                            _pairingControls(context, key, accent, paired, syncState.busy, syncState.syncing),
                           ]),
                   ),
 
@@ -396,14 +367,14 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
             visualDensity: VisualDensity.compact,
             tooltip: t('New 4-digit code', 'নতুন ৪ ডিজিট কোড'),
             icon: const Icon(Icons.refresh_rounded, size: 18),
-            onPressed: () => SyncEngine.createPairPin(refresh: true),
+            onPressed: () => ref.read(syncControllerProvider.notifier).refreshPin(),
           ),
         ]),
       ),
     ]);
   }
 
-  Widget _pairingControls(BuildContext context, String? key, Color accent, bool paired) {
+  Widget _pairingControls(BuildContext context, String? key, Color accent, bool paired, bool busy, bool syncing) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(
         key == null
@@ -424,7 +395,7 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
         if (isAndroidApp && !AppState.tv)
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white),
-            onPressed: _busy ? null : () => _scanQr(context),
+            onPressed: busy ? null : () => _scanQr(context),
             icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
             label: Text(t('Scan QR Code', 'QR কোড স্ক্যান')),
           ),
@@ -445,10 +416,10 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
         ),
         if (paired)
           OutlinedButton.icon(
-            onPressed: SyncEngine.syncing.value
+            onPressed: syncing
                 ? null
                 : () async {
-                    final ok = await SyncEngine.pushNow();
+                    final ok = await ref.read(syncControllerProvider.notifier).syncNow();
                     if (context.mounted) {
                       toast(context, ok ? t('Synced just now ✓', 'এইমাত্র সিংক হয়েছে ✓') : t('Could not sync right now', 'এখন সিংক করা যায়নি'), ok: ok);
                     }
@@ -517,8 +488,8 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
           const SizedBox(width: 10),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white),
-            onPressed: _busy ? null : _pairFromInput,
-            child: _busy
+            onPressed: busy ? null : _pairFromInput,
+            child: busy
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                 : Text(t('Link', 'লিংক')),
           ),

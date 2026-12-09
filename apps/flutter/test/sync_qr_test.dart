@@ -1,7 +1,62 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:janala_next/engine/sync.dart';
+import 'package:janala_next/features/sync/domain/sync_entities.dart';
+import 'package:janala_next/features/sync/domain/sync_repository.dart';
+import 'package:janala_next/features/sync/presentation/providers/sync_providers.dart';
 import 'package:janala_next/ui/app.dart';
 import 'package:janala_next/ui/qr.dart';
+
+class _FakeSyncRepository implements SyncRepository {
+  SyncViewState _state = const SyncViewState();
+  final _ctrl = StreamController<SyncViewState>.broadcast();
+
+  void _emit(SyncViewState next) {
+    _state = next;
+    _ctrl.add(next);
+  }
+
+  @override
+  SyncViewState currentSnapshot() => _state;
+
+  @override
+  Stream<SyncViewState> watchState() => _ctrl.stream;
+
+  @override
+  Future<String> ensureRoom() async {
+    _emit(_state.copyWith(roomKey: 'AbCdEfGhJkLmNpQrStUvWx23', paired: true));
+    return _state.roomKey!;
+  }
+
+  @override
+  Future<String?> createPairPin({bool refresh = false}) async {
+    final pin = refresh ? '9142' : '4829';
+    _emit(_state.copyWith(pairPin: pin));
+    return pin;
+  }
+
+  @override
+  Future<void> pull({bool force = false}) async {}
+
+  @override
+  Future<bool> pushNow() async => _state.paired;
+
+  @override
+  Future<PairOutcome> pairWithInput(String rawInput) async {
+    if (rawInput.trim() != '4829') {
+      return const PairOutcome(ok: false, message: 'Invalid code');
+    }
+    _emit(_state.copyWith(roomKey: 'AbCdEfGhJkLmNpQrStUvWx23', paired: true));
+    return const PairOutcome(ok: true, message: 'Device linked! Watchlist synced ✓');
+  }
+
+  @override
+  Future<void> unlink() async {
+    _emit(const SyncViewState());
+  }
+}
 
 void main() {
   test('pure-Dart QR encoder generates valid ISO/IEC 18004 matrix for pairing payload', () {
@@ -47,5 +102,33 @@ void main() {
     expect(AppTheme.current.value, 'red');
     expect(AppTheme.previewLeft.value, 0);
     expect(AppTheme.isPreviewing, isFalse);
+  });
+
+  test('Riverpod SyncController orchestrates pairing, pin refresh, and unlink cleanly', () async {
+    final container = ProviderContainer(
+      overrides: [syncRepositoryProvider.overrideWithValue(_FakeSyncRepository())],
+    );
+    addTearDown(container.dispose);
+
+    final ctrl = container.read(syncControllerProvider.notifier);
+    await ctrl.initRoom(autoCreate: true);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(container.read(syncControllerProvider).paired, isTrue);
+    expect(container.read(syncControllerProvider).pairPin, '4829');
+
+    await ctrl.refreshPin();
+    expect(container.read(syncControllerProvider).pairPin, '9142');
+
+    await ctrl.unlink();
+    expect(container.read(syncControllerProvider).paired, isFalse);
+    expect(container.read(syncControllerProvider).roomKey, isNull);
+
+    final bad = await ctrl.pair('0000');
+    expect(bad.ok, isFalse);
+
+    final good = await ctrl.pair('4829');
+    expect(good.ok, isTrue);
+    expect(container.read(syncControllerProvider).paired, isTrue);
   });
 }

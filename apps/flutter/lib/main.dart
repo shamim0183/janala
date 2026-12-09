@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart' hide Title;
@@ -24,7 +25,7 @@ Future<void> main() async {
   await AppState.detectTv();
   Engine.tv = AppState.tv;
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, systemNavigationBarColor: bg));
-  runApp(const JanalaApp());
+  runApp(const ProviderScope(child: JanalaApp()));
 }
 
 /// TV remote / keyboard: focus the next thing and glide it to the middle of the screen

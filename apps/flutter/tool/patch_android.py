@@ -44,20 +44,6 @@ if 'android:scheme="janala"' not in s:
         </activity>""", 1)
     man.write_text(s)
 
-gradle_kts = app / 'android/app/build.gradle.kts'
-if gradle_kts.exists():
-    gs = gradle_kts.read_text()
-    if 'zxing-android-embedded' not in gs:
-        gs += '\ndependencies {\n    implementation("com.journeyapps:zxing-android-embedded:4.3.0")\n}\n'
-        gradle_kts.write_text(gs)
-else:
-    gradle = app / 'android/app/build.gradle'
-    if gradle.exists():
-        gs = gradle.read_text()
-        if 'zxing-android-embedded' not in gs:
-            gs += "\ndependencies {\n    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'\n}\n"
-            gradle.write_text(gs)
-
 # launcher icons: made from the 1024px Janala artwork and kept in tool/res (the current app's
 # res folder only has Capacitor's placeholder — its real icons are generated at build time)
 for d in (app / 'tool/res').iterdir():
@@ -78,21 +64,10 @@ if 'REQUEST_INSTALL_PACKAGES' not in s:
         <receiver android:name=".MatchNotifyReceiver" android:exported="false"/>
     </application>""", 1)
     man.write_text(s)
-s = man.read_text()
-if 'PortraitCaptureActivity' not in s:
-    s = s.replace('</application>', """        <activity android:name=".PortraitCaptureActivity" android:screenOrientation="portrait" android:stateNotNeeded="true" android:theme="@style/zxing_CaptureTheme" android:windowSoftInputMode="stateAlwaysHidden" android:exported="false"/>
-    </application>""", 1)
-    man.write_text(s)
 (res / 'xml').mkdir(parents=True, exist_ok=True)
 (res / 'xml/update_paths.xml').write_text('<?xml version="1.0" encoding="utf-8"?>\n<paths><cache-path name="updates" path="."/></paths>\n')
 kt = next((app / 'android/app/src/main/kotlin').rglob('MainActivity.kt'))
 pkg = re.search(r'^package\s+([\w.]+)', kt.read_text(), re.M).group(1)
-(kt.parent / 'PortraitCaptureActivity.kt').write_text(f"""package {pkg}
-
-import com.journeyapps.barcodescanner.CaptureActivity
-
-class PortraitCaptureActivity : CaptureActivity()
-""")
 (kt.parent / 'MatchNotifyReceiver.kt').write_text(f"""package {pkg}
 
 import android.app.NotificationChannel
@@ -147,7 +122,6 @@ import android.util.Rational
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import com.google.zxing.integration.android.IntentIntegrator
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -230,52 +204,8 @@ class MainActivity : FlutterActivity() {{
 
     // Google's speech dialog (live TV search): its guesses go back to the app, best first
     private var voiceResult: MethodChannel.Result? = null
-    private var qrResult: MethodChannel.Result? = null
-
-    private fun launchQrScanner() {{
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {{
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 4733)
-            return
-        }}
-        try {{
-            IntentIntegrator(this).apply {{
-                setCaptureActivity(PortraitCaptureActivity::class.java)
-                setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
-                setPrompt("Point camera at Janala QR Code")
-                setBeepEnabled(true)
-                setOrientationLocked(true)
-                setBarcodeImageEnabled(false)
-                initiateScan()
-            }}
-        }} catch (_: Exception) {{
-            val r = qrResult
-            qrResult = null
-            r?.success(null)
-        }}
-    }}
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {{
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 4733) {{
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {{
-                launchQrScanner()
-            }} else {{
-                val r = qrResult
-                qrResult = null
-                r?.success(null)
-            }}
-        }}
-    }}
-
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {{
         super.onActivityResult(requestCode, resultCode, data)
-        val scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
-        if (scan != null) {{
-            val r = qrResult
-            qrResult = null
-            r?.success(scan.contents)
-            return
-        }}
         if (requestCode != 4711) return
         val r = voiceResult ?: return
         voiceResult = null
@@ -293,11 +223,6 @@ class MainActivity : FlutterActivity() {{
                     val k = pendingPairKey
                     pendingPairKey = null
                     result.success(k)
-                }}
-                "scanQr" -> {{
-                    qrResult?.success(null)
-                    qrResult = result
-                    launchQrScanner()
                 }}
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
                 "tv" -> result.success(packageManager.hasSystemFeature("android.software.leanback"))

@@ -241,16 +241,6 @@ class SyncEngine {
     return null;
   }
 
-  /// Opens the native Android camera QR scanner and returns scanned contents (or null if cancelled).
-  static Future<String?> scanQrCamera() async {
-    if (kIsWeb || !Platform.isAndroid) return null;
-    try {
-      return await _ch.invokeMethod<String>('scanQr');
-    } catch (_) {
-      return null;
-    }
-  }
-
   /// Pairs this device with a 4-digit code, scanned QR payload, or backup key, and merges state.
   static Future<(bool, String)> pairWithInputResult(String rawInput) async {
     final trimmed = rawInput.trim();
