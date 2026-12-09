@@ -1,5 +1,5 @@
 import type { Channel } from '@janala/core';
-import { ArrowLeft, Bell, BellRing, Maximize2, Mic, Minimize2, Radio, RefreshCw, Search as SearchIcon, X, RectangleHorizontal, VolumeX } from 'lucide-react';
+import { ArrowLeft, Bell, BellRing, Maximize2, Mic, Minimize2, Radio, RefreshCw, Search as SearchIcon, Tv, X, RectangleHorizontal, VolumeX } from 'lucide-react';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -69,27 +69,44 @@ function normalizeChannelName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+function canonicalChannelKey(name: string): string {
+  return normalizeChannelName(name)
+    .replace(/\b(hd|fhd|uhd|sd|4k|live|bd|backup|server|ch\d*)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isUnbroadcastDomestic(m: FootballMatch): boolean {
+  if (m.code !== 'cricket') return false;
+  const text = normalizeChannelName(`${m.league} ${m.home} ${m.away}`);
+  return /\b(csa 4 day|logan cup|plunket shield|sheffield shield|ranji trophy|duleep trophy|vijay hazare|syed mushtaq|quaid e azam|county championship|one day cup|ford trophy|super smash|marsh cup)\b/.test(text);
+}
+
 function keywordsForMatch(m: FootballMatch): string[] {
   if (m.code !== 'cricket') {
-    return LEAGUE_CHANS[m.code] ?? ['t sports', 'sony sports', 'star sports', 'bein sports'];
+    return LEAGUE_CHANS[m.code] ?? [];
   }
+  if (isUnbroadcastDomestic(m)) return [];
   const text = normalizeChannelName(`${m.league} ${m.home} ${m.away}`);
-  if (/\b(ban|bangladesh|bpl)\b/.test(text)) {
-    return ['t sports', 'gazi tv', 'gtv', 'star sports 1', 'sony sports'];
+  if (/\b(ban|bangladesh|bpl|asia cup)\b/.test(text)) {
+    return ['t sports', 'gazi tv', 'gtv'];
+  }
+  if (/\b(ilt20|international league t20)\b/.test(text)) {
+    return ['zee cinema', 'zee tv', 'and pictures', 'zee action', 'zee anmol cinema'];
+  }
+  if (/\b(ispl|indian street premier|street premier|chs|mam)\b/.test(text)) {
+    return ['t sports', 'sony sports ten 2', 'sony ten 2', 'sony sports ten 1', 'sony ten 1'];
   }
   if (/\b(pak|pakistan|psl)\b/.test(text)) {
-    return ['ptv sports', 'a sports', 't sports', 'sony sports ten 5', 'star sports 1'];
+    return ['ptv sports', 'a sports', 't sports', 'sony sports ten 5'];
   }
-  if (/\b(ilt20|uae|t10|abu dhabi)\b/.test(text)) {
-    return ['t sports', 'sony sports ten 5', 'sony sports ten 2', 'star sports 1', 'ptv sports'];
+  if (/\b(england|eng|south africa|sa w|sa|sri lanka|sl|west indies|wi|zimbabwe|zim|ireland|ire)\b/.test(text)) {
+    return ['sony sports ten 5', 'sony ten 5', 'sony sports 5', 'sony sports ten 1', 'sony ten 1', 'sony sports ten 2', 'sony ten 2', 'sony sports', 'supersport'];
   }
-  if (/\b(england|eng|south africa|sa|sri lanka|sl|west indies|wi|csa)\b/.test(text)) {
-    return ['sony sports ten 5', 'sony sports ten 1', 'sony sports ten 2', 'sony sports', 'star sports 2', 'star sports 1', 'supersport', 't sports'];
+  if (/\b(australia|aus|new zealand|nz|india|ind|ipl|bbl|big bash|icc|world cup|champions trophy|ashes|wpl)\b/.test(text)) {
+    return ['star sports 1', 'star sports 2', 'star sports select 1', 'star sports select 2', 'star sports', 'willow'];
   }
-  if (/\b(australia|aus|new zealand|nz|india|ind|ipl|bbl|icc|world cup)\b/.test(text)) {
-    return ['star sports 1', 'star sports 2', 'star sports select 1', 'star sports select 2', 'star sports', 't sports', 'willow', 'sony sports'];
-  }
-  return ['star sports 1', 'star sports 2', 't sports', 'sony sports ten 5', 'sony sports', 'ptv sports', 'a sports', 'willow', 'gazi tv', 'gtv'];
+  return [];
 }
 
 function isLocalIspChannelUrl(url: string): boolean {
@@ -101,12 +118,6 @@ function isLocalIspChannelUrl(url: string): boolean {
   } catch {
     return false;
   }
-}
-
-function isUnbroadcastDomestic(m: FootballMatch): boolean {
-  if (m.code !== 'cricket') return false;
-  const text = normalizeChannelName(`${m.league} ${m.home} ${m.away}`);
-  return /\b(csa 4 day|logan cup|plunket shield|sheffield shield|ranji trophy|duleep trophy|quaid e azam)\b/.test(text);
 }
 
 function channelHostLabel(url: string): string {
@@ -135,8 +146,8 @@ function cleanLiveCategory(raw?: string): string {
 }
 
 function pickFootballCandidates(m: FootballMatch, channels: Channel[], limit = 12): Channel[] {
-  if (isUnbroadcastDomestic(m)) return [];
   const prefs = keywordsForMatch(m);
+  if (!prefs.length) return [];
   const scored: { c: Channel; s: number }[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < channels.length; i++) {
@@ -182,24 +193,42 @@ async function probeChannelActive(c: Channel): Promise<boolean> {
   }
 }
 
-async function resolveActiveMatchChannel(m: FootballMatch, channels: Channel[]): Promise<Channel | undefined> {
-  const cands = pickFootballCandidates(m, channels, 12);
-  if (!cands.length) return undefined;
-  for (const c of cands) {
-    const hit = probeCache.get(c.id);
-    if (hit && Date.now() - hit.at < PROBE_TTL && hit.ok) return c;
+async function resolveExclusiveActiveChannels(
+  liveMatches: FootballMatch[],
+  channels: Channel[],
+): Promise<Record<string, Channel | null>> {
+  const candsByMatch = new Map<string, Channel[]>();
+  const unique = new Map<string, Channel>();
+  for (const m of liveMatches) {
+    const cands = pickFootballCandidates(m, channels, 8);
+    candsByMatch.set(m.id, cands);
+    for (const c of cands) unique.set(c.id, c);
   }
-  for (let i = 0; i < cands.length; i += 4) {
-    const batch = cands.slice(i, i + 4);
-    const results = await Promise.all(batch.map(probeChannelActive));
-    const idx = results.findIndex(Boolean);
-    if (idx >= 0) return batch[idx];
+  const toProbe = [...unique.values()];
+  const activeIds = new Set<string>();
+  for (let i = 0; i < toProbe.length; i += 6) {
+    const batch = toProbe.slice(i, i + 6);
+    const res = await Promise.all(batch.map(probeChannelActive));
+    res.forEach((ok, j) => {
+      if (ok) activeIds.add(batch[j].id);
+    });
   }
-  return undefined;
-}
-
-function pickFootballChannel(m: FootballMatch, channels: Channel[]): Channel | undefined {
-  return pickFootballCandidates(m, channels, 1)[0];
+  const assigned: Record<string, Channel | null> = {};
+  const usedKeys = new Set<string>();
+  for (const m of liveMatches) {
+    const activeCands = (candsByMatch.get(m.id) ?? []).filter((c) => activeIds.has(c.id));
+    let picked: Channel | null = null;
+    for (const c of activeCands) {
+      const key = canonicalChannelKey(c.name);
+      if (!key || !usedKeys.has(key)) {
+        picked = c;
+        if (key) usedKeys.add(key);
+        break;
+      }
+    }
+    assigned[m.id] = picked;
+  }
+  return assigned;
 }
 
 const FB_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -415,26 +444,28 @@ export function Live() {
     if (!channels.length) return;
     let alive = true;
     const liveList = [...fbMatches, ...crMatches].filter((m) => m.state === 'in').slice(0, 10);
-    void Promise.all(
-      liveList.map(async (m) => {
-        const ch = await resolveActiveMatchChannel(m, channels);
-        if (!alive) return;
-        setActiveChans((prev) => ({ ...prev, [m.id]: ch ?? null }));
-      }),
-    );
+    if (!liveList.length) return;
+    void resolveExclusiveActiveChannels(liveList, channels).then((assigned) => {
+      if (!alive) return;
+      setActiveChans((prev) => ({ ...prev, ...assigned }));
+    });
     return () => {
       alive = false;
     };
   }, [fbMatches, crMatches, channels]);
+  const [scoreOnlyMatch, setScoreOnlyMatch] = useState<FootballMatch | null>(null);
   const watchMatch = async (m: FootballMatch) => {
-    const ch = Object.prototype.hasOwnProperty.call(activeChans, m.id)
-      ? activeChans[m.id] ?? undefined
-      : await resolveActiveMatchChannel(m, channels);
-    if (!Object.prototype.hasOwnProperty.call(activeChans, m.id)) {
-      setActiveChans((prev) => ({ ...prev, [m.id]: ch ?? null }));
+    let ch: Channel | null | undefined;
+    if (Object.prototype.hasOwnProperty.call(activeChans, m.id)) {
+      ch = activeChans[m.id];
+    } else {
+      const liveList = [...fbMatches, ...crMatches].filter((x) => x.state === 'in').slice(0, 10);
+      const assigned = await resolveExclusiveActiveChannels(liveList.length ? liveList : [m], channels);
+      setActiveChans((prev) => ({ ...prev, ...assigned }));
+      ch = assigned[m.id];
     }
     if (!ch) {
-      toast(bn ? 'এই ম্যাচের চ্যানেল আপনার চালু Live TV IP-তে পাওয়া যায়নি' : 'This match channel is not active or not found on your working Live TV IP', 'err');
+      setScoreOnlyMatch(m);
       return;
     }
     const sportCat = cats.find((c) => /sport/i.test(c));
@@ -1172,6 +1203,79 @@ export function Live() {
           </div>
         );
       })()}
+
+      {scoreOnlyMatch && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => setScoreOnlyMatch(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-white/15 bg-ink-900 p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-600/20 px-2.5 py-0.5 text-[10px] font-extrabold text-red-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                  {scoreOnlyMatch.state === 'in'
+                    ? (scoreOnlyMatch.clock && scoreOnlyMatch.clock.toLowerCase() !== 'live' ? `LIVE ${scoreOnlyMatch.clock}` : 'LIVE NOW')
+                    : (bn ? 'লাইভ স্কোর' : 'LIVE SCORE')}
+                </span>
+                <span className="truncate text-xs font-semibold text-white/60">
+                  {scoreOnlyMatch.code === 'cricket' ? '🏏 ' : '⚽ '}
+                  {scoreOnlyMatch.league}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScoreOnlyMatch(null)}
+                className="rounded-lg p-1 text-white/50 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mb-3.5 space-y-2 rounded-xl border border-white/10 bg-ink-800/80 px-3.5 py-3">
+              <div className="flex items-center justify-between gap-2 text-sm font-bold">
+                <span className="flex min-w-0 items-center gap-2 truncate">
+                  <TeamBadge logo={scoreOnlyMatch.homeLogo} name={scoreOnlyMatch.home} />
+                  <span className="truncate">{scoreOnlyMatch.home}</span>
+                </span>
+                <span className="font-black tabular-nums">{scoreOnlyMatch.homeScore || '—'}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-sm font-bold">
+                <span className="flex min-w-0 items-center gap-2 truncate">
+                  <TeamBadge logo={scoreOnlyMatch.awayLogo} name={scoreOnlyMatch.away} />
+                  <span className="truncate">{scoreOnlyMatch.away}</span>
+                </span>
+                <span className="font-black tabular-nums">{scoreOnlyMatch.awayScore || '—'}</span>
+              </div>
+            </div>
+
+            <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
+              <Tv className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+              <div>
+                <div className="text-xs font-extrabold text-amber-200">
+                  {bn ? 'শুধুমাত্র লাইভ স্কোর' : 'Live Score Only'}
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-white/75">
+                  {bn
+                    ? 'আপনি এখানে এই ম্যাচের লাইভ স্কোর দেখতে পারবেন, তবে ম্যাচটি যে টিভি চ্যানেলে দেখানো হচ্ছে সেটি আপনার বর্তমান চালু থাকা ISP Live TV IP-তে নেই।'
+                    : 'You can follow the live score here, but the TV channel broadcasting this match is not available on your active ISP Live TV IP.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setScoreOnlyMatch(null)}
+              className="w-full rounded-xl bg-brand py-2.5 text-xs font-extrabold text-white shadow hover:opacity-95"
+            >
+              {bn ? 'বুঝেছি' : 'Got it'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

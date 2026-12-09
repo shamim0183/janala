@@ -520,8 +520,8 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
 
           <p className="text-xs leading-relaxed text-white/75">
             {bn
-              ? 'জানালায় কোনো বিজ্ঞাপন বা সাবস্ক্রিপশন নেই। স্বেচ্ছায় সাপোর্ট করলে সার্ভার খরচ চালানো সহজ হয় — ভেরিফাই হলেই পুরো ৩০ দিন এই পপআপ আর আসবে না, আর সব ডিভাইসে ৫টি থিম ও Supporter ব্যাজ আনলক হবে।'
-              : 'Janala has zero ads & zero subscriptions. Voluntary support helps cover server costs — once verified, this popup stays hidden for 30 days and unlocks 5 extra themes + Supporter badge on all linked devices.'}
+              ? 'জানালা সম্পূর্ণ ফ্রি এবং বিজ্ঞাপনমুক্ত। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি আপনার সাধ্যমতো যেকোনো পরিমাণ টাকা দিয়ে সাপোর্ট করতে পারেন — ভেরিফাই হলেই পুরো ৩০ দিন এই পপআপ আর আসবে না, আর সব ডিভাইসে ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ আনলক হবে।'
+              : 'Janala is 100% free with zero ads. To help cover server & maintenance costs, you can support with any amount you wish — once verified, this popup stays hidden for 30 days and unlocks 5 extra themes + Supporter badge on all linked devices.'}
           </p>
 
           {info?.hasQr ? (
@@ -720,6 +720,11 @@ export function SupportThemesCard() {
       {info && (info.bkash || info.hasQr) ? (
         <div className="space-y-2.5 border-t border-white/10 pt-3">
           <p className="text-xs font-extrabold uppercase tracking-wider text-pink-400">{bn ? 'বিকাশ-এর মাধ্যমে সাপোর্ট' : 'Support via bKash'}</p>
+          <p className="text-xs leading-relaxed text-white/70">
+            {bn
+              ? 'জানালা সম্পূর্ণ ফ্রি এবং বিজ্ঞাপনমুক্ত। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি আপনার সাধ্যমতো যেকোনো পরিমাণ টাকা দিয়ে সাপোর্ট করতে পারেন — ভেরিফাই হলেই আপনার সব ডিভাইসে ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ অটো আনলক হয়ে যাবে।'
+              : 'Janala is 100% free & ad-free. To help cover server & maintenance costs, you can support with any amount you wish — once verified, all 5 extra themes & your Supporter badge unlock across all linked devices.'}
+          </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
             {info.hasQr ? (
               <div className="flex shrink-0 flex-col items-center gap-1.5 rounded-2xl border border-pink-500/40 bg-white/5 p-3">
