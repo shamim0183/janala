@@ -199,6 +199,28 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
     if (mounted) setState(() => _roomKey = k);
   }
 
+  Future<void> _scanQr(BuildContext context) async {
+    if (_busy) return;
+    final raw = await SyncEngine.scanQrCamera();
+    if (!mounted || raw == null || raw.trim().isEmpty) return;
+    setState(() => _busy = true);
+    final ok = await SyncEngine.pairWithInput(raw);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (ok) {
+        _roomKey = SyncEngine.syncKey;
+        _showCodeInput = false;
+      }
+    });
+    toast(
+      context,
+      ok
+          ? t('Devices linked & synced ✓', 'ডিভাইস লিংক ও সিংক সম্পন্ন ✓')
+          : t('Invalid Janala Sync QR code or offline', 'সঠিক জানালা সিংক QR কোড নয় বা ইন্টারনেট নেই'),
+    );
+  }
+
   Future<void> _unlink() async {
     await SyncEngine.unlink();
     if (!mounted) return;
@@ -370,9 +392,19 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
       ),
       const SizedBox(height: 16),
       Wrap(spacing: 10, runSpacing: 10, children: [
-        if (key == null)
+        if (isAndroidApp && !AppState.tv)
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white),
+            onPressed: _busy ? null : () => _scanQr(context),
+            icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+            label: Text(t('Scan QR Code', 'QR কোড স্ক্যান')),
+          ),
+        if (key == null)
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: (isAndroidApp && !AppState.tv) ? AppTheme.surface900 : accent,
+              foregroundColor: Colors.white,
+            ),
             onPressed: _generateQr,
             icon: const Icon(Icons.qr_code_2_rounded, size: 18),
             label: Text(t('Show My QR Code', 'আমার QR কোড দেখুন')),

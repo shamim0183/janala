@@ -13,13 +13,21 @@ man = app / 'android/app/src/main/AndroidManifest.xml'
 s = man.read_text()
 if 'LEANBACK_LAUNCHER' not in s:
     s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n'
+                  '    <uses-permission android:name="android.permission.CAMERA"/>\n'
                   '    <uses-feature android:name="android.software.leanback" android:required="false"/>\n'
                   '    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n'
+                  '    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n'
                   '    <application', 1)
     s = re.sub(r'android:label="[^"]*"', 'android:label="Janala Next"', s, count=1)
     s = s.replace('<application', '<application android:usesCleartextTraffic="true" android:banner="@drawable/banner"', 1)
     s = re.sub(r'(<category android:name="android.intent.category.LAUNCHER"\s*/>)',
                r'\1\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>', s, count=1)
+    man.write_text(s)
+s = man.read_text()
+if 'android.permission.CAMERA' not in s:
+    s = s.replace('<application', '<uses-permission android:name="android.permission.CAMERA"/>\n'
+                  '    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n'
+                  '    <application', 1)
     man.write_text(s)
 s = man.read_text()
 if 'supportsPictureInPicture' not in s:
@@ -35,6 +43,20 @@ if 'android:scheme="janala"' not in s:
             </intent-filter>
         </activity>""", 1)
     man.write_text(s)
+
+gradle_kts = app / 'android/app/build.gradle.kts'
+if gradle_kts.exists():
+    gs = gradle_kts.read_text()
+    if 'zxing-android-embedded' not in gs:
+        gs += '\ndependencies {\n    implementation("com.journeyapps:zxing-android-embedded:4.3.0")\n}\n'
+        gradle_kts.write_text(gs)
+else:
+    gradle = app / 'android/app/build.gradle'
+    if gradle.exists():
+        gs = gradle.read_text()
+        if 'zxing-android-embedded' not in gs:
+            gs += "\ndependencies {\n    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'\n}\n"
+            gradle.write_text(gs)
 
 # launcher icons: made from the 1024px Janala artwork and kept in tool/res (the current app's
 # res folder only has Capacitor's placeholder — its real icons are generated at build time)
@@ -114,6 +136,7 @@ import android.util.Rational
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.google.zxing.integration.android.IntentIntegrator
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -192,8 +215,50 @@ class MainActivity : FlutterActivity() {{
 
     // Google's speech dialog (live TV search): its guesses go back to the app, best first
     private var voiceResult: MethodChannel.Result? = null
+    private var qrResult: MethodChannel.Result? = null
+
+    private fun launchQrScanner() {{
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {{
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 4733)
+            return
+        }}
+        try {{
+            IntentIntegrator(this).apply {{
+                setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                setPrompt("Scan Janala Sync QR Code")
+                setBeepEnabled(false)
+                setOrientationLocked(false)
+                initiateScan()
+            }}
+        }} catch (_: Exception) {{
+            val r = qrResult
+            qrResult = null
+            r?.success(null)
+        }}
+    }}
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {{
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4733) {{
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {{
+                launchQrScanner()
+            }} else {{
+                val r = qrResult
+                qrResult = null
+                r?.success(null)
+            }}
+        }}
+    }}
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {{
         super.onActivityResult(requestCode, resultCode, data)
+        val scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
+        if (scan != null) {{
+            val r = qrResult
+            qrResult = null
+            r?.success(scan.contents)
+            return
+        }}
         if (requestCode != 4711) return
         val r = voiceResult ?: return
         voiceResult = null
@@ -211,6 +276,11 @@ class MainActivity : FlutterActivity() {{
                     val k = pendingPairKey
                     pendingPairKey = null
                     result.success(k)
+                }}
+                "scanQr" -> {{
+                    qrResult?.success(null)
+                    qrResult = result
+                    launchQrScanner()
                 }}
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
                 "tv" -> result.success(packageManager.hasSystemFeature("android.software.leanback"))
