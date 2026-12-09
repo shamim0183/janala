@@ -17,6 +17,7 @@ ships to every user within minutes** (website, live updates, release files). So:
 
 Start by reading the project guide. The full one is in the owner's private repo
 `shamim0183/janala-server` → `docs/JANALA-PROJECT-GUIDE.md`. In this repo: `docs/HANDOFF.md`.
+For all Flutter (`apps/flutter`) features and refactors, follow `docs/FLUTTER_ARCHITECTURE.md` (Pragmatic Clean Architecture + Riverpod).
 
 ## Going back if something breaks (rollback)
 
