@@ -8,6 +8,7 @@ import 'package:flutter/material.dart' hide Title;
 import '../core/chan_match.dart';
 import '../core/types.dart';
 import '../engine/engine.dart';
+import '../features/live_tv/data/isp_channel_prober.dart';
 import 'app.dart';
 import 'channel_search.dart';
 import 'football.dart';
@@ -27,6 +28,7 @@ class _LiveScreenState extends State<LiveScreen> {
   List<FbMatch> crMatches = const [];
   String sportTab = 'football';
   List<FbMatch> get matches => sportTab == 'cricket' ? crMatches : fbMatches;
+  final Map<String, Channel?> _activeChans = {};
   Timer? _fbT;
 
   @override
@@ -49,12 +51,31 @@ class _LiveScreenState extends State<LiveScreen> {
       if (res[0].isNotEmpty) fbMatches = res[0];
       if (res[1].isNotEmpty) crMatches = res[1];
     });
+    unawaited(_probeLiveMatches());
+  }
+
+  Future<void> _probeLiveMatches() async {
+    final all = Engine.channels.value;
+    if (all.isEmpty) return;
+    final liveList = [...fbMatches, ...crMatches].where((m) => m.state == 'in').take(8).toList();
+    for (final m in liveList) {
+      if (!mounted) return;
+      final ch = await IspChannelProber.resolveActiveChannel(m, all);
+      if (!mounted) return;
+      setState(() => _activeChans[m.id] = ch);
+    }
   }
 
   Future<void> _watchMatch(FbMatch m, List<Channel> all) async {
-    final ch = pickFootballChannel(m, all);
+    final ch = _activeChans.containsKey(m.id)
+        ? _activeChans[m.id]
+        : await IspChannelProber.resolveActiveChannel(m, all);
+    if (!mounted) return;
+    if (!_activeChans.containsKey(m.id)) {
+      setState(() => _activeChans[m.id] = ch);
+    }
     if (ch == null) {
-      toast(context, t('No live sports channel reachable on this internet', 'এই ইন্টারনেটে কোনো লাইভ স্পোর্টস চ্যানেল চালু নেই'));
+      toast(context, t('No active sports channel on your ISP right now', 'আপনার এই ইন্টারনেটে এখন কোনো অ্যাক্টিভ স্পোর্টস চ্যানেল নেই'));
       return;
     }
     toast(context, t('${m.home} vs ${m.away} — opening ${ch.name}', '${m.home} vs ${m.away} — ${ch.name} চালু হচ্ছে'));
@@ -174,7 +195,7 @@ class _LiveScreenState extends State<LiveScreen> {
                           ]),
                         ),
                         SizedBox(
-                          height: 102,
+                          height: 118,
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -182,8 +203,10 @@ class _LiveScreenState extends State<LiveScreen> {
                             separatorBuilder: (_, __) => const SizedBox(width: 10),
                             itemBuilder: (_, i) {
                               final m = matches[i];
+                              final probed = _activeChans.containsKey(m.id);
+                              final activeCh = _activeChans[m.id];
                               return SizedBox(
-                                width: 205,
+                                width: 210,
                                 child: Material(
                                   color: ink800,
                                   borderRadius: BorderRadius.circular(12),
@@ -206,6 +229,31 @@ class _LiveScreenState extends State<LiveScreen> {
                                         ]),
                                         _TeamRow(name: m.home, logo: m.homeLogo, score: m.state == 'pre' ? '-' : m.homeScore),
                                         _TeamRow(name: m.away, logo: m.awayLogo, score: m.state == 'pre' ? '-' : m.awayScore),
+                                        if (m.state == 'in')
+                                          Row(children: [
+                                            Icon(
+                                              activeCh != null ? Icons.play_circle_filled_rounded : Icons.tv_off_rounded,
+                                              size: 12,
+                                              color: activeCh != null ? const Color(0xFF34D399) : Colors.white38,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Expanded(
+                                              child: Text(
+                                                activeCh != null
+                                                    ? activeCh.name
+                                                    : probed
+                                                        ? t('Score only (no active ISP channel)', 'শুধু স্কোর (ISP-তে চ্যানেল নেই)')
+                                                        : t('Checking ISP channel…', 'ISP চ্যানেল যাচাই হচ্ছে…'),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: activeCh != null ? const Color(0xFF34D399) : Colors.white54,
+                                                ),
+                                              ),
+                                            ),
+                                          ]),
                                       ]),
                                     ),
                                   ),
