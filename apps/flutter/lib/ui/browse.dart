@@ -36,7 +36,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
         final items = byCategory(all, cat, year: year, older: older);
         final heading = widget.type == 'series' ? t('TV & Web Series', 'টিভি ও ওয়েব সিরিজ') : t('Movies', 'মুভি');
         return Scaffold(
-          backgroundColor: bg,
+          backgroundColor: AppTheme.surfaceBg,
           body: SafeArea(
             bottom: false,
             child: all.isEmpty
@@ -117,7 +117,7 @@ class _Chips extends StatelessWidget {
               duration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(horizontal: 14),
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: on ? Colors.white : ink700, borderRadius: BorderRadius.circular(20)),
+              decoration: BoxDecoration(color: on ? Colors.white : AppTheme.surface700, borderRadius: BorderRadius.circular(20)),
               child: Text(label, style: TextStyle(color: on ? Colors.black : Colors.white, fontWeight: FontWeight.w600, fontSize: 13.5)),
             ),
           );
@@ -135,8 +135,8 @@ class SeeAll extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: bg,
-      appBar: AppBar(backgroundColor: bg, surfaceTintColor: Colors.transparent, title: Text(title)),
+      backgroundColor: AppTheme.surfaceBg,
+      appBar: AppBar(backgroundColor: AppTheme.surfaceBg, surfaceTintColor: Colors.transparent, title: Text(title)),
       body: ListenableBuilder(
         listenable: Engine.catalog,
         builder: (_, __) => PosterGrid(items: byCategory(Engine.catalog.value, category, type: type)),
@@ -165,7 +165,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: bg,
+      backgroundColor: AppTheme.surfaceBg,
       body: SafeArea(
         bottom: false,
         child: Column(children: [
@@ -182,7 +182,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: q.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => q = (ctrl..clear()).text)),
                 filled: true,
-                fillColor: ink800,
+                fillColor: AppTheme.surface800,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
               ),
             ),
@@ -244,17 +244,17 @@ class _MyListPageState extends State<MyListPage> {
           avatar: Icon(icon, size: 18, color: on ? Colors.white : Colors.white70),
           label: Text('$label (${MyLists.keys(id).length})'),
           labelStyle: TextStyle(color: on ? Colors.white : Colors.white70, fontWeight: FontWeight.w700),
-          selectedColor: brand,
-          backgroundColor: ink800,
-          side: BorderSide(color: on ? brand : Colors.white12),
+          selectedColor: AppTheme.accent,
+          backgroundColor: AppTheme.surface800,
+          side: BorderSide(color: on ? AppTheme.accent : Colors.white12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: bg,
-      appBar: AppBar(backgroundColor: bg, surfaceTintColor: Colors.transparent, title: Text(t('My List', 'আমার তালিকা'))),
+      backgroundColor: AppTheme.surfaceBg,
+      appBar: AppBar(backgroundColor: AppTheme.surfaceBg, surfaceTintColor: Colors.transparent, title: Text(t('My List', 'আমার তালিকা'))),
       body: ListenableBuilder(
         listenable: Listenable.merge([Engine.catalog, Engine.changed]),
         builder: (_, __) {

@@ -2,6 +2,7 @@
 /// watch progress, Watch later / Favourite lists, settings.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -48,7 +49,14 @@ const kJanalaThemes = [
 
 class AppTheme {
   static final current = ValueNotifier<String>('red');
+  static final previewLeft = ValueNotifier<int>(0);
   static VoidCallback? onChanged;
+
+  static String? _savedBeforePreview;
+  static Timer? _previewTimer;
+
+  static bool get isPreviewing => previewLeft.value > 0;
+  static String get savedId => _savedBeforePreview ?? current.value;
 
   static JanalaThemeSpec get spec => kJanalaThemes.firstWhere((x) => x.id == current.value, orElse: () => kJanalaThemes.first);
   static Color get surfaceBg => spec.bg;
@@ -58,9 +66,17 @@ class AppTheme {
   static Color get accent => spec.accent;
   static int get updatedAt => Engine.prefs.getInt('theme:at') ?? 0;
 
-  static void load() {
-    final saved = Engine.prefs.getString('theme:id') ?? 'red';
+  static bool get _supporterActive {
     final isSup = Engine.prefs.getBool('sync:supporter') ?? false;
+    if (!isSup) return false;
+    final until = Engine.prefs.getInt('sync:supporter-until') ?? 0;
+    return until == 0 || until > DateTime.now().millisecondsSinceEpoch;
+  }
+
+  static void load() {
+    if (isPreviewing) return;
+    final saved = Engine.prefs.getString('theme:id') ?? 'red';
+    final isSup = _supporterActive;
     final found = kJanalaThemes.where((x) => x.id == saved).firstOrNull;
     current.value = (found != null && (found.free || isSup)) ? found.id : 'red';
   }
@@ -68,12 +84,44 @@ class AppTheme {
   static void setTheme(String id, {int? atMs, bool notifySync = true}) {
     final found = kJanalaThemes.where((x) => x.id == id).firstOrNull;
     if (found == null) return;
-    final isSup = Engine.prefs.getBool('sync:supporter') ?? false;
-    if (!found.free && !isSup) return;
+    if (!found.free && !_supporterActive) return;
+    _previewTimer?.cancel();
+    _previewTimer = null;
+    _savedBeforePreview = null;
+    previewLeft.value = 0;
     current.value = found.id;
     Engine.prefs.setString('theme:id', found.id);
     Engine.prefs.setInt('theme:at', atMs ?? DateTime.now().millisecondsSinceEpoch);
     if (notifySync) onChanged?.call();
+  }
+
+  /// Temporarily previews any theme live across the entire app for [seconds] (default 15s), then reverts automatically.
+  static void startPreview(String id, {int seconds = 15}) {
+    final found = kJanalaThemes.where((x) => x.id == id).firstOrNull;
+    if (found == null) return;
+    _savedBeforePreview ??= current.value;
+    _previewTimer?.cancel();
+    current.value = found.id;
+    previewLeft.value = seconds;
+    _previewTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (previewLeft.value <= 1) {
+        stopPreview();
+      } else {
+        previewLeft.value = previewLeft.value - 1;
+      }
+    });
+  }
+
+  static void stopPreview() {
+    _previewTimer?.cancel();
+    _previewTimer = null;
+    final restore = _savedBeforePreview;
+    _savedBeforePreview = null;
+    previewLeft.value = 0;
+    if (restore != null) {
+      final found = kJanalaThemes.where((x) => x.id == restore).firstOrNull;
+      current.value = (found != null && (found.free || _supporterActive)) ? found.id : 'red';
+    }
   }
 }
 

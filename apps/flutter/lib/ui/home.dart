@@ -288,7 +288,7 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
                   return SizedBox(
                     width: 215,
                     child: Material(
-                      color: ink800,
+                      color: AppTheme.surface800,
                       borderRadius: BorderRadius.circular(14),
                       clipBehavior: Clip.antiAlias,
                       child: Pressable(

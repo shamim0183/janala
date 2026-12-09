@@ -137,12 +137,12 @@ class _PosterState extends State<Poster> {
       fit: widget.fit,
       fadeInDuration: const Duration(milliseconds: 200),
       memCacheWidth: 360,
-      placeholder: (_, __) => Container(color: ink800),
+      placeholder: (_, __) => Container(color: AppTheme.surface800),
       errorWidget: (_, __, ___) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) setState(() => i++);
         });
-        return Container(color: ink800);
+        return Container(color: AppTheme.surface800);
       },
     );
   }
@@ -193,6 +193,7 @@ class TitleCard extends StatelessWidget {
     final q = qualityLabel(tt);
     final isNew = tt.addedAt != null && DateTime.now().millisecondsSinceEpoch - tt.addedAt! < 7 * 86400000;
     final frac = showProgress ? Progress.fraction(tt.key) : null;
+    final accent = AppTheme.accent;
     return SizedBox(
       width: width,
       child: Pressable(
@@ -210,13 +211,13 @@ class TitleCard extends StatelessWidget {
                   left: 5,
                   right: 5,
                   child: Row(children: [
-                    if (isNew) Tag(t('NEW', 'নতুন'), color: brand),
+                    if (isNew) Tag(t('NEW', 'নতুন'), color: accent),
                     const Spacer(),
                     if (q != null) Tag(q, color: q == 'CAM' ? const Color(0xFFB45309) : null),
                   ]),
                 ),
                 if (frac != null)
-                  Positioned(left: 0, right: 0, bottom: 0, child: LinearProgressIndicator(value: frac, minHeight: 3, color: brand, backgroundColor: Colors.black54)),
+                  Positioned(left: 0, right: 0, bottom: 0, child: LinearProgressIndicator(value: frac, minHeight: 3.5, color: accent, backgroundColor: Colors.black54)),
               ]),
             ),
           ),

@@ -703,7 +703,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         SliderTheme(
-          data: SliderTheme.of(context).copyWith(trackHeight: 4, activeTrackColor: brand, thumbColor: Colors.white, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7)),
+          data: SliderTheme.of(context).copyWith(trackHeight: 4, activeTrackColor: AppTheme.accent, thumbColor: Colors.white, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7)),
           child: Slider(
             value: p.clamp(0.0, 1.0),
             onChangeStart: (_) => hideT?.cancel(),
@@ -886,7 +886,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         Text(fmtTime(drag != null ? (drag! * dur.inSeconds).round() : pos.inSeconds), style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                         Expanded(
                           child: SliderTheme(
-                            data: SliderTheme.of(context).copyWith(trackHeight: 3.5, activeTrackColor: brand, thumbColor: brand, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay),
+                            data: SliderTheme.of(context).copyWith(trackHeight: 3.5, activeTrackColor: AppTheme.accent, thumbColor: AppTheme.accent, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay),
                             child: Slider(
                               value: p.clamp(0.0, 1.0),
                               onChangeStart: (_) => hideT?.cancel(),

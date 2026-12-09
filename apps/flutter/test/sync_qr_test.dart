@@ -34,4 +34,18 @@ void main() {
     expect(Progress.keyFor('movie:inception:2010'), 'movie:inception:2010|movie');
     expect(Progress.keyFor('series:dark:2017', season: 1, episode: 3), 'series:dark:2017|1x3');
   });
+
+  test('AppTheme live preview temporarily applies locked theme and reverts cleanly', () {
+    expect(AppTheme.current.value, 'red');
+    expect(AppTheme.isPreviewing, isFalse);
+    AppTheme.startPreview('emerald', seconds: 15);
+    expect(AppTheme.current.value, 'emerald');
+    expect(AppTheme.savedId, 'red');
+    expect(AppTheme.previewLeft.value, 15);
+    expect(AppTheme.isPreviewing, isTrue);
+    AppTheme.stopPreview();
+    expect(AppTheme.current.value, 'red');
+    expect(AppTheme.previewLeft.value, 0);
+    expect(AppTheme.isPreviewing, isFalse);
+  });
 }

@@ -14,6 +14,7 @@ import 'ui/live.dart';
 import 'ui/logo.dart';
 import 'ui/settings.dart';
 import 'ui/post_popup.dart';
+import 'ui/sync_ui.dart';
 import 'ui/whats_new.dart';
 
 Future<void> main() async {
@@ -125,7 +126,15 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     Engine.scanDone.addListener(_done);
     // what's new in this update (once), then a quiet check for a newer version
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) WhatsNew.run(context).then((_) => mounted ? Posts.start(context) : null);
+      if (mounted) {
+        WhatsNew.run(context).then((_) {
+          if (!mounted) return;
+          Posts.start(context);
+          Future<void>.delayed(const Duration(seconds: 2), () {
+            if (mounted) SupportPopup.maybeShow(context);
+          });
+        });
+      }
       Hello.send(); // once a day: counted on the owner's admin page (random id + phone model)
     });
   }
@@ -173,8 +182,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           (Icons.search_rounded, Icons.search_rounded, t('Search', 'খুঁজুন')),
           (Icons.settings_outlined, Icons.settings_rounded, t('Settings', 'সেটিংস')),
         ];
-        final body = IndexedStack(index: tab, children: [
-          for (var i = 0; i < _pages.length; i++) ExcludeFocus(excluding: i != tab, child: _pages[i]),
+        final body = Stack(children: [
+          IndexedStack(index: tab, children: [
+            for (var i = 0; i < _pages.length; i++) ExcludeFocus(excluding: i != tab, child: _pages[i]),
+          ]),
+          ThemePreviewBanner(
+            onUnlock: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage())),
+          ),
         ]);
         // a wide window (PC, tablet): the menu sits on the left, like Netflix on a computer
         if (box.maxWidth >= 900) {

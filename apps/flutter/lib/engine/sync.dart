@@ -50,6 +50,8 @@ class SyncEngine {
   static final paired = ValueNotifier<bool>(false);
   static final syncing = ValueNotifier<bool>(false);
   static final supporter = ValueNotifier<bool>(false);
+  static final supporterUntil = ValueNotifier<int>(0);
+  static final pendingRequest = ValueNotifier<bool>(false);
   static final supporterName = ValueNotifier<String>('');
   static final devices = ValueNotifier<List<SyncDeviceInfo>>([]);
   static final lastSyncAt = ValueNotifier<int>(0);
@@ -58,6 +60,21 @@ class SyncEngine {
   static Timer? _pushTimer;
   static bool _inFlight = false;
   static String _cachedDeviceName = '';
+
+  static bool get isSupporterActive {
+    if (!supporter.value) return false;
+    final u = supporterUntil.value;
+    return u == 0 || u > DateTime.now().millisecondsSinceEpoch;
+  }
+
+  /// Remaining supporter days (null = Lifetime, 0 = not active).
+  static int? get supporterDaysLeft {
+    if (!isSupporterActive) return 0;
+    final u = supporterUntil.value;
+    if (u == 0) return null;
+    final diff = u - DateTime.now().millisecondsSinceEpoch;
+    return max(1, (diff / 86400000).ceil());
+  }
 
   static String? get syncKey => Engine.prefs.getString('sync:key');
   static String get deviceId {
@@ -132,7 +149,18 @@ class SyncEngine {
   /// Called once after `Engine.init()` & `AppState.load()`.
   static void init() {
     paired.value = (syncKey ?? '').isNotEmpty;
-    supporter.value = Engine.prefs.getBool('sync:supporter') ?? false;
+    final storedSup = Engine.prefs.getBool('sync:supporter') ?? false;
+    final storedUntil = Engine.prefs.getInt('sync:supporter-until') ?? 0;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final active = storedSup && (storedUntil == 0 || storedUntil > now);
+    supporter.value = active;
+    supporterUntil.value = active ? storedUntil : 0;
+    if (storedSup && !active) {
+      Engine.prefs.setBool('sync:supporter', false);
+      Engine.prefs.setInt('sync:supporter-until', 0);
+      AppTheme.load();
+    }
+    pendingRequest.value = Engine.prefs.getBool('sync:pending-req') ?? false;
     supporterName.value = Engine.prefs.getString('sync:supporter-name') ?? '';
     lastSyncAt.value = Engine.prefs.getInt('sync:at') ?? 0;
     _loadCachedDevices();
@@ -259,7 +287,7 @@ class SyncEngine {
       final now = DateTime.now().millisecondsSinceEpoch;
       final payload = {
         'v': 1,
-        'theme': {'v': AppTheme.current.value, 'u': AppTheme.updatedAt},
+        'theme': {'v': AppTheme.savedId, 'u': AppTheme.updatedAt},
         'continue': Progress.exportContinue(),
         'later': MyLists.exportList('later'),
         'fav': MyLists.exportList('fav'),
@@ -297,10 +325,19 @@ class SyncEngine {
 
   static void _applySupporterFromResponse(Map<String, dynamic> body) {
     final isSup = body['supporter'] == true;
-    if (isSup != supporter.value) {
+    final until = (body['supporterUntil'] as num?)?.toInt() ?? 0;
+    final pend = body['pendingRequest'] == true;
+    final changed = isSup != supporter.value || until != supporterUntil.value;
+    if (changed) {
       supporter.value = isSup;
+      supporterUntil.value = isSup ? until : 0;
       Engine.prefs.setBool('sync:supporter', isSup);
+      Engine.prefs.setInt('sync:supporter-until', isSup ? until : 0);
       AppTheme.load();
+    }
+    if (pend != pendingRequest.value) {
+      pendingRequest.value = pend;
+      Engine.prefs.setBool('sync:pending-req', pend);
     }
     final name = '${body['supporterName'] ?? ''}';
     if (name.isNotEmpty && name != supporterName.value) {
@@ -362,6 +399,49 @@ class SyncEngine {
     return supportInfo.value ?? const SupportPublicInfo();
   }
 
+  /// Submits a bKash / Nagad TrxID (or last 4 digits) so Admin can approve in 1 click and auto-unlock all paired devices.
+  static Future<(bool, String)> submitSupportRequest({
+    required String method,
+    required String trxId,
+    String amount = '',
+    String wallName = '',
+  }) async {
+    final cleanTrx = trxId.trim();
+    if (cleanTrx.length < 4) {
+      return (false, t('Please enter your TrxID or last 4 digits', 'আপনার TrxID অথবা শেষ ৪ ডিজিট লিখুন'));
+    }
+    final key = await ensureRoom();
+    try {
+      final res = await http
+          .post(
+            dirUri('/v1/supporter/request'),
+            headers: {'Authorization': 'Bearer $key', 'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'method': method,
+              'trxId': cleanTrx,
+              'amount': amount.trim(),
+              'name': wallName.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 12));
+      final j = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode == 200 && j['ok'] == true) {
+        pendingRequest.value = true;
+        await Engine.prefs.setBool('sync:pending-req', true);
+        return (
+          true,
+          t(
+            'Submitted! Once verified, this popup hides for the month & all 5 themes unlock automatically.',
+            'সাবমিট হয়েছে! অ্যাডমিন অ্যাপ্রুভ করলেই এই পুরো মাসে পপআপ বন্ধ হবে ও ৫টি থিম অটো আনলক হবে।',
+          ),
+        );
+      }
+      return (false, '${j['error'] ?? t('Could not submit request', 'রিকোয়েস্ট পাঠানো যায়নি')}');
+    } catch (_) {
+      return (false, t('Could not reach server. Try again.', 'সার্ভারে সংযোগ হয়নি। আবার চেষ্টা করুন।'));
+    }
+  }
+
   /// Redeems a 1-time `SUP-XXXX-XXXX` code and unlocks Supporter Badge + 5 Extra Themes on all paired devices.
   static Future<(bool, String)> redeemSupporterCode(String rawCode, {String wallName = ''}) async {
     final code = rawCode.trim().toUpperCase().replaceAll(RegExp(r'\s+'), '');
@@ -379,8 +459,13 @@ class SyncEngine {
           .timeout(const Duration(seconds: 12));
       final j = jsonDecode(res.body) as Map<String, dynamic>;
       if (res.statusCode == 200 && j['ok'] == true) {
+        final until = (j['supporterUntil'] as num?)?.toInt() ?? 0;
         supporter.value = true;
+        supporterUntil.value = until;
+        pendingRequest.value = false;
         await Engine.prefs.setBool('sync:supporter', true);
+        await Engine.prefs.setInt('sync:supporter-until', until);
+        await Engine.prefs.setBool('sync:pending-req', false);
         if (wallName.trim().isNotEmpty) {
           supporterName.value = wallName.trim();
           await Engine.prefs.setString('sync:supporter-name', wallName.trim());
@@ -395,9 +480,24 @@ class SyncEngine {
     }
   }
 
-  /// Polite monthly nudge eligibility: >= 7 days since first open, not supporter, not dismissed in last 30 days.
+  /// Polite Support popup cadence: never during first 3 days, never for active Supporters or pending requests, max once every 7 days.
+  static bool shouldShowSupportPopup({int? nowMs}) {
+    if (isSupporterActive || pendingRequest.value) return false;
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    final first = Engine.prefs.getInt('first-open-at') ?? now;
+    if (now - first < 3 * 86400 * 1000) return false;
+    final last = Engine.prefs.getInt('supporter:popup-at') ?? 0;
+    if (now - last < 7 * 86400 * 1000) return false;
+    return true;
+  }
+
+  static void markSupportPopupShown({int? nowMs}) {
+    Engine.prefs.setInt('supporter:popup-at', nowMs ?? DateTime.now().millisecondsSinceEpoch);
+  }
+
+  /// Inline polite home card eligibility: >= 7 days since first open, not supporter, not dismissed in last 30 days.
   static bool shouldShowNudge() {
-    if (supporter.value) return false;
+    if (isSupporterActive || pendingRequest.value) return false;
     final now = DateTime.now().millisecondsSinceEpoch;
     final first = Engine.prefs.getInt('first-open-at') ?? now;
     if (now - first < 7 * 86400 * 1000) return false;
