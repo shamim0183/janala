@@ -193,13 +193,16 @@
   }
 
   var started = false;
+  function joinAsset(base, p) {
+    return base + String(p || '').replace(/^\.\//, '');
+  }
   function start(m, base, onFail) {
-    var css = add('link', { rel: 'stylesheet', href: base + m.css });
-    add('script', { src: base + m.poly }, function () {
+    var css = add('link', { rel: 'stylesheet', href: joinAsset(base, m.css) });
+    add('script', { src: joinAsset(base, m.poly) }, function () {
       if (started) return;
       started = true;
       try {
-        var p = window.System && System.import(base + m.entry);
+        var p = window.System && System.import(joinAsset(base, m.entry));
         if (!p) {
           onFail && onFail('SystemJS পাওয়া যায়নি', lastErr);
         } else if (p['catch']) {
@@ -213,7 +216,7 @@
       }
     }, function () {
       css.parentNode && css.parentNode.removeChild(css);
-      onFail && onFail('লোডার স্ক্রিপ্ট পাওয়া যায়নি', base + m.poly);
+      onFail && onFail('লোডার স্ক্রিপ্ট পাওয়া যায়নি', joinAsset(base, m.poly));
     });
   }
 

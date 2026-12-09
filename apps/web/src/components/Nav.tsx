@@ -86,7 +86,7 @@ function useIpSignal() {
 }
 
 export function SideNav() {
-  useLang();
+  const bn = useLang() === 'bn';
   const nav = useNavigate();
   const { pathname } = useLocation();
   const sig = useIpSignal();
@@ -137,12 +137,12 @@ export function SideNav() {
           clearTimeout(peek);
           triggerSupportPopupPreview();
         }}
-        title={useLang() === 'bn' ? 'সাপোর্ট' : 'Support'}
+        title={bn ? 'সাপোর্ট' : 'Support'}
         className="relative mt-2 grid h-12 w-12 place-items-center rounded-2xl text-pink-400 hover:bg-pink-500/20 hover:text-pink-300 [&.is-focused]:bg-[#E2136E] [&.is-focused]:text-white"
       >
         <Heart className="h-6 w-6 fill-current" strokeWidth={2} />
         <span className="pointer-events-none absolute left-14 whitespace-nowrap rounded-lg bg-[#E2136E] px-2.5 py-1 text-sm font-bold text-white opacity-0 shadow-lg [.is-focused>&]:opacity-100">
-          ❤️ {useLang() === 'bn' ? 'সাপোর্ট' : 'Support'}
+          ❤️ {bn ? 'সাপোর্ট' : 'Support'}
         </span>
       </F>
       {/* busy signal: one small turning green ring at the bottom of the menu; auto-hides after 1 min
