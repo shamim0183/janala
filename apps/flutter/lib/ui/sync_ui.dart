@@ -638,13 +638,7 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                         ),
                       ]),
                       const SizedBox(height: 12),
-                      Text(
-                        t(
-                          'Janala is 100% free & ad-free. To help cover server & maintenance costs, you can support with any amount you wish — once verified, 5 extra themes + Supporter badge unlock automatically across all your linked devices.',
-                          'জানালা সম্পূর্ণ ফ্রি এবং বিজ্ঞাপনমুক্ত। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি আপনার সাধ্যমতো যেকোনো পরিমাণ টাকা দিয়ে সাপোর্ট করতে পারেন — ভেরিফাই হলেই আপনার সব ডিভাইসে ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ অটো আনলক হয়ে যাবে।',
-                        ),
-                        style: const TextStyle(color: Colors.white70, fontSize: 12.8, height: 1.48),
-                      ),
+                      _supportPitchText(),
                       const SizedBox(height: 14),
                       if (info != null && info.hasQr) ...[
                         Center(
@@ -732,6 +726,43 @@ class PopupLangToggle extends StatelessWidget {
       },
     );
   }
+}
+
+/// Color-highlighted bilingual support pitch (gentle ৳50 anchoring + highlighted perks).
+Widget _supportPitchText() {
+  final bn = AppState.lang.value == 'bn';
+  const base = TextStyle(color: Colors.white70, fontSize: 12.6, height: 1.5);
+  const greenBold = TextStyle(color: Color(0xFF6EE7B7), fontWeight: FontWeight.w800);
+  const pinkBold = TextStyle(color: Color(0xFFF9A8D4), fontWeight: FontWeight.w800);
+  const goldBold = TextStyle(color: amber, fontWeight: FontWeight.w800);
+  return RichText(
+    text: TextSpan(
+      style: base,
+      children: bn
+          ? const [
+              TextSpan(text: 'জানালা '),
+              TextSpan(text: '১০০% ফ্রি ও বিজ্ঞাপনমুক্ত', style: greenBold),
+              TextSpan(text: '। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি যেকোনো পরিমাণ ('),
+              TextSpan(text: 'যেমন: ৳৫০ বা তার বেশি', style: pinkBold),
+              TextSpan(text: ') সাপোর্ট করতে পারেন ❤️ — ভেরিফাই হলেই আপনার সব ডিভাইসে '),
+              TextSpan(text: '৫টি প্রিমিয়াম থিম', style: goldBold),
+              TextSpan(text: ' ও '),
+              TextSpan(text: '✨ Supporter ব্যাজ', style: goldBold),
+              TextSpan(text: ' আনলক হয়ে যাবে।'),
+            ]
+          : const [
+              TextSpan(text: 'Janala is '),
+              TextSpan(text: '100% free & ad-free', style: greenBold),
+              TextSpan(text: '. To help cover server & maintenance costs, you can support with any amount ('),
+              TextSpan(text: 'e.g. ৳50 or more', style: pinkBold),
+              TextSpan(text: ') ❤️ — once verified, '),
+              TextSpan(text: '5 premium themes', style: goldBold),
+              TextSpan(text: ' & your '),
+              TextSpan(text: '✨ Supporter badge', style: goldBold),
+              TextSpan(text: ' unlock automatically across all linked devices.'),
+            ],
+    ),
+  );
 }
 
 /// Reusable in-app TrxID / last-4 submission card (auto-links device room so Admin 1-click approve unlocks everywhere).
@@ -883,7 +914,7 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
                   controller: _amtCtrl,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
-                    hintText: t('Amount ৳ (opt)', 'টাকা ৳ (ঐচ্ছিক)'),
+                    hintText: t('Amount ৳ (e.g. 50 / 100)', 'টাকা ৳ (যেমন: ৫০ / ১০০)'),
                     filled: true,
                     fillColor: AppTheme.surface900,
                     isDense: true,
@@ -1198,13 +1229,7 @@ class _SupportPageState extends State<SupportPage> {
                 if (info != null && (info.bkash.isNotEmpty || info.hasQr)) ...[
                   Text(t('SUPPORT VIA BKASH', 'বিকাশ-এর মাধ্যমে সাপোর্ট'), style: const TextStyle(color: Color(0xFFE2136E), fontWeight: FontWeight.w900, fontSize: 12.5, letterSpacing: 0.7)),
                   const SizedBox(height: 6),
-                  Text(
-                    t(
-                      'Janala is 100% free & ad-free. To help cover server & maintenance costs, you can support with any amount you wish — once verified, all 5 extra themes & your Supporter badge unlock across all linked devices.',
-                      'জানালা সম্পূর্ণ ফ্রি এবং বিজ্ঞাপনমুক্ত। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি আপনার সাধ্যমতো যেকোনো পরিমাণ টাকা দিয়ে সাপোর্ট করতে পারেন — ভেরিফাই হলেই আপনার সব ডিভাইসে ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ অটো আনলক হয়ে যাবে।',
-                    ),
-                    style: const TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.45),
-                  ),
+                  _supportPitchText(),
                   const SizedBox(height: 12),
                   if (wide && info.hasQr)
                     Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
