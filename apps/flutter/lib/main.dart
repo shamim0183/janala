@@ -24,6 +24,10 @@ Future<void> main() async {
   if (isDesktop) await windowManager.ensureInitialized(); // real full screen in the player
   await AppState.detectTv();
   Engine.tv = AppState.tv;
+  if (AppState.tv) {
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 56 << 20; // 56 MB cap for 2 GB RAM TV boxes
+    PaintingBinding.instance.imageCache.maximumSize = 180;
+  }
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, systemNavigationBarColor: bg));
   runApp(const ProviderScope(child: JanalaApp()));
 }
