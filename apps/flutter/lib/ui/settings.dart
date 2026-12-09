@@ -5,8 +5,10 @@ import 'package:flutter/material.dart' hide Title;
 
 import '../core/types.dart';
 import '../engine/engine.dart';
+import '../engine/wifi_hub.dart';
 import 'app.dart';
 import 'whats_new.dart';
+import 'wifi_hub_ui.dart';
 
 const telegram = 'https://t.me/+81JRX2cBNJFhNWM1';
 
@@ -16,7 +18,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([AppState.lang, Engine.servers, Engine.status, Engine.isp]),
+      listenable: Listenable.merge([AppState.lang, WifiHub.running, Engine.servers, Engine.status, Engine.isp]),
       builder: (context, _) {
         final sv = Engine.servers.value.where((x) => x.enabled).toList();
         final ok = sv.where((x) => x.reachable == true).toList()..sort((a, b) => (a.latencyMs ?? 9999).compareTo(b.latencyMs ?? 9999));
@@ -25,6 +27,30 @@ class SettingsScreen extends StatelessWidget {
           backgroundColor: bg,
           appBar: AppBar(backgroundColor: bg, surfaceTintColor: Colors.transparent, automaticallyImplyLeading: false, title: Text(t('Settings', 'সেটিংস'))),
           body: ListView(children: [
+            if (WifiHub.supported) ...[
+              _Head(t('iPhone / iPad / Browser', 'iPhone / iPad / ব্রাউজার')),
+              ListTile(
+                leading: Icon(Icons.wifi_tethering_rounded, color: WifiHub.running.value ? bdGreen : amber),
+                title: Text(t('Share on Wi-Fi (Wi-Fi Hub)', 'Wi-Fi শেয়ার (iPhone / ব্রাউজার)')),
+                subtitle: Text(
+                  WifiHub.running.value
+                      ? t('Live at ${WifiHub.url.value} — scan QR on iPhone', 'চালু আছে: ${WifiHub.url.value} — iPhone দিয়ে QR স্ক্যান করুন')
+                      : t('Watch BDIX movies & Live TV on iPhone/iPad without PC or Mac', 'PC বা Mac ছাড়াই একই Wi-Fi-তে iPhone/iPad-এ Janala চালান'),
+                  style: TextStyle(color: WifiHub.running.value ? bdGreen : Colors.white60),
+                ),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (WifiHub.running.value)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: bdGreen.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(99), border: Border.all(color: bdGreen.withValues(alpha: 0.4))),
+                      child: const Text('ON', style: TextStyle(color: bdGreen, fontSize: 11, fontWeight: FontWeight.w800)),
+                    ),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+                ]),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WifiHubPage())),
+              ),
+            ],
             _Head(t('Language', 'ভাষা')),
             _Choice(options: const [('en', 'English'), ('bn', 'বাংলা')], value: AppState.lang.value, onPick: AppState.setLang),
             if (isAndroidApp) _Head(t('Player', 'প্লেয়ার')),
