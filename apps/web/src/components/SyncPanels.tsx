@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Camera, ImagePlus, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from './ui';
 import { encodeQrMatrix } from '../lib/qr';
 import { openUrl } from '../lib/native';
+import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { useLang } from '../lib/i18n';
 import { toast } from '../lib/store';
@@ -77,6 +79,102 @@ function copyText(text: string, label: string, bn: boolean) {
   }
 }
 
+function SyncQrScanModal({
+  onResult,
+  onClose,
+  bn,
+}: {
+  onResult: (v: string) => void;
+  onClose: () => void;
+  bn: boolean;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [photo, setPhoto] = useState(() => !window.isSecureContext || !navigator.mediaDevices?.getUserMedia);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (photo) return;
+    let scanner: { start(): Promise<void>; destroy(): void } | null = null;
+    let alive = true;
+    import('qr-scanner').then(({ default: QrScanner }) => {
+      if (!video.current || !alive) return;
+      scanner = new QrScanner(
+        video.current,
+        (r: { data: string }) => {
+          scanner?.destroy();
+          onResult(r.data);
+        },
+        { highlightScanRegion: true, returnDetailedScanResult: true },
+      ) as unknown as { start(): Promise<void>; destroy(): void };
+      scanner.start().catch(() => alive && setPhoto(true));
+    });
+    return () => {
+      alive = false;
+      scanner?.destroy();
+    };
+  }, [onResult, photo]);
+
+  const pickImage = (capture: boolean) => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    if (capture) inp.setAttribute('capture', 'environment');
+    inp.onchange = async () => {
+      const f = inp.files?.[0];
+      if (!f) return;
+      setBusy(true);
+      try {
+        const { default: QrScanner } = await import('qr-scanner');
+        const r = await QrScanner.scanImage(f, { returnDetailedScanResult: true });
+        onResult(r.data);
+      } catch {
+        toast(bn ? 'ছবিতে কোনো QR কোড পাওয়া যায়নি — আরেকটু পরিষ্কার করে তুলুন' : 'No QR code found in image — please try closer', 'err');
+      } finally {
+        setBusy(false);
+      }
+    };
+    inp.click();
+  };
+
+  return (
+    <div className="fixed inset-0 z-[98] grid place-items-center bg-black/90 p-5" onClick={onClose}>
+      <div className="w-full max-w-sm space-y-3 rounded-3xl bg-ink-900 p-5 text-center ring-1 ring-white/15" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <h4 className="text-base font-extrabold text-white">{bn ? 'QR কোড স্ক্যান করুন' : 'Scan Sync QR Code'}</h4>
+          <button type="button" onClick={onClose} className="rounded-full bg-white/10 p-1.5 text-white/75 hover:bg-white/20">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        {photo ? (
+          <div className="space-y-3 rounded-2xl bg-white/5 p-5">
+            <Camera className="mx-auto h-12 w-12 text-amber-400" />
+            <p className="text-xs leading-relaxed text-white/75">
+              {bn
+                ? 'অন্য ডিভাইসের (PC/TV/ফোন) QR কোডের ছবি তুলুন অথবা গ্যালারি থেকে QR ছবি সিলেক্ট করুন।'
+                : 'Take a photo of the QR code on your PC/TV/other phone, or pick a QR image from gallery.'}
+            </p>
+            <Button variant="primary" className="w-full" icon={<Camera className="h-4 w-4" />} onPress={() => pickImage(true)}>
+              {busy ? (bn ? 'স্ক্যান হচ্ছে…' : 'Scanning…') : bn ? 'ক্যামেরা দিয়ে ছবি তুলুন' : 'Take Photo of QR'}
+            </Button>
+            <Button variant="glass" className="w-full" icon={<ImagePlus className="h-4 w-4" />} onPress={() => pickImage(false)}>
+              {bn ? 'গ্যালারি থেকে ছবি দিন' : 'Pick QR Image'}
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <video ref={video} className="aspect-square w-full rounded-2xl bg-black object-cover" />
+            <div className="flex gap-2">
+              <Button variant="glass" className="flex-1 text-xs" icon={<Camera className="h-4 w-4" />} onPress={() => setPhoto(true)}>
+                {bn ? 'ছবি তুলে স্ক্যান' : 'Use Photo Instead'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function LinkDevicesCard() {
   const lang = useLang();
   const bn = lang === 'bn';
@@ -84,6 +182,7 @@ export function LinkDevicesCard() {
   const [roomKey, setRoomKey] = useState<string>(() => getSyncKey());
   const [showCode, setShowCode] = useState(false);
   const [showInput, setShowInput] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [inputVal, setInputVal] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -97,18 +196,20 @@ export function LinkDevicesCard() {
     setRoomKey(k);
   };
 
-  const onPair = async () => {
-    if (!inputVal.trim()) return;
+  const onPair = async (override?: string) => {
+    const val = (override ?? inputVal).trim();
+    if (!val) return;
     setBusy(true);
-    const ok = await pairWithInput(inputVal);
+    const ok = await pairWithInput(val);
     setBusy(false);
     if (ok) {
       setRoomKey(getSyncKey());
       setInputVal('');
       setShowInput(false);
+      setScanOpen(false);
       toast(bn ? 'ডিভাইস লিংক হয়েছে! Continue Watching ও Watchlist সিংক সম্পন্ন ✓' : 'Devices linked! Continue Watching & Watchlist synced ✓');
     } else {
-      toast(bn ? 'কোড সঠিক নয় বা ইন্টারনেট নেই' : 'Invalid pair code or offline', 'err');
+      toast(bn ? 'কোড বা QR সঠিক নয় বা ইন্টারনেট নেই' : 'Invalid QR / pair code or offline', 'err');
     }
   };
 
@@ -170,8 +271,13 @@ export function LinkDevicesCard() {
 
         <div className="flex-1 space-y-3">
           <div className="flex flex-wrap gap-2">
+            {!isTV() ? (
+              <Button variant="primary" icon={<Camera className="h-4 w-4" />} onPress={() => setScanOpen(true)}>
+                {bn ? 'QR কোড স্ক্যান' : 'Scan QR Code'}
+              </Button>
+            ) : null}
             {!roomKey ? (
-              <Button variant="primary" onPress={onShowQr}>
+              <Button variant="glass" onPress={onShowQr}>
                 {bn ? 'QR কোড দেখুন' : 'Show QR Code'}
               </Button>
             ) : (
@@ -217,7 +323,7 @@ export function LinkDevicesCard() {
                 placeholder="JNL-XXXX-XXXX-…"
                 className="min-w-0 flex-1 rounded-xl bg-ink-800 px-3 py-2 font-mono text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
               />
-              <Button variant="primary" onPress={onPair}>
+              <Button variant="primary" onPress={() => onPair()}>
                 {busy ? '…' : bn ? 'লিংক করুন' : 'Link'}
               </Button>
             </div>
@@ -242,6 +348,16 @@ export function LinkDevicesCard() {
             ))}
           </div>
         </div>
+      ) : null}
+
+      {scanOpen ? (
+        <SyncQrScanModal
+          bn={bn}
+          onClose={() => setScanOpen(false)}
+          onResult={(val) => {
+            onPair(val);
+          }}
+        />
       ) : null}
     </div>
   );
