@@ -47,7 +47,10 @@ for (const tv of ['tizen', 'webos']) {
   const poly = /<script id="vite-legacy-polyfill" src="([^"]+)"><\/script>\s*/.exec(html);
   const entry = /<script id="vite-legacy-entry" data-src="([^"]+)">[\s\S]*?<\/script>\s*/.exec(html);
   if (!css || !poly || !entry) throw new Error('TV index.html: css / legacy scripts not found');
-  const manifest = { v: version ?? '0.0.0', poly: poly[1], entry: entry[1], css: css[1] };
+  // Strip leading "./" so remote URLs (BASE + entry) never contain "/./", which caused
+  // SystemJS on Smart TVs to register index-legacy under two different keys and load React twice (#321).
+  const cleanAsset = (p) => p.replace(/^\.\//, '');
+  const manifest = { v: version ?? '0.0.0', poly: cleanAsset(poly[1]), entry: cleanAsset(entry[1]), css: cleanAsset(css[1]) };
   writeFileSync(`${out}/tv.json`, JSON.stringify(manifest));
   const loader = readFileSync(`${root}apps/tv/loader.js`, 'utf8')
     .replace('__LOCAL__', JSON.stringify(manifest))
