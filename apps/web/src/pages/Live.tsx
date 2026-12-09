@@ -117,6 +117,23 @@ function channelHostLabel(url: string): string {
   }
 }
 
+function cleanLiveCategory(raw?: string): string {
+  const l = (raw ?? '').toLowerCase().trim();
+  if (!l || l === 'undefined' || l === 'uncategorized' || l === 'unknown') return 'Other';
+  if (l.includes('sport') || l.includes('cricket') || l.includes('football')) return 'Sports';
+  if (l.includes('bangla') || l === 'bd' || l.includes('bengali')) return 'Bangla';
+  if (l.includes('news')) return 'News';
+  if (l.includes('movie') || l.includes('cinema') || l.includes('film')) return 'Movies';
+  if (l.includes('kid') || l.includes('cartoon') || l.includes('anim')) return 'Kids';
+  if (l.includes('hindi') || l.includes('india') || l.includes('bollywood')) return 'Hindi / India';
+  if (l.includes('english') || l.includes('hollywood')) return 'English';
+  if (l.includes('music')) return 'Music';
+  if (l.includes('docu') || l.includes('science') || l.includes('nature') || l.includes('history')) return 'Documentary';
+  if (l.includes('islam') || l.includes('relig') || l.includes('quran')) return 'Islamic';
+  if (l.includes('entertain') || l.includes('general') || l.includes('drama') || l.includes('lifestyle')) return 'Entertainment';
+  return 'Other';
+}
+
 function pickFootballCandidates(m: FootballMatch, channels: Channel[], limit = 12): Channel[] {
   if (isUnbroadcastDomestic(m)) return [];
   const prefs = keywordsForMatch(m);
@@ -129,10 +146,10 @@ function pickFootballCandidates(m: FootballMatch, channels: Channel[], limit = 1
     const norm = normalizeChannelName(c.name);
     const padded = ` ${norm} `;
     const kwRank = prefs.findIndex((kw) => padded.includes(` ${kw} `));
-    const isSport = kwRank >= 0 || SPORT_RE.test(`${norm} ${c.category ?? ''}`);
-    if (!isSport) continue;
+    // Strict broadcaster match only: never open random unrelated sports/wrestling channels!
+    if (kwRank < 0) continue;
     const localBonus = isLocalIspChannelUrl(c.url) ? 1000 : 0;
-    const kwScore = kwRank >= 0 ? 300 - kwRank * 20 : 20;
+    const kwScore = 300 - kwRank * 20;
     const orderBonus = Math.max(0, 50 - Math.floor(i / 200));
     scored.push({ c, s: localBonus + kwScore + orderBonus });
   }
@@ -369,7 +386,10 @@ export function Live() {
   );
   const cats = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const c of channels) if (c.category) counts.set(c.category, (counts.get(c.category) ?? 0) + 1);
+    for (const c of channels) {
+      const g = cleanLiveCategory(c.category);
+      counts.set(g, (counts.get(g) ?? 0) + 1);
+    }
     const sorted = [...counts.keys()].sort((a, b) => catRank(a) - catRank(b) || (counts.get(b) ?? 0) - (counts.get(a) ?? 0));
     return ['all', ...sorted];
   }, [channels]);
@@ -414,7 +434,7 @@ export function Live() {
       setActiveChans((prev) => ({ ...prev, [m.id]: ch ?? null }));
     }
     if (!ch) {
-      toast(bn ? 'আপনার এই ইন্টারনেটে এখন কোনো অ্যাক্টিভ স্পোর্টস চ্যানেল নেই' : 'No active sports channel on your ISP right now', 'err');
+      toast(bn ? 'এই ম্যাচের চ্যানেল আপনার চালু Live TV IP-তে পাওয়া যায়নি' : 'This match channel is not active or not found on your working Live TV IP', 'err');
       return;
     }
     const sportCat = cats.find((c) => /sport/i.test(c));
@@ -478,7 +498,7 @@ export function Live() {
   const [heard, setHeard] = useState<string[]>([]);
   const [listening, setListening] = useState(false);
   const searching = !!q.trim() || heard.length > 0;
-  const list = searching ? findChannels(channels, heard.length ? heard : [q]) : cat === 'all' ? channels : channels.filter((c) => c.category === cat);
+  const list = searching ? findChannels(channels, heard.length ? heard : [q]) : cat === 'all' ? channels : channels.filter((c) => cleanLiveCategory(c.category) === cat);
   const speak = async () => {
     if (listening) return;
     setListening(true);
