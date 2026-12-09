@@ -378,6 +378,7 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
       setAmount('');
       setForceForm(false);
       onSubmitted?.();
+      triggerSupporterThankYou();
     }
   };
 
@@ -436,7 +437,7 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
         <input
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          placeholder={bn ? 'টাকা ৳ (ঐচ্ছিক)' : 'Amount ৳ (optional)'}
+          placeholder={bn ? 'টাকা ৳ (যেমন: ৫০ / ১০০)' : 'Amount ৳ (e.g. 50 / 100)'}
           className="rounded-xl bg-ink-800 px-3 py-2 text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
         />
         <input
@@ -516,7 +517,7 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
                   ❤️ {bn ? 'জানালা ১০০% ফ্রি ও বিজ্ঞাপনমুক্ত রাখুন' : 'Keep Janala 100% Free & Ad-Free'}
                 </h3>
                 <p className="text-xs text-white/55">
-                  {bn ? 'স্বেচ্ছায় সাপোর্ট · পুরো মাস পপআপ বন্ধ থাকবে' : 'Voluntary support · hides popup for 30 days'}
+                  {bn ? 'স্বেচ্ছায় সাপোর্ট · ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ আনলক' : 'Voluntary support · unlocks 5 extra themes & Supporter badge'}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -531,9 +532,21 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
             </div>
 
             <p className="text-xs leading-relaxed text-white/75">
-              {bn
-                ? 'জানালা সম্পূর্ণ ফ্রি এবং বিজ্ঞাপনমুক্ত। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি আপনার সাধ্যমতো যেকোনো পরিমাণ টাকা দিয়ে সাপোর্ট করতে পারেন — ভেরিফাই হলেই পুরো ৩০ দিন এই পপআপ আর আসবে না, আর সব ডিভাইসে ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ আনলক হবে।'
-                : 'Janala is 100% free with zero ads. To help cover server & maintenance costs, you can support with any amount you wish — once verified, this popup stays hidden for 30 days and unlocks 5 extra themes + Supporter badge on all linked devices.'}
+              {bn ? (
+                <>
+                  জানালা <span className="font-bold text-emerald-300">১০০% ফ্রি ও বিজ্ঞাপনমুক্ত</span>। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি যেকোনো পরিমাণ (
+                  <span className="font-bold text-pink-300">যেমন: ৳৫০ বা তার বেশি</span>) সাপোর্ট করতে পারেন ❤️ — ভেরিফাই হলেই আপনার সব ডিভাইসে{' '}
+                  <span className="font-bold text-amber-300">৫টি প্রিমিয়াম থিম</span> ও{' '}
+                  <span className="font-bold text-amber-300">✨ Supporter ব্যাজ</span> আনলক হয়ে যাবে।
+                </>
+              ) : (
+                <>
+                  Janala is <span className="font-bold text-emerald-300">100% free &amp; ad-free</span>. To help cover server &amp; maintenance costs, you can support with any amount (
+                  <span className="font-bold text-pink-300">e.g. ৳50 or more</span>) ❤️ — once verified,{' '}
+                  <span className="font-bold text-amber-300">5 premium themes</span> &amp; your{' '}
+                  <span className="font-bold text-amber-300">✨ Supporter badge</span> unlock automatically on all linked devices.
+                </>
+              )}
             </p>
 
             {info?.hasQr ? (
@@ -599,6 +612,118 @@ export function PopupLangToggle() {
       <span className="opacity-35">|</span>
       <span className={bn ? 'text-amber-300 [.is-focused>&]:text-black' : 'opacity-50'}>বাংলা</span>
     </F>
+  );
+}
+
+const thankYouListeners = new Set<() => void>();
+export function triggerSupporterThankYou() {
+  thankYouListeners.forEach((fn) => fn());
+}
+
+/** Animated heartfelt Thank-You celebration popup shown immediately when a user submits their bKash support payment. */
+export function SupporterThankYouModal({ hidden = false }: { hidden?: boolean }) {
+  const bn = useLang() === 'bn';
+  const nav = useNavigate();
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const fn = () => setOpen(true);
+    thankYouListeners.add(fn);
+    return () => {
+      thankYouListeners.delete(fn);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const prev = backGuard.fn;
+    backGuard.fn = () => (setOpen(false), true);
+    return () => {
+      backGuard.fn = prev;
+    };
+  }, [open]);
+
+  if (hidden || !open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-[98] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      onClick={() => setOpen(false)}
+    >
+      <Zone
+        trap
+        className="jl-modal w-full max-w-md overflow-hidden rounded-3xl bg-ink-900 shadow-2xl ring-1 ring-amber-400/50 animate-pageIn"
+      >
+        <div onClick={(e) => e.stopPropagation()}>
+          <div className="h-1.5 w-full" style={{ background: 'linear-gradient(90deg,#E2136E,#f59e0b,#10b981)' }} />
+          <div className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-amber-300">
+                {bn ? '✨ সাপোর্ট গৃহীত হয়েছে' : '✨ SUPPORT RECEIVED'}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <PopupLangToggle />
+                <F
+                  onPress={() => setOpen(false)}
+                  className="rounded-lg px-2 py-1 text-sm text-white/60 hover:bg-white/10 hover:text-white [&.is-focused]:bg-white [&.is-focused]:text-black"
+                >
+                  ✕
+                </F>
+              </div>
+            </div>
+
+            <div className="relative mx-auto my-4 flex h-24 w-44 items-center justify-center">
+              <div className="absolute h-20 w-20 animate-ping rounded-full bg-[#E2136E]/25" style={{ animationDuration: '2.2s' }} />
+              <span className="absolute left-4 top-2 animate-bounce text-base" style={{ animationDuration: '2s' }}>✨</span>
+              <span className="absolute right-4 top-3 animate-bounce text-base" style={{ animationDuration: '2.4s' }}>🎉</span>
+              <span className="absolute bottom-2 left-6 animate-pulse text-xs">❤️</span>
+              <span className="absolute bottom-2 right-6 animate-pulse text-xs">✨</span>
+              <div
+                className="relative flex h-16 w-16 items-center justify-center rounded-full text-2xl shadow-[0_0_24px_rgba(226,19,110,0.55)]"
+                style={{ background: 'linear-gradient(135deg,#E2136E,#f59e0b)' }}
+              >
+                ❤️
+              </div>
+            </div>
+
+            <h3 className="text-center text-lg font-black text-white">
+              {bn ? 'অসংখ্য ধন্যবাদ, প্রিয় সাপোর্টার! ❤️' : 'Thank You, Dear Supporter! ❤️'}
+            </h3>
+
+            <p className="mt-2.5 text-center text-xs leading-relaxed text-white/75">
+              {bn
+                ? 'মানুষের পরিশ্রমকে যাঁরা মূল্যায়ন করেন, আপনি তাঁদেরই একজন। আপনার এই আন্তরিক সাপোর্ট ও উদারতা আমাকে জানালাকে আরও ভালো, দ্রুত এবং সবার জন্য ১০০% ফ্রি ও বিজ্ঞাপনমুক্ত রাখতে নতুন অনুপ্রেরণা জোগায়।'
+                : 'People who truly recognize hard work make all the difference. Your generous support and kindness inspire me to keep making Janala faster, better, and 100% free & ad-free for everyone.'}
+            </p>
+
+            <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-3">
+              <span className="text-base">🎁</span>
+              <p className="text-[11.5px] font-semibold leading-relaxed text-emerald-200">
+                {bn
+                  ? 'আপনার সাপোর্ট রিকোয়েস্ট জমা হয়েছে! ভেরিফাই হওয়া মাত্রই আপনার সব ডিভাইসে ✨ Supporter ব্যাজ ও ৫টি প্রিমিয়াম থিম অটো আনলক হয়ে যাবে।'
+                  : 'Request received! As soon as it is verified, your ✨ Supporter badge & all 5 premium themes will unlock automatically across all your linked devices.'}
+              </p>
+            </div>
+
+            <div className="mt-4 flex items-center gap-2.5">
+              <Button
+                variant="primary"
+                className="flex-1 text-xs"
+                onPress={() => {
+                  setOpen(false);
+                  nav('/settings');
+                }}
+              >
+                🎨 {bn ? 'প্রিমিয়াম থিম দেখুন' : 'Explore Themes'}
+              </Button>
+              <Button autoFocus={isTV()} variant="glass" className="text-xs" onPress={() => setOpen(false)}>
+                {bn ? 'অসাধারণ!' : 'Awesome!'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Zone>
+    </div>
   );
 }
 
@@ -760,10 +885,22 @@ export function SupportThemesCard() {
       {info && (info.bkash || info.hasQr) ? (
         <div className="space-y-2.5 border-t border-white/10 pt-3">
           <p className="text-xs font-extrabold uppercase tracking-wider text-pink-400">{bn ? 'বিকাশ-এর মাধ্যমে সাপোর্ট' : 'Support via bKash'}</p>
-          <p className="text-xs leading-relaxed text-white/70">
-            {bn
-              ? 'জানালা সম্পূর্ণ ফ্রি এবং বিজ্ঞাপনমুক্ত। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি আপনার সাধ্যমতো যেকোনো পরিমাণ টাকা দিয়ে সাপোর্ট করতে পারেন — ভেরিফাই হলেই আপনার সব ডিভাইসে ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ অটো আনলক হয়ে যাবে।'
-              : 'Janala is 100% free & ad-free. To help cover server & maintenance costs, you can support with any amount you wish — once verified, all 5 extra themes & your Supporter badge unlock across all linked devices.'}
+          <p className="text-xs leading-relaxed text-white/75">
+            {bn ? (
+              <>
+                জানালা <span className="font-bold text-emerald-300">১০০% ফ্রি ও বিজ্ঞাপনমুক্ত</span>। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি যেকোনো পরিমাণ (
+                <span className="font-bold text-pink-300">যেমন: ৳৫০ বা তার বেশি</span>) সাপোর্ট করতে পারেন ❤️ — ভেরিফাই হলেই আপনার সব ডিভাইসে{' '}
+                <span className="font-bold text-amber-300">৫টি প্রিমিয়াম থিম</span> ও{' '}
+                <span className="font-bold text-amber-300">✨ Supporter ব্যাজ</span> আনলক হয়ে যাবে।
+              </>
+            ) : (
+              <>
+                Janala is <span className="font-bold text-emerald-300">100% free &amp; ad-free</span>. To help cover server &amp; maintenance costs, you can support with any amount (
+                <span className="font-bold text-pink-300">e.g. ৳50 or more</span>) ❤️ — once verified,{' '}
+                <span className="font-bold text-amber-300">5 premium themes</span> &amp; your{' '}
+                <span className="font-bold text-amber-300">✨ Supporter badge</span> unlock automatically on all linked devices.
+              </>
+            )}
           </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
             {info.hasQr ? (
@@ -857,11 +994,9 @@ function BkashPayCard({ number, bn, compact = false }: { number: string; bn: boo
   );
 }
 
-/** Subtle pulsing ❤️ Support pill for the top-right corner of Home (opens Support modal on click). */
+/** Subtle pulsing ❤️ Support pill for the top-right corner of Home (always available; opens Support modal on click). */
 export function SupportCornerPill() {
-  const st = useSyncState();
   const bn = useLang() === 'bn';
-  if (st.supporter) return null;
   return (
     <button
       type="button"
