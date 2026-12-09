@@ -8,6 +8,9 @@ import 'package:flutter/material.dart' hide Title;
 import '../core/chan_match.dart';
 import '../core/types.dart';
 import '../engine/engine.dart';
+import '../features/live_tv/data/isp_channel_prober.dart';
+import '../features/live_tv/domain/isp_channel_probe.dart';
+import '../features/live_tv/presentation/score_only_dialog.dart';
 import 'app.dart';
 import 'channel_search.dart';
 import 'football.dart';
@@ -27,19 +30,26 @@ class _LiveScreenState extends State<LiveScreen> {
   List<FbMatch> crMatches = const [];
   String sportTab = 'football';
   List<FbMatch> get matches => sportTab == 'cricket' ? crMatches : fbMatches;
+  final Map<String, Channel?> _activeChans = {};
   Timer? _fbT;
 
   @override
   void initState() {
     super.initState();
+    Engine.channels.addListener(_onChannelsReady);
     _loadFootball();
     _fbT = Timer.periodic(const Duration(minutes: 2), (_) => _loadFootball());
   }
 
   @override
   void dispose() {
+    Engine.channels.removeListener(_onChannelsReady);
     _fbT?.cancel();
     super.dispose();
+  }
+
+  void _onChannelsReady() {
+    if (Engine.channels.value.isNotEmpty) unawaited(_probeLiveMatches());
   }
 
   Future<void> _loadFootball() async {
@@ -49,12 +59,40 @@ class _LiveScreenState extends State<LiveScreen> {
       if (res[0].isNotEmpty) fbMatches = res[0];
       if (res[1].isNotEmpty) crMatches = res[1];
     });
+    unawaited(_probeLiveMatches());
+  }
+
+  Future<void> _probeLiveMatches() async {
+    final all = Engine.channels.value;
+    if (all.isEmpty) return;
+    final ordered = [
+      ...matches.where((m) => m.state == 'in'),
+      ...[...fbMatches, ...crMatches].where((m) => m.state == 'in'),
+    ];
+    final seen = <String>{};
+    final liveList = [
+      for (final m in ordered)
+        if (seen.add(m.id)) m,
+    ].take(10).toList();
+    if (liveList.isEmpty) return;
+    final assigned = await IspChannelProber.resolveExclusiveActiveChannels(liveList, all);
+    if (!mounted) return;
+    setState(() => _activeChans.addAll(assigned));
   }
 
   Future<void> _watchMatch(FbMatch m, List<Channel> all) async {
-    final ch = pickFootballChannel(m, all);
+    Channel? ch;
+    if (_activeChans.containsKey(m.id)) {
+      ch = _activeChans[m.id];
+    } else {
+      final liveList = [...fbMatches, ...crMatches].where((x) => x.state == 'in').take(10).toList();
+      final assigned = await IspChannelProber.resolveExclusiveActiveChannels(liveList.isEmpty ? [m] : liveList, all);
+      if (!mounted) return;
+      setState(() => _activeChans.addAll(assigned));
+      ch = _activeChans[m.id];
+    }
     if (ch == null) {
-      toast(context, t('No live sports channel reachable on this internet', 'এই ইন্টারনেটে কোনো লাইভ স্পোর্টস চ্যানেল চালু নেই'));
+      await showScoreOnlyMatchDialog(context, m);
       return;
     }
     toast(context, t('${m.home} vs ${m.away} — opening ${ch.name}', '${m.home} vs ${m.away} — ${ch.name} চালু হচ্ছে'));
@@ -75,13 +113,12 @@ class _LiveScreenState extends State<LiveScreen> {
         final all = Engine.channels.value;
         final groups = <String, int>{};
         for (final c in all) {
-          final g = c.category?.trim().isNotEmpty == true ? c.category!.trim() : t('Other', 'অন্যান্য');
+          final g = cleanLiveCategory(c.category);
           groups[g] = (groups[g] ?? 0) + 1;
         }
-        const catOrder = ['sport', 'bangla', 'news', 'entertain', 'movie', 'hindi', 'english', 'kid', 'music', 'docu', 'islam'];
+        const catOrder = ['Sports', 'Bangla', 'News', 'Entertainment', 'Movies', 'Hindi / India', 'English', 'Kids', 'Music', 'Documentary', 'Islamic', 'Other'];
         int catRank(String n) {
-          final l = n.toLowerCase();
-          final idx = catOrder.indexWhere((k) => l.contains(k));
+          final idx = catOrder.indexOf(n);
           return idx >= 0 ? idx : 50;
         }
         final names = groups.keys.toList()..sort((a, b) {
@@ -89,7 +126,7 @@ class _LiveScreenState extends State<LiveScreen> {
           return r != 0 ? r : groups[b]!.compareTo(groups[a]!);
         });
         final searching = query.isNotEmpty;
-        final list = searching ? searchByName<Channel>(all, (c) => c.name, query) : group.isEmpty ? all : all.where((c) => (c.category?.trim() ?? '') == group || (group == t('Other', 'অন্যান্য') && (c.category?.trim().isEmpty ?? true))).toList();
+        final list = searching ? searchByName<Channel>(all, (c) => c.name, query) : group.isEmpty ? all : all.where((c) => cleanLiveCategory(c.category) == group).toList();
         return Scaffold(
           backgroundColor: bg,
           body: SafeArea(
@@ -174,7 +211,7 @@ class _LiveScreenState extends State<LiveScreen> {
                           ]),
                         ),
                         SizedBox(
-                          height: 102,
+                          height: 118,
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -182,8 +219,10 @@ class _LiveScreenState extends State<LiveScreen> {
                             separatorBuilder: (_, __) => const SizedBox(width: 10),
                             itemBuilder: (_, i) {
                               final m = matches[i];
+                              final probed = _activeChans.containsKey(m.id);
+                              final activeCh = _activeChans[m.id];
                               return SizedBox(
-                                width: 205,
+                                width: 210,
                                 child: Material(
                                   color: ink800,
                                   borderRadius: BorderRadius.circular(12),
@@ -206,6 +245,31 @@ class _LiveScreenState extends State<LiveScreen> {
                                         ]),
                                         _TeamRow(name: m.home, logo: m.homeLogo, score: m.state == 'pre' ? '-' : m.homeScore),
                                         _TeamRow(name: m.away, logo: m.awayLogo, score: m.state == 'pre' ? '-' : m.awayScore),
+                                        if (m.state == 'in')
+                                          Row(children: [
+                                            Icon(
+                                              activeCh != null ? Icons.play_circle_filled_rounded : Icons.tv_off_rounded,
+                                              size: 12,
+                                              color: activeCh != null ? const Color(0xFF34D399) : Colors.white38,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Expanded(
+                                              child: Text(
+                                                activeCh != null
+                                                    ? '${activeCh.name}${channelHostLabel(activeCh.url).isNotEmpty ? ' · ${channelHostLabel(activeCh.url)}' : ''}'
+                                                    : probed
+                                                        ? t('Score only (no active ISP channel)', 'শুধু স্কোর (ISP-তে চ্যানেল নেই)')
+                                                        : t('Checking ISP channel…', 'ISP চ্যানেল যাচাই হচ্ছে…'),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: activeCh != null ? const Color(0xFF34D399) : Colors.white54,
+                                                ),
+                                              ),
+                                            ),
+                                          ]),
                                       ]),
                                     ),
                                   ),

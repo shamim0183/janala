@@ -1,6 +1,8 @@
 /// Pieces every screen uses: poster cards, rows, the loader ring, the scan status strip.
 library;
 
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
@@ -137,12 +139,12 @@ class _PosterState extends State<Poster> {
       fit: widget.fit,
       fadeInDuration: const Duration(milliseconds: 200),
       memCacheWidth: 360,
-      placeholder: (_, __) => Container(color: ink800),
+      placeholder: (_, __) => Container(color: AppTheme.surface800),
       errorWidget: (_, __, ___) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) setState(() => i++);
         });
-        return Container(color: ink800);
+        return Container(color: AppTheme.surface800);
       },
     );
   }
@@ -193,6 +195,7 @@ class TitleCard extends StatelessWidget {
     final q = qualityLabel(tt);
     final isNew = tt.addedAt != null && DateTime.now().millisecondsSinceEpoch - tt.addedAt! < 7 * 86400000;
     final frac = showProgress ? Progress.fraction(tt.key) : null;
+    final accent = AppTheme.accent;
     return SizedBox(
       width: width,
       child: Pressable(
@@ -210,13 +213,13 @@ class TitleCard extends StatelessWidget {
                   left: 5,
                   right: 5,
                   child: Row(children: [
-                    if (isNew) Tag(t('NEW', 'নতুন'), color: brand),
+                    if (isNew) Tag(t('NEW', 'নতুন'), color: accent),
                     const Spacer(),
                     if (q != null) Tag(q, color: q == 'CAM' ? const Color(0xFFB45309) : null),
                   ]),
                 ),
                 if (frac != null)
-                  Positioned(left: 0, right: 0, bottom: 0, child: LinearProgressIndicator(value: frac, minHeight: 3, color: brand, backgroundColor: Colors.black54)),
+                  Positioned(left: 0, right: 0, bottom: 0, child: LinearProgressIndicator(value: frac, minHeight: 3.5, color: accent, backgroundColor: Colors.black54)),
               ]),
             ),
           ),
@@ -269,14 +272,62 @@ class ShelfView extends StatelessWidget {
 }
 
 /// "Checking servers 12/40" / "Looking for new movies…" — a slim strip under the top bar.
-class StatusStrip extends StatelessWidget {
+/// Auto-hides after 1 minute so long background scans stay quiet while content is already playable.
+class StatusStrip extends StatefulWidget {
   const StatusStrip({super.key});
+  @override
+  State<StatusStrip> createState() => _StatusStripState();
+}
+
+class _StatusStripState extends State<StatusStrip> {
+  static int? _busySinceMs;
+  Timer? _hideTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    Engine.status.addListener(_syncTimer);
+    _syncTimer();
+  }
+
+  @override
+  void dispose() {
+    Engine.status.removeListener(_syncTimer);
+    _hideTimer?.cancel();
+    super.dispose();
+  }
+
+  void _syncTimer() {
+    final busy = Engine.status.value.busy;
+    if (!busy) {
+      _busySinceMs = null;
+      _hideTimer?.cancel();
+      _hideTimer = null;
+      return;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _busySinceMs ??= now;
+    final remaining = 60000 - (now - _busySinceMs!);
+    if (remaining > 0 && _hideTimer == null) {
+      _hideTimer = Timer(Duration(milliseconds: remaining), () {
+        _hideTimer = null;
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  bool get _expired {
+    final since = _busySinceMs;
+    if (since == null) return false;
+    return DateTime.now().millisecondsSinceEpoch - since >= 60000;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<EngineStatus>(
       valueListenable: Engine.status,
       builder: (_, s, __) {
-        if (!s.busy) return const SizedBox.shrink();
+        if (!s.busy || _expired) return const SizedBox.shrink();
         final text = s.phase == 'checking'
             ? t('Checking servers on your internet  ${s.done}/${s.total}', 'আপনার ইন্টারনেটে সার্ভার চেক হচ্ছে  ${bnNum(s.done)}/${bnNum(s.total)}')
             : t('Looking for new movies & series…  ${s.titles}', 'নতুন মুভি-সিরিজ খোঁজা হচ্ছে…  ${bnNum(s.titles)}');

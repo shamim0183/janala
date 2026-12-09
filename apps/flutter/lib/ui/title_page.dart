@@ -109,6 +109,8 @@ class _TitlePageState extends State<TitlePage> {
         file: n.files.first,
         alternatives: n.files.skip(1).toList(),
         titleKey: s.key,
+        season: n.season,
+        episode: n.episode,
         onStart: () => Progress.setLastEpisode(s.key, n.season, n.episode),
         next: () => nextOf(n),
       );
@@ -122,6 +124,8 @@ class _TitlePageState extends State<TitlePage> {
         // every other copy (other qualities / servers) for the player's Quality menu
         alternatives: [...(ep?.files ?? _files().map((x) => x.$2)).where((x) => x.url != f.url)],
         titleKey: s.key,
+        season: ep?.season,
+        episode: ep?.episode,
         next: ep == null ? null : () => nextOf(ep),
       ),
     );
@@ -130,10 +134,11 @@ class _TitlePageState extends State<TitlePage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([Engine.changed, AppState.lang]),
+      listenable: Listenable.merge([Engine.changed, AppState.lang, AppTheme.current]),
       builder: (context, _) {
         final s = show;
-        if (s == null) return Scaffold(backgroundColor: bg, appBar: AppBar(backgroundColor: bg), body: Center(child: Text(t('Not found', 'পাওয়া যায়নি'))));
+        final bgCol = AppTheme.surfaceBg;
+        if (s == null) return Scaffold(backgroundColor: bgCol, appBar: AppBar(backgroundColor: bgCol), body: Center(child: Text(t('Not found', 'পাওয়া যায়নি'))));
         final m = s.meta;
         final w = MediaQuery.of(context).size.width;
         final h = MediaQuery.of(context).size.height;
@@ -143,17 +148,17 @@ class _TitlePageState extends State<TitlePage> {
         final files = _files();
         final seasons = eps.map((e) => e.season).toSet().toList()..sort();
         return Scaffold(
-          backgroundColor: bg,
+          backgroundColor: bgCol,
           body: CustomScrollView(slivers: [
             SliverAppBar(
               pinned: true,
               expandedHeight: picH,
-              backgroundColor: bg,
+              backgroundColor: bgCol,
               surfaceTintColor: Colors.transparent,
               flexibleSpace: FlexibleSpaceBar(
                 background: Stack(fit: StackFit.expand, children: [
                   if (m?.backdrop != null) CachedNetworkImage(imageUrl: m!.backdrop!, fit: BoxFit.cover) else Poster(title: s),
-                  const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.black26, bg], stops: [0.4, 1]))),
+                  DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.black26, bgCol], stops: const [0.4, 1]))),
                 ]),
               ),
             ),
@@ -232,9 +237,9 @@ class _TitlePageState extends State<TitlePage> {
                           label: Text(t('Season $se', 'সিজন ${bnNum(se)}')),
                           selected: se == season,
                           onSelected: (_) => setState(() => season = se),
-                          selectedColor: brand,
+                          selectedColor: AppTheme.accent,
                           labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                          backgroundColor: ink700,
+                          backgroundColor: AppTheme.surface700,
                           side: BorderSide.none,
                           showCheckmark: false,
                         ),
@@ -246,12 +251,12 @@ class _TitlePageState extends State<TitlePage> {
                 itemCount: eps.where((e) => e.season == season).length,
                 itemBuilder: (_, i) {
                   final e = eps.where((x) => x.season == season).elementAt(i);
-                  final key = e.files.first.url;
-                  final done = Progress.pos(key);
+                  final pkey = Progress.keyFor(s.key, season: e.season, episode: e.episode);
+                  final done = Progress.pos(pkey, legacyUrl: e.files.first.url);
                   final last = Progress.lastEpisode(s.key) == '${e.season}:${e.episode}';
                   return ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                    leading: CircleAvatar(backgroundColor: last ? brand : ink700, child: Text(bnNum(e.episode), style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white))),
+                    leading: CircleAvatar(backgroundColor: last ? AppTheme.accent : AppTheme.surface700, child: Text(bnNum(e.episode), style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white))),
                     title: Text(t('Episode ${e.episode}', 'পর্ব ${bnNum(e.episode)}'), style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(
                       [if (e.title.isNotEmpty && !RegExp(r'^\d+$').hasMatch(e.title)) e.title, if (done > 0) t('stopped at ${fmtTime(done)}', '${fmtTime(done)}-এ থেমেছিলেন')].join(' · '),
@@ -328,7 +333,7 @@ class _PlayButton extends StatelessWidget {
       width: double.infinity,
       height: 50,
       child: FilledButton.icon(
-        style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+        style: FilledButton.styleFrom(backgroundColor: AppTheme.accent, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
         onPressed: loading || none ? null : onPressed,
         icon: loading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white)) : const Icon(Icons.play_arrow_rounded, size: 28),
         label: Text(
@@ -347,11 +352,12 @@ class _ListButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final has = MyLists.has(list, titleKey);
+    final accent = AppTheme.accent;
     return Expanded(
       child: OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
-          foregroundColor: has ? brand : Colors.white,
-          side: BorderSide(color: has ? brand : Colors.white24),
+          foregroundColor: has ? accent : Colors.white,
+          side: BorderSide(color: has ? accent : Colors.white24),
           padding: const EdgeInsets.symmetric(vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),

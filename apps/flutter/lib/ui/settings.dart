@@ -5,8 +5,12 @@ import 'package:flutter/material.dart' hide Title;
 
 import '../core/types.dart';
 import '../engine/engine.dart';
+import '../engine/sync.dart';
+import '../engine/wifi_hub.dart';
 import 'app.dart';
+import 'sync_ui.dart';
 import 'whats_new.dart';
+import 'wifi_hub_ui.dart';
 
 const telegram = 'https://t.me/+81JRX2cBNJFhNWM1';
 
@@ -16,15 +20,66 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([AppState.lang, Engine.servers, Engine.status, Engine.isp]),
+      listenable: Listenable.merge([AppState.lang, AppTheme.current, SyncEngine.paired, SyncEngine.supporter, WifiHub.running, Engine.servers, Engine.status, Engine.isp]),
       builder: (context, _) {
         final sv = Engine.servers.value.where((x) => x.enabled).toList();
         final ok = sv.where((x) => x.reachable == true).toList()..sort((a, b) => (a.latencyMs ?? 9999).compareTo(b.latencyMs ?? 9999));
         final busy = Engine.status.value.busy;
         return Scaffold(
-          backgroundColor: bg,
-          appBar: AppBar(backgroundColor: bg, surfaceTintColor: Colors.transparent, automaticallyImplyLeading: false, title: Text(t('Settings', 'সেটিংস'))),
+          backgroundColor: AppTheme.surfaceBg,
+          appBar: AppBar(backgroundColor: AppTheme.surfaceBg, surfaceTintColor: Colors.transparent, automaticallyImplyLeading: false, title: Text(t('Settings', 'সেটিংস'))),
           body: ListView(children: [
+            _Head(t('Sync, Wi-Fi Hub & Personalize', 'সিংক, Wi-Fi শেয়ার ও থিম')),
+            ListTile(
+              leading: Icon(Icons.qr_code_scanner_rounded, color: SyncEngine.paired.value ? bdGreen : AppTheme.accent),
+              title: Text(t('Link Devices (QR Sync)', 'ডিভাইস লিংক (QR সিংক)')),
+              subtitle: Text(
+                SyncEngine.paired.value
+                    ? t('Auto-syncing Continue Watching & Watchlist across your devices', 'আপনার সব ডিভাইসে Continue Watching ও Watchlist অটো-সিংক হচ্ছে')
+                    : t('Pair PC, Phone, Tablet or TV with 1-second QR — no login needed', 'কোনো লগইন ছাড়াই QR দিয়ে PC, ফোন, ট্যাবলেট বা TV লিংক করুন'),
+                style: const TextStyle(color: Colors.white60),
+              ),
+              trailing: const Row(mainAxisSize: MainAxisSize.min, children: [SyncStatusPill(), SizedBox(width: 4), Icon(Icons.chevron_right_rounded, color: Colors.white38)]),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LinkDevicesPage())),
+            ),
+            if (WifiHub.supported)
+              ListTile(
+                leading: Icon(Icons.wifi_tethering_rounded, color: WifiHub.running.value ? bdGreen : amber),
+                title: Text(t('Share on Wi-Fi (iPhone / Browser)', 'Wi-Fi শেয়ার (iPhone / ব্রাউজার)')),
+                subtitle: Text(
+                  WifiHub.running.value
+                      ? t('Live at ${WifiHub.url.value} — scan QR on iPhone', 'চালু আছে: ${WifiHub.url.value} — iPhone দিয়ে QR স্ক্যান করুন')
+                      : t('Watch BDIX movies & Live TV on iPhone/iPad without PC or Mac', 'PC বা Mac ছাড়াই একই Wi-Fi-তে iPhone/iPad-এ Janala চালান'),
+                  style: TextStyle(color: WifiHub.running.value ? bdGreen : Colors.white60),
+                ),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (WifiHub.running.value)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: bdGreen.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(99), border: Border.all(color: bdGreen.withValues(alpha: 0.4))),
+                      child: const Text('ON', style: TextStyle(color: bdGreen, fontSize: 11, fontWeight: FontWeight.w800)),
+                    ),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+                ]),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WifiHubPage())),
+              ),
+            ListTile(
+              leading: const Icon(Icons.favorite_rounded, color: amber),
+              title: Row(children: [
+                Text(t('Support Janala & Themes', 'জানালা সাপোর্ট ও থিম')),
+                const SizedBox(width: 8),
+                const SupporterBadge(compact: true),
+              ]),
+              subtitle: Text(
+                SyncEngine.supporter.value
+                    ? t('Switch between 6 themes & view Supporters Wall', '৬টি থিম বদলান ও Supporters Wall দেখুন')
+                    : t('100% free forever · Voluntary support unlocks Badge & 5 extra themes', 'সবসময় ফ্রি · স্বেচ্ছায় সাপোর্ট করলে ব্যাজ ও ৫টি এক্সট্রা থিম আনলক হয়'),
+                style: const TextStyle(color: Colors.white60),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage())),
+            ),
             _Head(t('Language', 'ভাষা')),
             _Choice(options: const [('en', 'English'), ('bn', 'বাংলা')], value: AppState.lang.value, onPick: AppState.setLang),
             if (isAndroidApp) _Head(t('Player', 'প্লেয়ার')),

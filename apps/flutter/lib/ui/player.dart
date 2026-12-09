@@ -15,6 +15,7 @@ import 'package:window_manager/window_manager.dart';
 import '../core/parse.dart';
 import '../core/types.dart';
 import '../engine/engine.dart';
+import '../engine/sync.dart';
 import 'app.dart';
 import 'live_guide.dart';
 import 'widgets.dart';
@@ -23,17 +24,40 @@ class PlayItem {
   final String title;
   final MediaFile file;
   final String titleKey;
+  final int? season;
+  final int? episode;
   final bool live;
   final PlayItem? Function()? next;
   final VoidCallback? onStart;
 
   /// other copies of the same video (other qualities / servers) for the Quality menu
   final List<MediaFile> alternatives;
-  const PlayItem({required this.title, required this.file, required this.titleKey, this.live = false, this.next, this.onStart, this.alternatives = const []});
+  const PlayItem({
+    required this.title,
+    required this.file,
+    required this.titleKey,
+    this.season,
+    this.episode,
+    this.live = false,
+    this.next,
+    this.onStart,
+    this.alternatives = const [],
+  });
+
+  String get progressKey => Progress.keyFor(titleKey, season: season, episode: episode);
 
   /// the same item playing another copy
-  PlayItem withFile(MediaFile f) =>
-      PlayItem(title: title, file: f, titleKey: titleKey, live: live, next: next, onStart: onStart, alternatives: [file, ...alternatives].where((x) => x.url != f.url).toList());
+  PlayItem withFile(MediaFile f) => PlayItem(
+        title: title,
+        file: f,
+        titleKey: titleKey,
+        season: season,
+        episode: episode,
+        live: live,
+        next: next,
+        onStart: onStart,
+        alternatives: [file, ...alternatives].where((x) => x.url != f.url).toList(),
+      );
 }
 
 const _rank = {'2160p': 5, '1080p': 4, '720p': 3, '576p': 2, '480p': 1, '360p': 0};
@@ -218,6 +242,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }),
       player.stream.playing.listen((v) {
         if (_touch) _sys.invokeMethod('pipAllow', {'on': v}).catchError((_) => null);
+        if (!v && playing) _save(flush: true);
         if (mounted) setState(() => playing = v);
       }),
       player.stream.buffering.listen((v) {
@@ -252,7 +277,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }).catchError((_) {});
     }
     _open(item);
-    saveT = Timer.periodic(const Duration(seconds: 10), (_) => _save());
+    var ticks = 0;
+    saveT = Timer.periodic(const Duration(seconds: 10), (_) {
+      ticks++;
+      _save(flush: ticks % 30 == 0);
+    });
     _poke();
   }
 
@@ -271,7 +300,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
-    _save();
+    _save(flush: true);
     if (full) windowManager.setFullScreen(false);
     for (final s in subs) {
       s.cancel();
@@ -309,25 +338,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
       await player.setSubtitleTrack(SubtitleTrack.uri(it.file.subs.first.url, title: it.file.subs.first.label));
     }
     if (it.live) return;
-    final p = at != null ? at.inSeconds : Progress.pos(it.file.url);
+    final p = at != null ? at.inSeconds : Progress.pos(it.progressKey, legacyUrl: it.file.url);
     if (p <= 5) return;
     var d = player.state.duration;
     if (d <= Duration.zero) {
       d = await player.stream.duration.firstWhere((x) => x > Duration.zero).timeout(const Duration(seconds: 25), onTimeout: () => Duration.zero);
     }
     if (d > Duration.zero && mounted) {
-      await player.seek(Duration(seconds: p));
-      if (at == null) _flash(t('Continuing from ${fmtTime(p)}', '${fmtTime(p)} থেকে চলছে'));
+      final safePos = d.inSeconds > 20 ? p.clamp(0, d.inSeconds - 15) : p;
+      await player.seek(Duration(seconds: safePos));
+      if (at == null) _flash(t('Continuing from ${fmtTime(safePos)}', '${fmtTime(safePos)} থেকে চলছে'));
     }
   }
 
-  void _save() {
-    if (!item.live && dur > Duration.zero) Progress.save(item.titleKey, item.file.url, pos.inSeconds, dur.inSeconds);
+  void _save({bool flush = false}) {
+    if (!item.live && dur > Duration.zero) {
+      Progress.save(item.titleKey, item.progressKey, pos.inSeconds, dur.inSeconds, legacyUrl: item.file.url, label: item.title, notifySync: false);
+      if (flush) unawaited(SyncEngine.pushNow());
+    }
   }
 
   Future<void> _ended() async {
     if (item.live) return;
-    _save();
+    _save(flush: true);
     final n = item.next?.call();
     if (!mounted) return;
     if (n == null) {
@@ -670,7 +703,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         SliderTheme(
-          data: SliderTheme.of(context).copyWith(trackHeight: 4, activeTrackColor: brand, thumbColor: Colors.white, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7)),
+          data: SliderTheme.of(context).copyWith(trackHeight: 4, activeTrackColor: AppTheme.accent, thumbColor: Colors.white, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7)),
           child: Slider(
             value: p.clamp(0.0, 1.0),
             onChangeStart: (_) => hideT?.cancel(),
@@ -853,7 +886,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         Text(fmtTime(drag != null ? (drag! * dur.inSeconds).round() : pos.inSeconds), style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                         Expanded(
                           child: SliderTheme(
-                            data: SliderTheme.of(context).copyWith(trackHeight: 3.5, activeTrackColor: brand, thumbColor: brand, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay),
+                            data: SliderTheme.of(context).copyWith(trackHeight: 3.5, activeTrackColor: AppTheme.accent, thumbColor: AppTheme.accent, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay),
                             child: Slider(
                               value: p.clamp(0.0, 1.0),
                               onChangeStart: (_) => hideT?.cancel(),
