@@ -639,9 +639,27 @@ class _SupportPageState extends State<SupportPage> {
               const SizedBox(height: 22),
 
               // Dynamic Support Payment Options (configured in Admin — never hardcoded in public repo!)
-              if (info != null && (info.bkash.isNotEmpty || info.nagad.isNotEmpty || info.bmac.isNotEmpty)) ...[
+              if (info != null && (info.bkash.isNotEmpty || info.nagad.isNotEmpty || info.bmac.isNotEmpty || info.hasQr)) ...[
                 Text(t('HOW TO SUPPORT', 'যেভাবে সাপোর্ট করবেন'), style: const TextStyle(color: amber, fontWeight: FontWeight.w800, fontSize: 12.5, letterSpacing: 0.6)),
                 const SizedBox(height: 10),
+                if (info.hasQr)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: AppTheme.surface800, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
+                    child: Column(children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          color: Colors.white,
+                          padding: const EdgeInsets.all(8),
+                          child: Image.network(SyncEngine.supportQrUrl, width: 170, height: 170, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(t('Scan QR with bKash / Nagad app', 'bKash / Nagad অ্যাপ দিয়ে QR স্ক্যান করুন'), style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                    ]),
+                  ),
                 if (info.bkash.isNotEmpty) _payTile(context, 'bKash (Personal)', info.bkash, const Color(0xFFE2136E), copy: true),
                 if (info.nagad.isNotEmpty) _payTile(context, 'Nagad (Personal)', info.nagad, const Color(0xFFF97316), copy: true),
                 if (info.bmac.isNotEmpty) _payTile(context, 'Buy Me a Coffee', info.bmac, amber, copy: false),

@@ -29,6 +29,7 @@ class SyncDeviceInfo {
 
 class SupportPublicInfo {
   final String bkash, nagad, bmac, telegram, noteEn, noteBn;
+  final bool hasQr;
   final List<(String, int)> supporters;
   const SupportPublicInfo({
     this.bkash = '',
@@ -37,6 +38,7 @@ class SupportPublicInfo {
     this.telegram = '',
     this.noteEn = '',
     this.noteBn = '',
+    this.hasQr = false,
     this.supporters = const [],
   });
 }
@@ -329,6 +331,8 @@ class SyncEngine {
     }
   }
 
+  static String get supportQrUrl => dirUri('/v1/supporters/qr').toString();
+
   static Future<SupportPublicInfo> fetchSupportInfo({bool force = false}) async {
     if (!force && supportInfo.value != null) return supportInfo.value!;
     try {
@@ -348,6 +352,7 @@ class SyncEngine {
           telegram: '${c['telegram'] ?? ''}',
           noteEn: '${c['noteEn'] ?? ''}',
           noteBn: '${c['noteBn'] ?? ''}',
+          hasQr: c['hasQr'] == true,
           supporters: list,
         );
         supportInfo.value = info;
