@@ -65,13 +65,81 @@ const LEAGUE_CHANS: Record<string, string[]> = {
 };
 const SPORT_RE = /\b(sport|sports|espn|bein|tsport|t sport|sony ten|star sport|ptv sport|a sport|gtv|gazi|football|soccer|willow|eurosport)\b/i;
 
-function pickFootballChannel(m: FootballMatch, channels: Channel[]): Channel | undefined {
-  const prefs = LEAGUE_CHANS[m.code] ?? ['t sports', 'sony sports', 'star sports', 'bein sports'];
-  for (const kw of prefs) {
-    const hit = channels.find((c) => c.name.toLowerCase().includes(kw));
-    if (hit) return hit;
+function isLocalIspChannelUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    if (!host) return false;
+    if (host.endsWith('.bd') || host.endsWith('.local')) return true;
+    return /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+  } catch {
+    return false;
   }
-  return channels.find((c) => SPORT_RE.test(`${c.name} ${c.category ?? ''}`));
+}
+
+function pickFootballCandidates(m: FootballMatch, channels: Channel[], limit = 12): Channel[] {
+  const prefs = LEAGUE_CHANS[m.code] ?? ['t sports', 'sony sports', 'star sports', 'bein sports'];
+  const scored: { c: Channel; s: number }[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < channels.length; i++) {
+    const c = channels[i];
+    if (seen.has(c.id)) continue;
+    seen.add(c.id);
+    const low = c.name.toLowerCase();
+    const kwRank = prefs.findIndex((kw) => low.includes(kw));
+    const isSport = kwRank >= 0 || SPORT_RE.test(`${c.name} ${c.category ?? ''}`);
+    if (!isSport) continue;
+    const localBonus = isLocalIspChannelUrl(c.url) ? 1000 : 0;
+    const kwScore = kwRank >= 0 ? 200 - kwRank * 10 : 20;
+    const orderBonus = Math.max(0, 50 - Math.floor(i / 200));
+    scored.push({ c, s: localBonus + kwScore + orderBonus });
+  }
+  scored.sort((a, b) => b.s - a.s);
+  return scored.slice(0, limit).map((x) => x.c);
+}
+
+const probeCache = new Map<string, { ok: boolean; at: number }>();
+const PROBE_TTL = 5 * 60_000;
+
+async function probeChannelActive(c: Channel): Promise<boolean> {
+  const hit = probeCache.get(c.id);
+  if (hit && Date.now() - hit.at < PROBE_TTL) return hit.ok;
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), 3000);
+  try {
+    const url = await freshChannelUrl(c);
+    const res = await fetch(url, { method: 'GET', signal: ctrl.signal });
+    const ok = res.ok || (res.status >= 200 && res.status < 400);
+    try {
+      res.body?.cancel();
+    } catch { /* ignore */ }
+    probeCache.set(c.id, { ok, at: Date.now() });
+    return ok;
+  } catch {
+    probeCache.set(c.id, { ok: false, at: Date.now() });
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function resolveActiveMatchChannel(m: FootballMatch, channels: Channel[]): Promise<Channel | undefined> {
+  const cands = pickFootballCandidates(m, channels, 12);
+  if (!cands.length) return undefined;
+  for (const c of cands) {
+    const hit = probeCache.get(c.id);
+    if (hit && Date.now() - hit.at < PROBE_TTL && hit.ok) return c;
+  }
+  for (let i = 0; i < cands.length; i += 4) {
+    const batch = cands.slice(i, i + 4);
+    const results = await Promise.all(batch.map(probeChannelActive));
+    const idx = results.findIndex(Boolean);
+    if (idx >= 0) return batch[idx];
+  }
+  return undefined;
+}
+
+function pickFootballChannel(m: FootballMatch, channels: Channel[]): Channel | undefined {
+  return pickFootballCandidates(m, channels, 1)[0];
 }
 
 const FB_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -265,6 +333,7 @@ export function Live() {
   const [fbMatches, setFbMatches] = useState<FootballMatch[]>([]);
   const [crMatches, setCrMatches] = useState<FootballMatch[]>([]);
   const [sportTab, setSportTab] = useState<'football' | 'cricket'>('football');
+  const [activeChans, setActiveChans] = useState<Record<string, Channel | null>>({});
   const matches = sportTab === 'cricket' ? crMatches : fbMatches;
   useEffect(() => {
     let alive = true;
@@ -279,10 +348,31 @@ export function Live() {
       clearInterval(id);
     };
   }, []);
-  const watchMatch = (m: FootballMatch) => {
-    const ch = pickFootballChannel(m, channels);
+  useEffect(() => {
+    if (!channels.length) return;
+    let alive = true;
+    const liveList = [...fbMatches, ...crMatches].filter((m) => m.state === 'in').slice(0, 8);
+    (async () => {
+      for (const m of liveList) {
+        if (!alive) return;
+        const ch = await resolveActiveMatchChannel(m, channels);
+        if (!alive) return;
+        setActiveChans((prev) => ({ ...prev, [m.id]: ch ?? null }));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [fbMatches, crMatches, channels]);
+  const watchMatch = async (m: FootballMatch) => {
+    const ch = Object.prototype.hasOwnProperty.call(activeChans, m.id)
+      ? activeChans[m.id] ?? undefined
+      : await resolveActiveMatchChannel(m, channels);
+    if (!Object.prototype.hasOwnProperty.call(activeChans, m.id)) {
+      setActiveChans((prev) => ({ ...prev, [m.id]: ch ?? null }));
+    }
     if (!ch) {
-      toast(bn ? 'এই ইন্টারনেটে কোনো লাইভ স্পোর্টস চ্যানেল চালু নেই' : 'No live sports channel reachable on this internet', 'err');
+      toast(bn ? 'আপনার এই ইন্টারনেটে এখন কোনো অ্যাক্টিভ স্পোর্টস চ্যানেল নেই' : 'No active sports channel on your ISP right now', 'err');
       return;
     }
     const sportCat = cats.find((c) => /sport/i.test(c));
@@ -876,6 +966,19 @@ export function Live() {
                         </span>
                         <span className="font-black tabular-nums">{m.state === 'pre' ? '-' : m.awayScore}</span>
                       </div>
+                      {m.state === 'in' && (() => {
+                        const probed = Object.prototype.hasOwnProperty.call(activeChans, m.id);
+                        const ch = activeChans[m.id];
+                        return (
+                          <div className={`mt-1.5 truncate text-[10px] font-bold ${ch ? 'text-emerald-400' : 'text-white/45'}`}>
+                            {ch
+                              ? `▶ ${ch.name}`
+                              : probed
+                                ? bn ? 'শুধু স্কোর (ISP-তে চ্যানেল নেই)' : 'Score only (no active ISP channel)'
+                                : bn ? 'ISP চ্যানেল যাচাই হচ্ছে…' : 'Checking ISP channel…'}
+                          </div>
+                        );
+                      })()}
                     </F>
                   ))}
                 </Zone>
