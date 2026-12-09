@@ -136,7 +136,6 @@ class LinkDevicesPage extends ConsumerStatefulWidget {
 class _LinkDevicesPageState extends ConsumerState<LinkDevicesPage> {
   final _codeCtrl = TextEditingController();
   bool _showCodeInput = false;
-  bool _showBackupCode = false;
 
   @override
   void initState() {
@@ -185,7 +184,6 @@ class _LinkDevicesPageState extends ConsumerState<LinkDevicesPage> {
   Future<void> _unlink() async {
     await ref.read(syncControllerProvider.notifier).unlink();
     if (!mounted) return;
-    setState(() => _showBackupCode = false);
     toast(context, t('Unlinked this device. Local watch history was kept.', 'ডিভাইস আনলিংক হয়েছে। লোকাল হিস্ট্রি নিরাপদ আছে।'));
   }
 
@@ -427,12 +425,6 @@ class _LinkDevicesPageState extends ConsumerState<LinkDevicesPage> {
             icon: const Icon(Icons.sync_rounded, size: 17),
             label: Text(t('Sync now', 'এখন সিংক করুন')),
           ),
-        if (key != null)
-          OutlinedButton.icon(
-            onPressed: () => setState(() => _showBackupCode = !_showBackupCode),
-            icon: const Icon(Icons.key_rounded, size: 17),
-            label: Text(_showBackupCode ? t('Hide Backup', 'ব্যাকআপ লুকান') : t('Backup Key', 'ব্যাকআপ কী')),
-          ),
         if (paired)
           TextButton.icon(
             style: TextButton.styleFrom(foregroundColor: const Color(0xFFF87171)),
@@ -442,46 +434,23 @@ class _LinkDevicesPageState extends ConsumerState<LinkDevicesPage> {
           ),
       ]),
 
-      if (_showBackupCode && key != null) ...[
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: AppTheme.surface900, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t('Permanent Backup Key (for future restore):', 'স্থায়ী ব্যাকআপ কী (ভবিষ্যতে রিস্টোরের জন্য):'), style: const TextStyle(color: Colors.white54, fontSize: 11.5)),
-                const SizedBox(height: 4),
-                SelectableText(SyncEngine.formatCode(key), style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w800, fontSize: 12.5, letterSpacing: 1)),
-              ]),
-            ),
-            IconButton(
-              tooltip: t('Copy backup key', 'ব্যাকআপ কী কপি'),
-              icon: const Icon(Icons.copy_rounded, size: 18),
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: SyncEngine.formatCode(key)));
-                toast(context, t('Backup key copied ✓', 'ব্যাকআপ কী কপি হয়েছে ✓'));
-              },
-            ),
-          ]),
-        ),
-      ],
-
       if (_showCodeInput) ...[
         const SizedBox(height: 14),
         Row(children: [
           Expanded(
             child: TextField(
               controller: _codeCtrl,
-              keyboardType: TextInputType.text,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
               decoration: InputDecoration(
-                hintText: t('Enter 4-digit code (e.g. 4829) or backup key', '৪ ডিজিট কোড (যেমন 4829) বা ব্যাকআপ কী'),
+                counterText: '',
+                hintText: t('4-digit code (e.g. 4829)', '৪ ডিজিটের কোড (যেমন 4829)'),
                 filled: true,
                 fillColor: AppTheme.surface900,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.white24)),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               ),
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 15, fontWeight: FontWeight.w700, letterSpacing: 1.2),
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 4),
               onSubmitted: (_) => _pairFromInput(),
             ),
           ),
