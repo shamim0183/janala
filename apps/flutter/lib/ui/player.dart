@@ -116,7 +116,7 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   final player = Player(
     configuration: PlayerConfiguration(
-      bufferSize: (isDesktop ? 64 : 24) * 1024 * 1024,
+      bufferSize: (Engine.tv ? 16 : (isDesktop ? 64 : 24)) * 1024 * 1024,
       title: 'Janala',
     ),
   );

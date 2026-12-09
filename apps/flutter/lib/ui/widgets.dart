@@ -137,8 +137,8 @@ class _PosterState extends State<Poster> {
       key: ValueKey(l[i]),
       imageUrl: l[i],
       fit: widget.fit,
-      fadeInDuration: const Duration(milliseconds: 200),
-      memCacheWidth: 360,
+      fadeInDuration: AppState.tv ? Duration.zero : const Duration(milliseconds: 140),
+      memCacheWidth: AppState.tv ? 240 : 320,
       placeholder: (_, __) => Container(color: AppTheme.surface800),
       errorWidget: (_, __, ___) {
         WidgetsBinding.instance.addPostFrameCallback((_) {

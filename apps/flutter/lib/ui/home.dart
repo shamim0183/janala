@@ -139,7 +139,16 @@ class _Hero extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: ink800),
         child: Stack(fit: StackFit.expand, children: [
-          if (img != null) CachedNetworkImage(imageUrl: img, fit: BoxFit.cover, errorWidget: (_, __, ___) => Poster(title: title)) else Poster(title: title),
+          if (img != null)
+            CachedNetworkImage(
+              imageUrl: img,
+              fit: BoxFit.cover,
+              memCacheWidth: AppState.tv ? 800 : 1080,
+              fadeInDuration: AppState.tv ? Duration.zero : const Duration(milliseconds: 160),
+              errorWidget: (_, __, ___) => Poster(title: title),
+            )
+          else
+            Poster(title: title),
           const DecoratedBox(
             decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black87], stops: [0.35, 1])),
           ),
