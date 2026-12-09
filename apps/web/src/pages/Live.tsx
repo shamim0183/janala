@@ -65,6 +65,33 @@ const LEAGUE_CHANS: Record<string, string[]> = {
 };
 const SPORT_RE = /\b(sport|sports|espn|bein|tsport|t sport|sony ten|star sport|ptv sport|a sport|gtv|gazi|football|soccer|willow|eurosport)\b/i;
 
+function normalizeChannelName(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function keywordsForMatch(m: FootballMatch): string[] {
+  if (m.code !== 'cricket') {
+    return LEAGUE_CHANS[m.code] ?? ['t sports', 'sony sports', 'star sports', 'bein sports'];
+  }
+  const text = normalizeChannelName(`${m.league} ${m.home} ${m.away}`);
+  if (/\b(ban|bangladesh|bpl)\b/.test(text)) {
+    return ['t sports', 'gazi tv', 'gtv', 'star sports 1', 'sony sports'];
+  }
+  if (/\b(pak|pakistan|psl)\b/.test(text)) {
+    return ['ptv sports', 'a sports', 't sports', 'sony sports ten 5', 'star sports 1'];
+  }
+  if (/\b(ilt20|uae|t10|abu dhabi)\b/.test(text)) {
+    return ['t sports', 'sony sports ten 5', 'sony sports ten 2', 'star sports 1', 'ptv sports'];
+  }
+  if (/\b(england|eng|south africa|sa|sri lanka|sl|west indies|wi|csa)\b/.test(text)) {
+    return ['sony sports ten 5', 'sony sports ten 1', 'sony sports ten 2', 'sony sports', 'star sports 2', 'star sports 1', 'supersport', 't sports'];
+  }
+  if (/\b(australia|aus|new zealand|nz|india|ind|ipl|bbl|icc|world cup)\b/.test(text)) {
+    return ['star sports 1', 'star sports 2', 'star sports select 1', 'star sports select 2', 'star sports', 't sports', 'willow', 'sony sports'];
+  }
+  return ['star sports 1', 'star sports 2', 't sports', 'sony sports ten 5', 'sony sports', 'ptv sports', 'a sports', 'willow', 'gazi tv', 'gtv'];
+}
+
 function isLocalIspChannelUrl(url: string): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase();
@@ -77,19 +104,19 @@ function isLocalIspChannelUrl(url: string): boolean {
 }
 
 function pickFootballCandidates(m: FootballMatch, channels: Channel[], limit = 12): Channel[] {
-  const prefs = LEAGUE_CHANS[m.code] ?? ['t sports', 'sony sports', 'star sports', 'bein sports'];
+  const prefs = keywordsForMatch(m);
   const scored: { c: Channel; s: number }[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < channels.length; i++) {
     const c = channels[i];
     if (seen.has(c.id)) continue;
     seen.add(c.id);
-    const low = c.name.toLowerCase();
-    const kwRank = prefs.findIndex((kw) => low.includes(kw));
-    const isSport = kwRank >= 0 || SPORT_RE.test(`${c.name} ${c.category ?? ''}`);
+    const norm = normalizeChannelName(c.name);
+    const kwRank = prefs.findIndex((kw) => norm.includes(kw));
+    const isSport = kwRank >= 0 || SPORT_RE.test(`${norm} ${c.category ?? ''}`);
     if (!isSport) continue;
     const localBonus = isLocalIspChannelUrl(c.url) ? 1000 : 0;
-    const kwScore = kwRank >= 0 ? 200 - kwRank * 10 : 20;
+    const kwScore = kwRank >= 0 ? 300 - kwRank * 20 : 20;
     const orderBonus = Math.max(0, 50 - Math.floor(i / 200));
     scored.push({ c, s: localBonus + kwScore + orderBonus });
   }
