@@ -378,6 +378,7 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
       setAmount('');
       setForceForm(false);
       onSubmitted?.();
+      triggerSupporterThankYou();
     }
   };
 
@@ -602,24 +603,24 @@ export function PopupLangToggle() {
   );
 }
 
-const THANKED_KEY = 'janala:supporter-thanked';
+const thankYouListeners = new Set<() => void>();
+export function triggerSupporterThankYou() {
+  thankYouListeners.forEach((fn) => fn());
+}
 
-/** Animated heartfelt Thank-You celebration popup shown once per approval cycle when supporter status activates. */
+/** Animated heartfelt Thank-You celebration popup shown immediately when a user submits their bKash support payment. */
 export function SupporterThankYouModal({ hidden = false }: { hidden?: boolean }) {
-  const st = useSyncState();
   const bn = useLang() === 'bn';
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (hidden || !st.supporter) return;
-    const cycle = String(st.supporterUntil || 'active');
-    try {
-      if (localStorage.getItem(THANKED_KEY) === cycle) return;
-      localStorage.setItem(THANKED_KEY, cycle);
-    } catch { /* ignore */ }
-    setOpen(true);
-  }, [hidden, st.supporter, st.supporterUntil]);
+    const fn = () => setOpen(true);
+    thankYouListeners.add(fn);
+    return () => {
+      thankYouListeners.delete(fn);
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -646,7 +647,7 @@ export function SupporterThankYouModal({ hidden = false }: { hidden?: boolean })
           <div className="p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-amber-300">
-                {bn ? '✨ ভেরিফায়েড সাপোর্টার' : '✨ VERIFIED SUPPORTER'}
+                {bn ? '✨ সাপোর্ট গৃহীত হয়েছে' : '✨ SUPPORT RECEIVED'}
               </span>
               <div className="flex items-center gap-1.5">
                 <PopupLangToggle />
@@ -687,8 +688,8 @@ export function SupporterThankYouModal({ hidden = false }: { hidden?: boolean })
               <span className="text-base">🎁</span>
               <p className="text-[11.5px] font-semibold leading-relaxed text-emerald-200">
                 {bn
-                  ? 'আনলক হয়েছে: আপনার সব ডিভাইসে ✨ Supporter ব্যাজ ও ৫টি প্রিমিয়াম থিম চালু হয়ে গেছে!'
-                  : 'Unlocked: Your ✨ Supporter badge & all 5 premium themes are now active across all your linked devices!'}
+                  ? 'আপনার সাপোর্ট রিকোয়েস্ট জমা হয়েছে! ভেরিফাই হওয়া মাত্রই আপনার সব ডিভাইসে ✨ Supporter ব্যাজ ও ৫টি প্রিমিয়াম থিম অটো আনলক হয়ে যাবে।'
+                  : 'Request received! As soon as it is verified, your ✨ Supporter badge & all 5 premium themes will unlock automatically across all your linked devices.'}
               </p>
             </div>
 
