@@ -25,6 +25,7 @@ export interface SupportPublicInfo {
   telegram: string;
   noteEn: string;
   noteBn: string;
+  hasQr?: boolean;
   supporters: { name: string; since: number }[];
 }
 
@@ -393,6 +394,10 @@ export function unlinkSync() {
   emit({ paired: false, devices: [], lastSyncAt: 0 });
 }
 
+export function supportQrUrl(): string {
+  return `${dirBase()}/v1/supporters/qr`;
+}
+
 export async function fetchSupportInfo(force = false): Promise<SupportPublicInfo> {
   if (!force && snapshot.supportInfo) return snapshot.supportInfo;
   try {
@@ -407,6 +412,7 @@ export async function fetchSupportInfo(force = false): Promise<SupportPublicInfo
         telegram: c.telegram || '',
         noteEn: c.noteEn || '',
         noteBn: c.noteBn || '',
+        hasQr: !!c.hasQr,
         supporters: Array.isArray(j.supporters) ? j.supporters : [],
       };
       emit({ supportInfo: info });

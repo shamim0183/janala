@@ -16,6 +16,7 @@ import {
   qrPayloadFor,
   redeemSupporterCode,
   setAppTheme,
+  supportQrUrl,
   unlinkSync,
   useSyncState,
 } from '../lib/sync';
@@ -319,9 +320,15 @@ export function SupportThemesCard() {
         })}
       </div>
 
-      {info && (info.bkash || info.nagad || info.bmac) ? (
+      {info && (info.bkash || info.nagad || info.bmac || info.hasQr) ? (
         <div className="space-y-2 border-t border-white/10 pt-3">
           <p className="text-xs font-bold uppercase tracking-wider text-white/50">{bn ? 'যেভাবে সাপোর্ট করবেন' : 'How to support'}</p>
+          {info.hasQr ? (
+            <div className="flex flex-col items-center gap-2 rounded-xl bg-white/5 p-3">
+              <img src={supportQrUrl()} alt="bKash / Nagad QR" className="h-40 w-40 rounded-xl bg-white object-contain p-2" />
+              <p className="text-xs text-white/65">{bn ? 'bKash / Nagad অ্যাপ দিয়ে QR স্ক্যান করুন' : 'Scan QR with bKash / Nagad app'}</p>
+            </div>
+          ) : null}
           <div className="grid gap-2 sm:grid-cols-2">
             {info.bkash ? (
               <div className="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2.5">
