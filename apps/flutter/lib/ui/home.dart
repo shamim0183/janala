@@ -53,6 +53,8 @@ class HomeScreen extends StatelessWidget {
                       const SupporterBadge(compact: true),
                     ]),
               actions: [
+                const SupportCornerPill(),
+                const SizedBox(width: 4),
                 // My List: Watch later + Favourites
                 IconButton(
                   tooltip: t('My List', 'আমার তালিকা'),

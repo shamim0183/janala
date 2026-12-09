@@ -13,7 +13,6 @@ import '../features/sync/presentation/providers/sync_providers.dart';
 import '../features/sync/presentation/screens/qr_scanner_screen.dart';
 import 'app.dart';
 import 'qr.dart';
-import 'settings.dart' show telegram;
 
 class SupporterBadge extends StatelessWidget {
   const SupporterBadge({super.key, this.compact = false});
@@ -654,20 +653,10 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Center(child: Text(t('Scan with bKash / Nagad app', 'bKash / Nagad অ্যাপ দিয়ে স্ক্যান করুন'), style: const TextStyle(color: Colors.white54, fontSize: 11.5))),
+                        Center(child: Text(t('Scan with bKash app', 'bKash অ্যাপ দিয়ে স্ক্যান করুন'), style: const TextStyle(color: Colors.white54, fontSize: 11.5))),
                         const SizedBox(height: 12),
                       ],
-                      if (info != null && info.bkash.isNotEmpty) _miniCopyRow(context, 'bKash (Personal)', info.bkash, const Color(0xFFE2136E)),
-                      if (info != null && info.nagad.isNotEmpty) _miniCopyRow(context, 'Nagad (Personal)', info.nagad, const Color(0xFFF97316)),
-                      if (info != null && info.bmac.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: OutlinedButton.icon(
-                            onPressed: () => openUrl(info.bmac),
-                            icon: const Icon(Icons.coffee_rounded, size: 17, color: amber),
-                            label: Text(t('Buy Me a Coffee', 'Buy Me a Coffee')),
-                          ),
-                        ),
+                      if (info != null && info.bkash.isNotEmpty) _BkashPayCard(number: info.bkash, compact: true),
                       const SizedBox(height: 6),
                       if (pending || _showSubmit)
                         _SupportSubmitCard(compact: true, onSubmitted: () => setState(() => _showSubmit = false))
@@ -707,30 +696,6 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
           ),
         );
       },
-    );
-  }
-
-  Widget _miniCopyRow(BuildContext context, String label, String number, Color c) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(color: AppTheme.surface800, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
-      child: Row(children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: TextStyle(color: c, fontSize: 11.5, fontWeight: FontWeight.w800)),
-            Text(number, style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w800, fontSize: 14)),
-          ]),
-        ),
-        FilledButton.tonal(
-          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), minimumSize: Size.zero),
-          onPressed: () {
-            Clipboard.setData(ClipboardData(text: number));
-            toast(context, t('$label copied ✓', '$label কপি হয়েছে ✓'));
-          },
-          child: Text(t('Copy', 'কপি'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-        ),
-      ]),
     );
   }
 }
@@ -856,26 +821,11 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
             const SizedBox(height: 4),
             Text(
               t(
-                'Sent via bKash/Nagad? Submit your TrxID or last 4 digits — once approved, all 5 themes unlock automatically.',
-                'bKash/Nagad-এ পাঠিয়ে থাকলে TrxID বা শেষ ৪ ডিজিট দিন — অ্যাপ্রুভ করলেই ৫টি থিম অটো আনলক হবে ও পুরো মাস পপআপ বন্ধ থাকবে।',
+                'Sent via bKash? Submit your TrxID or last 4 digits — once approved, all 5 themes unlock automatically.',
+                'bKash-এ পাঠিয়ে থাকলে TrxID বা শেষ ৪ ডিজিট দিন — অ্যাপ্রুভ করলেই ৫টি থিম অটো আনলক হবে ও পুরো মাস পপআপ বন্ধ থাকবে।',
               ),
               style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
             ),
-            const SizedBox(height: 10),
-            Wrap(spacing: 8, children: [
-              for (final (id, label, color) in [
-                ('bkash', 'bKash', const Color(0xFFE2136E)),
-                ('nagad', 'Nagad', const Color(0xFFF97316)),
-              ])
-                ChoiceChip(
-                  label: Text(label, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: _method == id ? Colors.white : Colors.white70)),
-                  selected: _method == id,
-                  selectedColor: color,
-                  backgroundColor: AppTheme.surface900,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _method = id),
-                ),
-            ]),
             const SizedBox(height: 10),
             TextField(
               controller: _trxCtrl,
@@ -1100,7 +1050,6 @@ class _SupportPageState extends State<SupportPage> {
         final isSup = SyncEngine.isSupporterActive;
         final daysLeft = SyncEngine.supporterDaysLeft;
         final info = SyncEngine.supportInfo.value;
-        final accent = AppTheme.accent;
         final previewSec = AppTheme.previewLeft.value;
 
         return Scaffold(
@@ -1113,14 +1062,6 @@ class _SupportPageState extends State<SupportPage> {
               const SizedBox(width: 10),
               const SupporterBadge(compact: true),
             ]),
-            actions: [
-              IconButton(
-                tooltip: t('Preview Support Popup', 'সাপোর্ট পপআপ প্রিভিউ'),
-                icon: const Icon(Icons.campaign_outlined, size: 21),
-                onPressed: () => SupportPopup.show(context),
-              ),
-              const SizedBox(width: 6),
-            ],
           ),
           body: Stack(children: [
             Center(
@@ -1216,15 +1157,19 @@ class _SupportPageState extends State<SupportPage> {
                 ),
                 const SizedBox(height: 22),
 
-                // Dynamic Support Payment Options (configured in Admin — never hardcoded in public repo!)
-                if (info != null && (info.bkash.isNotEmpty || info.nagad.isNotEmpty || info.bmac.isNotEmpty || info.hasQr)) ...[
-                  Text(t('HOW TO SUPPORT', 'যেভাবে সাপোর্ট করবেন'), style: const TextStyle(color: amber, fontWeight: FontWeight.w800, fontSize: 12.5, letterSpacing: 0.6)),
+                // Branded bKash Support Card (configured in Admin — never hardcoded in public repo!)
+                if (info != null && (info.bkash.isNotEmpty || info.hasQr)) ...[
+                  Text(t('SUPPORT VIA BKASH', 'বিকাশ-এর মাধ্যমে সাপোর্ট'), style: const TextStyle(color: Color(0xFFE2136E), fontWeight: FontWeight.w900, fontSize: 12.5, letterSpacing: 0.7)),
                   const SizedBox(height: 10),
                   if (wide && info.hasQr)
                     Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Container(
                         padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(color: AppTheme.surface800, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surface800,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: const Color(0xFFE2136E).withValues(alpha: 0.45)),
+                        ),
                         child: Column(children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(12),
@@ -1235,16 +1180,12 @@ class _SupportPageState extends State<SupportPage> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          Text(t('Scan with bKash / Nagad', 'bKash / Nagad দিয়ে স্ক্যান'), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                          Text(t('Scan with bKash app', 'bKash অ্যাপ দিয়ে স্ক্যান'), style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
                         ]),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          if (info.bkash.isNotEmpty) _payTile(context, 'bKash (Personal)', info.bkash, const Color(0xFFE2136E), copy: true),
-                          if (info.nagad.isNotEmpty) _payTile(context, 'Nagad (Personal)', info.nagad, const Color(0xFFF97316), copy: true),
-                          if (info.bmac.isNotEmpty) _payTile(context, 'Buy Me a Coffee', info.bmac, amber, copy: false),
-                        ]),
+                        child: info.bkash.isNotEmpty ? _BkashPayCard(number: info.bkash) : const SizedBox.shrink(),
                       ),
                     ])
                   else ...[
@@ -1252,7 +1193,11 @@ class _SupportPageState extends State<SupportPage> {
                       Container(
                         margin: const EdgeInsets.only(bottom: 10),
                         padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(color: AppTheme.surface800, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surface800,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: const Color(0xFFE2136E).withValues(alpha: 0.45)),
+                        ),
                         child: Column(children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(12),
@@ -1263,12 +1208,10 @@ class _SupportPageState extends State<SupportPage> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          Text(t('Scan QR with bKash / Nagad app', 'bKash / Nagad অ্যাপ দিয়ে QR স্ক্যান করুন'), style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                          Text(t('Scan QR with bKash app', 'bKash অ্যাপ দিয়ে QR স্ক্যান করুন'), style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600)),
                         ]),
                       ),
-                    if (info.bkash.isNotEmpty) _payTile(context, 'bKash (Personal)', info.bkash, const Color(0xFFE2136E), copy: true),
-                    if (info.nagad.isNotEmpty) _payTile(context, 'Nagad (Personal)', info.nagad, const Color(0xFFF97316), copy: true),
-                    if (info.bmac.isNotEmpty) _payTile(context, 'Buy Me a Coffee', info.bmac, amber, copy: false),
+                    if (info.bkash.isNotEmpty) _BkashPayCard(number: info.bkash),
                   ],
                   const SizedBox(height: 14),
                 ],
@@ -1277,19 +1220,6 @@ class _SupportPageState extends State<SupportPage> {
                 if (!isSup) ...[
                   const _SupportSubmitCard(),
                   const SizedBox(height: 12),
-                ],
-
-                if (info != null && info.telegram.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => openUrl(info.telegram.isNotEmpty ? info.telegram : telegram),
-                      icon: const Icon(Icons.send_rounded, size: 15, color: Color(0xFF38BDF8)),
-                      label: Text(t('Need help? Contact on Telegram', 'সাহায্য লাগলে Telegram-এ মেসেজ দিন'),
-                          style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 12.5)),
-                    ),
-                  ),
                 ],
 
                 if (info != null && info.supporters.isNotEmpty) ...[
@@ -1316,30 +1246,220 @@ class _SupportPageState extends State<SupportPage> {
       },
     );
   }
+}
 
-  Widget _payTile(BuildContext context, String label, String val, Color c, {required bool copy}) {
+/// Subtle pulsing ❤️ Support pill for the top-right corner of Home.
+class SupportCornerPill extends StatefulWidget {
+  const SupportCornerPill({super.key});
+  @override
+  State<SupportCornerPill> createState() => _SupportCornerPillState();
+}
+
+class _SupportCornerPillState extends State<SupportCornerPill> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([SyncEngine.supporter, SyncEngine.supporterUntil, AppState.lang]),
+      builder: (_, __) {
+        if (SyncEngine.isSupporterActive) return const SizedBox.shrink();
+        return AnimatedBuilder(
+          animation: _pulse,
+          builder: (_, child) {
+            final v = _pulse.value;
+            return Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(99),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFFE2136E).withValues(alpha: 0.22 + v * 0.32),
+                    blurRadius: 8 + v * 8,
+                    spreadRadius: v * 1.2,
+                  ),
+                ],
+              ),
+              child: child,
+            );
+          },
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(99),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage())),
+              child: Ink(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [Color(0xFFE2136E), Color(0xFFB91C1C)]),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.favorite_rounded, size: 14, color: Colors.white),
+                  const SizedBox(width: 5),
+                  Text(t('Support', 'সাপোর্ট'), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                ]),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Crisp vector bKash origami bird emblem rendered in signature #E2136E magenta on a white badge.
+class _BkashLogoMark extends StatelessWidget {
+  const _BkashLogoMark({this.size = 42});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(color: AppTheme.surface800, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white10)),
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(size * 0.28),
+        boxShadow: [BoxShadow(color: const Color(0xFFE2136E).withValues(alpha: 0.35), blurRadius: 10)],
+      ),
+      child: CustomPaint(painter: _BkashBirdPainter()),
+    );
+  }
+}
+
+class _BkashBirdPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final dark = Paint()..color = const Color(0xFFD12053);
+    final bright = Paint()..color = const Color(0xFFE2136E);
+    final deep = Paint()..color = const Color(0xFF9E1540);
+
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * 0.22, h * 0.22)
+        ..lineTo(w * 0.54, h * 0.48)
+        ..lineTo(w * 0.44, h * 0.56)
+        ..close(),
+      bright,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * 0.54, h * 0.48)
+        ..lineTo(w * 0.80, h * 0.34)
+        ..lineTo(w * 0.64, h * 0.64)
+        ..close(),
+      dark,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * 0.44, h * 0.56)
+        ..lineTo(w * 0.64, h * 0.64)
+        ..lineTo(w * 0.34, h * 0.80)
+        ..close(),
+      bright,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * 0.72, h * 0.38)
+        ..lineTo(w * 0.84, h * 0.36)
+        ..lineTo(w * 0.76, h * 0.45)
+        ..close(),
+      deep,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Branded, eye-catching bKash Pink card with 1-tap animated Copy -> Copied ✓ feedback.
+class _BkashPayCard extends StatefulWidget {
+  const _BkashPayCard({required this.number, this.compact = false});
+  final String number;
+  final bool compact;
+
+  @override
+  State<_BkashPayCard> createState() => _BkashPayCardState();
+}
+
+class _BkashPayCardState extends State<_BkashPayCard> {
+  bool _copied = false;
+
+  String _prettyNumber(String raw) {
+    final d = raw.replaceAll(RegExp(r'\D'), '');
+    if (d.length == 11) return '${d.substring(0, 5)}-${d.substring(5)}';
+    return raw;
+  }
+
+  void _copy() {
+    Clipboard.setData(ClipboardData(text: widget.number));
+    setState(() => _copied = true);
+    toast(context, t('bKash number copied: ${widget.number} ✓', 'বিকাশ নম্বর কপি হয়েছে: ${widget.number} ✓'));
+    Future<void>.delayed(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.all(widget.compact ? 12 : 16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFFE2136E).withValues(alpha: 0.24),
+            AppTheme.surface800,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2136E).withValues(alpha: 0.65), width: 1.5),
+        boxShadow: [
+          BoxShadow(color: const Color(0xFFE2136E).withValues(alpha: 0.18), blurRadius: 18, offset: const Offset(0, 4)),
+        ],
+      ),
       child: Row(children: [
+        _BkashLogoMark(size: widget.compact ? 40 : 48),
+        const SizedBox(width: 14),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: 13)),
-            const SizedBox(height: 2),
-            Text(val, style: const TextStyle(fontFamily: 'monospace', fontSize: 13.5, color: Colors.white)),
+            Row(children: [
+              const Text('bKash', style: TextStyle(color: Color(0xFFFF4D94), fontWeight: FontWeight.w900, fontSize: 15)),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(color: const Color(0xFFE2136E).withValues(alpha: 0.22), borderRadius: BorderRadius.circular(99)),
+                child: Text(t('Send Money · Personal', 'সেন্ড মানি · পার্সোনাল'), style: const TextStyle(color: Colors.white70, fontSize: 10.5, fontWeight: FontWeight.w700)),
+              ),
+            ]),
+            const SizedBox(height: 4),
+            SelectableText(
+              _prettyNumber(widget.number),
+              style: TextStyle(fontFamily: 'monospace', fontSize: widget.compact ? 17 : 20, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Colors.white),
+            ),
           ]),
         ),
-        FilledButton.tonal(
-          onPressed: () {
-            if (copy) {
-              Clipboard.setData(ClipboardData(text: val));
-              toast(context, t('$label copied ✓', '$label কপি হয়েছে ✓'));
-            } else {
-              openUrl(val);
-            }
-          },
-          child: Text(copy ? t('Copy', 'কপি') : t('Open', 'খুলুন')),
+        const SizedBox(width: 10),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: _copied ? bdGreen : const Color(0xFFE2136E),
+            foregroundColor: Colors.white,
+            padding: EdgeInsets.symmetric(horizontal: widget.compact ? 12 : 16, vertical: widget.compact ? 10 : 12),
+          ),
+          onPressed: _copy,
+          icon: Icon(_copied ? Icons.check_rounded : Icons.copy_rounded, size: 17),
+          label: Text(_copied ? t('Copied', 'কপি হয়েছে') : t('Copy', 'কপি'), style: const TextStyle(fontWeight: FontWeight.w800)),
         ),
       ]),
     );
