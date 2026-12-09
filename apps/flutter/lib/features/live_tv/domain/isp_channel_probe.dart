@@ -66,8 +66,19 @@ bool isLocalIspChannelUrl(String url) {
   return true; // Direct numeric IPv4 IPTV servers in BD are overwhelmingly local ISP
 }
 
+/// Domestic first-class tournaments that are not televised on BD/South-Asia IPTV sports channels.
+bool isUnbroadcastDomestic(FbMatch match) {
+  if (match.code != 'cricket') return false;
+  final text = normalizeChannelName('${match.league} ${match.home} ${match.away}');
+  return RegExp(r'\b(csa 4 day|logan cup|plunket shield|sheffield shield|ranji trophy|duleep trophy|quaid e azam)\b').hasMatch(text);
+}
+
+/// Short host/IP label for display on verified active ISP match cards.
+String channelHostLabel(String url) => Uri.tryParse(url)?.host ?? '';
+
 /// Returns ordered unique candidate channels for [match], prioritizing local ISP IPTV channels first.
 List<Channel> pickMatchCandidates(FbMatch match, List<Channel> all, {int limit = 12}) {
+  if (isUnbroadcastDomestic(match)) return const [];
   final prefs = keywordsForMatch(match);
   final scored = <(Channel, int)>[];
   final seenIds = <String>{};

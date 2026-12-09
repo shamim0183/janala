@@ -56,7 +56,7 @@ class IspChannelProber {
         ..maxRedirects = 3
         ..headers['User-Agent'] = 'VLC/3.0.20 LibVLC/3.0.20';
       final res = await client.send(req).timeout(const Duration(seconds: 3));
-      final ok = res.statusCode >= 200 && res.statusCode < 400;
+      final ok = res.statusCode == 200;
       unawaited(res.stream.listen((_) {}).cancel());
       _set(channel.id, ok);
       return ok;

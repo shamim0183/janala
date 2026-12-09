@@ -9,6 +9,7 @@ import '../core/chan_match.dart';
 import '../core/types.dart';
 import '../engine/engine.dart';
 import '../features/live_tv/data/isp_channel_prober.dart';
+import '../features/live_tv/domain/isp_channel_probe.dart';
 import 'app.dart';
 import 'channel_search.dart';
 import 'football.dart';
@@ -34,14 +35,20 @@ class _LiveScreenState extends State<LiveScreen> {
   @override
   void initState() {
     super.initState();
+    Engine.channels.addListener(_onChannelsReady);
     _loadFootball();
     _fbT = Timer.periodic(const Duration(minutes: 2), (_) => _loadFootball());
   }
 
   @override
   void dispose() {
+    Engine.channels.removeListener(_onChannelsReady);
     _fbT?.cancel();
     super.dispose();
+  }
+
+  void _onChannelsReady() {
+    if (Engine.channels.value.isNotEmpty) unawaited(_probeLiveMatches());
   }
 
   Future<void> _loadFootball() async {
@@ -57,13 +64,21 @@ class _LiveScreenState extends State<LiveScreen> {
   Future<void> _probeLiveMatches() async {
     final all = Engine.channels.value;
     if (all.isEmpty) return;
-    final liveList = [...fbMatches, ...crMatches].where((m) => m.state == 'in').take(8).toList();
-    for (final m in liveList) {
-      if (!mounted) return;
+    final ordered = [
+      ...matches.where((m) => m.state == 'in'),
+      ...[...fbMatches, ...crMatches].where((m) => m.state == 'in'),
+    ];
+    final seen = <String>{};
+    final liveList = [
+      for (final m in ordered)
+        if (seen.add(m.id) && !_activeChans.containsKey(m.id)) m,
+    ].take(10).toList();
+    if (liveList.isEmpty) return;
+    await Future.wait(liveList.map((m) async {
       final ch = await IspChannelProber.resolveActiveChannel(m, all);
       if (!mounted) return;
       setState(() => _activeChans[m.id] = ch);
-    }
+    }));
   }
 
   Future<void> _watchMatch(FbMatch m, List<Channel> all) async {
@@ -240,7 +255,7 @@ class _LiveScreenState extends State<LiveScreen> {
                                             Expanded(
                                               child: Text(
                                                 activeCh != null
-                                                    ? activeCh.name
+                                                    ? '${activeCh.name}${channelHostLabel(activeCh.url).isNotEmpty ? ' · ${channelHostLabel(activeCh.url)}' : ''}'
                                                     : probed
                                                         ? t('Score only (no active ISP channel)', 'শুধু স্কোর (ISP-তে চ্যানেল নেই)')
                                                         : t('Checking ISP channel…', 'ISP চ্যানেল যাচাই হচ্ছে…'),

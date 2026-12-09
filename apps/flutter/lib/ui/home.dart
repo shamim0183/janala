@@ -11,6 +11,7 @@ import '../core/catalog.dart';
 import '../core/types.dart';
 import '../engine/engine.dart';
 import '../features/live_tv/data/isp_channel_prober.dart';
+import '../features/live_tv/domain/isp_channel_probe.dart';
 import 'app.dart';
 import 'browse.dart';
 import 'football.dart';
@@ -229,14 +230,20 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
   @override
   void initState() {
     super.initState();
+    Engine.channels.addListener(_onChannelsReady);
     _load();
     _t = Timer.periodic(const Duration(minutes: 2), (_) => _load());
   }
 
   @override
   void dispose() {
+    Engine.channels.removeListener(_onChannelsReady);
     _t?.cancel();
     super.dispose();
+  }
+
+  void _onChannelsReady() {
+    if (Engine.channels.value.isNotEmpty) unawaited(_probeLive());
   }
 
   Future<void> _load() async {
@@ -250,12 +257,13 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
   Future<void> _probeLive() async {
     final chans = Engine.channels.value;
     if (chans.isEmpty) return;
-    for (final m in live.take(8)) {
-      if (!mounted) return;
+    final pending = live.where((m) => !_activeChans.containsKey(m.id)).take(10).toList();
+    if (pending.isEmpty) return;
+    await Future.wait(pending.map((m) async {
       final ch = await IspChannelProber.resolveActiveChannel(m, chans);
       if (!mounted) return;
       setState(() => _activeChans[m.id] = ch);
-    }
+    }));
   }
 
   Future<void> _openMatch(FbMatch m, List<Channel> chans) async {
@@ -350,7 +358,7 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
                               Expanded(
                                 child: Text(
                                   activeCh != null
-                                      ? activeCh.name
+                                      ? '${activeCh.name}${channelHostLabel(activeCh.url).isNotEmpty ? ' · ${channelHostLabel(activeCh.url)}' : ''}'
                                       : probed
                                           ? t('Score only (no active ISP channel)', 'শুধু স্কোর (ISP-তে চ্যানেল নেই)')
                                           : t('Checking ISP channel…', 'ISP চ্যানেল যাচাই হচ্ছে…'),
