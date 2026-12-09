@@ -112,7 +112,7 @@ class _SupporterThankYouDialogState extends State<_SupporterThankYouDialog> with
                                 border: Border.all(color: amber.withValues(alpha: 0.45)),
                               ),
                               child: Text(
-                                t('✨ VERIFIED SUPPORTER', '✨ ভেরিফায়েড সাপোর্টার'),
+                                t('✨ SUPPORT RECEIVED', '✨ সাপোর্ট গৃহীত হয়েছে'),
                                 style: const TextStyle(color: amber, fontSize: 10.5, fontWeight: FontWeight.w900, letterSpacing: 0.5),
                               ),
                             ),
@@ -218,7 +218,7 @@ class _SupporterThankYouDialogState extends State<_SupporterThankYouDialog> with
                           ),
                           const SizedBox(height: 14),
 
-                          // Unlocked perks card
+                          // Instant confirmation & auto-unlock notice
                           Container(
                             width: double.infinity,
                             padding: const EdgeInsets.all(12),
@@ -233,8 +233,8 @@ class _SupporterThankYouDialogState extends State<_SupporterThankYouDialog> with
                               Expanded(
                                 child: Text(
                                   t(
-                                    'Unlocked: Your ✨ Supporter badge & all 5 premium themes are now active across all your linked devices!',
-                                    'আনলক হয়েছে: আপনার সব ডিভাইসে ✨ Supporter ব্যাজ ও ৫টি প্রিমিয়াম থিম চালু হয়ে গেছে!',
+                                    'Request received! As soon as it is verified, your ✨ Supporter badge & all 5 premium themes will unlock automatically across all your linked devices.',
+                                    'আপনার সাপোর্ট রিকোয়েস্ট জমা হয়েছে! ভেরিফাই হওয়া মাত্রই আপনার সব ডিভাইসে ✨ Supporter ব্যাজ ও ৫টি প্রিমিয়াম থিম অটো আনলক হয়ে যাবে।',
                                   ),
                                   style: const TextStyle(color: Color(0xFFA7F3D0), fontSize: 12.2, fontWeight: FontWeight.w600, height: 1.45),
                                 ),

@@ -16,7 +16,6 @@ import 'ui/logo.dart';
 import 'ui/settings.dart';
 import 'ui/post_popup.dart';
 import 'ui/sync_ui.dart';
-import 'features/supporter/presentation/supporter_thank_you_dialog.dart';
 import 'ui/whats_new.dart';
 
 Future<void> main() async {
@@ -127,7 +126,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     Engine.scanDone.addListener(_done);
     SyncEngine.pairNotice.addListener(_onPairNotice);
-    SyncEngine.supporter.addListener(_onSupporterChanged);
     // what's new in this update (once), then a quiet check for a newer version
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -136,22 +134,12 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           if (!mounted) return;
           Posts.start(context);
           Future<void>.delayed(const Duration(seconds: 2), () {
-            if (!mounted) return;
-            if (SyncEngine.isSupporterActive) {
-              SupporterThankYou.maybeShow(context);
-            } else {
-              SupportPopup.maybeShow(context);
-            }
+            if (mounted) SupportPopup.maybeShow(context);
           });
         });
       }
       Hello.send(); // once a day: counted on the owner's admin page (random id + phone model)
     });
-  }
-
-  void _onSupporterChanged() {
-    if (!mounted || !SyncEngine.isSupporterActive) return;
-    SupporterThankYou.maybeShow(context);
   }
 
   @override
@@ -169,7 +157,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     Engine.scanDone.removeListener(_done);
     SyncEngine.pairNotice.removeListener(_onPairNotice);
-    SyncEngine.supporter.removeListener(_onSupporterChanged);
     super.dispose();
   }
 

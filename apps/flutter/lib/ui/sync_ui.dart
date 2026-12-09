@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../engine/sync.dart';
 import '../features/sync/presentation/providers/sync_providers.dart';
 import '../features/sync/presentation/screens/qr_scanner_screen.dart';
+import '../features/supporter/presentation/supporter_thank_you_dialog.dart';
 import 'app.dart';
 import 'qr.dart';
 
@@ -776,6 +777,9 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
       _amtCtrl.clear();
       _forceForm = false;
       widget.onSubmitted?.call();
+      if (mounted) {
+        unawaited(SupporterThankYou.show(context));
+      }
     }
   }
 
