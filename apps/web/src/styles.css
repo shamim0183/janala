@@ -304,3 +304,22 @@ html.theme-violet .bg-ink-900 { background-color: #0b0814 !important; }
 html.theme-violet .bg-brand { background-color: #a855f7 !important; }
 html.theme-violet .text-brand { color: #a855f7 !important; }
 
+/* ── Smart TV Smoothness (Samsung Tizen, LG webOS, Android TV) ── */
+/* Eliminates GPU-heavy backdrop-filter blurs & continuous idle animations so D-pad remote stays instant */
+html.tv .backdrop-blur-sm,
+html.tv .backdrop-blur,
+html.tv .backdrop-blur-md,
+html.tv .backdrop-blur-lg {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.tv .animate-pulse,
+html.tv .animate-ping,
+html.tv .animate-bounce {
+  animation: none !important;
+}
+html.tv .shadow-2xl,
+html.tv .shadow-lg {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45) !important;
+}
+
