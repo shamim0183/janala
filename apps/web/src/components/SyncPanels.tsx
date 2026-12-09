@@ -533,19 +533,19 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
 
             <p className="text-xs leading-relaxed text-white/75">
               {bn ? (
-                <>
+                <span key="bn">
                   জানালা <span className="font-bold text-emerald-300">১০০% ফ্রি ও বিজ্ঞাপনমুক্ত</span>। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি যেকোনো পরিমাণ (
                   <span className="font-bold text-pink-300">যেমন: ৳৫০ বা তার বেশি</span>) সাপোর্ট করতে পারেন ❤️ — ভেরিফাই হলেই আপনার সব ডিভাইসে{' '}
                   <span className="font-bold text-amber-300">৫টি প্রিমিয়াম থিম</span> ও{' '}
                   <span className="font-bold text-amber-300">✨ Supporter ব্যাজ</span> আনলক হয়ে যাবে।
-                </>
+                </span>
               ) : (
-                <>
+                <span key="en">
                   Janala is <span className="font-bold text-emerald-300">100% free &amp; ad-free</span>. To help cover server &amp; maintenance costs, you can support with any amount (
                   <span className="font-bold text-pink-300">e.g. ৳50 or more</span>) ❤️ — once verified,{' '}
                   <span className="font-bold text-amber-300">5 premium themes</span> &amp; your{' '}
                   <span className="font-bold text-amber-300">✨ Supporter badge</span> unlock automatically on all linked devices.
-                </>
+                </span>
               )}
             </p>
 
@@ -887,19 +887,19 @@ export function SupportThemesCard() {
           <p className="text-xs font-extrabold uppercase tracking-wider text-pink-400">{bn ? 'বিকাশ-এর মাধ্যমে সাপোর্ট' : 'Support via bKash'}</p>
           <p className="text-xs leading-relaxed text-white/75">
             {bn ? (
-              <>
+              <span key="bn">
                 জানালা <span className="font-bold text-emerald-300">১০০% ফ্রি ও বিজ্ঞাপনমুক্ত</span>। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি যেকোনো পরিমাণ (
                 <span className="font-bold text-pink-300">যেমন: ৳৫০ বা তার বেশি</span>) সাপোর্ট করতে পারেন ❤️ — ভেরিফাই হলেই আপনার সব ডিভাইসে{' '}
                 <span className="font-bold text-amber-300">৫টি প্রিমিয়াম থিম</span> ও{' '}
                 <span className="font-bold text-amber-300">✨ Supporter ব্যাজ</span> আনলক হয়ে যাবে।
-              </>
+              </span>
             ) : (
-              <>
+              <span key="en">
                 Janala is <span className="font-bold text-emerald-300">100% free &amp; ad-free</span>. To help cover server &amp; maintenance costs, you can support with any amount (
                 <span className="font-bold text-pink-300">e.g. ৳50 or more</span>) ❤️ — once verified,{' '}
                 <span className="font-bold text-amber-300">5 premium themes</span> &amp; your{' '}
                 <span className="font-bold text-amber-300">✨ Supporter badge</span> unlock automatically on all linked devices.
-              </>
+              </span>
             )}
           </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
