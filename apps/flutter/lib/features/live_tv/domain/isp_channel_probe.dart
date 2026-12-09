@@ -76,9 +76,10 @@ List<Channel> pickMatchCandidates(FbMatch match, List<Channel> all, {int limit =
     final c = all[i];
     if (!seenIds.add(c.id)) continue;
     final normName = normalizeChannelName(c.name);
+    final padded = ' $normName ';
     var kwRank = -1;
     for (var k = 0; k < prefs.length; k++) {
-      if (normName.contains(prefs[k])) {
+      if (padded.contains(' ${prefs[k]} ')) {
         kwRank = k;
         break;
       }

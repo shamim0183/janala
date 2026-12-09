@@ -10,6 +10,7 @@ import 'package:flutter/material.dart' hide Title;
 import '../core/catalog.dart';
 import '../core/types.dart';
 import '../engine/engine.dart';
+import '../features/live_tv/data/isp_channel_prober.dart';
 import 'app.dart';
 import 'browse.dart';
 import 'football.dart';
@@ -222,6 +223,7 @@ class _HomeLiveMatches extends StatefulWidget {
 
 class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
   List<FbMatch> live = const [];
+  final Map<String, Channel?> _activeChans = {};
   Timer? _t;
 
   @override
@@ -242,6 +244,34 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
     if (!mounted) return;
     final allLive = [...res[0], ...res[1]].where((m) => m.state == 'in').take(10).toList();
     setState(() => live = allLive);
+    unawaited(_probeLive());
+  }
+
+  Future<void> _probeLive() async {
+    final chans = Engine.channels.value;
+    if (chans.isEmpty) return;
+    for (final m in live.take(8)) {
+      if (!mounted) return;
+      final ch = await IspChannelProber.resolveActiveChannel(m, chans);
+      if (!mounted) return;
+      setState(() => _activeChans[m.id] = ch);
+    }
+  }
+
+  Future<void> _openMatch(FbMatch m, List<Channel> chans) async {
+    final ch = _activeChans.containsKey(m.id)
+        ? _activeChans[m.id]
+        : await IspChannelProber.resolveActiveChannel(m, chans);
+    if (!mounted) return;
+    if (!_activeChans.containsKey(m.id)) setState(() => _activeChans[m.id] = ch);
+    if (ch == null) {
+      toast(context, t('No active sports channel on your ISP right now', 'আপনার এই ইন্টারনেটে এখন কোনো অ্যাক্টিভ স্পোর্টস চ্যানেল নেই'));
+      return;
+    }
+    toast(context, t('${m.home} vs ${m.away} — opening ${ch.name}', '${m.home} vs ${m.away} — ${ch.name} চালু হচ্ছে'));
+    final url = await Engine.channelUrl(ch);
+    if (!mounted) return;
+    await playFile(context, PlayItem(title: ch.name, file: MediaFile(url: url, name: ch.name, format: 'hls'), titleKey: 'live:${ch.id}', live: true));
   }
 
   @override
@@ -250,12 +280,7 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
       listenable: Listenable.merge([Engine.channels, AppState.lang]),
       builder: (context, _) {
         final chans = Engine.channels.value;
-        // Only show live matches that actually have a working reachable sports channel on this internet
-        final items = <(FbMatch, Channel)>[
-          for (final m in live)
-            if (pickFootballChannel(m, chans) != null) (m, pickFootballChannel(m, chans)!),
-        ];
-        if (items.isEmpty) return const SizedBox.shrink();
+        if (live.isEmpty || chans.isEmpty) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 4),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -277,14 +302,16 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
               ]),
             ),
             SizedBox(
-              height: 104,
+              height: 118,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: items.length,
+                itemCount: live.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 10),
                 itemBuilder: (_, i) {
-                  final (m, ch) = items[i];
+                  final m = live[i];
+                  final probed = _activeChans.containsKey(m.id);
+                  final activeCh = _activeChans[m.id];
                   return SizedBox(
                     width: 215,
                     child: Material(
@@ -294,12 +321,7 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
                       child: Pressable(
                         radius: 14,
                         ringInside: true,
-                        onTap: () async {
-                          toast(context, t('${m.home} vs ${m.away} — opening ${ch.name}', '${m.home} vs ${m.away} — ${ch.name} চালু হচ্ছে'));
-                          final url = await Engine.channelUrl(ch);
-                          if (!context.mounted) return;
-                          await playFile(context, PlayItem(title: ch.name, file: MediaFile(url: url, name: ch.name, format: 'hls'), titleKey: 'live:${ch.id}', live: true));
-                        },
+                        onTap: () => _openMatch(m, chans),
                         child: Padding(
                           padding: const EdgeInsets.all(10),
                           child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -318,6 +340,30 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
                             ]),
                             _LiveTeamRow(name: m.home, logo: m.homeLogo, score: m.homeScore),
                             _LiveTeamRow(name: m.away, logo: m.awayLogo, score: m.awayScore),
+                            Row(children: [
+                              Icon(
+                                activeCh != null ? Icons.play_circle_filled_rounded : Icons.tv_off_rounded,
+                                size: 12,
+                                color: activeCh != null ? const Color(0xFF34D399) : Colors.white38,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  activeCh != null
+                                      ? activeCh.name
+                                      : probed
+                                          ? t('Score only (no active ISP channel)', 'শুধু স্কোর (ISP-তে চ্যানেল নেই)')
+                                          : t('Checking ISP channel…', 'ISP চ্যানেল যাচাই হচ্ছে…'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: activeCh != null ? const Color(0xFF34D399) : Colors.white54,
+                                  ),
+                                ),
+                              ),
+                            ]),
                           ]),
                         ),
                       ),
