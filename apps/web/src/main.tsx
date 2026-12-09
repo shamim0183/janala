@@ -1,5 +1,6 @@
-// must stay first: old TV engines (Chrome < 66, e.g. 2019 Samsung) have no AbortController, so every
-// server check and timeout would fail. This adds it and makes fetch() honour it.
+// must stay first: polyfill fetch/closest/NodeList.forEach for Chrome < 42 (LG webOS 3.x),
+// then patch fetch with AbortController for Chrome < 66 (2019 Samsung / older Android WebViews).
+import './lib/polyfills';
 import 'abortcontroller-polyfill/dist/polyfill-patch-fetch';
 import '@fontsource-variable/inter';
 import '@fontsource/hind-siliguri/400.css';
@@ -25,6 +26,8 @@ try {
 initSpatial({ debug: false, visualDebug: false, shouldFocusDOMNode: true, useGetBoundingClientRect: true, throttle: isOldEngine() ? 140 : 60, throttleKeypresses: true });
 if (isTV()) document.documentElement.classList.add('tv');
 if (isOldEngine()) document.documentElement.classList.add('lite');
+const hasCssVars = !!(window.CSS && CSS.supports && CSS.supports('color', 'var(--a)'));
+if (!hasCssVars) document.documentElement.classList.add('no-cssvars');
 // Samsung (Tizen): the remote's play/pause/stop/⏩/⏪ and CH+/CH− keys reach the app only after registering them
 try {
   const input = (window.tizen as { tvinputdevice?: { registerKey(k: string): void } } | undefined)?.tvinputdevice;
@@ -54,11 +57,13 @@ function setScale() {
   const w = window.innerWidth;
   const s = w >= 1600 ? Math.min(2.6, w / 1600) : isTV() ? 1.15 : 1;
   document.documentElement.style.setProperty('--ui-scale', s.toFixed(3));
+  if (!hasCssVars) document.documentElement.style.fontSize = (16 * s).toFixed(2) + 'px';
 }
 setScale();
 window.addEventListener('resize', setScale);
 
 createRoot(document.getElementById('root')!).render(<App />);
+(window as unknown as { __janalaReady?: boolean }).__janalaReady = true;
 
 // anonymous daily-active count (one random id, once a day)
 startUsageClock();

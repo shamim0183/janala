@@ -265,3 +265,12 @@ html.lite .jl-slide-l, html.lite .jl-slide-r { animation: none; }
 }
 .jl-live-dot { animation: jl-live-dot 1.4s ease-in-out infinite; }
 html.lite .jl-live-dot { animation: none; }
+
+@keyframes jlErrIn {
+  from { opacity: 0; transform: translateY(18px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes jlErrPulse {
+  0% { transform: scale(0.92); opacity: 0.85; }
+  100% { transform: scale(1.45); opacity: 0; }
+}

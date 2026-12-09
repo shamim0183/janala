@@ -1,13 +1,14 @@
 import presetEnv from 'postcss-preset-env';
 
 /**
- * Smart TVs keep old browser engines for years (2019 Samsung, Tizen 5.0 ≈ Chrome 63; Tizen 4 ≈ Chrome 56,
- * webOS 4 ≈ Chrome 53). Tailwind writes modern CSS those engines ignore:
- *  - `rgb(255 255 255 / .5)` colours → text and buttons turn invisible  → rewritten to rgba() by preset-env
- *  - `inset: 0` → overlays lose their position                          → rewritten to top/right/bottom/left
+ * Smart TVs & older browsers keep old web engines for years (LG webOS 3.x ≈ Chrome 38,
+ * webOS 4 ≈ Chrome 53, Samsung Tizen 4 ≈ Chrome 56, Tizen 5 ≈ Chrome 63, old Android WebViews).
+ * Tailwind writes modern CSS those engines ignore:
+ *  - `rgb(255 255 255 / var(--tw-bg-opacity))` → Chrome < 49 has no CSS variables → plain `rgb(R, G, B)` fallback prepended
+ *  - `rgb(255 255 255 / .5)` colours → text and buttons turn invisible → rewritten to rgba() by preset-env
+ *  - `inset: 0` → overlays lose their position → rewritten to top/right/bottom/left
  *  - `aspect-ratio` (Chrome 88+) → posters and the live player collapse → padding fallback below
- *  - `:where()` (Chrome 88+) in Tailwind's reset → the whole rule is dropped, every <button> keeps the
- *    browser's grey background                                         → unwrapped below
+ *  - `:where()` (Chrome 88+) in Tailwind's reset → unwrapped below
  *  - `gap` on grid (Chrome 66+) → also written as `grid-gap`; `gap` on flex (Chrome 84+) → margins on
  *    `html.no-flexgap` (set in main.tsx after a quick feature test)
  */
@@ -18,6 +19,17 @@ const oldEngineFixes = () => ({
     if (rule.selector.includes(':where(')) rule.selector = rule.selector.replace(/:where\(([^(),]*(?:\([^()]*\))?[^(),]*)\)/g, '$1');
   },
   Declaration(decl) {
+    // Tailwind v3 colors using CSS variables: `rgb(R G B / var(--tw-bg-opacity, 1))` or `rgba(R, G, B, var(--tw-...))`
+    // Chrome < 49 (LG webOS 3.x) ignores declarations with var() → prepend a plain rgb(R, G, B) fallback.
+    if (/rgba?\(/.test(decl.value) && decl.value.includes('var(--tw-')) {
+      const m = /rgba?\(\s*(\d+)\s*[,\s]\s*(\d+)\s*[,\s]\s*(\d+)\s*(?:\/|,)\s*var\(--tw-[^)]+\)\s*\)/.exec(decl.value);
+      if (m) {
+        const plainColor = decl.value.replace(m[0], `rgb(${m[1]}, ${m[2]}, ${m[3]})`);
+        if (plainColor !== decl.value && decl.prev()?.value !== plainColor) {
+          decl.cloneBefore({ value: plainColor });
+        }
+      }
+    }
     // min()/max() (Chrome 79+): put a plain value first, so old engines keep a sensible size
     if (!/\b(min|max)\(/.test(decl.value) || decl.prev()?.prop === decl.prop) return;
     const plain = decl.value.replace(/\b(?:min|max)\(([^,()]+),[^()]*\)/g, '$1');
@@ -78,7 +90,11 @@ ratioFallback.postcss = true;
 export default {
   plugins: [
     (await import('tailwindcss')).default,
-    presetEnv({ browsers: ['chrome >= 53', 'safari >= 12', 'samsung >= 6'], stage: 2, features: { 'nesting-rules': false } }),
+    presetEnv({
+      browsers: ['chrome >= 38', 'safari >= 10', 'firefox >= 52', 'edge >= 15', 'samsung >= 4', 'ios >= 10', 'android >= 5'],
+      stage: 2,
+      features: { 'nesting-rules': false, 'custom-properties': { preserve: true } },
+    }),
     ratioFallback(),
     oldEngineFixes(),
     (await import('autoprefixer')).default,

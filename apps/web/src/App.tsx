@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Splash } from './components/AnimatedLogo';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { BottomNav, SideNav } from './components/Nav';
 import { ScanDone } from './components/ScanDone';
 import { WhatsNew } from './components/WhatsNew';
@@ -331,8 +332,10 @@ function UpdateBar() {
 
 export function App() {
   return (
-    <HashRouter>
-      <Shell />
-    </HashRouter>
+    <ErrorBoundary>
+      <HashRouter>
+        <Shell />
+      </HashRouter>
+    </ErrorBoundary>
   );
 }

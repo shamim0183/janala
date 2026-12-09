@@ -105,8 +105,24 @@ export function deviceModel(): string {
       return `Samsung TV ${m}`.trim() + (v ? ` (Tizen ${v})` : '');
     }
     if (p === 'webos') {
+      let model = '';
+      let sdk = '';
+      try {
+        const raw = (window as any).PalmSystem?.deviceInfo;
+        const info = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (info?.modelName) model = String(info.modelName);
+        if (info?.sdkVersion) sdk = String(info.sdkVersion);
+      } catch {
+        /* no PalmSystem.deviceInfo */
+      }
       const v = /Chrome\/(\d+)/.exec(ua)?.[1];
-      return 'LG TV' + (v ? ` (Chrome ${v})` : '');
+      const tag = [sdk ? `webOS ${sdk}` : '', v ? `Chrome ${v}` : ''].filter(Boolean).join(' • ');
+      return `LG TV ${model}`.trim() + (tag ? ` (${tag})` : '');
+    }
+    if (/iPhone|iPad/.test(ua)) {
+      const ios = /OS (\d+)_/.exec(ua)?.[1];
+      const dev = /iPad/.test(ua) ? 'iPad' : 'iPhone';
+      return ios ? `${dev} (iOS ${ios})` : dev;
     }
     if (p === 'android' || /Android/.test(ua)) {
       // "Linux; Android 13; SM-A525F Build/TP1A...; wv)" → "SM-A525F (Android 13)"

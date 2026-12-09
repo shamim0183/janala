@@ -13,5 +13,67 @@
   <body class="bg-ink-950 text-white antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script id="jl-web-guard">
+      (function () {
+        if (window.__janalaTv) return;
+        var lastErr = '';
+        window.addEventListener('error', function (ev) {
+          if (!window.__janalaReady && ev && ev.message) lastErr = String(ev.message);
+        });
+        setTimeout(function () {
+          if (window.__janalaTv || window.__janalaReady) return;
+          var root = document.getElementById('root');
+          if (!root || root.children.length > 0) return;
+          var ua = (navigator && navigator.userAgent) || '';
+          var m = /Chrome\/(\d+)/.exec(ua);
+          var eng = m ? 'Chrome ' + m[1] : (/Safari/.test(ua) && !/Chrome/.test(ua) ? 'Safari' : /Firefox\/(\d+)/.exec(ua) ? 'Firefox' : 'Browser');
+          var model = '';
+          if (/Android/i.test(ua)) {
+            var am = /Android ([\d.]+)([^)]*)\)/.exec(ua);
+            if (am && am[2]) {
+              var segs = am[2].split(';');
+              for (var i = 0; i < segs.length; i++) {
+                var s = segs[i].replace(/\s*Build\/.*$/, '').replace(/^\s+|\s+$/g, '');
+                if (s && !/^(wv|K|U|[a-z]{2}[-_][A-Za-z]{2})$/.test(s)) { model = s + ' (Android ' + am[1].split('.')[0] + ')'; break; }
+              }
+            }
+            if (!model) model = 'Android';
+          } else if (/Web0S|webOS/i.test(ua)) {
+            model = 'LG webOS TV';
+          } else if (/Tizen/i.test(ua)) {
+            model = 'Samsung Tizen TV';
+          } else if (/iPhone|iPad/.test(ua)) {
+            model = /iPad/.test(ua) ? 'iPad' : 'iPhone';
+          } else if (/Windows/.test(ua)) {
+            model = 'Windows PC';
+          } else if (/Mac OS X/.test(ua)) {
+            model = 'Mac';
+          } else {
+            model = 'Browser';
+          }
+          var esc = function (s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+          var st = document.createElement('style');
+          st.appendChild(document.createTextNode(
+            '@-webkit-keyframes jlWgIn{0%{opacity:0;-webkit-transform:translateY(16px)}100%{opacity:1;-webkit-transform:none}}'
+            + '@keyframes jlWgIn{0%{opacity:0;transform:translateY(16px)}100%{opacity:1;transform:none}}'
+            + '@-webkit-keyframes jlWgP{0%{-webkit-transform:scale(0.92);opacity:0.85}100%{-webkit-transform:scale(1.45);opacity:0}}'
+            + '@keyframes jlWgP{0%{transform:scale(0.92);opacity:0.85}100%{transform:scale(1.45);opacity:0}}'
+          ));
+          document.head.appendChild(st);
+          root.innerHTML = ''
+            + '<div style="position:fixed;top:0;right:0;bottom:0;left:0;background:#07070a;color:#fff;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;padding:24px;font-family:sans-serif;text-align:center">'
+            + '<div style="width:100%;max-width:460px;background:#111118;border:1px solid rgba(255,255,255,0.12);border-radius:24px;padding:28px 24px;-webkit-animation:jlWgIn 0.45s ease-out both;animation:jlWgIn 0.45s ease-out both">'
+            + '<div style="position:relative;width:64px;height:64px;margin:0 auto 18px auto">'
+            + '<div style="position:absolute;top:0;right:0;bottom:0;left:0;border-radius:50%;border:2px solid rgba(229,9,20,0.65);-webkit-animation:jlWgP 1.7s ease-out infinite;animation:jlWgP 1.7s ease-out infinite"></div>'
+            + '<div style="position:absolute;top:6px;right:6px;bottom:6px;left:6px;border-radius:50%;background:rgba(229,9,20,0.16);border:1px solid rgba(229,9,20,0.5);line-height:52px;font-size:26px;font-weight:800;color:#ff4d57">!</div>'
+            + '</div>'
+            + '<div style="font-size:20px;font-weight:700;line-height:1.35">জানালা চালু হতে সমস্যা হয়েছে</div>'
+            + '<div style="margin-top:10px;font-size:14px;color:#c4c4d0;line-height:1.6">আপনার ডিভাইস (' + esc(model) + ' • ' + esc(eng) + ') বা ইন্টারনেট সংযোগের কারণে অ্যাপটি লোড হতে পারেনি। আবার চেষ্টা করে দেখুন।</div>'
+            + (lastErr ? '<div style="margin-top:14px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.05);font-size:12px;color:#fca5a5;text-align:left;word-break:break-word">ত্রুটি: ' + esc(lastErr.slice(0, 140)) + '</div>' : '')
+            + '<button type="button" onclick="location.reload()" style="margin-top:18px;padding:12px 26px;border-radius:14px;border:none;background:#e50914;color:#fff;font-size:15px;font-weight:700;cursor:pointer">আবার চেষ্টা করুন</button>'
+            + '</div></div>';
+        }, 18000);
+      })();
+    </script>
   </body>
 </html>
