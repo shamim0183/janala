@@ -203,6 +203,7 @@ export function Button({
   className = '',
   focusKey,
   disabled,
+  style,
 }: {
   children?: ReactNode;
   onPress?: () => void;
@@ -212,6 +213,7 @@ export function Button({
   className?: string;
   focusKey?: string;
   disabled?: boolean;
+  style?: React.CSSProperties;
 }) {
   const styles = {
     primary: 'bg-white text-black hover:bg-white/90 [&.is-focused]:bg-white [&.is-focused]:shadow-focus',
@@ -225,6 +227,7 @@ export function Button({
       autoFocus={autoFocus}
       focusKey={focusKey}
       disabled={disabled}
+      style={style}
       className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-[15px] font-semibold disabled:opacity-40 [&.is-focused]:scale-105 ${styles} ${className}`}
     >
       {icon}

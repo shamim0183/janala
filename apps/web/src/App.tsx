@@ -6,6 +6,7 @@ import { BottomNav, SideNav } from './components/Nav';
 import { ScanDone } from './components/ScanDone';
 import { WhatsNew } from './components/WhatsNew';
 import { PostPopup } from './components/PostPopup';
+import { SupportPopupModal, ThemePreviewBar } from './components/SyncPanels';
 import { Button, PageLoader, Zone } from './components/ui';
 import { init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
 import { initSync, pushSyncNow, registerSyncRebuild } from './lib/sync';
@@ -124,6 +125,8 @@ function Shell() {
       {!fullscreen && <ScanDone />}
       <WhatsNew hidden={fullscreen} />
       <PostPopup hidden={fullscreen} />
+      <SupportPopupModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
+      <ThemePreviewBar />
       <main className={fullscreen ? '' : 'pb-20 md:pb-0 md:pl-[4.75rem]'}>
         <Suspense
           fallback={<PageLoader />}

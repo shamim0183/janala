@@ -51,8 +51,11 @@ export interface SyncSnapshot {
   paired: boolean;
   syncing: boolean;
   supporter: boolean;
+  supporterUntil: number;
+  pendingRequest: boolean;
   supporterName: string;
   theme: string;
+  previewLeft: number;
   devices: SyncDeviceInfo[];
   lastSyncAt: number;
   supportInfo: SupportPublicInfo | null;
@@ -62,9 +65,13 @@ const KEY_SYNC = 'janala:sync:key';
 const KEY_AT = 'janala:sync:at';
 const KEY_DEVS = 'janala:sync:devs';
 const KEY_SUP = 'janala:sync:sup';
+const KEY_SUP_UNTIL = 'janala:sync:supuntil';
+const KEY_PEND = 'janala:sync:pend';
 const KEY_SUP_NAME = 'janala:sync:supname';
 const KEY_THEME = 'janala:theme:id';
 const KEY_THEME_AT = 'janala:theme:at';
+const KEY_FIRST = 'janala:first-open-at';
+const KEY_POPUP_AT = 'janala:sup-popup-at';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
 
 function lsGet(k: string): string {
@@ -89,12 +96,23 @@ function lsDel(k: string) {
   }
 }
 
+function isActiveSupporter(flag: boolean, until: number): boolean {
+  return flag && (until === 0 || until > Date.now());
+}
+
+const initSupFlag = lsGet(KEY_SUP) === '1';
+const initSupUntil = Number(lsGet(KEY_SUP_UNTIL) || '0') || 0;
+const initActive = isActiveSupporter(initSupFlag, initSupUntil);
+
 let snapshot: SyncSnapshot = {
   paired: !!lsGet(KEY_SYNC),
   syncing: false,
-  supporter: lsGet(KEY_SUP) === '1',
+  supporter: initActive,
+  supporterUntil: initActive ? initSupUntil : 0,
+  pendingRequest: lsGet(KEY_PEND) === '1',
   supporterName: lsGet(KEY_SUP_NAME),
   theme: lsGet(KEY_THEME) || 'red',
+  previewLeft: 0,
   devices: (() => {
     try {
       const a = JSON.parse(lsGet(KEY_DEVS) || '[]');
@@ -106,6 +124,9 @@ let snapshot: SyncSnapshot = {
   lastSyncAt: Number(lsGet(KEY_AT) || '0') || 0,
   supportInfo: null,
 };
+
+let savedBeforePreview: string | null = null;
+let previewTimer: ReturnType<typeof setInterval> | null = null;
 
 const listeners = new Set<() => void>();
 function emit(patch: Partial<SyncSnapshot>) {
@@ -122,22 +143,68 @@ export const useSyncState = () =>
     () => snapshot,
   );
 
-export function applyThemeDom(id: string) {
+export function supporterDaysLeft(): number | null {
+  if (!isActiveSupporter(snapshot.supporter, snapshot.supporterUntil)) return 0;
+  if (snapshot.supporterUntil === 0) return null; // Lifetime
+  return Math.max(1, Math.ceil((snapshot.supporterUntil - Date.now()) / 86400_000));
+}
+
+export function applyThemeDom(id: string, allowLocked = false) {
   const valid = JANALA_THEMES.find((x) => x.id === id);
-  const active = valid && (valid.free || snapshot.supporter) ? valid.id : 'red';
+  const supActive = isActiveSupporter(snapshot.supporter, snapshot.supporterUntil);
+  const active = valid && (allowLocked || valid.free || supActive) ? valid.id : 'red';
   const el = document.documentElement;
   for (let i = 0; i < JANALA_THEMES.length; i++) el.classList.remove('theme-' + JANALA_THEMES[i].id);
   el.classList.add('theme-' + active);
   el.setAttribute('data-theme', active);
 }
 
+export function stopThemePreview() {
+  if (previewTimer) {
+    clearInterval(previewTimer);
+    previewTimer = null;
+  }
+  const restore = savedBeforePreview;
+  savedBeforePreview = null;
+  if (restore) {
+    const valid = JANALA_THEMES.find((x) => x.id === restore);
+    const supActive = isActiveSupporter(snapshot.supporter, snapshot.supporterUntil);
+    const target = valid && (valid.free || supActive) ? valid.id : 'red';
+    emit({ theme: target, previewLeft: 0 });
+    applyThemeDom(target);
+  } else if (snapshot.previewLeft > 0) {
+    emit({ previewLeft: 0 });
+  }
+}
+
+export function startThemePreview(id: string, seconds = 15) {
+  const valid = JANALA_THEMES.find((x) => x.id === id);
+  if (!valid) return;
+  if (savedBeforePreview === null) savedBeforePreview = snapshot.theme;
+  if (previewTimer) clearInterval(previewTimer);
+  emit({ theme: valid.id, previewLeft: seconds });
+  applyThemeDom(valid.id, true);
+  previewTimer = setInterval(() => {
+    if (snapshot.previewLeft <= 1) {
+      stopThemePreview();
+    } else {
+      emit({ previewLeft: snapshot.previewLeft - 1 });
+    }
+  }, 1000);
+}
+
 export function setAppTheme(id: string, atMs?: number, notify = true) {
   const valid = JANALA_THEMES.find((x) => x.id === id);
   if (!valid) return false;
-  if (!valid.free && !snapshot.supporter) return false;
+  if (!valid.free && !isActiveSupporter(snapshot.supporter, snapshot.supporterUntil)) return false;
+  if (previewTimer) {
+    clearInterval(previewTimer);
+    previewTimer = null;
+  }
+  savedBeforePreview = null;
   lsSet(KEY_THEME, valid.id);
   lsSet(KEY_THEME_AT, String(atMs ?? Date.now()));
-  emit({ theme: valid.id });
+  emit({ theme: valid.id, previewLeft: 0 });
   applyThemeDom(valid.id);
   if (notify) pushSyncSoon();
   return true;
@@ -246,7 +313,7 @@ function buildPayload() {
 
   return {
     v: 1,
-    theme: { v: snapshot.theme, u: Number(lsGet(KEY_THEME_AT) || '0') || 0 },
+    theme: { v: savedBeforePreview || snapshot.theme, u: Number(lsGet(KEY_THEME_AT) || '0') || 0 },
     continue: cont,
     later: exportListForSync('later'),
     fav: exportListForSync('fav'),
@@ -256,13 +323,31 @@ function buildPayload() {
   };
 }
 
-function applyRemote(data: Record<string, unknown>, sup: boolean, supName: string) {
-  if (sup !== snapshot.supporter || (supName && supName !== snapshot.supporterName)) {
-    lsSet(KEY_SUP, sup ? '1' : '0');
+function applySupporterMeta(sup: boolean, until: number, pend: boolean, supName: string) {
+  const active = isActiveSupporter(sup, until);
+  const nextUntil = active ? until : 0;
+  if (
+    active !== snapshot.supporter ||
+    nextUntil !== snapshot.supporterUntil ||
+    pend !== snapshot.pendingRequest ||
+    (supName && supName !== snapshot.supporterName)
+  ) {
+    lsSet(KEY_SUP, active ? '1' : '0');
+    lsSet(KEY_SUP_UNTIL, String(nextUntil));
+    lsSet(KEY_PEND, pend ? '1' : '0');
     if (supName) lsSet(KEY_SUP_NAME, supName);
-    emit({ supporter: sup, supporterName: supName || snapshot.supporterName });
-    applyThemeDom(snapshot.theme);
+    emit({
+      supporter: active,
+      supporterUntil: nextUntil,
+      pendingRequest: pend,
+      supporterName: supName || snapshot.supporterName,
+    });
+    if (snapshot.previewLeft === 0) applyThemeDom(snapshot.theme);
   }
+}
+
+function applyRemote(data: Record<string, unknown>, sup: boolean, until: number, pend: boolean, supName: string) {
+  applySupporterMeta(sup, until, pend, supName);
 
   const th = data.theme as { v?: string; u?: number } | undefined;
   const localThemeAt = Number(lsGet(KEY_THEME_AT) || '0') || 0;
@@ -310,20 +395,25 @@ export async function pullSync(force = false): Promise<boolean> {
       headers: { Authorization: `Bearer ${key}`, ...appKeyHeaders() },
     });
     if (!r.ok) return false;
-    const j = (await r.json()) as { exists?: boolean; unchanged?: boolean; supporter?: boolean; supporterName?: string; updatedAt?: number; data?: Record<string, unknown> };
+    const j = (await r.json()) as {
+      exists?: boolean;
+      unchanged?: boolean;
+      supporter?: boolean;
+      supporterUntil?: number;
+      pendingRequest?: boolean;
+      supporterName?: string;
+      updatedAt?: number;
+      data?: Record<string, unknown>;
+    };
     if (j.exists === false) {
       inFlight = false;
       return await pushSyncNow();
     }
     if (j.unchanged) {
-      if (!!j.supporter !== snapshot.supporter) {
-        lsSet(KEY_SUP, j.supporter ? '1' : '0');
-        emit({ supporter: !!j.supporter, supporterName: j.supporterName || snapshot.supporterName });
-        applyThemeDom(snapshot.theme);
-      }
+      applySupporterMeta(!!j.supporter, Number(j.supporterUntil || 0), !!j.pendingRequest, j.supporterName || '');
       return true;
     }
-    if (j.data) applyRemote(j.data, !!j.supporter, j.supporterName || '');
+    if (j.data) applyRemote(j.data, !!j.supporter, Number(j.supporterUntil || 0), !!j.pendingRequest, j.supporterName || '');
     const at = j.updatedAt || Date.now();
     lsSet(KEY_AT, String(at));
     emit({ lastSyncAt: at });
@@ -352,8 +442,15 @@ export async function pushSyncNow(): Promise<boolean> {
       body: JSON.stringify(buildPayload()),
     });
     if (!r.ok) return false;
-    const j = (await r.json()) as { supporter?: boolean; supporterName?: string; updatedAt?: number; data?: Record<string, unknown> };
-    if (j.data) applyRemote(j.data, !!j.supporter, j.supporterName || '');
+    const j = (await r.json()) as {
+      supporter?: boolean;
+      supporterUntil?: number;
+      pendingRequest?: boolean;
+      supporterName?: string;
+      updatedAt?: number;
+      data?: Record<string, unknown>;
+    };
+    if (j.data) applyRemote(j.data, !!j.supporter, Number(j.supporterUntil || 0), !!j.pendingRequest, j.supporterName || '');
     const at = j.updatedAt || Date.now();
     lsSet(KEY_AT, String(at));
     emit({ lastSyncAt: at });
@@ -424,6 +521,46 @@ export async function fetchSupportInfo(force = false): Promise<SupportPublicInfo
   return snapshot.supportInfo || { bkash: '', nagad: '', bmac: '', telegram: '', noteEn: '', noteBn: '', supporters: [] };
 }
 
+export async function submitSupportRequest(opts: {
+  method: 'bkash' | 'nagad' | 'bmac';
+  trxId: string;
+  amount?: string;
+  wallName?: string;
+}): Promise<{ ok: boolean; msg: string }> {
+  const bn = settings.get().lang === 'bn';
+  const trxId = (opts.trxId || '').trim();
+  if (trxId.length < 4) {
+    return { ok: false, msg: bn ? 'আপনার TrxID অথবা শেষ ৪ ডিজিট লিখুন' : 'Please enter your TrxID or last 4 digits' };
+  }
+  const key = await ensureSyncRoom();
+  try {
+    const r = await fetch(`${dirBase()}/v1/supporter/request`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...appKeyHeaders() },
+      body: JSON.stringify({
+        method: opts.method,
+        trxId,
+        amount: (opts.amount || '').trim(),
+        name: (opts.wallName || '').trim(),
+      }),
+    });
+    const j = (await r.json()) as { ok?: boolean; error?: string };
+    if (r.ok && j.ok) {
+      lsSet(KEY_PEND, '1');
+      emit({ pendingRequest: true });
+      return {
+        ok: true,
+        msg: bn
+          ? 'সাবমিট হয়েছে! অ্যাডমিন অ্যাপ্রুভ করলেই এই পুরো মাসে পপআপ বন্ধ হবে ও ৫টি থিম অটো আনলক হবে।'
+          : 'Submitted! Once verified, this popup hides for 30 days & all 5 themes unlock automatically.',
+      };
+    }
+    return { ok: false, msg: j.error || (bn ? 'রিকোয়েস্ট পাঠানো যায়নি' : 'Could not submit request') };
+  } catch {
+    return { ok: false, msg: bn ? 'সার্ভারে সংযোগ হয়নি' : 'Could not reach server' };
+  }
+}
+
 export async function redeemSupporterCode(rawCode: string, wallName = ''): Promise<{ ok: boolean; msg: string }> {
   const code = (rawCode || '').trim().toUpperCase().replace(/\s+/g, '');
   const bn = settings.get().lang === 'bn';
@@ -437,11 +574,14 @@ export async function redeemSupporterCode(rawCode: string, wallName = ''): Promi
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...appKeyHeaders() },
       body: JSON.stringify({ code, name: wallName.trim() }),
     });
-    const j = (await r.json()) as { ok?: boolean; error?: string };
+    const j = (await r.json()) as { ok?: boolean; supporterUntil?: number; error?: string };
     if (r.ok && j.ok) {
+      const until = Number(j.supporterUntil || 0);
       lsSet(KEY_SUP, '1');
+      lsSet(KEY_SUP_UNTIL, String(until));
+      lsSet(KEY_PEND, '0');
       if (wallName.trim()) lsSet(KEY_SUP_NAME, wallName.trim());
-      emit({ supporter: true, supporterName: wallName.trim() || snapshot.supporterName });
+      emit({ supporter: true, supporterUntil: until, pendingRequest: false, supporterName: wallName.trim() || snapshot.supporterName });
       applyThemeDom(snapshot.theme);
       fetchSupportInfo(true);
       return { ok: true, msg: bn ? 'সাপোর্টার আনলক হয়েছে! ব্যাজ ও ৫টি এক্সট্রা থিম চালু ✨' : 'Supporter unlocked! Badge & 5 extra themes active ✨' };
@@ -452,7 +592,22 @@ export async function redeemSupporterCode(rawCode: string, wallName = ''): Promi
   }
 }
 
+/** Polite Support popup cadence: never during first 3 days, never for active Supporters or pending requests, max once every 7 days. */
+export function shouldShowSupportPopup(now = Date.now()): boolean {
+  if (isActiveSupporter(snapshot.supporter, snapshot.supporterUntil) || snapshot.pendingRequest) return false;
+  const first = Number(lsGet(KEY_FIRST) || '0') || now;
+  if (now - first < 3 * 86400_000) return false;
+  const last = Number(lsGet(KEY_POPUP_AT) || '0') || 0;
+  if (now - last < 7 * 86400_000) return false;
+  return true;
+}
+
+export function markSupportPopupShown(now = Date.now()) {
+  lsSet(KEY_POPUP_AT, String(now));
+}
+
 export function initSync() {
+  if (!lsGet(KEY_FIRST)) lsSet(KEY_FIRST, String(Date.now()));
   applyThemeDom(snapshot.theme);
   onListChange(pushSyncSoon);
   if (getSyncKey()) pullSync();
