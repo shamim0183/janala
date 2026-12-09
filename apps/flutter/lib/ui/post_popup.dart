@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 
 import '../engine/engine.dart';
 import 'app.dart';
+import 'sync_ui.dart';
 
 class Posts {
   static Timer? _timer;
@@ -61,50 +62,58 @@ class _PostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final id = (p['id'] as num).toInt();
-    final title = '${p['title'] ?? ''}', body = '${p['body'] ?? ''}';
     final copy = p['copy'] as String?, link = p['link'] as String?, button = p['button'] as String?;
     final hasImg = p['img'] == true || p['img'] == 1;
-    return Dialog(
-      backgroundColor: ink900,
-      insetPadding: const EdgeInsets.all(18),
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: SingleChildScrollView(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Container(height: 5, decoration: const BoxDecoration(gradient: LinearGradient(colors: [brand, amber, bdGreen]))),
-            if (hasImg)
-              // the whole picture, never cut: full width so writing in it stays readable; a very tall one
-              // is fitted to the height cap, its own blurred colours filling the sides
-              ClipRect(
-                child: Stack(children: [
-                  if (!AppState.tv)
-                    Positioned.fill(
-                      child: ImageFiltered(
-                        imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                        child: Opacity(opacity: 0.5, child: Image.network('$directoryUrl/v1/posts/img/$id', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())),
+    return ValueListenableBuilder<String>(
+      valueListenable: AppState.lang,
+      builder: (context, lang, _) {
+        final bn = lang == 'bn';
+        final rawTitleBn = '${p['title_bn'] ?? ''}'.trim();
+        final rawBodyBn = '${p['body_bn'] ?? ''}'.trim();
+        final title = (bn && rawTitleBn.isNotEmpty) ? rawTitleBn : '${p['title'] ?? ''}';
+        final body = (bn && rawBodyBn.isNotEmpty) ? rawBodyBn : '${p['body'] ?? ''}';
+        return Dialog(
+          backgroundColor: ink900,
+          insetPadding: const EdgeInsets.all(18),
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: SingleChildScrollView(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Container(height: 5, decoration: const BoxDecoration(gradient: LinearGradient(colors: [brand, amber, bdGreen]))),
+                if (hasImg)
+                  // the whole picture, never cut: full width so writing in it stays readable; a very tall one
+                  // is fitted to the height cap, its own blurred colours filling the sides
+                  ClipRect(
+                    child: Stack(children: [
+                      if (!AppState.tv)
+                        Positioned.fill(
+                          child: ImageFiltered(
+                            imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                            child: Opacity(opacity: 0.5, child: Image.network('$directoryUrl/v1/posts/img/$id', fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())),
+                          ),
+                        ),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * (AppState.tv ? 0.42 : 0.55)),
+                        child: Align(
+                          heightFactor: 1,
+                          child: Image.network('$directoryUrl/v1/posts/img/$id', fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                        ),
                       ),
-                    ),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * (AppState.tv ? 0.42 : 0.55)),
-                    child: Align(
-                      heightFactor: 1,
-                      child: Image.network('$directoryUrl/v1/posts/img/$id', fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
-                    ),
+                    ]),
                   ),
-                ]),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  const Icon(Icons.campaign_rounded, color: amber, size: 18),
-                  const SizedBox(width: 6),
-                  Text(t('FROM JANALA', 'জানালা থেকে'), style: const TextStyle(color: amber, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
-                ]),
-                if (title.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, height: 1.25))),
-                if (body.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(body, style: const TextStyle(fontSize: 15, height: 1.5, color: Colors.white70))),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      const Icon(Icons.campaign_rounded, color: amber, size: 18),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text(t('FROM JANALA', 'জানালা থেকে'), style: const TextStyle(color: amber, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.5))),
+                      const PopupLangToggle(),
+                    ]),
+                    if (title.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, height: 1.25))),
+                    if (body.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(body, style: const TextStyle(fontSize: 15, height: 1.5, color: Colors.white70))),
                 if (copy != null && copy.isNotEmpty)
                   Container(
                     margin: const EdgeInsets.only(top: 14),
@@ -146,6 +155,8 @@ class _PostCard extends StatelessWidget {
           ]),
         ),
       ),
+    );
+      },
     );
   }
 }

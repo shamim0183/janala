@@ -6,6 +6,7 @@ import 'package:flutter/material.dart' hide Title;
 
 import '../../../ui/app.dart';
 import '../../../ui/football.dart';
+import '../../../ui/sync_ui.dart';
 
 Future<void> showScoreOnlyMatchDialog(
   BuildContext context,
@@ -14,7 +15,9 @@ Future<void> showScoreOnlyMatchDialog(
 }) {
   return showDialog<void>(
     context: context,
-    builder: (ctx) => Dialog(
+    builder: (ctx) => ValueListenableBuilder<String>(
+      valueListenable: AppState.lang,
+      builder: (_, __, ___) => Dialog(
       backgroundColor: AppTheme.surface900,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
@@ -54,6 +57,8 @@ Future<void> showScoreOnlyMatchDialog(
                     style: const TextStyle(color: Colors.white60, fontSize: 12, fontWeight: FontWeight.w600),
                   ),
                 ),
+                const PopupLangToggle(),
+                const SizedBox(width: 4),
                 IconButton(
                   onPressed: () => Navigator.of(ctx).pop(),
                   icon: const Icon(Icons.close_rounded, size: 18, color: Colors.white54),
@@ -164,6 +169,7 @@ Future<void> showScoreOnlyMatchDialog(
           ),
         ),
       ),
+    ),
     ),
   );
 }

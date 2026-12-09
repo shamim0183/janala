@@ -234,6 +234,32 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                 selectedLabelTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5),
                 unselectedLabelTextStyle: const TextStyle(color: Colors.white60, fontSize: 12.5),
                 destinations: [for (final (o, f, l) in items) NavigationRailDestination(icon: Icon(o), selectedIcon: Icon(f), label: Text(l))],
+                trailing: ValueListenableBuilder<bool>(
+                  valueListenable: SyncEngine.supporter,
+                  builder: (_, isSup, __) {
+                    if (isSup) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 12, bottom: 16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => SupportPopup.show(context),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE2136E).withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFE2136E).withValues(alpha: 0.55)),
+                          ),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.favorite_rounded, color: Color(0xFFFF4D94), size: 22),
+                            const SizedBox(height: 2),
+                            Text(t('Support', 'সাপোর্ট'), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                          ]),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
               const VerticalDivider(width: 1, thickness: 1, color: Colors.white10),
               Expanded(child: body),
