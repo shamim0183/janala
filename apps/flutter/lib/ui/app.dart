@@ -179,9 +179,14 @@ String fmtSize(int? b) {
   return '${v.toStringAsFixed(v >= 100 || i < 2 ? 0 : 1)} ${u[i]}';
 }
 
-void toast(BuildContext context, String msg) => ScaffoldMessenger.of(context)
+void toast(BuildContext context, String msg, {bool? ok}) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 3)));
+  ..showSnackBar(SnackBar(
+    content: Text(msg, style: ok == null ? null : const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+    backgroundColor: ok == true ? const Color(0xFF065F46) : ok == false ? const Color(0xFF991B1B) : null,
+    behavior: SnackBarBehavior.floating,
+    duration: const Duration(seconds: 3),
+  ));
 
 /// Where you stopped, per movie / episode (using Normal Janala's cross-server key format:
 /// `titleKey|movie` & `titleKey|SxE`), and the "Continue watching" row (newest first).

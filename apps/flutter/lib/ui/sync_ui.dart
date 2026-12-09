@@ -148,10 +148,12 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
     if (k != null && k.isNotEmpty) {
       setState(() => _roomKey = k);
       unawaited(SyncEngine.pull(force: true));
+      unawaited(SyncEngine.createPairPin());
     } else if (isDesktop || AppState.tv) {
-      // On PC & TV, show a ready-to-scan QR immediately!
+      // On PC & TV, show a ready-to-scan QR + 4-digit code immediately!
       final created = await SyncEngine.ensureRoom();
       if (mounted) setState(() => _roomKey = created);
+      unawaited(SyncEngine.createPairPin());
     }
   }
 
@@ -165,7 +167,7 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
     final raw = _codeCtrl.text.trim();
     if (raw.isEmpty) return;
     setState(() => _busy = true);
-    final ok = await SyncEngine.pairWithInput(raw);
+    final (ok, msg) = await SyncEngine.pairWithInputResult(raw);
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -175,28 +177,14 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
         _showCodeInput = false;
       }
     });
-    toast(
-      context,
-      ok
-          ? t('Devices linked! Continue Watching & Watchlist synced.', 'ডিভাইস লিংক হয়েছে! Continue Watching ও Watchlist সিংক সম্পন্ন।')
-          : t('Invalid pair code or offline. Please check and try again.', 'কোড সঠিক নয় বা ইন্টারনেট নেই। আবার চেষ্টা করুন।'),
-    );
-  }
-
-  Future<void> _pasteAndPair() async {
-    final clip = await Clipboard.getData(Clipboard.kTextPlain);
-    final txt = clip?.text?.trim() ?? '';
-    if (txt.isEmpty) {
-      if (mounted) toast(context, t('Clipboard is empty', 'ক্লিপবোর্ড খালি'));
-      return;
-    }
-    _codeCtrl.text = txt;
-    await _pairFromInput();
+    if (ok) unawaited(SyncEngine.createPairPin());
+    toast(context, msg, ok: ok);
   }
 
   Future<void> _generateQr() async {
     final k = await SyncEngine.ensureRoom();
     if (mounted) setState(() => _roomKey = k);
+    unawaited(SyncEngine.createPairPin());
   }
 
   Future<void> _scanQr(BuildContext context) async {
@@ -204,7 +192,7 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
     final raw = await SyncEngine.scanQrCamera();
     if (!mounted || raw == null || raw.trim().isEmpty) return;
     setState(() => _busy = true);
-    final ok = await SyncEngine.pairWithInput(raw);
+    final (ok, msg) = await SyncEngine.pairWithInputResult(raw);
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -213,12 +201,8 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
         _showCodeInput = false;
       }
     });
-    toast(
-      context,
-      ok
-          ? t('Devices linked & synced ✓', 'ডিভাইস লিংক ও সিংক সম্পন্ন ✓')
-          : t('Invalid Janala Sync QR code or offline', 'সঠিক জানালা সিংক QR কোড নয় বা ইন্টারনেট নেই'),
-    );
+    if (ok) unawaited(SyncEngine.createPairPin());
+    toast(context, msg, ok: ok);
   }
 
   Future<void> _unlink() async {
@@ -234,13 +218,21 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([AppState.lang, AppTheme.current, SyncEngine.paired, SyncEngine.syncing, SyncEngine.devices]),
+      listenable: Listenable.merge([
+        AppState.lang,
+        AppTheme.current,
+        SyncEngine.paired,
+        SyncEngine.syncing,
+        SyncEngine.devices,
+        SyncEngine.pairPin,
+      ]),
       builder: (context, _) {
         final wide = MediaQuery.sizeOf(context).width >= 760;
         final accent = AppTheme.accent;
         final paired = SyncEngine.paired.value;
         final devs = SyncEngine.devices.value;
         final key = _roomKey ?? SyncEngine.syncKey;
+        final pin = SyncEngine.pairPin.value;
 
         return Scaffold(
           backgroundColor: AppTheme.surfaceBg,
@@ -258,7 +250,7 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
                   onPressed: () async {
                     final ok = await SyncEngine.pushNow();
                     if (context.mounted) {
-                      toast(context, ok ? t('Synced just now ✓', 'এইমাত্র সিংক হয়েছে ✓') : t('Could not sync right now', 'এখন সিংক করা যায়নি'));
+                      toast(context, ok ? t('Synced just now ✓', 'এইমাত্র সিংক হয়েছে ✓') : t('Could not sync right now', 'এখন সিংক করা যায়নি'), ok: ok);
                     }
                   },
                 ),
@@ -271,105 +263,95 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
               child: ListView(
                 padding: EdgeInsets.symmetric(horizontal: wide ? 24 : 16, vertical: 16),
                 children: [
-              Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(
-                      t('Seamless Cross-Device Sync', 'সব ডিভাইসে অটোমেটিক সিংক'),
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      t(
-                        'No account or login needed. Scan the QR code with your phone camera (or paste the pair code) to sync Continue Watching, exact playback position, last episode & Watchlist across PC, Android & TV.',
-                        'কোনো অ্যাকাউন্ট বা লগইন ছাড়াই! ফোনের ক্যামেরা দিয়ে QR স্ক্যান করুন (অথবা পেয়ার কোড দিন) — PC, Android ফোন/ট্যাবলেট আর টিভিতে Continue Watching, ঠিক যেখানে থেমেছিলেন আর Watchlist অটোমেটিক সিংক থাকবে।',
-                      ),
-                      style: const TextStyle(color: Colors.white60, fontSize: 13.5, height: 1.45),
-                    ),
-                  ]),
-                ),
-                const SizedBox(width: 12),
-                const SyncStatusPill(),
-              ]),
-              const SizedBox(height: 20),
-
-              // Main QR + Action Card
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppTheme.surface800,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: paired ? accent.withValues(alpha: 0.45) : Colors.white12),
-                ),
-                child: wide
-                    ? Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                        if (key != null) ...[
-                          Column(children: [
-                            QrCodeView(data: SyncEngine.qrPayloadFor(key), size: AppState.tv ? 210 : 185, accent: accent),
-                            const SizedBox(height: 10),
-                            Text(t('Point phone camera at QR', 'ফোনের ক্যামেরা দিয়ে QR স্ক্যান করুন'), style: const TextStyle(color: Colors.white60, fontSize: 12)),
-                          ]),
-                          const SizedBox(width: 28),
-                        ],
-                        Expanded(child: _pairingControls(context, key, accent, paired)),
-                      ])
-                    : Column(children: [
-                        if (key != null) ...[
-                          QrCodeView(data: SyncEngine.qrPayloadFor(key), size: 175, accent: accent),
-                          const SizedBox(height: 10),
-                          Text(
-                            t('Scan this QR from another phone camera to link instantly', 'অন্য ফোনের ক্যামেরা দিয়ে এই QR স্ক্যান করলেই লিংক হবে'),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.white60, fontSize: 12),
+                  Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(
+                          t('Seamless Cross-Device Sync', 'সব ডিভাইসে অটোমেটিক সিংক'),
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          t(
+                            'No account or login needed. Scan the QR code or enter the 4-digit Pair Code to sync Continue Watching, exact playback position & Watchlist across PC, Android & TV.',
+                            'কোনো অ্যাকাউন্ট বা লগইন ছাড়াই! QR স্ক্যান করুন অথবা ৪ ডিজিটের পেয়ার কোড দিন — PC, Android ফোন ও টিভিতে Continue Watching, ঠিক যেখানে থেমেছিলেন আর Watchlist সিংক থাকবে।',
                           ),
-                          const SizedBox(height: 16),
-                        ],
-                        _pairingControls(context, key, accent, paired),
+                          style: const TextStyle(color: Colors.white60, fontSize: 13.5, height: 1.45),
+                        ),
                       ]),
-              ),
+                    ),
+                    const SizedBox(width: 12),
+                    const SyncStatusPill(),
+                  ]),
+                  const SizedBox(height: 20),
 
-              if (paired && devs.isNotEmpty) ...[
-                const SizedBox(height: 22),
-                Text(
-                  t('LINKED DEVICES (${devs.length})', 'সংযুক্ত ডিভাইস (${bnNum(devs.length)})'),
-                  style: const TextStyle(color: amber, fontWeight: FontWeight.w800, fontSize: 12.5, letterSpacing: 0.6),
-                ),
-                const SizedBox(height: 10),
-                for (final d in devs)
+                  // Main QR + 4-digit Code + Action Card
                   Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       color: AppTheme.surface800,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: d.id == SyncEngine.deviceId ? accent.withValues(alpha: 0.5) : Colors.white10),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: paired ? accent.withValues(alpha: 0.45) : Colors.white12),
                     ),
-                    child: Row(children: [
-                      Icon(_platIcon(d.plat), color: d.id == SyncEngine.deviceId ? accent : Colors.white70),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Row(children: [
-                            Flexible(child: Text(d.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14), overflow: TextOverflow.ellipsis)),
-                            if (d.id == SyncEngine.deviceId) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                decoration: BoxDecoration(color: accent.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(6)),
-                                child: Text(t('This device', 'এই ডিভাইস'), style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w700)),
-                              ),
+                    child: wide
+                        ? Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                            if (key != null) ...[
+                              _qrAndPinBlock(context, key, pin, accent, AppState.tv ? 210 : 185),
+                              const SizedBox(width: 28),
                             ],
+                            Expanded(child: _pairingControls(context, key, accent, paired)),
+                          ])
+                        : Column(children: [
+                            if (key != null) ...[
+                              _qrAndPinBlock(context, key, pin, accent, 180),
+                              const SizedBox(height: 16),
+                            ],
+                            _pairingControls(context, key, accent, paired),
                           ]),
-                          const SizedBox(height: 2),
-                          Text(_ago(d.at), style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                  ),
+
+                  if (paired && devs.isNotEmpty) ...[
+                    const SizedBox(height: 22),
+                    Text(
+                      t('LINKED DEVICES (${devs.length})', 'সংযুক্ত ডিভাইস (${bnNum(devs.length)})'),
+                      style: const TextStyle(color: amber, fontWeight: FontWeight.w800, fontSize: 12.5, letterSpacing: 0.6),
+                    ),
+                    const SizedBox(height: 10),
+                    for (final d in devs)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surface800,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: d.id == SyncEngine.deviceId ? accent.withValues(alpha: 0.5) : Colors.white10),
+                        ),
+                        child: Row(children: [
+                          Icon(_platIcon(d.plat), color: d.id == SyncEngine.deviceId ? accent : Colors.white70),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Row(children: [
+                                Flexible(child: Text(d.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14), overflow: TextOverflow.ellipsis)),
+                                if (d.id == SyncEngine.deviceId) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(color: accent.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(6)),
+                                    child: Text(t('This device', 'এই ডিভাইস'), style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w700)),
+                                  ),
+                                ],
+                              ]),
+                              const SizedBox(height: 2),
+                              Text(_ago(d.at), style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                            ]),
+                          ),
+                          const Icon(Icons.check_circle_rounded, color: bdGreen, size: 18),
                         ]),
                       ),
-                      const Icon(Icons.check_circle_rounded, color: bdGreen, size: 18),
-                    ]),
-                  ),
-              ],
+                  ],
 
-              const SizedBox(height: 28),
+                  const SizedBox(height: 28),
                 ],
               ),
             ),
@@ -377,6 +359,48 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
         );
       },
     );
+  }
+
+  Widget _qrAndPinBlock(BuildContext context, String key, String pin, Color accent, double size) {
+    return Column(children: [
+      QrCodeView(data: SyncEngine.qrPayloadFor(key), size: size, accent: accent),
+      const SizedBox(height: 10),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppTheme.surface900,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(t('4-DIGIT PAIR CODE', '৪ ডিজিটের পেয়ার কোড'), style: const TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 1),
+            Text(
+              pin.isNotEmpty ? pin.split('').join(' ') : '• • • •',
+              style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w900, fontSize: 20, letterSpacing: 2, color: Colors.white),
+            ),
+          ]),
+          const SizedBox(width: 8),
+          if (pin.isNotEmpty)
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: t('Copy 4-digit code', '৪ ডিজিট কোড কপি'),
+              icon: const Icon(Icons.copy_rounded, size: 17),
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: pin));
+                toast(context, t('4-digit code copied: $pin ✓', '৪ ডিজিট কোড কপি হয়েছে: $pin ✓'));
+              },
+            ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: t('New 4-digit code', 'নতুন ৪ ডিজিট কোড'),
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            onPressed: () => SyncEngine.createPairPin(refresh: true),
+          ),
+        ]),
+      ),
+    ]);
   }
 
   Widget _pairingControls(BuildContext context, String? key, Color accent, bool paired) {
@@ -390,8 +414,8 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
       const SizedBox(height: 8),
       Text(
         t(
-          '1. Scan the QR code shown on your PC or TV using your phone camera — Janala Next opens and pairs automatically.\n2. Or copy the Pair Code and paste it on your other device.',
-          '১. PC বা TV-র স্ক্রিনে থাকা QR কোড ফোনের ক্যামেরা দিয়ে স্ক্যান করলেই Janala Next খুলে অটোমেটিক পেয়ার হয়ে যাবে।\n২. অথবা পেয়ার কোড কপি করে অন্য ডিভাইসে পেস্ট করুন।',
+          '1. Tap "Scan QR Code" on your phone and scan the QR on PC/TV.\n2. Or tap "Enter 4-Digit Code" and type the 4 digits shown on your other device.',
+          '১. ফোনে "QR কোড স্ক্যান" চেপে PC বা TV-র QR স্ক্যান করুন।\n২. অথবা "৪ ডিজিটের কোড দিন" চেপে অন্য ডিভাইসের ৪ ডিজিট লিখুন।',
         ),
         style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
       ),
@@ -412,31 +436,38 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
             ),
             onPressed: _generateQr,
             icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-            label: Text(t('Show My QR Code', 'আমার QR কোড দেখুন')),
+            label: Text(t('Show My QR & Code', 'আমার QR ও কোড দেখুন')),
           ),
         FilledButton.tonalIcon(
           onPressed: () => setState(() => _showCodeInput = !_showCodeInput),
-          icon: const Icon(Icons.link_rounded, size: 18),
-          label: Text(t('Enter Pair Code', 'পেয়ার কোড দিন')),
+          icon: const Icon(Icons.dialpad_rounded, size: 18),
+          label: Text(t('Enter 4-Digit Code', '৪ ডিজিটের কোড দিন')),
         ),
-        if (!AppState.tv)
+        if (paired)
           OutlinedButton.icon(
-            onPressed: _busy ? null : _pasteAndPair,
-            icon: const Icon(Icons.content_paste_go_rounded, size: 17),
-            label: Text(t('Paste & Link', 'পেস্ট করে লিংক')),
+            onPressed: SyncEngine.syncing.value
+                ? null
+                : () async {
+                    final ok = await SyncEngine.pushNow();
+                    if (context.mounted) {
+                      toast(context, ok ? t('Synced just now ✓', 'এইমাত্র সিংক হয়েছে ✓') : t('Could not sync right now', 'এখন সিংক করা যায়নি'), ok: ok);
+                    }
+                  },
+            icon: const Icon(Icons.sync_rounded, size: 17),
+            label: Text(t('Sync now', 'এখন সিংক করুন')),
           ),
         if (key != null)
           OutlinedButton.icon(
             onPressed: () => setState(() => _showBackupCode = !_showBackupCode),
             icon: const Icon(Icons.key_rounded, size: 17),
-            label: Text(_showBackupCode ? t('Hide Code', 'কোড লুকান') : t('Backup / Pair Code', 'ব্যাকআপ / পেয়ার কোড')),
+            label: Text(_showBackupCode ? t('Hide Backup', 'ব্যাকআপ লুকান') : t('Backup Key', 'ব্যাকআপ কী')),
           ),
         if (paired)
           TextButton.icon(
             style: TextButton.styleFrom(foregroundColor: const Color(0xFFF87171)),
             onPressed: _unlink,
             icon: const Icon(Icons.link_off_rounded, size: 17),
-            label: Text(t('Unlink device', 'আনলিংক করুন')),
+            label: Text(t('Unlink', 'আনলিংক')),
           ),
       ]),
 
@@ -448,17 +479,17 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t('Your private Pair / Backup Code:', 'আপনার প্রাইভেট পেয়ার / ব্যাকআপ কোড:'), style: const TextStyle(color: Colors.white54, fontSize: 11.5)),
+                Text(t('Permanent Backup Key (for future restore):', 'স্থায়ী ব্যাকআপ কী (ভবিষ্যতে রিস্টোরের জন্য):'), style: const TextStyle(color: Colors.white54, fontSize: 11.5)),
                 const SizedBox(height: 4),
-                SelectableText(SyncEngine.formatCode(key), style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w800, fontSize: 13.5, letterSpacing: 1)),
+                SelectableText(SyncEngine.formatCode(key), style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w800, fontSize: 12.5, letterSpacing: 1)),
               ]),
             ),
             IconButton(
-              tooltip: t('Copy code', 'কোড কপি'),
+              tooltip: t('Copy backup key', 'ব্যাকআপ কী কপি'),
               icon: const Icon(Icons.copy_rounded, size: 18),
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: SyncEngine.formatCode(key)));
-                toast(context, t('Pair code copied ✓', 'পেয়ার কোড কপি হয়েছে ✓'));
+                toast(context, t('Backup key copied ✓', 'ব্যাকআপ কী কপি হয়েছে ✓'));
               },
             ),
           ]),
@@ -471,14 +502,15 @@ class _LinkDevicesPageState extends State<LinkDevicesPage> {
           Expanded(
             child: TextField(
               controller: _codeCtrl,
+              keyboardType: TextInputType.text,
               decoration: InputDecoration(
-                hintText: 'JNL-XXXX-XXXX-…',
+                hintText: t('Enter 4-digit code (e.g. 4829) or backup key', '৪ ডিজিট কোড (যেমন 4829) বা ব্যাকআপ কী'),
                 filled: true,
                 fillColor: AppTheme.surface900,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.white24)),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               ),
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 15, fontWeight: FontWeight.w700, letterSpacing: 1.2),
               onSubmitted: (_) => _pairFromInput(),
             ),
           ),

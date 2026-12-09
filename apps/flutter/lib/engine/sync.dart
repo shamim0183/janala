@@ -56,9 +56,13 @@ class SyncEngine {
   static final devices = ValueNotifier<List<SyncDeviceInfo>>([]);
   static final lastSyncAt = ValueNotifier<int>(0);
   static final supportInfo = ValueNotifier<SupportPublicInfo?>(null);
+  static final pairPin = ValueNotifier<String>('');
+  static final pairPinExpiresAt = ValueNotifier<int>(0);
+  static final pairNotice = ValueNotifier<(bool, String)?>(null);
 
   static Timer? _pushTimer;
   static bool _inFlight = false;
+  static bool _deepLinkBusy = false;
   static String _cachedDeviceName = '';
 
   static bool get isSupporterActive {
@@ -174,7 +178,7 @@ class SyncEngine {
     }
     // Check if Android launched Janala Next via a `janala://pair?k=...` QR deep link
     if (isAndroidApp) {
-      unawaited(_checkDeepLink());
+      unawaited(checkDeepLink());
     }
   }
 
@@ -189,15 +193,18 @@ class SyncEngine {
     } catch (_) {}
   }
 
-  static Future<String?> _checkDeepLink() async {
+  static Future<void> checkDeepLink() async {
+    if (!isAndroidApp || _deepLinkBusy) return;
+    _deepLinkBusy = true;
     try {
       final raw = await _ch.invokeMethod<String>('pairKey');
       if (raw != null && raw.isNotEmpty) {
-        final ok = await pairWithInput(raw);
-        if (ok) return raw;
+        final res = await pairWithInputResult(raw);
+        pairNotice.value = res;
       }
-    } catch (_) {}
-    return null;
+    } catch (_) {} finally {
+      _deepLinkBusy = false;
+    }
   }
 
   /// Ensures this device has a sync key (creates a new room if unpaired) and pushes initial state.
@@ -207,9 +214,31 @@ class SyncEngine {
       k = _generateKey();
       await Engine.prefs.setString('sync:key', k);
       paired.value = true;
-      unawaited(pushNow());
+      await pushNow();
     }
     return k;
+  }
+
+  /// Requests (or refreshes) a short-lived 4-digit pairing PIN (e.g. `4829`) for this sync room.
+  static Future<String?> createPairPin({bool refresh = false}) async {
+    final k = await ensureRoom();
+    try {
+      final path = refresh ? '/v1/sync/pin?new=1' : '/v1/sync/pin';
+      final res = await http
+          .post(dirUri(path), headers: {'Authorization': 'Bearer $k'})
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode == 200) {
+        final body = jsonDecode(res.body) as Map<String, dynamic>;
+        final pin = '${body['pin'] ?? ''}';
+        final exp = (body['expiresAt'] as num?)?.toInt() ?? 0;
+        if (pin.length == 4) {
+          pairPin.value = pin;
+          pairPinExpiresAt.value = exp;
+          return pin;
+        }
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// Opens the native Android camera QR scanner and returns scanned contents (or null if cancelled).
@@ -222,16 +251,73 @@ class SyncEngine {
     }
   }
 
-  /// Pairs this device with a scanned QR payload or pasted backup code and immediately merges state.
-  static Future<bool> pairWithInput(String rawInput) async {
-    final k = parseInputKey(rawInput);
-    if (k == null) return false;
+  /// Pairs this device with a 4-digit code, scanned QR payload, or backup key, and merges state.
+  static Future<(bool, String)> pairWithInputResult(String rawInput) async {
+    final trimmed = rawInput.trim();
+    if (trimmed.isEmpty) {
+      return (false, t('Enter the 4-digit Pair Code or scan a QR code', '৪ ডিজিটের পেয়ার কোড দিন বা QR স্ক্যান করুন'));
+    }
+
+    String? k;
+    final digits = trimmed.replaceAll(RegExp(r'\s+'), '');
+    if (RegExp(r'^\d{4}$').hasMatch(digits)) {
+      try {
+        final res = await http
+            .post(
+              dirUri('/v1/sync/pin/claim'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({'pin': digits}),
+            )
+            .timeout(const Duration(seconds: 10));
+        final body = jsonDecode(res.body) as Map<String, dynamic>;
+        if (res.statusCode == 200 && body['ok'] == true) {
+          k = '${body['key'] ?? ''}';
+        } else {
+          return (false, '${body['error'] ?? t('4-digit code is invalid or expired', '৪ ডিজিটের কোডটি ভুল বা মেয়াদ শেষ')}');
+        }
+      } catch (_) {
+        return (false, t('Could not reach sync server — check internet', 'সিংক সার্ভারে সংযোগ হয়নি — ইন্টারনেট চেক করুন'));
+      }
+    } else {
+      k = parseInputKey(trimmed);
+    }
+
+    if (k == null || k.isEmpty) {
+      return (false, t('Invalid 4-digit code or QR payload', 'সঠিক ৪ ডিজিটের কোড বা QR নয়'));
+    }
+
+    final prevKey = syncKey;
+    final prevAt = Engine.prefs.getInt('sync:at') ?? 0;
+
     await Engine.prefs.setString('sync:key', k);
     await Engine.prefs.setInt('sync:at', 0);
     paired.value = true;
-    // Push merges local history with whatever is already in the room on the server.
-    return await pushNow();
+
+    final ok = await pushNow();
+    if (!ok) {
+      if (prevKey != null && prevKey.isNotEmpty) {
+        await Engine.prefs.setString('sync:key', prevKey);
+        await Engine.prefs.setInt('sync:at', prevAt);
+        paired.value = true;
+      } else {
+        await Engine.prefs.remove('sync:key');
+        await Engine.prefs.remove('sync:at');
+        paired.value = false;
+      }
+      return (false, t('Sync failed — check internet or server status', 'সিংক হয়নি — ইন্টারনেট বা সার্ভার চেক করুন'));
+    }
+
+    pairPin.value = '';
+    pairPinExpiresAt.value = 0;
+    final devCount = devices.value.length;
+    final msg = devCount > 1
+        ? t('Devices linked & synced! ($devCount devices · Watchlist updated) ✓', 'ডিভাইস লিংক ও সিংক সম্পন্ন! (${bnNum(devCount)}টি ডিভাইস · Watchlist আপডেট হয়েছে) ✓')
+        : t('Linked & synced with cloud! Watchlist & Continue Watching saved ✓', 'ক্লাউডের সাথে লিংক ও সিংক সম্পন্ন! Watchlist ও Continue Watching সেভ হয়েছে ✓');
+    return (true, msg);
   }
+
+  /// Backwards-compatible bool helper used by unit tests.
+  static Future<bool> pairWithInput(String rawInput) async => (await pairWithInputResult(rawInput)).$1;
 
   /// Disconnects this device from the sync room while preserving all local watch history.
   static Future<void> unlink() async {
@@ -241,6 +327,8 @@ class SyncEngine {
     await Engine.prefs.remove('sync:devs');
     paired.value = false;
     devices.value = [];
+    pairPin.value = '';
+    pairPinExpiresAt.value = 0;
     lastSyncAt.value = 0;
   }
 

@@ -312,7 +312,7 @@ class QrCodeView extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -320,7 +320,7 @@ class QrCodeView extends StatelessWidget {
       ),
       child: CustomPaint(
         painter: _QrPainter(matrix),
-        size: Size.square(size - 20),
+        size: Size.square(size - 28),
       ),
     );
   }
@@ -334,11 +334,11 @@ class _QrPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final n = matrix.length;
     final cell = size.width / n;
-    final paint = Paint()..color = const Color(0xFF07070A);
+    final paint = Paint()..color = const Color(0xFF000000);
     for (var r = 0; r < n; r++) {
       for (var c = 0; c < n; c++) {
         if (matrix[r][c]) {
-          canvas.drawRect(Rect.fromLTWH(c * cell, r * cell, cell + 0.35, cell + 0.35), paint);
+          canvas.drawRect(Rect.fromLTWH(c * cell, r * cell, cell + 0.5, cell + 0.5), paint);
         }
       }
     }

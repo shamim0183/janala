@@ -124,9 +124,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     Engine.scanDone.addListener(_done);
+    SyncEngine.pairNotice.addListener(_onPairNotice);
     // what's new in this update (once), then a quiet check for a newer version
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
+        if (SyncEngine.pairNotice.value != null) _onPairNotice();
         WhatsNew.run(context).then((_) {
           if (!mounted) return;
           Posts.start(context);
@@ -141,8 +143,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && SyncEngine.paired.value) {
-      SyncEngine.pull();
+    if (state == AppLifecycleState.resumed) {
+      SyncEngine.checkDeepLink();
+      if (SyncEngine.paired.value) SyncEngine.pull();
     }
   }
 
@@ -150,7 +153,24 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     Engine.scanDone.removeListener(_done);
+    SyncEngine.pairNotice.removeListener(_onPairNotice);
     super.dispose();
+  }
+
+  void _onPairNotice() {
+    final n = SyncEngine.pairNotice.value;
+    if (!mounted || n == null) return;
+    SyncEngine.pairNotice.value = null;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: n.$1 ? const Color(0xFF065F46) : const Color(0xFF991B1B),
+      duration: const Duration(seconds: 4),
+      content: Row(children: [
+        Icon(n.$1 ? Icons.check_circle_rounded : Icons.error_outline_rounded, color: Colors.white),
+        const SizedBox(width: 10),
+        Expanded(child: Text(n.$2, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
+      ]),
+    ));
   }
 
   void _done() {

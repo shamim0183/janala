@@ -78,10 +78,21 @@ if 'REQUEST_INSTALL_PACKAGES' not in s:
         <receiver android:name=".MatchNotifyReceiver" android:exported="false"/>
     </application>""", 1)
     man.write_text(s)
+s = man.read_text()
+if 'PortraitCaptureActivity' not in s:
+    s = s.replace('</application>', """        <activity android:name=".PortraitCaptureActivity" android:screenOrientation="portrait" android:stateNotNeeded="true" android:theme="@style/zxing_CaptureTheme" android:windowSoftInputMode="stateAlwaysHidden" android:exported="false"/>
+    </application>""", 1)
+    man.write_text(s)
 (res / 'xml').mkdir(parents=True, exist_ok=True)
 (res / 'xml/update_paths.xml').write_text('<?xml version="1.0" encoding="utf-8"?>\n<paths><cache-path name="updates" path="."/></paths>\n')
 kt = next((app / 'android/app/src/main/kotlin').rglob('MainActivity.kt'))
 pkg = re.search(r'^package\s+([\w.]+)', kt.read_text(), re.M).group(1)
+(kt.parent / 'PortraitCaptureActivity.kt').write_text(f"""package {pkg}
+
+import com.journeyapps.barcodescanner.CaptureActivity
+
+class PortraitCaptureActivity : CaptureActivity()
+""")
 (kt.parent / 'MatchNotifyReceiver.kt').write_text(f"""package {pkg}
 
 import android.app.NotificationChannel
@@ -151,12 +162,16 @@ class MainActivity : FlutterActivity() {{
         val d = i?.data ?: return
         if (d.scheme == "janala" && d.host == "pair") {{
             val k = d.getQueryParameter("k") ?: d.fragment
-            if (!k.isNullOrEmpty()) pendingPairKey = k
+            if (!k.isNullOrEmpty()) {{
+                pendingPairKey = k
+                ch?.invokeMethod("pairIntent", k)
+            }}
         }}
     }}
 
     override fun onNewIntent(intent: Intent) {{
         super.onNewIntent(intent)
+        setIntent(intent)
         capturePairIntent(intent)
     }}
 
@@ -224,10 +239,12 @@ class MainActivity : FlutterActivity() {{
         }}
         try {{
             IntentIntegrator(this).apply {{
+                setCaptureActivity(PortraitCaptureActivity::class.java)
                 setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
-                setPrompt("Scan Janala Sync QR Code")
-                setBeepEnabled(false)
-                setOrientationLocked(false)
+                setPrompt("Point camera at Janala QR Code")
+                setBeepEnabled(true)
+                setOrientationLocked(true)
+                setBarcodeImageEnabled(false)
                 initiateScan()
             }}
         }} catch (_: Exception) {{
