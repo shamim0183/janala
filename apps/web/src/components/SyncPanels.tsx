@@ -19,7 +19,6 @@ import {
   pullSync,
   pushSyncNow,
   qrPayloadFor,
-  redeemSupporterCode,
   setAppTheme,
   shouldShowSupportPopup,
   startThemePreview,
@@ -651,10 +650,6 @@ export function SupportThemesCard() {
   const lang = useLang();
   const bn = lang === 'bn';
   const st = useSyncState();
-  const [code, setCode] = useState('');
-  const [wallName, setWallName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [showCodeBox, setShowCodeBox] = useState(false);
 
   useEffect(() => {
     fetchSupportInfo();
@@ -663,18 +658,6 @@ export function SupportThemesCard() {
 
   const info = st.supportInfo;
   const daysLeft = supporterDaysLeft();
-
-  const onRedeem = async () => {
-    if (!code.trim()) return;
-    setBusy(true);
-    const res = await redeemSupporterCode(code, wallName);
-    setBusy(false);
-    toast(res.msg, res.ok ? 'ok' : 'err');
-    if (res.ok) {
-      setCode('');
-      setWallName('');
-    }
-  };
 
   return (
     <div className="space-y-4 rounded-2xl bg-ink-900 p-5 ring-1 ring-white/10">
@@ -841,38 +824,6 @@ export function SupportThemesCard() {
       ) : null}
 
       {!st.supporter ? <SupportSubmitBox /> : null}
-
-      <div className="rounded-xl bg-white/5 ring-1 ring-white/10">
-        <button
-          type="button"
-          onClick={() => setShowCodeBox((v) => !v)}
-          className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-bold text-white/75"
-        >
-          <span>🔑 {bn ? 'Supporter কোড (SUP-…) আছে?' : 'Have a Supporter Code (SUP-…)?'}</span>
-          <span>{showCodeBox ? '▲' : '▼'}</span>
-        </button>
-        {showCodeBox ? (
-          <div className="space-y-2 border-t border-white/10 p-3.5">
-            <div className="grid gap-2 sm:grid-cols-2">
-              <input
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="SUP-XXXX-XXXX"
-                className="rounded-xl bg-ink-800 px-3 py-2 font-mono text-sm uppercase text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
-              />
-              <input
-                value={wallName}
-                onChange={(e) => setWallName(e.target.value)}
-                placeholder={bn ? 'Supporters Wall নাম (ঐচ্ছিক)' : 'Name for Supporters Wall (optional)'}
-                className="rounded-xl bg-ink-800 px-3 py-2 text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
-              />
-            </div>
-            <Button variant="primary" onPress={onRedeem}>
-              {busy ? '…' : bn ? 'কোড অ্যাক্টিভ করুন' : 'Redeem Code'}
-            </Button>
-          </div>
-        ) : null}
-      </div>
 
       {info?.telegram ? (
         <Button variant="glass" className="text-xs text-sky-300" onPress={() => openUrl(info.telegram)}>

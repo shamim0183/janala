@@ -90,7 +90,7 @@ export const directory = {
       let delta: DirServer[] = [];
       let lastDelta = 0;
       try { lastDelta = Number(localStorage.getItem('janala:delta-at') || 0); } catch { /* ignore */ }
-      if (since > 0 && Date.now() - lastDelta > 86400_000) {
+      if (since > 0 && Date.now() - lastDelta > 21600_000) {
         const d = await call<{ servers: DirServer[] }>('/v1/servers?since=' + since, undefined, 8000);
         if (d) {
           delta = d.servers ?? [];

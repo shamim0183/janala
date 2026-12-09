@@ -578,13 +578,18 @@ function noteAsn(w: { asn: number; isp: string } | null | undefined) {
 /** User typed / scanned / paired a link. Returns how many servers were added. */
 export async function addServer(input: string): Promise<{ added: ServerEntry[] }> {
   const d = await detectServer(ctx(), input);
-  const found = d.kind === 'portal' ? await expandDiscovered(ctx(), d.discovered) : [d];
+  const candidates = d.kind === 'portal' ? await expandDiscovered(ctx(), d.discovered) : [d];
   if (d.kind !== 'portal' && d.discovered.length) {
     // partner servers listed on the page ("Partner FTP", portals)
     expandDiscovered(ctx(), d.discovered).then((more) => more.forEach((x) => upsert(toServerEntry(x, 'discovered'))));
   }
-  if (!found.length) throw new Error(t('notReachable'));
-  const added = found.map((x) => upsert(toServerEntry(x, 'user')));
+  const verified = [];
+  for (const x of candidates) {
+    const res = await probe(ctx(), x.url, 5000);
+    if (res.ok) verified.push(x);
+  }
+  if (!verified.length) throw new Error(t('notReachable'));
+  const added = verified.map((x) => upsert(toServerEntry(x, 'user')));
   return { added };
 }
 
