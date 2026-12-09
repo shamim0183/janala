@@ -437,7 +437,7 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
         <input
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          placeholder={bn ? 'টাকা ৳ (ঐচ্ছিক)' : 'Amount ৳ (optional)'}
+          placeholder={bn ? 'টাকা ৳ (যেমন: ৫০ / ১০০)' : 'Amount ৳ (e.g. 50 / 100)'}
           className="rounded-xl bg-ink-800 px-3 py-2 text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
         />
         <input
@@ -532,9 +532,21 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
             </div>
 
             <p className="text-xs leading-relaxed text-white/75">
-              {bn
-                ? 'জানালা সম্পূর্ণ ফ্রি এবং বিজ্ঞাপনমুক্ত। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি আপনার সাধ্যমতো যেকোনো পরিমাণ টাকা দিয়ে সাপোর্ট করতে পারেন — ভেরিফাই হলেই আপনার সব ডিভাইসে ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ আনলক হয়ে যাবে।'
-                : 'Janala is 100% free with zero ads. To help cover server & maintenance costs, you can support with any amount you wish — once verified, 5 extra themes + Supporter badge unlock automatically on all linked devices.'}
+              {bn ? (
+                <>
+                  জানালা <span className="font-bold text-emerald-300">১০০% ফ্রি ও বিজ্ঞাপনমুক্ত</span>। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি যেকোনো পরিমাণ (
+                  <span className="font-bold text-pink-300">যেমন: ৳৫০ বা তার বেশি</span>) সাপোর্ট করতে পারেন ❤️ — ভেরিফাই হলেই আপনার সব ডিভাইসে{' '}
+                  <span className="font-bold text-amber-300">৫টি প্রিমিয়াম থিম</span> ও{' '}
+                  <span className="font-bold text-amber-300">✨ Supporter ব্যাজ</span> আনলক হয়ে যাবে।
+                </>
+              ) : (
+                <>
+                  Janala is <span className="font-bold text-emerald-300">100% free &amp; ad-free</span>. To help cover server &amp; maintenance costs, you can support with any amount (
+                  <span className="font-bold text-pink-300">e.g. ৳50 or more</span>) ❤️ — once verified,{' '}
+                  <span className="font-bold text-amber-300">5 premium themes</span> &amp; your{' '}
+                  <span className="font-bold text-amber-300">✨ Supporter badge</span> unlock automatically on all linked devices.
+                </>
+              )}
             </p>
 
             {info?.hasQr ? (
@@ -873,10 +885,22 @@ export function SupportThemesCard() {
       {info && (info.bkash || info.hasQr) ? (
         <div className="space-y-2.5 border-t border-white/10 pt-3">
           <p className="text-xs font-extrabold uppercase tracking-wider text-pink-400">{bn ? 'বিকাশ-এর মাধ্যমে সাপোর্ট' : 'Support via bKash'}</p>
-          <p className="text-xs leading-relaxed text-white/70">
-            {bn
-              ? 'জানালা সম্পূর্ণ ফ্রি এবং বিজ্ঞাপনমুক্ত। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি আপনার সাধ্যমতো যেকোনো পরিমাণ টাকা দিয়ে সাপোর্ট করতে পারেন — ভেরিফাই হলেই আপনার সব ডিভাইসে ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ অটো আনলক হয়ে যাবে।'
-              : 'Janala is 100% free & ad-free. To help cover server & maintenance costs, you can support with any amount you wish — once verified, all 5 extra themes & your Supporter badge unlock across all linked devices.'}
+          <p className="text-xs leading-relaxed text-white/75">
+            {bn ? (
+              <>
+                জানালা <span className="font-bold text-emerald-300">১০০% ফ্রি ও বিজ্ঞাপনমুক্ত</span>। সার্ভার ও মেইনটেন্যান্স খরচ চালাতে আপনি যেকোনো পরিমাণ (
+                <span className="font-bold text-pink-300">যেমন: ৳৫০ বা তার বেশি</span>) সাপোর্ট করতে পারেন ❤️ — ভেরিফাই হলেই আপনার সব ডিভাইসে{' '}
+                <span className="font-bold text-amber-300">৫টি প্রিমিয়াম থিম</span> ও{' '}
+                <span className="font-bold text-amber-300">✨ Supporter ব্যাজ</span> আনলক হয়ে যাবে।
+              </>
+            ) : (
+              <>
+                Janala is <span className="font-bold text-emerald-300">100% free &amp; ad-free</span>. To help cover server &amp; maintenance costs, you can support with any amount (
+                <span className="font-bold text-pink-300">e.g. ৳50 or more</span>) ❤️ — once verified,{' '}
+                <span className="font-bold text-amber-300">5 premium themes</span> &amp; your{' '}
+                <span className="font-bold text-amber-300">✨ Supporter badge</span> unlock automatically on all linked devices.
+              </>
+            )}
           </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
             {info.hasQr ? (
