@@ -133,11 +133,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     Engine.scanDone.addListener(_done);
     Engine.ispChangePrompt.addListener(_onIspChangePrompt);
     SyncEngine.pairNotice.addListener(_onPairNotice);
+    SyncEngine.supportDecision.addListener(_onSupportDecision);
     // what's new in this update (once), then a quiet check for a newer version
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         if (SyncEngine.pairNotice.value != null) _onPairNotice();
         if (Engine.ispChangePrompt.value != null) _onIspChangePrompt();
+        if (SyncEngine.supportDecision.value != null) _onSupportDecision();
         WhatsNew.run(context).then((_) {
           if (!mounted) return;
           Posts.start(context);
@@ -166,7 +168,21 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     Engine.scanDone.removeListener(_done);
     Engine.ispChangePrompt.removeListener(_onIspChangePrompt);
     SyncEngine.pairNotice.removeListener(_onPairNotice);
+    SyncEngine.supportDecision.removeListener(_onSupportDecision);
     super.dispose();
+  }
+
+  bool _decDialogOpen = false;
+  Future<void> _onSupportDecision() async {
+    final dec = SyncEngine.supportDecision.value;
+    if (!mounted || dec == null || _decDialogOpen) return;
+    _decDialogOpen = true;
+    try {
+      await showSupportDecisionDialog(context, dec.$2);
+    } finally {
+      _decDialogOpen = false;
+      SyncEngine.dismissSupportDecision();
+    }
   }
 
   bool _ispDialogOpen = false;
