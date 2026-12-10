@@ -6,7 +6,7 @@ import { BottomNav, SideNav } from './components/Nav';
 import { ScanDone } from './features/catalog/presentation/ScanDone';
 import { WhatsNew } from './components/WhatsNew';
 import { PostPopup } from './components/PostPopup';
-import { SupporterThankYouModal, SupportPopupModal, ThemePreviewBar } from './features/sync/presentation/SyncPanels';
+import { SupportDecisionModal, SupporterThankYouModal, SupportPopupModal, ThemePreviewBar } from './features/sync/presentation/SyncPanels';
 import { Button, PageLoader, Zone } from './components/ui';
 import { confirmIspRefresh, dismissIspPrompt, init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
 import { initSync, pushSyncNow, registerSyncRebuild } from './lib/sync';
@@ -128,6 +128,7 @@ function Shell() {
       <IspChangeModal hidden={fullscreen} />
       <SupportPopupModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
       <SupporterThankYouModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
+      <SupportDecisionModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
       <ThemePreviewBar />
       <main className={fullscreen ? '' : 'pb-20 md:pb-0 md:pl-[4.75rem]'}>
         <Suspense
