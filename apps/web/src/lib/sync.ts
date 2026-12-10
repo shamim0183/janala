@@ -286,6 +286,10 @@ function devId(): string {
   return id.slice(0, 16);
 }
 
+export function getDeviceId(): string {
+  return devId();
+}
+
 function platTag(): string {
   const p = platform();
   if (p === 'webos') return 'lg';

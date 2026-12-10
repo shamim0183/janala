@@ -9,7 +9,7 @@ import { PostPopup } from './components/PostPopup';
 import { SupportDecisionModal, SupporterThankYouModal, SupportPopupModal, ThemePreviewBar } from './features/sync/presentation/SyncPanels';
 import { Button, PageLoader, Zone } from './components/ui';
 import { confirmIspRefresh, dismissIspPrompt, init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
-import { checkDeviceBan, initSync, pushSyncNow, registerSyncRebuild, useSyncState } from './lib/sync';
+import { checkDeviceBan, getDeviceId, initSync, pushSyncNow, registerSyncRebuild, useSyncState } from './lib/sync';
 import { applyUpdateNow, initUpdater } from './lib/updater';
 import { t, useLang } from './lib/i18n';
 import { openUrl } from './lib/native';
@@ -170,10 +170,14 @@ function Shell() {
   );
 }
 
-/** Full-screen lock screen shown when Admin permanently bans a device for abusive behavior. */
+const BAN_TELEGRAM_URL = 'https://t.me/+81JRX2cBNJFhNWM1';
+
+/** Full-screen lock screen shown when Admin restricts a device. */
 function DeviceBannedScreen() {
   const bn = useLang() === 'bn';
   const [checking, setChecking] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const id = getDeviceId();
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#07070a] p-5 text-white">
       <div className="w-full max-w-md overflow-hidden rounded-3xl bg-ink-900 shadow-2xl ring-1 ring-red-500/50">
@@ -187,10 +191,37 @@ function DeviceBannedScreen() {
           </h2>
           <p className="text-sm leading-relaxed text-white/75">
             {bn
-              ? 'অশালীন বা আপত্তিকর আচরণের কারণে অ্যাডমিন এই ডিভাইসে জানালা অ্যাপ ব্যবহার করা বন্ধ করে দিয়েছেন। সবার জন্য সুন্দর ও নিরাপদ পরিবেশ বজায় রাখাই আমাদের লক্ষ্য।'
-              : 'Access to Janala has been restricted on this device by the admin due to abusive or inappropriate behavior. We are committed to keeping Janala respectful for everyone.'}
+              ? 'ভুয়া পেমেন্ট তথ্য অথবা অশালীন আচরণের কারণে অ্যাডমিন এই ডিভাইসে জানালা অ্যাপ ব্যবহার করা বন্ধ করে দিয়েছেন। এটি ভুলবশত হয়ে থাকলে নিচের টেলিগ্রাম গ্রুপে আপনার ডিভাইস আইডি সহ যোগাযোগ করুন।'
+              : 'Access to Janala has been restricted on this device by the admin due to a fake payment submission or inappropriate behavior. If you believe this was a mistake, please contact us on Telegram with your Device ID below.'}
           </p>
-          <div className="flex items-center justify-center gap-2 pt-2">
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-black/50 px-3.5 py-2.5 ring-1 ring-white/10">
+            <div className="min-w-0 text-left">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">
+                {bn ? 'আপনার ডিভাইস আইডি' : 'Your Device ID'}
+              </div>
+              <div className="truncate font-mono text-sm font-bold tracking-wider text-white/90">{id}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(id).catch(() => {});
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1800);
+              }}
+              className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-white/20"
+            >
+              {copied ? (bn ? 'কপি হয়েছে ✓' : 'Copied ✓') : bn ? 'কপি' : 'Copy'}
+            </button>
+          </div>
+          <a
+            href={BAN_TELEGRAM_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#229ED9]/20 px-4 py-2.5 text-xs font-extrabold text-[#38bdf8] ring-1 ring-[#38bdf8]/40 transition hover:bg-[#229ED9]/30"
+          >
+            ✈️ {bn ? 'টেলিগ্রাম গ্রুপে যোগাযোগ করুন' : 'Contact Support on Telegram'}
+          </a>
+          <div className="flex items-center justify-center gap-2 pt-1">
             <Button
               variant="glass"
               className="text-xs"
