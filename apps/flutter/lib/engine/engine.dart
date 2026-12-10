@@ -155,7 +155,10 @@ class Engine {
         await prefs.setBool(key, true);
       }
       await _scanStale(force: force);
-      await _loadChannels();
+      final needLive = force ||
+          channels.value.isEmpty ||
+          servers.value.any((x) => x.isLive && x.enabled && x.reachable == true && (x.lastScan ?? 0) == 0);
+      if (needLive) await _loadChannels();
     } finally {
       _running = false;
       autoRecheck.value = false;
@@ -410,13 +413,10 @@ class Engine {
       }
       servers.value = [...servers.value];
       _rebuild();
-      final age = DateTime.now().millisecondsSinceEpoch - ((p['at'] as num?) ?? 0);
-      // checked here in the last 6 hours: trust it (mobile data, one server down…)
-      if (age < 6 * 3600 * 1000 || await _sameNetwork()) {
-        await _check(servers.value.where((x) => x.reachable == null && x.enabled).toList());
-        return;
-      }
-      autoRecheck.value = true; // shown in the status strip: why the list is being checked again
+      // Saved ISP profile exists: trust it and only probe brand-new unknown servers
+      // (full re-check only runs when the user explicitly taps Refresh / Check again).
+      await _check(servers.value.where((x) => x.reachable == null && x.enabled).toList());
+      return;
     }
     await _checkAll();
   }
@@ -426,9 +426,6 @@ class Engine {
   static bool _cancel = false;
   static const _tvMaxPerServer = 15000;
 
-  /// re-read a server's titles every 6 hours (TVs: once a day; only working servers, newest folders
-  /// first). A read that was started recently isn't started again even if the app was closed
-  /// half-way: what was found so far is saved as it comes.
   /// Settings → "Add a server": an IP, a web address or an IPTV (m3u) link. Works out what it is, adds
   /// it, shares it with everyone (an IPTV playlist waits for the owner's OK there), then reads it.
   /// Returns null when added, otherwise what went wrong (in the viewer's words).
@@ -471,9 +468,9 @@ class Engine {
     return null;
   }
 
+  /// Scan only brand-new never-scanned servers automatically. Already-scanned servers are
+  /// only re-scanned when the user explicitly clicks Refresh / Check again (`force: true`).
   static Future<void> _scanStale({bool force = false, String? only}) async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final every = (tv ? 24 : 6) * 3600 * 1000;
     final due = servers.value
         .where((x) =>
             x.enabled &&
@@ -481,7 +478,7 @@ class Engine {
             !x.isLive &&
             supportedKinds.contains(x.kind) &&
             (only == null || x.id == only) &&
-            (force || only != null || (now - (x.lastScan ?? 0) > every && now - (x.lastTry ?? 0) > every)))
+            (force || only != null || ((x.lastScan ?? 0) == 0 && (x.lastTry ?? 0) == 0)))
         .toList()
       ..sort((a, b) => (a.latencyMs ?? 9999).compareTo(b.latencyMs ?? 9999));
     if (due.isEmpty) return;
