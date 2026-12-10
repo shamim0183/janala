@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.41';
+const kNewsId = 'next-0.5.42';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.41';
+const kVersion = '0.5.42';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Cleaner Live TV & verified Sports channels: duplicate channels (like "T Sports (1080p)" / "T SPORTS" or "18.Independent TV") now merge into one card, off-air channels hide automatically per ISP on search, and Sports "See all" highlights active working channels in green with server IP', 'আরও পরিষ্কার লাইভ টিভি ও চালু স্পোর্টস চ্যানেল: ডুপ্লিকেট চ্যানেল (যেমন "T Sports (1080p)" / "T SPORTS" বা "18.Independent TV") এখন এক কার্ডে দেখাবে, সার্চে আপনার ISP-তে বন্ধ চ্যানেল অটো হাইড হবে, আর স্পোর্টস "সব দেখুন"-এ চালু চ্যানেল ও সার্ভার IP সবুজ রঙে দেখাবে'),
       ('Wi-Fi Hub Share for iPhone / iPad & Browsers: open Settings → Share on Wi-Fi on Android or PC, scan the QR with an iPhone camera, and watch BDIX movies & Live TV in Safari (or 1-tap VLC) — no Mac/PC required', 'iPhone / iPad ও ব্রাউজারের জন্য Wi-Fi Hub শেয়ার: Android বা PC-তে Settings → Wi-Fi শেয়ার চালু করে iPhone ক্যামেরা দিয়ে QR স্ক্যান করলেই Safari-তে (বা ১ ট্যাপে VLC-তে) BDIX মুভি ও লাইভ টিভি চলবে — কোনো Mac/PC ছাড়াই'),
       ('Cross-Device QR Sync (No Login, 100% Free): open Settings → Link Devices to pair your PC, Android phone/tablet & TV — Continue Watching, exact playback position, last episode & Watchlist sync automatically', 'ক্রস-ডিভাইস QR সিংক (লগইন ছাড়াই, ১০০% ফ্রি): Settings → ডিভাইস লিংক থেকে PC, Android ফোন/ট্যাবলেট আর TV পেয়ার করুন — Continue Watching, ঠিক যেখানে থেমেছিলেন, শেষ এপিসোড আর Watchlist অটোমেটিক সিংক থাকবে'),
       ('Voluntary Support Janala & Themes: all features stay 100% free forever — voluntary supporters unlock the Supporter badge & 5 extra app themes (OLED Black, BD Emerald, Royal Gold, Midnight Blue, AMOLED Violet) across every linked device', 'স্বেচ্ছায় সাপোর্ট ও এক্সট্রা থিম: সব ফিচার সবসময় ১০০% ফ্রি — স্বেচ্ছায় সাপোর্ট করলে Supporter ব্যাজ ও ৫টি এক্সট্রা থিম (OLED Black, BD Emerald, Royal Gold, Midnight Blue, AMOLED Violet) আপনার সব পেয়ার্ড ডিভাইসে আনলক হবে'),

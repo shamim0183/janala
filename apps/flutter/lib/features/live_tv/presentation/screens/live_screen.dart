@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/chan_match.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
+import '../../data/isp_channel_prober.dart';
 import '../../domain/isp_channel_probe.dart';
 import '../providers/live_tv_providers.dart';
 import '../score_only_dialog.dart';
@@ -32,7 +33,65 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
   String sportTab = 'football';
   List<FbMatch> get matches => sportTab == 'cricket' ? crMatches : fbMatches;
   final Map<String, Channel?> _activeChans = {};
+  final Set<String> _deadKeys = {};
+  final Map<String, Channel> _livePick = {};
   Timer? _fbT;
+  int _probeSeq = 0;
+
+  static final _leadNumRe = RegExp(r'^\s*\d+[\s.\-_:)\]]+');
+  static final _parenRe = RegExp(r'\([^)]*\)|\[[^\]]*\]');
+  static final _noiseRe = RegExp(r'\b(hd|fhd|uhd|sd|4k|720p|1080p|live|bd|backup|server|tv)\b', caseSensitive: false);
+  static final _keepRe = RegExp(r'[^a-z0-9\u0980-\u09ff]');
+
+  String _chanKey(Channel c) {
+    final cleaned = c.name
+        .toLowerCase()
+        .replaceFirst(_leadNumRe, '')
+        .replaceAll(_parenRe, ' ')
+        .replaceAll(_noiseRe, ' ')
+        .replaceAll(_keepRe, '');
+    if (cleaned.isNotEmpty) return cleaned;
+    final fb = c.name.toLowerCase().replaceAll(_keepRe, '');
+    return fb.isNotEmpty ? fb : c.id;
+  }
+
+  (List<Channel>, Map<String, List<Channel>>) _dedupe(List<Channel> raw) {
+    final grouped = <String, List<Channel>>{};
+    for (final c in raw) {
+      grouped.putIfAbsent(_chanKey(c), () => <Channel>[]).add(c);
+    }
+    final out = <Channel>[];
+    for (final e in grouped.entries) {
+      if (_deadKeys.contains(e.key)) continue;
+      final list = e.value;
+      final picked = _livePick[e.key] ?? list.firstWhere((x) => !_leadNumRe.hasMatch(x.name), orElse: () => list.first);
+      out.add(picked);
+    }
+    return (out, grouped);
+  }
+
+  Future<void> _probeSearch(String q, Map<String, List<Channel>> grouped, List<Channel> hits) async {
+    final seq = ++_probeSeq;
+    final keys = hits.take(12).map(_chanKey).toList();
+    for (var i = 0; i < keys.length; i += 4) {
+      if (!mounted || seq != _probeSeq) return;
+      final batch = keys.skip(i).take(4).toList();
+      await Future.wait(batch.map((k) async {
+        final variants = grouped[k] ?? const <Channel>[];
+        if (variants.isEmpty) return;
+        for (final v in variants.take(4)) {
+          if (!mounted || seq != _probeSeq) return;
+          if (await IspChannelProber.isActiveOnIsp(v)) {
+            if (!mounted || seq != _probeSeq) return;
+            if (_livePick[k]?.id != v.id) setState(() => _livePick[k] = v);
+            return;
+          }
+        }
+        if (!mounted || seq != _probeSeq) return;
+        if (_deadKeys.add(k)) setState(() {});
+      }));
+    }
+  }
 
   @override
   void initState() {
@@ -110,7 +169,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     return ListenableBuilder(
       listenable: AppState.lang,
       builder: (context, _) {
-        final all = liveState.channels;
+        final (all, groupedByKey) = _dedupe(liveState.channels);
         final groups = <String, int>{};
         for (final c in all) {
           final g = cleanLiveCategory(c.category);
@@ -155,7 +214,13 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
                     child: ChannelSearchBar(
-                      onChanged: (q) => setState(() => query = q),
+                      onChanged: (q) {
+                        setState(() => query = q);
+                        if (q.trim().isNotEmpty) {
+                          final hits = searchByName<Channel>(all, (c) => c.name, q);
+                          unawaited(_probeSearch(q, groupedByKey, hits));
+                        }
+                      },
                       onSubmit: () {
                         final hit = searchByName<Channel>(all, (c) => c.name, query);
                         if (hit.isNotEmpty) _play(hit.first);

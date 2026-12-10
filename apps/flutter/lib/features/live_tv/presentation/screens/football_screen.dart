@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
 import '../../data/isp_channel_prober.dart';
+import '../../domain/isp_channel_probe.dart';
 import '../score_only_dialog.dart';
 import '../../../../ui/app.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
@@ -144,6 +145,7 @@ class _FootballPageState extends State<FootballPage> {
   List<FbMatch> get matches => sport == 'cricket' ? crMatches : fbMatches;
   String league = '';
   bool loading = false;
+  final Map<String, Channel?> _activeChans = {};
   late Set<String> notified = (Engine.prefs.getStringList('fb-notify') ?? const []).toSet();
   Timer? _t;
 
@@ -169,6 +171,7 @@ class _FootballPageState extends State<FootballPage> {
       if (res[1].isNotEmpty) crMatches = res[1];
       loading = false;
     });
+    unawaited(_probeLive());
     // In-app reminder if a notified match just went LIVE
     for (final m in [...fbMatches, ...crMatches]) {
       if (m.state == 'in' && notified.contains(m.id)) {
@@ -209,14 +212,30 @@ class _FootballPageState extends State<FootballPage> {
     }
   }
 
-  Future<void> _watch(FbMatch m) async {
-    final liveList = [...fbMatches, ...crMatches].where((x) => x.state == 'in').take(10).toList();
-    final assigned = await IspChannelProber.resolveExclusiveActiveChannels(
-      liveList.any((x) => x.id == m.id) ? liveList : [m],
-      Engine.channels.value,
-    );
+  Future<void> _probeLive() async {
+    final channels = Engine.channels.value;
+    if (channels.isEmpty) return;
+    final liveList = [...fbMatches, ...crMatches].where((x) => x.state == 'in').take(20).toList();
+    if (liveList.isEmpty) return;
+    final assigned = await IspChannelProber.resolveExclusiveActiveChannels(liveList, channels);
     if (!mounted) return;
-    final ch = assigned[m.id];
+    setState(() => _activeChans.addAll(assigned));
+  }
+
+  Future<void> _watch(FbMatch m) async {
+    Channel? ch;
+    if (_activeChans.containsKey(m.id)) {
+      ch = _activeChans[m.id];
+    } else {
+      final liveList = [...fbMatches, ...crMatches].where((x) => x.state == 'in').take(20).toList();
+      final assigned = await IspChannelProber.resolveExclusiveActiveChannels(
+        liveList.any((x) => x.id == m.id) ? liveList : [m],
+        Engine.channels.value,
+      );
+      if (!mounted) return;
+      setState(() => _activeChans.addAll(assigned));
+      ch = assigned[m.id];
+    }
     if (ch == null) {
       await showScoreOnlyMatchDialog(context, m);
       return;
@@ -331,6 +350,8 @@ class _FootballPageState extends State<FootballPage> {
                           child: _MatchRowCard(
                             m: m,
                             notified: notified.contains(m.id),
+                            activeCh: _activeChans[m.id],
+                            probed: _activeChans.containsKey(m.id),
                             onWatch: () => _watch(m),
                             onNotify: () => _toggleNotify(m),
                           ),
@@ -345,15 +366,25 @@ class _FootballPageState extends State<FootballPage> {
 }
 
 class _MatchRowCard extends StatelessWidget {
-  const _MatchRowCard({required this.m, required this.notified, required this.onWatch, required this.onNotify});
+  const _MatchRowCard({
+    required this.m,
+    required this.notified,
+    required this.activeCh,
+    required this.probed,
+    required this.onWatch,
+    required this.onNotify,
+  });
   final FbMatch m;
   final bool notified;
+  final Channel? activeCh;
+  final bool probed;
   final VoidCallback onWatch, onNotify;
 
   @override
   Widget build(BuildContext context) {
     final isLive = m.state == 'in';
     final isPre = m.state == 'pre';
+    final host = activeCh != null ? channelHostLabel(activeCh!.url) : '';
     return Material(
       color: ink800,
       borderRadius: BorderRadius.circular(14),
@@ -383,14 +414,39 @@ class _MatchRowCard extends StatelessWidget {
                 _TeamLine(name: m.home, logo: m.homeLogo, score: isPre ? '' : m.homeScore),
                 const SizedBox(height: 6),
                 _TeamLine(name: m.away, logo: m.awayLogo, score: isPre ? '' : m.awayScore),
+                if (isLive) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    activeCh != null
+                        ? '▶ ${activeCh!.name}${host.isNotEmpty ? ' · $host' : ''}'
+                        : probed
+                            ? t('Score only (no active ISP channel)', 'শুধু স্কোর (ISP-তে চালু চ্যানেল নেই)')
+                            : t('Checking ISP channel…', 'ISP চ্যানেল যাচাই হচ্ছে…'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: activeCh != null ? const Color(0xFF34D399) : Colors.white54,
+                    ),
+                  ),
+                ],
               ]),
             ),
             Container(width: 1, height: 34, color: Colors.white12, margin: const EdgeInsets.symmetric(horizontal: 10)),
             if (isLive)
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), minimumSize: Size.zero),
+                style: FilledButton.styleFrom(
+                  backgroundColor: activeCh != null ? const Color(0xFF059669) : probed ? Colors.white12 : brand,
+                  foregroundColor: activeCh != null || !probed ? Colors.white : Colors.white60,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  minimumSize: Size.zero,
+                ),
                 onPressed: onWatch,
-                child: Text(t('Watch', 'দেখুন'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                child: Text(
+                  activeCh != null ? t('Watch', 'দেখুন') : probed ? t('Score', 'স্কোর') : t('Watch', 'দেখুন'),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                ),
               )
             else if (isPre)
               InkWell(
