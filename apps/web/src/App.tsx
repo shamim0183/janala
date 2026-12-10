@@ -9,7 +9,7 @@ import { PostPopup } from './components/PostPopup';
 import { SupportDecisionModal, SupporterThankYouModal, SupportPopupModal, ThemePreviewBar } from './features/sync/presentation/SyncPanels';
 import { Button, PageLoader, Zone } from './components/ui';
 import { confirmIspRefresh, dismissIspPrompt, init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
-import { initSync, pushSyncNow, registerSyncRebuild } from './lib/sync';
+import { checkDeviceBan, initSync, pushSyncNow, registerSyncRebuild, useSyncState } from './lib/sync';
 import { applyUpdateNow, initUpdater } from './lib/updater';
 import { t, useLang } from './lib/i18n';
 import { openUrl } from './lib/native';
@@ -109,7 +109,11 @@ function Shell() {
     document.documentElement.lang = settings.get().lang;
   });
 
+  const syncState = useSyncState();
   const splashEl = splash !== 'off' ? <Splash leaving={splash === 'leaving'} /> : null;
+  if (syncState.deviceBanned) {
+    return <DeviceBannedScreen />;
+  }
   if (!onboarded)
     return (
       <>
@@ -162,6 +166,53 @@ function Shell() {
           {toast.text}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Full-screen lock screen shown when Admin permanently bans a device for abusive behavior. */
+function DeviceBannedScreen() {
+  const bn = useLang() === 'bn';
+  const [checking, setChecking] = useState(false);
+  return (
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#07070a] p-5 text-white">
+      <div className="w-full max-w-md overflow-hidden rounded-3xl bg-ink-900 shadow-2xl ring-1 ring-red-500/50">
+        <div className="h-1.5 w-full bg-gradient-to-r from-red-600 via-amber-500 to-red-600" />
+        <div className="space-y-4 p-6 text-center">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-500/15 text-3xl ring-1 ring-red-500/40">
+            🚫
+          </div>
+          <h2 className="text-xl font-black text-white">
+            {bn ? 'এই ডিভাইসটি ব্লক করা হয়েছে' : 'This Device Has Been Blocked'}
+          </h2>
+          <p className="text-sm leading-relaxed text-white/75">
+            {bn
+              ? 'অশালীন বা আপত্তিকর আচরণের কারণে অ্যাডমিন এই ডিভাইসে জানালা অ্যাপ ব্যবহার করা বন্ধ করে দিয়েছেন। সবার জন্য সুন্দর ও নিরাপদ পরিবেশ বজায় রাখাই আমাদের লক্ষ্য।'
+              : 'Access to Janala has been restricted on this device by the admin due to abusive or inappropriate behavior. We are committed to keeping Janala respectful for everyone.'}
+          </p>
+          <div className="flex items-center justify-center gap-2 pt-2">
+            <Button
+              variant="glass"
+              className="text-xs"
+              onPress={() => settings.set({ lang: bn ? 'en' : 'bn' })}
+            >
+              {bn ? 'EN' : 'বাংলা'}
+            </Button>
+            <Button
+              autoFocus
+              variant="primary"
+              className="text-xs"
+              onPress={async () => {
+                setChecking(true);
+                await checkDeviceBan();
+                setChecking(false);
+              }}
+            >
+              {checking ? '…' : bn ? 'আবার চেক করুন' : 'Check Again'}
+            </Button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

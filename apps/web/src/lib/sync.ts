@@ -74,6 +74,7 @@ export interface SyncSnapshot {
   pairPinExpiresAt: number;
   supportInfo: SupportPublicInfo | null;
   supportDecision: SupportDecision | null;
+  deviceBanned: string | null;
 }
 
 const KEY_SYNC = 'janala:sync:key';
@@ -143,6 +144,7 @@ let snapshot: SyncSnapshot = {
   pairPinExpiresAt: 0,
   supportInfo: null,
   supportDecision: null,
+  deviceBanned: lsGet('janala:dev-banned') || null,
 };
 
 let savedBeforePreview: string | null = null;
@@ -660,7 +662,7 @@ export async function submitUserFeedback(opts: {
     const r = await fetch(`${dirBase()}/v1/feedback`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...appKeyHeaders() },
-      body: JSON.stringify({ mood: opts.mood, message, platform: platform() }),
+      body: JSON.stringify({ mood: opts.mood, message, platform: platform(), dev: devId() }),
     });
     const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
     if (r.ok && j.ok) {
@@ -764,11 +766,33 @@ async function handleIncomingPairUrl(url?: string | null) {
   toast(res.msg, res.ok ? 'ok' : 'err');
 }
 
+export async function checkDeviceBan(): Promise<boolean> {
+  try {
+    const r = await fetch(`${dirBase()}/v1/device-status?dev=${encodeURIComponent(devId())}`, {
+      headers: appKeyHeaders(),
+    });
+    if (!r.ok) return !!snapshot.deviceBanned;
+    const j = (await r.json()) as { banned?: boolean; reason?: string };
+    if (j.banned) {
+      const reason = j.reason || 'banned';
+      lsSet('janala:dev-banned', reason);
+      emit({ deviceBanned: reason });
+      return true;
+    }
+    lsDel('janala:dev-banned');
+    if (snapshot.deviceBanned !== null) emit({ deviceBanned: null });
+    return false;
+  } catch {
+    return !!snapshot.deviceBanned;
+  }
+}
+
 export function initSync() {
   if (!lsGet(KEY_FIRST)) lsSet(KEY_FIRST, String(Date.now()));
   applyThemeDom(snapshot.theme);
   onListChange(pushSyncSoon);
   if (getSyncKey()) pullSync();
+  void checkDeviceBan();
   handleIncomingPairUrl(window.location.href);
   import('@capacitor/app')
     .then(({ App }) => {
