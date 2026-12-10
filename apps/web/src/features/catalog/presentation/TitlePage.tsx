@@ -1,5 +1,5 @@
 import type { Episode, MediaFile } from '@janala/core';
-import { ArrowLeft, Bookmark, BookmarkCheck, ExternalLink, Heart, Play, Server, Zap } from 'lucide-react';
+import { ArrowLeft, Bookmark, BookmarkCheck, Download, ExternalLink, Heart, Play, Server, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { norm } from '@janala/core';
@@ -7,7 +7,8 @@ import { Poster } from './TitleCard';
 import { Button, Chip, Empty, F, Spinner, Zone } from '../../../components/ui';
 import { ensureMeta, resolveTitle, type SourceOption } from '../../../lib/engine';
 import { t, useLang } from '../../../lib/i18n';
-import { openExternal } from '../../../lib/native';
+import { openExternal, openUrl } from '../../../lib/native';
+import { isTV } from '../../../lib/platform';
 import { setPlayback, type Playback } from '../../playback/presentation/PlayerPage';
 import { BackdropMotion } from './BackdropMotion';
 import { useStore } from '../../../lib/store';
@@ -63,7 +64,7 @@ function bestOptionRank(o: SourceOption): number {
 }
 
 export function TitlePage() {
-  useLang();
+  const lang = useLang();
   const nav = useNavigate();
   const { key = '' } = useParams();
   const title = useStore((s) => s.catalog.find((x) => x.key === decodeURIComponent(key)));
@@ -205,6 +206,27 @@ export function TitlePage() {
                 )
               )}
               <MyListButton k={title.key} />
+              {!isTV() && (cur?.files[0] || firstEp?.files[0]) && (
+                <Button
+                  variant="glass"
+                  icon={<Download className="h-5 w-5" />}
+                  onPress={() => {
+                    const f = cur?.files[0] ?? firstEp?.files[0];
+                    if (!f) return;
+                    const a = document.createElement('a');
+                    a.href = f.url;
+                    a.download = f.name || `${title.title}.mp4`;
+                    a.target = '_blank';
+                    a.rel = 'noopener noreferrer';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    openUrl(f.url);
+                  }}
+                >
+                  {lang === 'bn' ? 'ডাউনলোড' : 'Download'}
+                </Button>
+              )}
               {cur?.files[0] && (
                 <Button variant="glass" icon={<ExternalLink className="h-5 w-5" />} onPress={() => openExternal(cur.files[0].url, title.title)}>
                   {t('openExternal')}
