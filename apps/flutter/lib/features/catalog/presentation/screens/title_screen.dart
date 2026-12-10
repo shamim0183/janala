@@ -9,6 +9,7 @@ import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
 import '../../../../ui/app.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
+import '../../../downloads/presentation/widgets/download_button.dart';
 import '../../../../ui/widgets.dart';
 
 class TitlePage extends StatefulWidget {
@@ -203,10 +204,19 @@ class _TitlePageState extends State<TitlePage> {
                     },
                   ),
                   const SizedBox(height: 10),
-                  Row(children: [
+                  Wrap(spacing: 10, runSpacing: 8, children: [
                     _ListButton(list: 'later', titleKey: s.key, on: Icons.bookmark_added_rounded, off: Icons.bookmark_add_outlined, label: t('Watch later', 'পরে দেখব')),
-                    const SizedBox(width: 10),
                     _ListButton(list: 'fav', titleKey: s.key, on: Icons.favorite_rounded, off: Icons.favorite_border_rounded, label: t('Favourite', 'পছন্দের')),
+                    if (files.isNotEmpty || eps.isNotEmpty)
+                      OfflineDownloadButton(
+                        titleKey: s.key,
+                        title: s.name,
+                        poster: s.poster,
+                        file: eps.isNotEmpty ? eps.first.files.first : files.first.$2,
+                        subtitle: eps.isNotEmpty ? 'S${eps.first.season} E${eps.first.episode}' : (files.first.$2.quality ?? ''),
+                        season: eps.isNotEmpty ? eps.first.season : null,
+                        episode: eps.isNotEmpty ? eps.first.episode : null,
+                      ),
                   ]),
                   if (m?.overview != null) ...[
                     const SizedBox(height: 16),

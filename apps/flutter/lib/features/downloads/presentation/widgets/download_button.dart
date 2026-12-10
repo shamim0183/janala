@@ -1,0 +1,123 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart' hide Title;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/types.dart';
+import '../../../../ui/app.dart';
+import '../../domain/entities/download_item.dart';
+import '../providers/downloads_provider.dart';
+import '../screens/downloads_screen.dart';
+
+/// Clean Riverpod 3 Download button for TitleScreen (hidden on TV & Web).
+class OfflineDownloadButton extends ConsumerWidget {
+  const OfflineDownloadButton({
+    super.key,
+    required this.titleKey,
+    required this.title,
+    required this.file,
+    this.subtitle = '',
+    this.poster,
+    this.season,
+    this.episode,
+  });
+
+  final String titleKey;
+  final String title;
+  final MediaFile? file;
+  final String subtitle;
+  final String? poster;
+  final int? season;
+  final int? episode;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (AppState.tv || kIsWeb || file == null) return const SizedBox.shrink();
+    final items = ref.watch(downloadsProvider);
+    final ctrl = ref.read(downloadsProvider.notifier);
+    final existing = items.where((x) => x.url == file!.url).firstOrNull;
+
+    final isDone = existing?.status == DownloadStatus.completed;
+    final isActive = existing?.isActive ?? false;
+    final isPaused = existing?.status == DownloadStatus.paused;
+
+    final icon = isDone
+        ? Icons.download_done_rounded
+        : isActive
+            ? Icons.downloading_rounded
+            : isPaused
+                ? Icons.pause_circle_outline_rounded
+                : Icons.download_rounded;
+
+    final label = isDone
+        ? t('Downloaded', 'ডাউনলোডড ✓')
+        : isActive
+            ? '${existing!.percent}%'
+            : isPaused
+                ? '${t('Paused', 'পজ')} ${existing!.percent}%'
+                : t('Download', 'ডাউনলোড');
+
+    return OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: isDone ? bdGreen : Colors.white,
+        side: BorderSide(color: isDone ? bdGreen.withValues(alpha: 0.65) : Colors.white24),
+        backgroundColor: isDone ? bdGreen.withValues(alpha: 0.12) : null,
+      ),
+      onPressed: () async {
+        if (existing != null) {
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadsScreen()));
+          return;
+        }
+        await ctrl.startDownload(
+          titleKey: titleKey,
+          title: title,
+          file: file!,
+          subtitle: subtitle,
+          poster: poster,
+          season: season,
+          episode: episode,
+        );
+        if (context.mounted) {
+          toast(
+            context,
+            t('Download started — view in Downloads ✓', 'ডাউনলোড শুরু হয়েছে — Downloads-এ দেখুন ✓'),
+            ok: true,
+          );
+        }
+      },
+      icon: Icon(icon, size: 18),
+      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+    );
+  }
+}
+
+/// Compact AppBar Downloads icon with active progress dot (Phone & PC only; hidden on TV).
+class DownloadsAppBarAction extends ConsumerWidget {
+  const DownloadsAppBarAction({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (AppState.tv || kIsWeb) return const SizedBox.shrink();
+    final items = ref.watch(downloadsProvider);
+    final active = items.any((x) => x.isActive);
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        IconButton(
+          tooltip: t('Offline Downloads', 'অফলাইন ডাউনলোডস'),
+          icon: Icon(active ? Icons.downloading_rounded : Icons.download_for_offline_outlined),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadsScreen())),
+        ),
+        if (active)
+          Positioned(
+            right: 10,
+            top: 10,
+            child: Container(
+              width: 8,
+              height: 8,
+              decoration: const BoxDecoration(color: bdGreen, shape: BoxShape.circle),
+            ),
+          ),
+      ],
+    );
+  }
+}
