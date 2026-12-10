@@ -4,12 +4,12 @@ library;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide Title;
 
-import '../core/catalog.dart';
-import '../core/types.dart';
-import '../engine/engine.dart';
-import 'app.dart';
-import 'player.dart';
-import 'widgets.dart';
+import '../../../../core/catalog.dart';
+import '../../../../core/types.dart';
+import '../../../../engine/engine.dart';
+import '../../../../ui/app.dart';
+import '../../../playback/presentation/screens/player_screen.dart';
+import '../../../../ui/widgets.dart';
 
 class TitlePage extends StatefulWidget {
   const TitlePage({super.key, required this.titleKey, this.initial});

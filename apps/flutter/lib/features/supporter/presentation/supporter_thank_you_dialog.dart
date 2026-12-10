@@ -9,7 +9,7 @@ import 'package:flutter/material.dart' hide Title;
 import '../../../engine/engine.dart';
 import '../../../engine/sync.dart';
 import '../../../ui/app.dart';
-import '../../../ui/sync_ui.dart';
+import '../../sync/presentation/widgets/sync_widgets.dart';
 
 class SupporterThankYou {
   static const _prefKey = 'supporter:thanked-cycle';

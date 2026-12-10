@@ -5,7 +5,7 @@ import 'dart:async';
 
 import '../../../core/types.dart';
 import '../../../engine/engine.dart';
-import '../../../ui/football.dart';
+import '../presentation/screens/football_screen.dart';
 import '../domain/live_tv_repository.dart';
 import 'isp_channel_prober.dart';
 

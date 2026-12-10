@@ -17,7 +17,7 @@ import 'package:janala_next/features/supporter/presentation/providers/supporter_
 import 'package:janala_next/features/wifi_hub/domain/wifi_hub_entities.dart';
 import 'package:janala_next/features/wifi_hub/domain/wifi_hub_repository.dart';
 import 'package:janala_next/features/wifi_hub/presentation/providers/wifi_hub_providers.dart';
-import 'package:janala_next/ui/football.dart';
+import 'package:janala_next/features/live_tv/presentation/screens/football_screen.dart';
 
 class _FakeSupporterRepo implements SupporterRepository {
   var _state = const SupporterViewState(bkashNumber: '01838326265');

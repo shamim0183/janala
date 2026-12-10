@@ -3,50 +3,50 @@ library;
 
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../engine/engine.dart';
-import '../engine/wifi_hub.dart';
-import 'app.dart';
-import 'qr.dart';
+import '../../../../ui/app.dart';
+import '../../../catalog/presentation/providers/catalog_providers.dart';
+import '../../../live_tv/presentation/providers/live_tv_providers.dart';
+import '../../../sync/presentation/widgets/qr_widget.dart';
+import '../providers/wifi_hub_providers.dart';
 
-class WifiHubPage extends StatefulWidget {
+class WifiHubPage extends ConsumerStatefulWidget {
   const WifiHubPage({super.key});
   @override
-  State<WifiHubPage> createState() => _WifiHubPageState();
+  ConsumerState<WifiHubPage> createState() => _WifiHubPageState();
 }
 
-class _WifiHubPageState extends State<WifiHubPage> {
-  bool _busy = false;
-
+class _WifiHubPageState extends ConsumerState<WifiHubPage> {
   Future<void> _toggle() async {
-    setState(() => _busy = true);
-    if (WifiHub.running.value) {
-      await WifiHub.stop();
-      if (mounted) toast(context, t('Wi-Fi Hub stopped', 'Wi-Fi শেয়ার বন্ধ হয়েছে'));
+    final wasRunning = ref.read(wifiHubControllerProvider).running;
+    final ok = await ref.read(wifiHubControllerProvider.notifier).toggle();
+    if (!mounted) return;
+    if (wasRunning) {
+      toast(context, t('Wi-Fi Hub stopped', 'Wi-Fi শেয়ার বন্ধ হয়েছে'));
     } else {
-      final ok = await WifiHub.start();
-      if (mounted) {
-        toast(
-          context,
-          ok
-              ? t('Wi-Fi Hub is live! Scan QR from your iPhone camera.', 'Wi-Fi শেয়ার চালু হয়েছে! iPhone ক্যামেরা দিয়ে QR স্ক্যান করুন।')
-              : t('Could not start Wi-Fi Hub (${WifiHub.error.value})', 'Wi-Fi শেয়ার চালু করা যায়নি'),
-        );
-      }
+      final err = ref.read(wifiHubControllerProvider).error;
+      toast(
+        context,
+        ok
+            ? t('Wi-Fi Hub is live! Scan QR from your iPhone camera.', 'Wi-Fi শেয়ার চালু হয়েছে! iPhone ক্যামেরা দিয়ে QR স্ক্যান করুন।')
+            : t('Could not start Wi-Fi Hub ($err)', 'Wi-Fi শেয়ার চালু করা যায়নি'),
+      );
     }
-    if (mounted) setState(() => _busy = false);
   }
 
   @override
   Widget build(BuildContext context) {
+    final hub = ref.watch(wifiHubControllerProvider);
+    final titles = ref.watch(catalogControllerProvider).titles.length;
+    final chans = ref.watch(liveTvControllerProvider).channels.length;
+    final _busy = hub.busy;
     return ListenableBuilder(
-      listenable: Listenable.merge([AppState.lang, WifiHub.running, WifiHub.url, WifiHub.clients, Engine.catalog, Engine.channels]),
+      listenable: AppState.lang,
       builder: (context, _) {
-        final on = WifiHub.running.value;
-        final shareUrl = WifiHub.url.value;
-        final devs = WifiHub.clients.value;
-        final titles = Engine.catalog.value.length;
-        final chans = Engine.channels.value.length;
+        final on = hub.running;
+        final shareUrl = hub.url;
+        final devs = hub.clients;
         final wide = MediaQuery.sizeOf(context).width >= 760;
 
         return Scaffold(

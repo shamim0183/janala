@@ -3,14 +3,14 @@ library;
 
 import 'package:flutter/material.dart' hide Title;
 
-import '../core/types.dart';
-import '../engine/engine.dart';
-import '../engine/sync.dart';
-import '../engine/wifi_hub.dart';
-import 'app.dart';
-import 'sync_ui.dart';
-import 'whats_new.dart';
-import 'wifi_hub_ui.dart';
+import '../../../../core/types.dart';
+import '../../../../engine/engine.dart';
+import '../../../../engine/sync.dart';
+import '../../../../engine/wifi_hub.dart';
+import '../../../../ui/app.dart';
+import '../../../sync/presentation/widgets/sync_widgets.dart';
+import '../../../../ui/whats_new.dart';
+import '../../../wifi_hub/presentation/widgets/wifi_hub_card.dart';
 
 const telegram = 'https://t.me/+81JRX2cBNJFhNWM1';
 

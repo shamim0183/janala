@@ -8,12 +8,12 @@ import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../engine/sync.dart';
-import '../features/sync/presentation/providers/sync_providers.dart';
-import '../features/sync/presentation/screens/qr_scanner_screen.dart';
-import '../features/supporter/presentation/supporter_thank_you_dialog.dart';
-import 'app.dart';
-import 'qr.dart';
+import '../../../../engine/sync.dart';
+import '../providers/sync_providers.dart';
+import '../screens/qr_scanner_screen.dart';
+import '../../../supporter/presentation/supporter_thank_you_dialog.dart';
+import '../../../../ui/app.dart';
+import 'qr_widget.dart';
 
 class SupporterBadge extends StatelessWidget {
   const SupporterBadge({super.key, this.compact = false});

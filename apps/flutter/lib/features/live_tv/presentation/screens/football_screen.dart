@@ -10,12 +10,12 @@ import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
-import '../core/types.dart';
-import '../engine/engine.dart';
-import '../features/live_tv/data/isp_channel_prober.dart';
-import '../features/live_tv/presentation/score_only_dialog.dart';
-import 'app.dart';
-import 'player.dart';
+import '../../../../core/types.dart';
+import '../../../../engine/engine.dart';
+import '../../data/isp_channel_prober.dart';
+import '../score_only_dialog.dart';
+import '../../../../ui/app.dart';
+import '../../../playback/presentation/screens/player_screen.dart';
 
 class FbMatch {
   final String id, league, code, home, away, homeLogo, awayLogo, homeScore, awayScore, state, clock, start;

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:janala_next/core/types.dart';
 import 'package:janala_next/features/live_tv/domain/isp_channel_probe.dart';
-import 'package:janala_next/ui/football.dart';
+import 'package:janala_next/features/live_tv/presentation/screens/football_screen.dart';
 
 void main() {
   test('isLocalIspChannelUrl identifies local ISP / BDIX IPv4 hosts over public domains', () {

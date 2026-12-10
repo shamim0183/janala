@@ -3,7 +3,7 @@
 library;
 
 import '../../../core/types.dart';
-import '../../../ui/football.dart';
+import '../presentation/screens/football_screen.dart';
 
 const Map<String, List<String>> leagueChannelKeywords = {
   'eng.1': ['star sports select 1', 'star sports select 2', 'star sports select', 'star sports 1', 'bein sports', 't sports'],

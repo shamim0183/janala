@@ -17,8 +17,8 @@ import 'package:path_provider/path_provider.dart';
 import '../engine/engine.dart';
 import '../engine/win_update.dart';
 import 'app.dart';
-import 'settings.dart' show telegram;
-import 'sync_ui.dart';
+import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
+import '../features/sync/presentation/widgets/sync_widgets.dart';
 
 const kNewsId = 'next-0.5.41';
 

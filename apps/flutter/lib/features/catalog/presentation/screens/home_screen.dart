@@ -6,37 +6,42 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide Title;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/catalog.dart';
-import '../core/types.dart';
-import '../engine/engine.dart';
-import '../features/live_tv/data/isp_channel_prober.dart';
-import '../features/live_tv/domain/isp_channel_probe.dart';
-import '../features/live_tv/presentation/score_only_dialog.dart';
-import 'app.dart';
-import 'browse.dart';
-import 'football.dart';
-import 'player.dart';
-import 'sync_ui.dart';
-import 'widgets.dart';
+import '../../../../core/catalog.dart';
+import '../../../../core/types.dart';
+import '../../../../engine/engine.dart';
+import '../providers/catalog_providers.dart';
+import '../../../live_tv/data/isp_channel_prober.dart';
+import '../../../live_tv/domain/isp_channel_probe.dart';
+import '../../../live_tv/presentation/score_only_dialog.dart';
+import '../../../../ui/app.dart';
+import 'browse_screen.dart';
+import '../../../live_tv/presentation/screens/football_screen.dart';
+import '../../../playback/presentation/providers/playback_providers.dart';
+import '../../../playback/presentation/screens/player_screen.dart';
+import '../../../sync/presentation/widgets/sync_widgets.dart';
+import '../../../../ui/widgets.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final catalogState = ref.watch(catalogControllerProvider);
+    final playbackState = ref.watch(playbackControllerProvider);
     return ListenableBuilder(
-      listenable: Listenable.merge([Engine.catalog, Engine.changed, AppState.lang, AppTheme.current]),
+      listenable: Listenable.merge([AppState.lang, AppTheme.current]),
       builder: (context, _) {
-        final cat = Engine.catalog.value;
-        final shelves = buildRows(cat, continueKeys: Progress.continueKeys(), lists: [
-          ('later', 'Watch later', 'পরে দেখব', MyLists.keys('later')),
-          ('fav', 'Favourites', 'পছন্দের', MyLists.keys('fav')),
+        final cat = catalogState.titles;
+        final shelves = buildRows(cat, continueKeys: playbackState.continueKeys, lists: [
+          ('later', 'Watch later', 'পরে দেখব', playbackState.watchLaterKeys),
+          ('fav', 'Favourites', 'পছন্দের', playbackState.favouriteKeys),
         ]);
         final hero = _pickHero(cat);
         return RefreshIndicator(
           color: AppTheme.accent,
-          onRefresh: () => Engine.start(force: true),
+          onRefresh: () => ref.read(catalogControllerProvider.notifier).refresh(force: true),
           child: CustomScrollView(slivers: [
             SliverAppBar(
               floating: true,

@@ -4,26 +4,27 @@ library;
 import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide Title;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/chan_match.dart';
-import '../core/types.dart';
-import '../engine/engine.dart';
-import '../features/live_tv/data/isp_channel_prober.dart';
-import '../features/live_tv/domain/isp_channel_probe.dart';
-import '../features/live_tv/presentation/score_only_dialog.dart';
-import 'app.dart';
-import 'channel_search.dart';
-import 'football.dart';
-import 'player.dart';
-import 'widgets.dart';
+import '../../../../core/chan_match.dart';
+import '../../../../core/types.dart';
+import '../../../../engine/engine.dart';
+import '../../domain/isp_channel_probe.dart';
+import '../providers/live_tv_providers.dart';
+import '../score_only_dialog.dart';
+import '../../../../ui/app.dart';
+import '../widgets/channel_search.dart';
+import 'football_screen.dart';
+import '../../../playback/presentation/screens/player_screen.dart';
+import '../../../../ui/widgets.dart';
 
-class LiveScreen extends StatefulWidget {
+class LiveScreen extends ConsumerStatefulWidget {
   const LiveScreen({super.key});
   @override
-  State<LiveScreen> createState() => _LiveScreenState();
+  ConsumerState<LiveScreen> createState() => _LiveScreenState();
 }
 
-class _LiveScreenState extends State<LiveScreen> {
+class _LiveScreenState extends ConsumerState<LiveScreen> {
   String group = '';
   List<String> query = const [];
   List<FbMatch> fbMatches = const [];
@@ -63,8 +64,6 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   Future<void> _probeLiveMatches() async {
-    final all = Engine.channels.value;
-    if (all.isEmpty) return;
     final ordered = [
       ...matches.where((m) => m.state == 'in'),
       ...[...fbMatches, ...crMatches].where((m) => m.state == 'in'),
@@ -75,7 +74,7 @@ class _LiveScreenState extends State<LiveScreen> {
         if (seen.add(m.id)) m,
     ].take(10).toList();
     if (liveList.isEmpty) return;
-    final assigned = await IspChannelProber.resolveExclusiveActiveChannels(liveList, all);
+    final assigned = await ref.read(liveTvControllerProvider.notifier).resolveForLiveMatches(liveList);
     if (!mounted) return;
     setState(() => _activeChans.addAll(assigned));
   }
@@ -86,7 +85,7 @@ class _LiveScreenState extends State<LiveScreen> {
       ch = _activeChans[m.id];
     } else {
       final liveList = [...fbMatches, ...crMatches].where((x) => x.state == 'in').take(10).toList();
-      final assigned = await IspChannelProber.resolveExclusiveActiveChannels(liveList.isEmpty ? [m] : liveList, all);
+      final assigned = await ref.read(liveTvControllerProvider.notifier).resolveForLiveMatches(liveList.isEmpty ? [m] : liveList);
       if (!mounted) return;
       setState(() => _activeChans.addAll(assigned));
       ch = _activeChans[m.id];
@@ -107,10 +106,11 @@ class _LiveScreenState extends State<LiveScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final liveState = ref.watch(liveTvControllerProvider);
     return ListenableBuilder(
-      listenable: Listenable.merge([Engine.channels, AppState.lang]),
+      listenable: AppState.lang,
       builder: (context, _) {
-        final all = Engine.channels.value;
+        final all = liveState.channels;
         final groups = <String, int>{};
         for (final c in all) {
           final g = cleanLiveCategory(c.category);

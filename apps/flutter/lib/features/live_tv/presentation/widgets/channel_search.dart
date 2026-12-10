@@ -8,8 +8,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'app.dart';
-import 'widgets.dart';
+import '../../../../ui/app.dart';
+import '../../../../ui/widgets.dart';
 
 const _ch = MethodChannel('net.janala.next/update');
 

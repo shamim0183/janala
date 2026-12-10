@@ -7,12 +7,12 @@ library;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide Title;
 
-import '../core/chan_match.dart';
-import '../core/types.dart';
-import '../engine/engine.dart';
-import 'app.dart';
+import '../../../../core/chan_match.dart';
+import '../../../../core/types.dart';
+import '../../../../engine/engine.dart';
+import '../../../../ui/app.dart';
 import 'channel_search.dart';
-import 'widgets.dart';
+import '../../../../ui/widgets.dart';
 
 class LiveGuide extends StatefulWidget {
   const LiveGuide({super.key, required this.playingId, required this.onPick, this.strip = false, this.onTouch, this.playingFocus});

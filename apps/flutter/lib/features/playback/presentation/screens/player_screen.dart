@@ -13,13 +13,13 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/window_manager.dart';
 
-import '../core/parse.dart';
-import '../core/types.dart';
-import '../engine/engine.dart';
-import '../engine/sync.dart';
-import 'app.dart';
-import 'live_guide.dart';
-import 'widgets.dart';
+import '../../../../core/parse.dart';
+import '../../../../core/types.dart';
+import '../../../../engine/engine.dart';
+import '../../../../engine/sync.dart';
+import '../../../../ui/app.dart';
+import '../../../live_tv/presentation/widgets/live_guide.dart';
+import '../../../../ui/widgets.dart';
 
 class PlayItem {
   final String title;

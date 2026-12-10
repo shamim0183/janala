@@ -5,8 +5,8 @@ library;
 import 'package:flutter/material.dart' hide Title;
 
 import '../../../ui/app.dart';
-import '../../../ui/football.dart';
-import '../../../ui/sync_ui.dart';
+import 'screens/football_screen.dart';
+import '../../sync/presentation/widgets/sync_widgets.dart';
 
 Future<void> showScoreOnlyMatchDialog(
   BuildContext context,

@@ -12,7 +12,7 @@ import 'package:http/http.dart' as http;
 
 import '../engine/engine.dart';
 import 'app.dart';
-import 'sync_ui.dart';
+import '../features/sync/presentation/widgets/sync_widgets.dart';
 
 class Posts {
   static Timer? _timer;

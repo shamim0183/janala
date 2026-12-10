@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../core/types.dart';
 import '../../../engine/engine.dart';
-import '../../../ui/football.dart';
+import '../presentation/screens/football_screen.dart';
 import '../domain/isp_channel_probe.dart';
 
 class IspChannelProber {
