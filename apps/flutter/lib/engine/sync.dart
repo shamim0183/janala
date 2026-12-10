@@ -30,6 +30,7 @@ class SyncDeviceInfo {
 class SupportPublicInfo {
   final String bkash, nagad, bmac, telegram, noteEn, noteBn;
   final bool hasQr;
+  final bool hasBankQr;
   final bool popupEnabled;
   final int popupVersion;
   final String popupTitleEn, popupTitleBn, popupBodyEn, popupBodyBn;
@@ -42,6 +43,7 @@ class SupportPublicInfo {
     this.noteEn = '',
     this.noteBn = '',
     this.hasQr = false,
+    this.hasBankQr = false,
     this.popupEnabled = false,
     this.popupVersion = 1,
     this.popupTitleEn = '',
@@ -493,6 +495,7 @@ class SyncEngine {
   }
 
   static String get supportQrUrl => dirUri('/v1/supporters/qr').toString();
+  static String get supportBankQrUrl => dirUri('/v1/supporters/bank-qr').toString();
 
   static Future<SupportPublicInfo> fetchSupportInfo({bool force = false}) async {
     if (!force && supportInfo.value != null) return supportInfo.value!;
@@ -514,6 +517,7 @@ class SyncEngine {
           noteEn: '${c['noteEn'] ?? ''}',
           noteBn: '${c['noteBn'] ?? ''}',
           hasQr: c['hasQr'] == true,
+          hasBankQr: c['hasBankQr'] == true,
           popupEnabled: c['popupEnabled'] == true,
           popupVersion: (c['popupVersion'] as num?)?.toInt() ?? 1,
           popupTitleEn: '${c['popupTitleEn'] ?? ''}',
@@ -597,7 +601,17 @@ class SyncEngine {
     final cleanTrx = trxId.trim().toUpperCase().replaceAll(RegExp(r'\s+'), '');
     final cleanProof = proofImg.trim();
     if (cleanTrx.isNotEmpty) {
-      if (!isValidBkashTrxId(cleanTrx)) {
+      if (method == 'bank_qr') {
+        if (!RegExp(r'^[A-Z0-9_-]{6,32}$').hasMatch(cleanTrx)) {
+          return (
+            false,
+            t(
+              'Enter a valid Bank Ref / TrxID (6–32 chars)',
+              'সঠিক ব্যাংক রেফারেন্স / TrxID দিন (৬–৩২ অক্ষর)',
+            ),
+          );
+        }
+      } else if (!isValidBkashTrxId(cleanTrx)) {
         return (
           false,
           t(
@@ -610,8 +624,8 @@ class SyncEngine {
       return (
         false,
         t(
-          'Enter your 10-character bKash TrxID (e.g. DLA0MAK256)',
-          'আপনার ১০ অক্ষরের bKash TrxID লিখুন (যেমন: DLA0MAK256)',
+          'Enter your TrxID / Bank Ref or attach a screenshot',
+          'আপনার TrxID বা ব্যাংক রেফারেন্স লিখুন',
         ),
       );
     }

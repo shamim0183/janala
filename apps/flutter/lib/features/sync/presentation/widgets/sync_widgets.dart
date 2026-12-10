@@ -973,16 +973,8 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                         const _QuickFeedbackBox(),
                       ],
                       const SizedBox(height: 14),
-                      if (info != null && info.hasQr) ...[
-                        Center(
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-                            child: Image.network(SyncEngine.supportQrUrl, width: AppState.tv ? 190 : 155, height: AppState.tv ? 190 : 155, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Center(child: Text(t('Scan with bKash app', 'bKash অ্যাপ দিয়ে স্ক্যান করুন'), style: const TextStyle(color: Colors.white54, fontSize: 11.5))),
+                      if (info != null && (info.hasBankQr || info.hasQr)) ...[
+                        _DualSupportQrCard(hasBankQr: info.hasBankQr, hasBkashQr: info.hasQr, qrSize: AppState.tv ? 195 : 175),
                         const SizedBox(height: 12),
                       ],
                       if (info != null && info.bkash.isNotEmpty) _BkashPayCard(number: info.bkash, compact: true),
@@ -1562,33 +1554,22 @@ class _SupportPageState extends State<SupportPage> {
                 ),
                 const SizedBox(height: 22),
 
-                // Branded bKash Support Card (configured in Admin — never hardcoded in public repo!)
-                if (info != null && (info.bkash.isNotEmpty || info.hasQr)) ...[
-                  Text(t('SUPPORT VIA BKASH', 'বিকাশ-এর মাধ্যমে সাপোর্ট'), style: const TextStyle(color: Color(0xFFE2136E), fontWeight: FontWeight.w900, fontSize: 12.5, letterSpacing: 0.7)),
+                // Branded Dual QR Support Card (configured in Admin — never hardcoded in public repo!)
+                if (info != null && (info.bkash.isNotEmpty || info.hasQr || info.hasBankQr)) ...[
+                  Text(
+                    info.hasBankQr
+                        ? t('SUPPORT VIA BANK BANGLAQR OR BKASH', 'ব্যাংক BanglaQR ও বিকাশ-এর মাধ্যমে সাপোর্ট')
+                        : t('SUPPORT VIA BKASH', 'বিকাশ-এর মাধ্যমে সাপোর্ট'),
+                    style: const TextStyle(color: Color(0xFFE2136E), fontWeight: FontWeight.w900, fontSize: 12.5, letterSpacing: 0.7),
+                  ),
                   const SizedBox(height: 6),
                   _supportPitchText(),
                   const SizedBox(height: 12),
-                  if (wide && info.hasQr)
+                  if (wide && (info.hasBankQr || info.hasQr))
                     Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppTheme.surface800,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: const Color(0xFFE2136E).withValues(alpha: 0.45)),
-                        ),
-                        child: Column(children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              color: Colors.white,
-                              padding: const EdgeInsets.all(8),
-                              child: Image.network(SyncEngine.supportQrUrl, width: 156, height: 156, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(t('Scan with bKash app', 'bKash অ্যাপ দিয়ে স্ক্যান'), style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
-                        ]),
+                      SizedBox(
+                        width: 260,
+                        child: _DualSupportQrCard(hasBankQr: info.hasBankQr, hasBkashQr: info.hasQr, qrSize: 168),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -1596,28 +1577,10 @@ class _SupportPageState extends State<SupportPage> {
                       ),
                     ])
                   else ...[
-                    if (info.hasQr)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppTheme.surface800,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: const Color(0xFFE2136E).withValues(alpha: 0.45)),
-                        ),
-                        child: Column(children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              color: Colors.white,
-                              padding: const EdgeInsets.all(8),
-                              child: Image.network(SyncEngine.supportQrUrl, width: 170, height: 170, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(t('Scan QR with bKash app', 'bKash অ্যাপ দিয়ে QR স্ক্যান করুন'), style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600)),
-                        ]),
-                      ),
+                    if (info.hasBankQr || info.hasQr) ...[
+                      _DualSupportQrCard(hasBankQr: info.hasBankQr, hasBkashQr: info.hasQr, qrSize: 180),
+                      const SizedBox(height: 10),
+                    ],
                     if (info.bkash.isNotEmpty) _BkashPayCard(number: info.bkash),
                   ],
                   const SizedBox(height: 14),
@@ -1887,6 +1850,144 @@ class _BkashPayCardState extends State<_BkashPayCard> {
           ),
         ),
       ]),
+    );
+  }
+}
+
+class _DualSupportQrCard extends StatefulWidget {
+  const _DualSupportQrCard({required this.hasBankQr, required this.hasBkashQr, this.qrSize = 175});
+  final bool hasBankQr;
+  final bool hasBkashQr;
+  final double qrSize;
+
+  @override
+  State<_DualSupportQrCard> createState() => _DualSupportQrCardState();
+}
+
+class _DualSupportQrCardState extends State<_DualSupportQrCard> {
+  late bool _bankSelected = widget.hasBankQr;
+
+  @override
+  Widget build(BuildContext context) {
+    final isBank = _bankSelected && widget.hasBankQr ? true : !widget.hasBkashQr;
+    final url = isBank ? SyncEngine.supportBankQrUrl : SyncEngine.supportQrUrl;
+    final accentColor = isBank ? const Color(0xFF10B981) : const Color(0xFFE2136E);
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.hasBankQr && widget.hasBkashQr) ...[
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white12),
+              ),
+              child: Row(children: [
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(9),
+                    onTap: () => setState(() => _bankSelected = true),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                      decoration: BoxDecoration(
+                        color: isBank ? const Color(0xFF10B981).withValues(alpha: 0.22) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(9),
+                        border: isBank ? Border.all(color: const Color(0xFF34D399).withValues(alpha: 0.5)) : null,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        '🏦 ${t('Bank BanglaQR', 'ব্যাংক BanglaQR')}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: isBank ? const Color(0xFF6EE7B7) : Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(9),
+                    onTap: () => setState(() => _bankSelected = false),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                      decoration: BoxDecoration(
+                        color: !isBank ? const Color(0xFFE2136E).withValues(alpha: 0.24) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(9),
+                        border: !isBank ? Border.all(color: const Color(0xFFF472B6).withValues(alpha: 0.5)) : null,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        '📱 ${t('bKash QR', 'বিকাশ QR')}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: !isBank ? const Color(0xFFF9A8D4) : Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 10),
+          ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: accentColor.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: accentColor.withValues(alpha: 0.4)),
+            ),
+            child: Text(
+              isBank
+                  ? t('✨ Zero Fee · Bank BanglaQR', '✨ ০ চার্জ · Bank BanglaQR')
+                  : t('📱 bKash Personal · Send Money', '📱 bKash পার্সোনাল · Send Money'),
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: isBank ? const Color(0xFF6EE7B7) : const Color(0xFFF9A8D4),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+            child: Image.network(
+              url,
+              key: ValueKey(url),
+              width: widget.qrSize,
+              height: widget.qrSize,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            isBank
+                ? t('Scan with any Bank app', 'যেকোনো ব্যাংক অ্যাপ দিয়ে স্ক্যান করুন')
+                : t('Scan with bKash app', 'bKash অ্যাপ দিয়ে স্ক্যান করুন'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white60, fontSize: 11.5),
+          ),
+        ],
+      ),
     );
   }
 }
