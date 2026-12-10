@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../../ui/app.dart';
-
 /// Full-height 0% -> 100% animated liquid progress fill rendered *behind* a card
 /// or action button, with dynamic color progression (Brand -> Amber -> Glowing
 /// Emerald near completion), a glowing leading edge, and a smooth shimmer sheen
@@ -65,63 +63,55 @@ class _DownloadFillBackdropState extends State<DownloadFillBackdrop> with Single
   }
 
   List<Color> _fillColors(double p) {
-    final aStart = widget.vivid ? 0.58 : 0.24;
-    final aEnd = widget.vivid ? 0.84 : 0.42;
+    final aStart = widget.vivid ? 0.36 : 0.16;
+    final aEnd = widget.vivid ? 0.56 : 0.28;
 
     if (widget.isDone) {
       return [
-        const Color(0xFF059669).withValues(alpha: widget.vivid ? 0.34 : 0.16),
-        bdGreen.withValues(alpha: widget.vivid ? 0.52 : 0.26),
+        const Color(0xFF065F46).withValues(alpha: widget.vivid ? 0.30 : 0.15),
+        const Color(0xFF059669).withValues(alpha: widget.vivid ? 0.44 : 0.24),
       ];
     }
     if (widget.isFailed) {
       return [
-        Colors.redAccent.withValues(alpha: widget.vivid ? 0.28 : 0.14),
-        Colors.redAccent.withValues(alpha: widget.vivid ? 0.45 : 0.24),
+        const Color(0xFF7F1D1D).withValues(alpha: widget.vivid ? 0.30 : 0.16),
+        const Color(0xFFB91C1C).withValues(alpha: widget.vivid ? 0.42 : 0.22),
       ];
     }
     if (widget.isPaused) {
       return [
-        const Color(0xFFD97706).withValues(alpha: widget.vivid ? 0.28 : 0.14),
-        const Color(0xFFF59E0B).withValues(alpha: widget.vivid ? 0.44 : 0.22),
+        const Color(0xFF78350F).withValues(alpha: widget.vivid ? 0.26 : 0.14),
+        const Color(0xFFB45309).withValues(alpha: widget.vivid ? 0.38 : 0.20),
       ];
     }
-    // Dynamic excitement ramp as download progresses toward 100%:
-    // 0-50%: Brand Crimson -> Vibrant Orange
-    // 50-80%: Warm Amber -> Energetic Emerald
-    // 80-100%: Deep Emerald -> Glowing Green ("almost complete!" energy)
-    if (p >= 0.80) {
+    // Eye-comfort OLED dark palette:
+    // 0-75%: Deep Ocean Slate -> Calm Cyan-Teal (soothing, zero glare, high contrast)
+    // 75-100%: Calm Teal -> Soft Sage-Emerald (fresh, reassuring "almost complete!" feel)
+    if (p >= 0.75) {
       return [
-        const Color(0xFF059669).withValues(alpha: aStart),
-        const Color(0xFF22C55E).withValues(alpha: aEnd),
-      ];
-    }
-    if (p >= 0.50) {
-      return [
-        const Color(0xFFF59E0B).withValues(alpha: aStart),
+        const Color(0xFF0F766E).withValues(alpha: aStart),
         const Color(0xFF10B981).withValues(alpha: aEnd),
       ];
     }
     return [
-      AppTheme.accent.withValues(alpha: aStart),
-      const Color(0xFFF97316).withValues(alpha: aEnd),
+      const Color(0xFF1E3A5F).withValues(alpha: aStart),
+      const Color(0xFF0E7490).withValues(alpha: aEnd),
     ];
   }
 
   Color _edgeColor(double p) {
-    if (widget.isDone) return bdGreen;
-    if (widget.isFailed) return Colors.redAccent;
-    if (widget.isPaused) return const Color(0xFFF59E0B);
-    if (p >= 0.80) return const Color(0xFF4ADE80);
-    if (p >= 0.50) return const Color(0xFF34D399);
-    return const Color(0xFFFB923C);
+    if (widget.isDone) return const Color(0xFF34D399);
+    if (widget.isFailed) return const Color(0xFFF87171);
+    if (widget.isPaused) return const Color(0xFFFBBF24);
+    if (p >= 0.75) return const Color(0xFF34D399);
+    return const Color(0xFF38BDF8);
   }
 
   Color _borderColor(double p) {
-    if (widget.isDone) return bdGreen.withValues(alpha: 0.65);
-    if (widget.isFailed) return Colors.redAccent.withValues(alpha: 0.5);
-    if (widget.isPaused) return const Color(0xFFF59E0B).withValues(alpha: 0.5);
-    if (widget.isActive) return _edgeColor(p).withValues(alpha: 0.6);
+    if (widget.isDone) return const Color(0xFF10B981).withValues(alpha: 0.50);
+    if (widget.isFailed) return const Color(0xFFF87171).withValues(alpha: 0.45);
+    if (widget.isPaused) return const Color(0xFFFBBF24).withValues(alpha: 0.40);
+    if (widget.isActive) return _edgeColor(p).withValues(alpha: 0.42);
     return Colors.white24;
   }
 
@@ -130,7 +120,7 @@ class _DownloadFillBackdropState extends State<DownloadFillBackdrop> with Single
     final target = widget.isDone
         ? 1.0
         : (widget.isActive || widget.isPaused || widget.isFailed)
-            ? widget.progress.clamp(widget.isActive ? 0.04 : 0.0, 1.0)
+            ? widget.progress.clamp(widget.isActive ? 0.03 : 0.0, 1.0)
             : 0.0;
     final radius = BorderRadius.circular(widget.borderRadius);
     final edge = _edgeColor(target);
@@ -142,8 +132,8 @@ class _DownloadFillBackdropState extends State<DownloadFillBackdrop> with Single
           color: widget.backgroundColor ?? Colors.transparent,
           borderRadius: radius,
           border: Border.all(color: _borderColor(target)),
-          boxShadow: widget.isActive && target >= 0.80
-              ? [BoxShadow(color: bdGreen.withValues(alpha: 0.22), blurRadius: 14, spreadRadius: -2)]
+          boxShadow: widget.isActive && target >= 0.75
+              ? [BoxShadow(color: const Color(0xFF10B981).withValues(alpha: 0.14), blurRadius: 10, spreadRadius: -2)]
               : null,
         ),
         child: Stack(
@@ -164,7 +154,7 @@ class _DownloadFillBackdropState extends State<DownloadFillBackdrop> with Single
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            // 100% height liquid gradient fill behind the card
+                            // 100% height calm liquid gradient fill behind the card
                             DecoratedBox(
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
@@ -174,7 +164,7 @@ class _DownloadFillBackdropState extends State<DownloadFillBackdrop> with Single
                                 ),
                               ),
                             ),
-                            // Moving shimmer sheen while actively downloading
+                            // Subtle silk-glass shimmer sweep while actively downloading
                             if (widget.isActive)
                               AnimatedBuilder(
                                 animation: _sheen,
@@ -187,7 +177,7 @@ class _DownloadFillBackdropState extends State<DownloadFillBackdrop> with Single
                                         end: Alignment(x + 0.55, 0.3),
                                         colors: [
                                           Colors.white.withValues(alpha: 0.0),
-                                          Colors.white.withValues(alpha: widget.vivid ? 0.26 : 0.13),
+                                          Colors.white.withValues(alpha: widget.vivid ? 0.12 : 0.07),
                                           Colors.white.withValues(alpha: 0.0),
                                         ],
                                       ),
@@ -195,16 +185,16 @@ class _DownloadFillBackdropState extends State<DownloadFillBackdrop> with Single
                                   );
                                 },
                               ),
-                            // Bright glowing leading edge while in progress
+                            // Soft frosted leading edge while in progress
                             if (widget.isActive && value < 0.995)
                               Align(
                                 alignment: Alignment.centerRight,
                                 child: Container(
-                                  width: 2.5,
+                                  width: 2.0,
                                   decoration: BoxDecoration(
-                                    color: edge.withValues(alpha: 0.95),
+                                    color: edge.withValues(alpha: 0.78),
                                     boxShadow: [
-                                      BoxShadow(color: edge.withValues(alpha: 0.85), blurRadius: 10, spreadRadius: 1),
+                                      BoxShadow(color: edge.withValues(alpha: 0.45), blurRadius: 6, spreadRadius: 0),
                                     ],
                                   ),
                                 ),

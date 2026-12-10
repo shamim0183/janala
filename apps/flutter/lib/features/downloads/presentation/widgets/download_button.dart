@@ -71,63 +71,68 @@ class OfflineDownloadButton extends ConsumerWidget {
                     ? t('Retry', 'আবার চেষ্টা')
                     : t('Download', 'ডাউনলোড');
 
-    return DownloadFillBackdrop(
-      progress: progress,
-      isActive: isActive,
-      isPaused: isPaused,
-      isDone: isDone,
-      isFailed: isFailed,
-      borderRadius: 12,
-      vivid: true,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () async {
-            if (existing != null) {
-              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadsScreen()));
-              return;
-            }
-            await ctrl.startDownload(
-              titleKey: titleKey,
-              title: title,
-              file: file!,
-              subtitle: subtitle,
-              poster: poster,
-              season: season,
-              episode: episode,
-            );
-            if (context.mounted) {
-              toast(
-                context,
-                t('Download started — view in Downloads ✓', 'ডাউনলোড শুরু হয়েছে — Downloads-এ দেখুন ✓'),
-                ok: true,
+    return SizedBox(
+      height: 44,
+      child: DownloadFillBackdrop(
+        progress: progress,
+        isActive: isActive,
+        isPaused: isPaused,
+        isDone: isDone,
+        isFailed: isFailed,
+        borderRadius: 12,
+        vivid: true,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () async {
+              if (existing != null) {
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadsScreen()));
+                return;
+              }
+              await ctrl.startDownload(
+                titleKey: titleKey,
+                title: title,
+                file: file!,
+                subtitle: subtitle,
+                poster: poster,
+                season: season,
+                episode: episode,
               );
-            }
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 18, color: isDone ? const Color(0xFF86EFAC) : Colors.white),
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: isDone ? const Color(0xFFDCFCE7) : Colors.white,
-                      shadows: (isActive || isDone)
-                          ? [Shadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: 4)]
-                          : null,
+              if (context.mounted) {
+                toast(
+                  context,
+                  t('Download started — view in Downloads ✓', 'ডাউনলোড শুরু হয়েছে — Downloads-এ দেখুন ✓'),
+                  ok: true,
+                );
+              }
+            },
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 18, color: isDone ? const Color(0xFF86EFAC) : Colors.white),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: isDone ? const Color(0xFFDCFCE7) : Colors.white,
+                          shadows: (isActive || isDone)
+                              ? [Shadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 3)]
+                              : null,
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
