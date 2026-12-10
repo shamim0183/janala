@@ -713,7 +713,7 @@ export async function discover(force = false, fromStart = false) {
     useStore.setState({ discovery: { active: false, done, total, found } });
     if (found) {
       toast(`${found} ${t('newServersFound')}`);
-      refresh();
+      refresh(false, 'new');
     }
   } finally {
     discovering = false;
