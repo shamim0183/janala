@@ -129,11 +129,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     Engine.scanDone.addListener(_done);
+    Engine.ispChangePrompt.addListener(_onIspChangePrompt);
     SyncEngine.pairNotice.addListener(_onPairNotice);
     // what's new in this update (once), then a quiet check for a newer version
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         if (SyncEngine.pairNotice.value != null) _onPairNotice();
+        if (Engine.ispChangePrompt.value != null) _onIspChangePrompt();
         WhatsNew.run(context).then((_) {
           if (!mounted) return;
           Posts.start(context);
@@ -160,8 +162,81 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     Engine.scanDone.removeListener(_done);
+    Engine.ispChangePrompt.removeListener(_onIspChangePrompt);
     SyncEngine.pairNotice.removeListener(_onPairNotice);
     super.dispose();
+  }
+
+  bool _ispDialogOpen = false;
+  Future<void> _onIspChangePrompt() async {
+    final ispName = Engine.ispChangePrompt.value;
+    if (!mounted || ispName == null || _ispDialogOpen) return;
+    _ispDialogOpen = true;
+    final ispLabel = ispName.isNotEmpty ? ' ($ispName)' : '';
+    final refresh = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF14141C),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: amber.withValues(alpha: 0.45)),
+        ),
+        title: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: amber.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: amber.withValues(alpha: 0.4)),
+              ),
+              child: const Text('🌐', style: TextStyle(fontSize: 18)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(t('New Internet (ISP) Detected', 'নতুন ইন্টারনেট (ISP) পাওয়া গেছে'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                  if (ispName.isNotEmpty)
+                    Text(ispName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: amber)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          t(
+            'You switched to a new internet network$ispLabel — your previous servers may not respond here. Refresh once to connect the working servers & Live TV for this ISP.',
+            'আপনি নতুন ইন্টারনেটে$ispLabel যুক্ত হয়েছেন — আগের সার্ভারগুলো এই নেটওয়ার্কে নাও চলতে পারে। এই ISP-র চালু সার্ভার ও লাইভ টিভি কানেক্ট করতে একবার রিফ্রেশ করে নিন।',
+          ),
+          style: const TextStyle(fontSize: 13.5, height: 1.5, color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(t('Later', 'পরে'), style: const TextStyle(color: Colors.white60, fontWeight: FontWeight.w700)),
+          ),
+          FilledButton.icon(
+            autofocus: true,
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.accent, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: Text(t('Refresh Now', 'এখনই রিফ্রেশ করুন'), style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    _ispDialogOpen = false;
+    if (refresh == true) {
+      unawaited(Engine.confirmIspRefresh());
+    } else {
+      Engine.dismissIspPrompt();
+    }
   }
 
   void _onPairNotice() {
