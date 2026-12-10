@@ -49,32 +49,51 @@ class HomeScreen extends ConsumerWidget {
               floating: true,
               backgroundColor: AppTheme.surfaceBg.withValues(alpha: 0.92),
               surfaceTintColor: Colors.transparent,
-              titleSpacing: 16,
+              titleSpacing: MediaQuery.sizeOf(context).width < 430 ? 12 : 16,
               // wide windows already show the logo in the side menu: no second one here
               title: MediaQuery.sizeOf(context).width >= 900
                   ? const SupporterBadge(compact: true)
-                  : Row(children: [
-                      ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/icon.png', width: 30, height: 30)),
-                      const SizedBox(width: 10),
-                      Text(t('Janala', 'জানালা'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 22)),
-                      const SizedBox(width: 8),
-                      const SupporterBadge(compact: true),
-                    ]),
+                  : Builder(builder: (ctx) {
+                      final narrow = MediaQuery.sizeOf(ctx).width < 430;
+                      return Row(children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.asset('assets/icon.png', width: narrow ? 26 : 30, height: narrow ? 26 : 30),
+                        ),
+                        SizedBox(width: narrow ? 7 : 10),
+                        Flexible(
+                          child: Text(
+                            t('Janala', 'জানালা'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontWeight: FontWeight.w800, fontSize: narrow ? 19 : 22),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const SupporterBadge(compact: true),
+                      ]);
+                    }),
               actions: [
                 if (!AppState.tv) ...[
                   const SupportCornerPill(),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 2),
                 ],
                 IconButton(
                   tooltip: t('Share Janala', 'জানালা শেয়ার করুন'),
-                  icon: const Icon(Icons.share_rounded),
+                  icon: const Icon(Icons.share_rounded, size: 21),
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                   onPressed: () => ShareJanala.show(context),
                 ),
                 const DownloadsAppBarAction(),
                 // My List: Watch later + Favourites
                 IconButton(
                   tooltip: t('My List', 'আমার তালিকা'),
-                  icon: const Icon(Icons.bookmarks_outlined),
+                  icon: const Icon(Icons.bookmarks_outlined, size: 21),
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MyListPage())),
                 ),
                 const SizedBox(width: 6),

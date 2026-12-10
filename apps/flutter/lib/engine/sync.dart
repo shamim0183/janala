@@ -65,7 +65,7 @@ class SyncEngine {
   static final devices = ValueNotifier<List<SyncDeviceInfo>>([]);
   static final lastSyncAt = ValueNotifier<int>(0);
   static final supportInfo = ValueNotifier<SupportPublicInfo?>(null);
-  static final supportDecision = ValueNotifier<(int, String)?>(null);
+  static final supportDecision = ValueNotifier<(int, String, int, String)?>(null);
   static final deviceBanned = ValueNotifier<String?>(null);
   static final pairPin = ValueNotifier<String>('');
   static final pairPinExpiresAt = ValueNotifier<int>(0);
@@ -455,9 +455,11 @@ class SyncEngine {
     if (dec is Map) {
       final id = (dec['id'] as num?)?.toInt() ?? 0;
       final status = '${dec['status'] ?? ''}';
+      final amount = (dec['amount'] as num?)?.toInt() ?? 0;
+      final decName = '${dec['name'] ?? ''}'.trim();
       final seen = Engine.prefs.getInt('sync:dec-seen') ?? 0;
       if (id > seen && (status == 'approved' || status == 'rejected')) {
-        supportDecision.value = (id, status);
+        supportDecision.value = (id, status, amount, decName.isNotEmpty ? decName : supporterName.value);
       }
     }
   }

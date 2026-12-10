@@ -155,13 +155,16 @@ class DownloadsAppBarAction extends ConsumerWidget {
       children: [
         IconButton(
           tooltip: t('Offline Downloads', 'অফলাইন ডাউনলোডস'),
-          icon: Icon(active ? Icons.downloading_rounded : Icons.download_for_offline_outlined),
+          icon: Icon(active ? Icons.downloading_rounded : Icons.download_for_offline_outlined, size: 21),
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
           onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadsScreen())),
         ),
         if (active)
           Positioned(
-            right: 10,
-            top: 10,
+            right: 6,
+            top: 6,
             child: Container(
               width: 8,
               height: 8,

@@ -372,7 +372,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (!mounted || dec == null || _decDialogOpen) return;
     _decDialogOpen = true;
     try {
-      await showSupportDecisionDialog(context, dec.$2);
+      await showSupportDecisionDialog(context, dec.$2, amount: dec.$3, name: dec.$4);
     } finally {
       _decDialogOpen = false;
       SyncEngine.dismissSupportDecision();
