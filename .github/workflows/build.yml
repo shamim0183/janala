@@ -46,6 +46,7 @@ jobs:
         with: { node-version: 20, cache: npm }
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
       # the official app key: a one-way hash of the Cloudflare secret (copies on GitHub don't have it)
       - name: App key
@@ -68,15 +69,28 @@ jobs:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
+          mkdir -p ~/.gradle/init.d
+          cat <<'EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          allprojects {
+            buildscript {
+              repositories {
+                maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+              }
+            }
+            repositories {
+              maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+            }
+          }
+          EOF
           if [ -n "$ANDROID_KEYSTORE_B64" ]; then echo "$ANDROID_KEYSTORE_B64" | base64 -d > app/janala.jks; fi
           chmod +x gradlew
           # release build (not debuggable — Play Protect warns far more about debug APKs), same Janala key.
           # Without the key secret (a fork) a debug build is the only one that installs.
           if [ -f app/janala.jks ]; then
-            ./gradlew assembleRelease --no-daemon
+            ./gradlew assembleRelease --no-daemon || (sleep 15 && ./gradlew assembleRelease --no-daemon)
             cp app/build/outputs/apk/release/app-release.apk $GITHUB_WORKSPACE/Janala-Android.apk
           else
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug --no-daemon || (sleep 15 && ./gradlew assembleDebug --no-daemon)
             cp app/build/outputs/apk/debug/app-debug.apk $GITHUB_WORKSPACE/Janala-Android.apk
           fi
           echo "APK signed by:" && keytool -printcert -jarfile $GITHUB_WORKSPACE/Janala-Android.apk | grep -m1 Owner
