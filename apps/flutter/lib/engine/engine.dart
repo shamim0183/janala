@@ -453,6 +453,104 @@ class Engine {
   static bool _cancel = false;
   static const _tvMaxPerServer = 15000;
 
+  /// Live ISP probe for "Add a server" — reports exact HTTP status, latency, M3U channel count & sample channels,
+  /// and warns if the link is only a single HLS stream (.m3u8) instead of a multi-channel playlist.
+  static Future<ServerCheckResult> testServerUrl(String input, {required String Function(String en, String bn) t}) async {
+    final text = input.trim();
+    if (text.isEmpty) {
+      return ServerCheckResult(ok: false, error: t('Type an address first', 'আগে একটা ঠিকানা বা M3U লিংক লিখুন'));
+    }
+    final targetUrl = text.contains('://') ? text : 'http://$text';
+    final uri = Uri.tryParse(targetUrl);
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+      return ServerCheckResult(ok: false, error: t('Invalid URL format', 'সঠিক লিংক দিন (যেমন http://... বা https://...)'));
+    }
+    final sw = Stopwatch()..start();
+    try {
+      final res = await http.get(uri, headers: const {'User-Agent': 'VLC/3.0.18'}).timeout(const Duration(seconds: 7));
+      sw.stop();
+      final ms = sw.elapsedMilliseconds;
+      final code = res.statusCode;
+      if (code < 200 || code >= 300) {
+        return ServerCheckResult(
+          ok: false,
+          statusCode: code,
+          latencyMs: ms,
+          error: t(
+            'Not working in your ISP (HTTP $code · $ms ms)',
+            'আপনার ISP থেকে কাজ করছে না (HTTP $code · $ms ms)',
+          ),
+        );
+      }
+      final body = res.body;
+      final head = body.length > 4000 ? body.substring(0, 4000) : body;
+      final looksM3u = head.contains('#EXTM3U') || targetUrl.toLowerCase().contains('.m3u');
+      if (looksM3u) {
+        final isSingleHls = (head.contains('#EXT-X-TARGETDURATION') || head.contains('#EXT-X-STREAM-INF')) && !head.contains('tvg-');
+        if (isSingleHls) {
+          return ServerCheckResult(
+            ok: false,
+            statusCode: code,
+            latencyMs: ms,
+            kind: 'hls',
+            isSingleStream: true,
+            error: t(
+              'HTTP 200 ($ms ms), but this is a single channel stream (.m3u8), not a multi-channel TV playlist.',
+              'HTTP 200 পাওয়া গেছে ($ms ms), কিন্তু এটা শুধু ১টা সিঙ্গেল চ্যানেল স্ট্রিম (.m3u8) — পুরো প্লেলিস্ট না!',
+            ),
+          );
+        }
+        final names = <String>[];
+        for (final line in body.split('\n')) {
+          final l = line.trim();
+          if (l.startsWith('#EXTINF')) {
+            final comma = l.lastIndexOf(',');
+            if (comma >= 0 && comma + 1 < l.length) {
+              final nm = l.substring(comma + 1).trim();
+              if (nm.isNotEmpty) names.add(nm);
+            }
+          }
+        }
+        if (names.isEmpty) {
+          return ServerCheckResult(
+            ok: false,
+            statusCode: code,
+            latencyMs: ms,
+            kind: 'm3u',
+            error: t(
+              'HTTP 200 ($ms ms), but 0 TV channels were found inside this M3U file.',
+              'HTTP 200 পাওয়া গেছে ($ms ms), কিন্তু এই M3U ফাইলের ভেতর কোনো টিভি চ্যানেল পাওয়া যায়নি।',
+            ),
+          );
+        }
+        return ServerCheckResult(
+          ok: true,
+          statusCode: code,
+          latencyMs: ms,
+          kind: 'm3u',
+          channelCount: names.length,
+          sampleChannels: names.take(5).toList(),
+        );
+      }
+      return ServerCheckResult(
+        ok: true,
+        statusCode: code,
+        latencyMs: ms,
+        kind: 'server',
+      );
+    } catch (_) {
+      sw.stop();
+      return ServerCheckResult(
+        ok: false,
+        latencyMs: sw.elapsedMilliseconds,
+        error: t(
+          'Could not reach from your ISP (Timeout / Blocked)',
+          'আপনার ISP থেকে কানেক্ট করা যায়নি (টাইমআউট বা ব্লকড)',
+        ),
+      );
+    }
+  }
+
   /// Settings → "Add a server": an IP, a web address or an IPTV (m3u) link. Works out what it is, adds
   /// it, shares it with everyone (an IPTV playlist waits for the owner's OK there), then reads it.
   /// Returns null when added, otherwise what went wrong (in the viewer's words).
@@ -640,4 +738,26 @@ class Engine {
   }
 
   static void stopScan() => _cancel = true;
+}
+
+class ServerCheckResult {
+  const ServerCheckResult({
+    required this.ok,
+    this.statusCode = 0,
+    this.latencyMs = 0,
+    this.kind = '',
+    this.channelCount = 0,
+    this.sampleChannels = const [],
+    this.isSingleStream = false,
+    this.error,
+  });
+
+  final bool ok;
+  final int statusCode;
+  final int latencyMs;
+  final String kind;
+  final int channelCount;
+  final List<String> sampleChannels;
+  final bool isSingleStream;
+  final String? error;
 }
