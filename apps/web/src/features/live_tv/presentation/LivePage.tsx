@@ -2,7 +2,7 @@ import type { Channel } from '@janala/core';
 import { ArrowLeft, Bell, BellRing, Maximize2, Mic, Minimize2, Radio, RefreshCw, Search as SearchIcon, Tv, X, RectangleHorizontal, VolumeX } from 'lucide-react';
 import { VolumeControl } from '../../playback/presentation/VolumeControl';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Chip, Empty, F, LoaderRing, Zone } from '../../../components/ui';
 import { PopupLangToggle } from '../../sync/presentation/SyncPanels';
@@ -133,21 +133,30 @@ export function Live() {
       return !f;
     });
   const fullRef = useRef(false);
-  // in full screen nothing covers the picture; a tap shows the exit icon for 3 seconds
-  const [chrome, setChrome] = useState(true);
+  // Keep player controls hidden until mouse/touch interaction, then auto-hide after 3 seconds
+  const [chrome, setChrome] = useState(false);
   const chromeT = useRef<ReturnType<typeof setTimeout>>();
-  const pokeChrome = () => {
+  const pokeChrome = useCallback(() => {
     setChrome(true);
     clearTimeout(chromeT.current);
-    chromeT.current = setTimeout(() => fullRef.current && setChrome(false), 3000);
-  };
+    chromeT.current = setTimeout(() => setChrome(false), 3000);
+  }, []);
+  const hideChromeNow = useCallback(() => {
+    if (fullRef.current) return;
+    clearTimeout(chromeT.current);
+    setChrome(false);
+  }, []);
+  useEffect(() => () => clearTimeout(chromeT.current), []);
   // PC / browser: the real full-screen state, so the button can leave it and show the right icon
   const [pcFull, setPcFull] = useState(false);
   useEffect(() => {
-    const on = () => setPcFull(!!document.fullscreenElement);
+    const on = () => {
+      setPcFull(!!document.fullscreenElement);
+      pokeChrome();
+    };
     document.addEventListener('fullscreenchange', on);
     return () => document.removeEventListener('fullscreenchange', on);
-  }, []);
+  }, [pokeChrome]);
   // PC: F toggles full screen, like the movie player (not while typing in a box)
   useEffect(() => {
     if (isAndroid() || isTV()) return;
@@ -185,8 +194,7 @@ export function Live() {
     if (!fullRef.current) return;
     fullRef.current = false;
     setFull(false);
-    clearTimeout(chromeT.current);
-    setChrome(true);
+    pokeChrome();
     immersive(false);
   };
   useEffect(() => {
@@ -704,7 +712,10 @@ export function Live() {
         <div
           ref={box}
           className={full ? 'fixed inset-0 z-[80] flex items-center justify-center bg-black' : 'relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-2xl ring-1 ring-white/10'}
-          onClick={full ? pokeChrome : undefined}
+          onClick={pokeChrome}
+          onMouseMove={pokeChrome}
+          onMouseLeave={hideChromeNow}
+          onTouchStart={pokeChrome}
           onDoubleClick={isAndroid() ? undefined : () => (document.fullscreenElement ? exitFull() : enterFull(false))}
         >
           {play && !down && (
