@@ -179,14 +179,83 @@ String fmtSize(int? b) {
   return '${v.toStringAsFixed(v >= 100 || i < 2 ? 0 : 1)} ${u[i]}';
 }
 
-void toast(BuildContext context, String msg, {bool? ok}) => ScaffoldMessenger.of(context)
-  ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(
-    content: Text(msg, style: ok == null ? null : const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-    backgroundColor: ok == true ? const Color(0xFF065F46) : ok == false ? const Color(0xFF991B1B) : null,
-    behavior: SnackBarBehavior.floating,
-    duration: const Duration(seconds: 3),
-  ));
+void toast(BuildContext context, String msg, {bool? ok}) {
+  final lower = msg.toLowerCase();
+  final isErr = ok == false ||
+      (ok == null &&
+          (lower.contains('could not') ||
+              lower.contains('failed') ||
+              lower.contains('error') ||
+              lower.contains('invalid') ||
+              lower.contains('not found') ||
+              msg.contains('যায়নি') ||
+              msg.contains('ভুল') ||
+              msg.contains('ব্যর্থ')));
+  final isOk = ok == true ||
+      (ok == null &&
+          !isErr &&
+          (msg.contains('✓') ||
+              lower.contains('copied') ||
+              lower.contains('added') ||
+              lower.contains('verified') ||
+              lower.contains('saved') ||
+              lower.contains('done') ||
+              msg.contains('কপি') ||
+              msg.contains('সফল') ||
+              msg.contains('হয়েছে')));
+
+  final accent = isErr ? const Color(0xFFF43F5E) : isOk ? bdGreen : const Color(0xFF38BDF8);
+  final icon = isErr ? Icons.error_rounded : isOk ? Icons.check_circle_rounded : Icons.info_rounded;
+  final wide = MediaQuery.maybeOf(context)?.size.width ?? 0;
+
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        width: wide >= 520 ? 400 : null,
+        margin: wide >= 520 ? null : const EdgeInsets.fromLTRB(16, 0, 16, 18),
+        padding: EdgeInsets.zero,
+        duration: const Duration(milliseconds: 2800),
+        content: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF14141E),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: accent.withValues(alpha: 0.55), width: 1.2),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: 20, offset: const Offset(0, 8)),
+              BoxShadow(color: accent.withValues(alpha: 0.16), blurRadius: 14, spreadRadius: 0),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: accent.withValues(alpha: 0.18),
+                ),
+                child: Icon(icon, color: accent, size: 18),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  msg,
+                  style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.3),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+}
 
 /// Where you stopped, per movie / episode (using Normal Janala's cross-server key format:
 /// `titleKey|movie` & `titleKey|SxE`), and the "Continue watching" row (newest first).

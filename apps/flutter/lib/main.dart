@@ -92,7 +92,15 @@ class _JanalaAppState extends State<JanalaApp> {
           textButtonTheme: TextButtonThemeData(style: ButtonStyle(side: _ring(Colors.white))),
           iconButtonTheme: IconButtonThemeData(style: ButtonStyle(side: _ring(Colors.white))),
           chipTheme: const ChipThemeData(side: BorderSide.none),
-          snackBarTheme: SnackBarThemeData(backgroundColor: th.ink700, contentTextStyle: const TextStyle(color: Colors.white)),
+          snackBarTheme: SnackBarThemeData(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: const Color(0xFF14141E),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+            ),
+            contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700),
+          ),
           // bottom menu in Janala's colours: the chosen tab is a solid accent pill with a white icon
           navigationBarTheme: NavigationBarThemeData(
             backgroundColor: th.ink900,
