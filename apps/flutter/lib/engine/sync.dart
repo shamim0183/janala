@@ -554,6 +554,7 @@ class SyncEngine {
       return (false, t('Please write a short message first', 'আপনার মতামত বা আইডিয়া একটু লিখে দিন'));
     }
     try {
+      final devModel = await _deviceName();
       final res = await http
           .post(
             dirUri('/v1/feedback'),
@@ -563,6 +564,7 @@ class SyncEngine {
               'message': msg,
               'platform': AppState.tv ? 'next-tv' : (isDesktop ? 'next-pc' : 'next-mobile'),
               'dev': deviceId,
+              'deviceModel': devModel,
             }),
           )
           .timeout(const Duration(seconds: 10));
@@ -589,6 +591,7 @@ class SyncEngine {
     }
     final key = await ensureRoom();
     try {
+      final devModel = await _deviceName();
       final res = await http
           .post(
             dirUri('/v1/supporter/request'),
@@ -598,6 +601,8 @@ class SyncEngine {
               'trxId': cleanTrx,
               'amount': amount.trim(),
               'name': wallName.trim(),
+              'dev': deviceId,
+              'deviceModel': devModel,
             }),
           )
           .timeout(const Duration(seconds: 12));
