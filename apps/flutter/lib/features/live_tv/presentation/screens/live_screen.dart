@@ -70,7 +70,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     return (out, grouped);
   }
 
-  Future<void> _probeSearch(String q, Map<String, List<Channel>> grouped, List<Channel> hits) async {
+  Future<void> _probeSearch(Map<String, List<Channel>> grouped, List<Channel> hits) async {
     final seq = ++_probeSeq;
     final keys = hits.take(12).map(_chanKey).toList();
     for (var i = 0; i < keys.length; i += 4) {
@@ -216,9 +216,9 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                     child: ChannelSearchBar(
                       onChanged: (q) {
                         setState(() => query = q);
-                        if (q.trim().isNotEmpty) {
+                        if (q.isNotEmpty) {
                           final hits = searchByName<Channel>(all, (c) => c.name, q);
-                          unawaited(_probeSearch(q, groupedByKey, hits));
+                          unawaited(_probeSearch(groupedByKey, hits));
                         }
                       },
                       onSubmit: () {
