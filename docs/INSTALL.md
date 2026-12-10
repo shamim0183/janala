@@ -42,7 +42,44 @@
   1. TV-তে Apps খুলে রিমোটে 1 2 3 4 5 চাপুন → Developer Mode On → যে PC/ফোন থেকে বসাবেন তার IP দিন → TV বন্ধ করে আবার চালু করুন।
   2. PC, Android বা iPhone-এ [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung) চালান (একই WiFi) → TV বেছে নিন → নিজের ফাইল হিসেবে `Janala-Samsung.wgt` দিন → Install। প্রথমবার Samsung অ্যাকাউন্টে লগইন চাইবে: Apps2Samsung এতে ওই টিভির জন্য একটা certificate বানিয়ে ফাইলটা সাইন করে বসায়, পরের বার আর লগইন লাগে না। Samsung অ্যাকাউন্ট না থাকলে ফ্রিতে খুলে নিন।
   3. ফাইলটা নিজে zip করে বানাবেন না, তাহলে স্প্ল্যাশের পর ফাঁকা স্ক্রিন আসে। নতুন ভার্সনে একই ফাইল আবার Install করলেই আপডেট।
-* **LG:** `Janala-LG.ipk` নিয়ে LG Developer Mode অ্যাপ চালু করুন, তারপর webOS Dev Manager বা `ares-install` দিয়ে install করুন।
+* **LG:** নিচে "LG TV-তে Janala" অংশ দেখুন।
+
+## 📺 LG TV-তে Janala (সব উপায়, একটা না হলে পরেরটা)
+
+> **জেনে রাখুন:** LG TV **webOS**-এ চলে, Android না। তাই **Janala Next (APK) LG TV-তে install হয় না।** LG-র জন্য আছে Janala-র নিজস্ব LG app (`Janala-LG.ipk`), যেটা নিজে থেকে update হয়। Janala Next-ই চাইলে উপায় ১ বা ২।
+
+### উপায় ১: Android TV stick (Janala Next-এর জন্য সবচেয়ে ভালো)
+1. LG TV-র HDMI-তে একটা Google TV / Android TV stick লাগান (যেমন Google TV Streamer, Mi TV Stick, Realme stick)।
+2. Stick-এ Browser বা **Downloader** app খুলে লিখুন: `janala.janala-bd.workers.dev/download/next/Janala-Next-TV-armv7.apk`
+3. Install করুন (প্রথমবার "Unknown apps" অনুমতি চাইবে → Allow)। এরপর app নিজেই update হবে।
+
+### উপায় ২: ফোন থেকে TV-তে দেখানো (কিছু install লাগে না)
+1. ফোনে Janala Next খুলে video চালান।
+2. ফোনের Quick settings → **Smart View / Screen Cast / Screen Share** → LG TV বেছে নিন। (TV-তে আগে **Screen Share** app খুলে রাখুন; ফোন আর TV একই Wi-Fi-তে থাকবে।)
+3. ছবি ফোনের মতোই দেখাবে; ফোন চার্জে রেখে দেখুন।
+
+### উপায় ৩: LG-র নিজস্ব Janala app (`Janala-LG.ipk`) — একবার PC লাগবে
+1. PC/ফোনের browser-এ **webostv.developer.lge.com**-এ একটা বিনামূল্যের LG Developer account খুলুন।
+2. TV-তে **LG Content Store** থেকে **Developer Mode** app install করুন → ওই account দিয়ে sign in → **Dev Mode Status: ON** → TV restart হবে।
+3. আবার Developer Mode app খুলে **Key Server: ON** করুন। স্ক্রিনে TV-র **IP** আর **Passphrase** লিখে রাখুন।
+4. PC-তে **webOS Dev Manager** install করুন (GitHub: `webosbrew/dev-manager-desktop`) → Add device → TV-র IP আর Passphrase দিন।
+5. Website থেকে **Janala-LG.ipk** নামিয়ে Dev Manager-এ **Install** দিন। TV-র app তালিকায় Janala আসবে।
+6. **সাবধান:** Developer Mode কিছুদিন পর পর (প্রায় ৫০ ঘণ্টা) শেষ হয়ে যায়, তখন app সরে যেতে পারে। মাঝে মাঝে TV-তে Developer Mode app খুলে **Extend** চাপুন (Dev Manager চালু থাকলে এটা নিজেও বাড়াতে পারে)।
+7. একবার install হলে Janala নিজে থেকে নতুন version নেয় (website থেকে)।
+
+### উপায় ৪: TV-র Web Browser + PC Hub (কিছু install লাগে না)
+1. বাসার PC-তে **Janala Hub** চালু রাখুন (Windows download)।
+2. LG TV-র **Web Browser** খুলে Hub-এর ঠিকানা লিখুন, যেমন `http://192.168.0.10:7777` (PC-র Hub-এ ঠিকানাটা দেখায়)।
+3. Bookmark করে রাখুন। PC চালু থাকলেই কাজ করবে।
+
+### কোনটা কখন
+| অবস্থা | উপায় |
+|---|---|
+| Janala Next-ই চাই, সবচেয়ে মসৃণ | ১ (Android TV stick) |
+| এখনই দেখতে চাই, কিছু কিনতে/install করতে চাই না | ২ (ফোন থেকে Screen Share) |
+| TV-র ভেতরেই app চাই, PC আছে | ৩ (`Janala-LG.ipk`) |
+| বাসায় PC সবসময় চালু থাকে | ৪ (Browser + Hub) |
+
 
 ## ➕ নতুন সার্ভার যোগ করা
 
