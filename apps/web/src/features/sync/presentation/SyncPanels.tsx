@@ -802,21 +802,42 @@ export function SupportDecisionModal({ hidden = false }: { hidden?: boolean }) {
             </div>
 
             <div className="my-4 flex justify-center">
-              <div
-                className="flex h-16 w-16 items-center justify-center rounded-full text-3xl shadow-lg"
-                style={{
-                  background: approved
-                    ? 'linear-gradient(135deg,#10b981,#f59e0b)'
-                    : 'linear-gradient(135deg,#dc2626,#7f1d1d)',
-                }}
-              >
-                {approved ? '🎉' : '😔'}
+              <div className="relative flex items-center justify-center">
+                {approved && (
+                  <>
+                    <span className="pointer-events-none absolute -left-7 -top-1 animate-bounce text-base">✨</span>
+                    <span className="pointer-events-none absolute -right-7 top-0 animate-bounce text-base [animation-delay:180ms]">🎊</span>
+                    <span className="pointer-events-none absolute -bottom-1 -left-5 animate-pulse text-xs">💚</span>
+                    <span className="pointer-events-none absolute -bottom-1 -right-5 animate-pulse text-sm [animation-delay:250ms]">✨</span>
+                  </>
+                )}
+                <div
+                  className={`flex h-16 w-16 items-center justify-center rounded-full text-3xl shadow-lg ${
+                    approved ? 'shadow-emerald-500/35' : ''
+                  }`}
+                  style={{
+                    background: approved
+                      ? 'linear-gradient(135deg,#10b981,#f59e0b)'
+                      : 'linear-gradient(135deg,#dc2626,#7f1d1d)',
+                  }}
+                >
+                  {approved ? '🎉' : '😔'}
+                </div>
               </div>
             </div>
 
             <h3 className="text-center text-lg font-black text-white">
               {approved
-                ? bn ? 'আপনার সাপোর্ট ভেরিফাই হয়েছে, প্রিয় সাপোর্টার! ❤️' : 'Your Support is Verified, Dear Supporter! ❤️'
+                ? (() => {
+                    const amt = dec.amount || 0;
+                    const nm = (dec.name || st.supporterName || '').trim();
+                    if (bn) {
+                      if (amt > 0) return nm ? `আপনার ৳${amt} সাপোর্ট পেয়েছি, ধন্যবাদ ${nm}! ❤️` : `আপনার ৳${amt} সাপোর্ট পেয়েছি, প্রিয় সাপোর্টার! ❤️`;
+                      return nm ? `আপনার সাপোর্ট ভেরিফাই হয়েছে, ধন্যবাদ ${nm}! ❤️` : 'আপনার সাপোর্ট ভেরিফাই হয়েছে, প্রিয় সাপোর্টার! ❤️';
+                    }
+                    if (amt > 0) return nm ? `Received your ৳${amt} support — Thank you, ${nm}! ❤️` : `Received your ৳${amt} support — Thank you! ❤️`;
+                    return nm ? `Your Support is Verified — Thank you, ${nm}! ❤️` : 'Your Support is Verified, Dear Supporter! ❤️';
+                  })()
                 : bn ? 'দুঃখিত, এই TrxID-টি সঠিক নয়' : 'Sorry, This TrxID Could Not Be Verified'}
             </h3>
 

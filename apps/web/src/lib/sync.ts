@@ -39,6 +39,8 @@ export interface SupportDecision {
   id: number;
   status: 'approved' | 'rejected';
   at: number;
+  amount?: number;
+  name?: string;
 }
 
 export interface JanalaThemeDef {
@@ -410,11 +412,19 @@ function applyRemote(data: Record<string, unknown>, sup: boolean, until: number,
   }
 }
 
-function applySupportDecision(dec?: { id?: number; status?: string; at?: number } | null) {
+function applySupportDecision(dec?: { id?: number; status?: string; at?: number; amount?: number; name?: string } | null) {
   if (!dec || !dec.id || (dec.status !== 'approved' && dec.status !== 'rejected')) return;
   const seen = Number(lsGet(KEY_DEC_SEEN) || '0') || 0;
   if (dec.id <= seen) return;
-  emit({ supportDecision: { id: dec.id, status: dec.status, at: Number(dec.at || 0) } });
+  emit({
+    supportDecision: {
+      id: dec.id,
+      status: dec.status,
+      at: Number(dec.at || 0),
+      amount: Number(dec.amount || 0),
+      name: String(dec.name || '').trim(),
+    },
+  });
 }
 
 export function dismissSupportDecision() {
