@@ -1186,22 +1186,26 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
             const SizedBox(height: 4),
             Text(
               t(
-                'Sent via bKash? Submit your TrxID or last 4 digits — once approved, all 5 themes unlock automatically.',
-                'bKash-এ পাঠিয়ে থাকলে TrxID বা শেষ ৪ ডিজিট দিন — অ্যাপ্রুভ করলেই ৫টি থিম অটো আনলক হবে ও পুরো মাস পপআপ বন্ধ থাকবে।',
+                'Sent via bKash? Enter your 10-character TrxID (e.g. DLA0MAK256) — once approved, all 5 themes unlock automatically.',
+                'bKash-এ পাঠিয়ে থাকলে ১০ অক্ষরের TrxID দিন (যেমন: DLA0MAK256) — অ্যাপ্রুভ করলেই ৫টি প্রিমিয়াম থিম অটো আনলক হবে।',
               ),
               style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _trxCtrl,
+              maxLength: 10,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]'))],
               decoration: InputDecoration(
-                hintText: t('TrxID or last 4 digits (e.g. 9A8B7C or 4821)', 'TrxID অথবা শেষ ৪ ডিজিট (যেমন 9A8B7C বা 4821)'),
+                counterText: '',
+                hintText: t('10-char bKash TrxID (e.g. DLA0MAK256)', '১০ অক্ষরের bKash TrxID (যেমন: DLA0MAK256)'),
                 filled: true,
                 fillColor: AppTheme.surface900,
                 isDense: true,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: Colors.white24)),
               ),
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 13.5),
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 13.5, letterSpacing: 1.1),
             ),
             const SizedBox(height: 8),
             Row(children: [
