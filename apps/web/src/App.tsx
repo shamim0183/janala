@@ -29,6 +29,7 @@ const MyList = lazy(() => import('./features/catalog/presentation/MyListPage').t
 const Files = lazy(() => import('./features/catalog/presentation/FilesPage').then((m) => ({ default: m.Files })));
 const Live = lazy(() => import('./features/live_tv/presentation/LivePage').then((m) => ({ default: m.Live })));
 const Player = lazy(() => import('./features/playback/presentation/PlayerPage').then((m) => ({ default: m.Player })));
+const DownloadsPage = lazy(() => import('./features/downloads/presentation/DownloadsPage').then((m) => ({ default: m.DownloadsPage })));
 
 function Shell() {
   const nav = useNavigate();
@@ -147,6 +148,7 @@ function Shell() {
           <Route path="/live" element={<Live />} />
           <Route path="/search" element={<Search />} />
           <Route path="/mylist" element={<MyList />} />
+          <Route path="/downloads" element={<DownloadsPage />} />
           <Route path="/servers" element={<Servers />} />
           <Route path="/files/:id" element={<Files />} />
           <Route path="/settings" element={<SettingsPage />} />

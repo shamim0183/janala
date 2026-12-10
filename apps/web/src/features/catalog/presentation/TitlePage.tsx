@@ -210,10 +210,15 @@ export function TitlePage() {
               {!isTV() && (cur?.files[0] || firstEp?.files[0]) && (() => {
                 const f = cur?.files[0] ?? firstEp?.files[0];
                 if (!f) return null;
+                const sub = firstEp && !cur?.files[0] ? `S${firstEp.season} E${firstEp.episode}` : (f.quality || '');
                 return (
                   <DownloadButton
                     url={f.url}
                     fileName={f.name || `${title.title}.mp4`}
+                    title={title.title}
+                    titleKey={title.key}
+                    subtitle={sub}
+                    poster={title.poster}
                     lang={lang}
                   />
                 );

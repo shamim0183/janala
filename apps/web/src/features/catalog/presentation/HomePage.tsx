@@ -6,6 +6,7 @@ import { Logo } from '../../../components/Nav';
 import { Row } from './Row';
 import { SupportCornerPill } from '../../sync/presentation/SyncPanels';
 import { ShareCornerButton } from '../../../components/ShareJanala';
+import { DownloadsCornerButton } from '../../downloads/presentation/DownloadButton';
 import { BackdropMotion } from './BackdropMotion';
 import { Poster } from './TitleCard';
 import { Button, Empty, F, PageLoader, Zone } from '../../../components/ui';
@@ -274,7 +275,7 @@ function HomeLiveMatches() {
 }
 
 export function Home() {
-  useLang();
+  const lang = useLang();
   const nav = useNavigate();
   const baseRows = useStore((s) => s.rows);
   const catalog = useStore((s) => s.catalog);
@@ -320,6 +321,7 @@ export function Home() {
       {/* desktop top-right pulsing ❤️ Support corner pill (hidden on TV where Left Rail has a remote-focusable ❤️ Support button) */}
       {!isTV() && (
         <div className="fixed right-6 top-5 z-30 hidden items-center gap-2 md:flex">
+          <DownloadsCornerButton lang={lang} />
           <ShareCornerButton />
           <SupportCornerPill />
         </div>

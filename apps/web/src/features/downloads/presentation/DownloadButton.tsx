@@ -1,14 +1,18 @@
-import { Check, Download, Loader2, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Check, Download, Loader2, Pause } from 'lucide-react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { openUrl } from '../../../lib/native';
+import { itemPercent, startHubDownload, useHubDownloads } from '../data/hubDownloads';
 
 interface DownloadButtonProps {
   url: string;
   fileName: string;
+  title: string;
+  titleKey: string;
+  subtitle?: string;
+  poster?: string;
   lang: 'bn' | 'en';
 }
-
-type DlState = 'idle' | 'downloading' | 'done';
 
 function fmtSpeed(bps: number): string {
   if (bps <= 0) return '';
@@ -17,7 +21,7 @@ function fmtSpeed(bps: number): string {
   return ` · ${Math.round(bps / 1024)} KB/s`;
 }
 
-function triggerAnchor(href: string, name: string, openExternalFallback: boolean) {
+function triggerDirectDownload(href: string, name: string) {
   const a = document.createElement('a');
   a.href = href;
   a.download = name;
@@ -26,119 +30,65 @@ function triggerAnchor(href: string, name: string, openExternalFallback: boolean
   document.body.appendChild(a);
   a.click();
   a.remove();
-  if (openExternalFallback) openUrl(href);
+  openUrl(href);
 }
 
 /**
  * Eye-catching Download button with a 100% full-height liquid progress fill
  * behind the button, sweeping shimmer sheen, glowing leading edge, and dynamic
  * near-completion emerald energy (Brand -> Amber -> Glowing Emerald).
+ *
+ * - On PC Hub (Windows/Mac/Linux): streams directly to disk via local Hub API
+ *   with zero browser popup and live % · MB/s progress.
+ * - On Mobile / Web: hands off cleanly to the OS/browser downloader.
  */
-export function DownloadButton({ url, fileName, lang }: DownloadButtonProps) {
-  const [state, setState] = useState<DlState>('idle');
-  const [pct, setPct] = useState(0);
-  const [speed, setSpeed] = useState('');
-  const [fallbackNote, setFallbackNote] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
+export function DownloadButton({ url, fileName, title, titleKey, subtitle = '', poster, lang }: DownloadButtonProps) {
+  const nav = useNavigate();
+  const hub = useHubDownloads();
+  const [fallbackDone, setFallbackDone] = useState(false);
 
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort();
-    };
-  }, []);
+  const existing = hub.available ? hub.items.find((x) => x.url === url) : undefined;
+  const isActive = existing?.status === 'downloading' || existing?.status === 'queued';
+  const isPaused = existing?.status === 'paused';
+  const isDone = existing?.status === 'completed' || fallbackDone;
+  const isFailed = existing?.status === 'failed';
+  const pct = existing ? itemPercent(existing) : fallbackDone ? 100 : 0;
+  const speed = existing && isActive ? fmtSpeed(existing.speedBps) : '';
 
   const handlePress = async () => {
-    if (state === 'downloading') {
-      abortRef.current?.abort();
-      abortRef.current = null;
-      setState('idle');
-      setPct(0);
-      setSpeed('');
-      return;
-    }
-
-    setFallbackNote(false);
-    setState('downloading');
-    setPct(4);
-    setSpeed('');
-
-    const ac = new AbortController();
-    abortRef.current = ac;
-
-    try {
-      const res = await fetch(url, { signal: ac.signal });
-      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
-
-      const total = Number(res.headers.get('content-length') || 0);
-      const reader = res.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let received = 0;
-      let lastBytes = 0;
-      let lastTick = performance.now();
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          chunks.push(value);
-          received += value.byteLength;
-          const now = performance.now();
-          if (now - lastTick >= 350) {
-            const bps = ((received - lastBytes) / (now - lastTick)) * 1000;
-            setSpeed(fmtSpeed(bps));
-            lastBytes = received;
-            lastTick = now;
-            if (total > 0) {
-              setPct(Math.max(4, Math.min(99, Math.round((received / total) * 100))));
-            } else {
-              // Indeterminate smooth ramp up to 92% when server omits Content-Length
-              setPct((p) => Math.min(92, p + 4));
-            }
-          }
-        }
+    if (hub.available) {
+      if (existing) {
+        nav('/downloads');
+        return;
       }
-
-      const blob = new Blob(chunks as BlobPart[]);
-      const blobUrl = URL.createObjectURL(blob);
-      setPct(100);
-      setSpeed('');
-      setState('done');
-      triggerAnchor(blobUrl, fileName, false);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-    } catch (err) {
-      if ((err as Error)?.name === 'AbortError') return;
-      // Seamless fallback for CORS-restricted BDIX hosts: hand off to browser/OS
-      // downloader while giving crisp 0 -> 100% completion feedback on the card.
-      triggerAnchor(url, fileName, true);
-      setFallbackNote(true);
-      setPct(100);
-      setSpeed('');
-      setState('done');
-    } finally {
-      abortRef.current = null;
+      const ok = await startHubDownload({ url, title, titleKey, subtitle, poster });
+      if (ok) return;
     }
+    triggerDirectDownload(url, fileName);
+    setFallbackDone(true);
   };
-
-  const isActive = state === 'downloading';
-  const isDone = state === 'done';
 
   const fillGradient = isDone
     ? 'linear-gradient(90deg, rgba(5,150,105,0.42), rgba(34,197,94,0.62))'
-    : pct >= 80
-      ? 'linear-gradient(90deg, rgba(5,150,105,0.62), rgba(34,197,94,0.88))'
-      : pct >= 50
-        ? 'linear-gradient(90deg, rgba(245,158,11,0.62), rgba(16,185,129,0.86))'
-        : 'linear-gradient(90deg, rgba(229,9,20,0.62), rgba(249,115,22,0.86))';
+    : isPaused
+      ? 'linear-gradient(90deg, rgba(217,119,6,0.34), rgba(245,158,11,0.52))'
+      : isFailed
+        ? 'linear-gradient(90deg, rgba(239,68,68,0.34), rgba(248,113,113,0.52))'
+        : pct >= 80
+          ? 'linear-gradient(90deg, rgba(5,150,105,0.62), rgba(34,197,94,0.88))'
+          : pct >= 50
+            ? 'linear-gradient(90deg, rgba(245,158,11,0.62), rgba(16,185,129,0.86))'
+            : 'linear-gradient(90deg, rgba(229,9,20,0.62), rgba(249,115,22,0.86))';
 
-  const edgeColor = pct >= 80 ? '#4ade80' : pct >= 50 ? '#34d399' : '#fb923c';
+  const edgeColor = isPaused ? '#f59e0b' : pct >= 80 ? '#4ade80' : pct >= 50 ? '#34d399' : '#fb923c';
   const borderColor = isDone
     ? 'rgba(34,197,94,0.65)'
-    : isActive
+    : isActive || isPaused
       ? `${edgeColor}99`
       : 'rgba(255,255,255,0.16)';
 
   const label = isDone
-    ? fallbackNote
+    ? fallbackDone && !existing
       ? lang === 'bn'
         ? 'ডাউনলোড শুরু ✓'
         : 'Started ✓'
@@ -147,15 +97,20 @@ export function DownloadButton({ url, fileName, lang }: DownloadButtonProps) {
         : 'Downloaded ✓'
     : isActive
       ? `${pct}%${speed}`
-      : lang === 'bn'
-        ? 'ডাউনলোড'
-        : 'Download';
+      : isPaused
+        ? `${lang === 'bn' ? 'পজ' : 'Paused'} ${pct}%`
+        : isFailed
+          ? lang === 'bn'
+            ? 'আবার চেষ্টা'
+            : 'Retry'
+          : lang === 'bn'
+            ? 'ডাউনলোড'
+            : 'Download';
 
   return (
     <button
       type="button"
       onClick={handlePress}
-      title={isActive ? (lang === 'bn' ? 'বাতিল করতে ক্লিক করুন' : 'Click to cancel') : undefined}
       style={{
         borderColor,
         boxShadow: isActive && pct >= 80 ? '0 0 18px rgba(34,197,94,0.32)' : undefined,
@@ -163,11 +118,11 @@ export function DownloadButton({ url, fileName, lang }: DownloadButtonProps) {
       className="relative inline-flex min-w-[144px] items-center justify-center gap-2 overflow-hidden rounded-xl border bg-white/[0.08] px-5 py-3 text-sm font-bold text-white backdrop-blur-md transition-all duration-200 hover:bg-white/[0.13] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.98]"
     >
       <style>{`@keyframes janalaDlSheen{0%{transform:translateX(-120%) skewX(-18deg)}100%{transform:translateX(240%) skewX(-18deg)}}`}</style>
-      {(isActive || isDone) && (
+      {(isActive || isPaused || isDone || isFailed) && (
         <span
           aria-hidden="true"
           style={{
-            width: `${isDone ? 100 : Math.max(4, pct)}%`,
+            width: `${isDone ? 100 : Math.max(isActive ? 4 : 0, pct)}%`,
             background: fillGradient,
             transition: 'width 380ms cubic-bezier(0.22, 1, 0.36, 1), background 400ms ease',
           }}
@@ -199,12 +154,37 @@ export function DownloadButton({ url, fileName, lang }: DownloadButtonProps) {
           <Check className="h-4 w-4 text-emerald-300" />
         ) : isActive ? (
           <Loader2 className="h-4 w-4 animate-spin text-white" />
+        ) : isPaused ? (
+          <Pause className="h-4 w-4 text-amber-300" />
         ) : (
           <Download className="h-4 w-4" />
         )}
         <span>{label}</span>
-        {isActive && <X className="ml-0.5 h-3.5 w-3.5 opacity-75" />}
       </span>
+    </button>
+  );
+}
+
+/** Compact Home top-bar Downloads button for PC Hub (with live pulsing dot when downloading). */
+export function DownloadsCornerButton({ lang }: { lang: 'bn' | 'en' }) {
+  const nav = useNavigate();
+  const hub = useHubDownloads();
+  if (!hub.available) return null;
+  const activeCount = hub.items.filter((x) => x.status === 'downloading' || x.status === 'queued').length;
+  return (
+    <button
+      type="button"
+      onClick={() => nav('/downloads')}
+      className="relative inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-3.5 py-2 text-xs font-bold text-white/90 backdrop-blur-md transition hover:border-white/30 hover:bg-black/75 active:scale-95"
+    >
+      <Download className={`h-3.5 w-3.5 ${activeCount > 0 ? 'text-emerald-400' : 'text-white/80'}`} />
+      <span>{lang === 'bn' ? 'ডাউনলোডস' : 'Downloads'}</span>
+      {activeCount > 0 && (
+        <span className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+          {activeCount}
+        </span>
+      )}
     </button>
   );
 }
