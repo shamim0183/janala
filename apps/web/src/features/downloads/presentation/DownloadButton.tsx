@@ -69,22 +69,20 @@ export function DownloadButton({ url, fileName, title, titleKey, subtitle = '', 
   };
 
   const fillGradient = isDone
-    ? 'linear-gradient(90deg, rgba(5,150,105,0.42), rgba(34,197,94,0.62))'
+    ? 'linear-gradient(90deg, rgba(6,95,70,0.34), rgba(5,150,105,0.48))'
     : isPaused
-      ? 'linear-gradient(90deg, rgba(217,119,6,0.34), rgba(245,158,11,0.52))'
+      ? 'linear-gradient(90deg, rgba(120,53,15,0.28), rgba(180,83,9,0.40))'
       : isFailed
-        ? 'linear-gradient(90deg, rgba(239,68,68,0.34), rgba(248,113,113,0.52))'
-        : pct >= 80
-          ? 'linear-gradient(90deg, rgba(5,150,105,0.62), rgba(34,197,94,0.88))'
-          : pct >= 50
-            ? 'linear-gradient(90deg, rgba(245,158,11,0.62), rgba(16,185,129,0.86))'
-            : 'linear-gradient(90deg, rgba(229,9,20,0.62), rgba(249,115,22,0.86))';
+        ? 'linear-gradient(90deg, rgba(127,29,29,0.30), rgba(185,28,28,0.42))'
+        : pct >= 75
+          ? 'linear-gradient(90deg, rgba(15,118,110,0.40), rgba(16,185,129,0.58))'
+          : 'linear-gradient(90deg, rgba(30,58,95,0.42), rgba(14,116,144,0.60))';
 
-  const edgeColor = isPaused ? '#f59e0b' : pct >= 80 ? '#4ade80' : pct >= 50 ? '#34d399' : '#fb923c';
+  const edgeColor = isPaused ? '#fbbf24' : pct >= 75 ? '#34d399' : '#38bdf8';
   const borderColor = isDone
-    ? 'rgba(34,197,94,0.65)'
+    ? 'rgba(16,185,129,0.52)'
     : isActive || isPaused
-      ? `${edgeColor}99`
+      ? `${edgeColor}66`
       : 'rgba(255,255,255,0.16)';
 
   const label = isDone
@@ -113,16 +111,16 @@ export function DownloadButton({ url, fileName, title, titleKey, subtitle = '', 
       onClick={handlePress}
       style={{
         borderColor,
-        boxShadow: isActive && pct >= 80 ? '0 0 18px rgba(34,197,94,0.32)' : undefined,
+        boxShadow: isActive && pct >= 75 ? '0 0 12px rgba(16,185,129,0.18)' : undefined,
       }}
-      className="relative inline-flex min-w-[144px] items-center justify-center gap-2 overflow-hidden rounded-xl border bg-white/[0.08] px-5 py-3 text-sm font-bold text-white backdrop-blur-md transition-all duration-200 hover:bg-white/[0.13] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.98]"
+      className="relative inline-flex h-[46px] min-w-[144px] items-center justify-center gap-2 overflow-hidden rounded-xl border bg-white/[0.08] px-5 text-sm font-bold text-white backdrop-blur-md transition-all duration-200 hover:bg-white/[0.13] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.98]"
     >
       <style>{`@keyframes janalaDlSheen{0%{transform:translateX(-120%) skewX(-18deg)}100%{transform:translateX(240%) skewX(-18deg)}}`}</style>
       {(isActive || isPaused || isDone || isFailed) && (
         <span
           aria-hidden="true"
           style={{
-            width: `${isDone ? 100 : Math.max(isActive ? 4 : 0, pct)}%`,
+            width: `${isDone ? 100 : Math.max(isActive ? 3 : 0, pct)}%`,
             background: fillGradient,
             transition: 'width 380ms cubic-bezier(0.22, 1, 0.36, 1), background 400ms ease',
           }}
@@ -131,8 +129,8 @@ export function DownloadButton({ url, fileName, title, titleKey, subtitle = '', 
           {isActive && (
             <span
               style={{
-                background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent)',
-                animation: 'janalaDlSheen 1.8s linear infinite',
+                background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.14), transparent)',
+                animation: 'janalaDlSheen 1.9s linear infinite',
               }}
               className="absolute inset-y-0 left-0 w-1/2"
             />
@@ -141,9 +139,9 @@ export function DownloadButton({ url, fileName, title, titleKey, subtitle = '', 
             <span
               style={{
                 background: edgeColor,
-                boxShadow: `0 0 12px ${edgeColor}`,
+                boxShadow: `0 0 6px ${edgeColor}`,
               }}
-              className="absolute inset-y-0 right-0 w-[2.5px]"
+              className="absolute inset-y-0 right-0 w-[2px] opacity-80"
             />
           )}
         </span>
