@@ -8,9 +8,9 @@
  * subtitles from the server or online are drawn on the page by us.
  */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { httpClient } from '../lib/http';
+import { httpClient } from '../../../lib/http';
 import { avplay } from './AvVideo';
-import { LoaderRing } from './ui';
+import { LoaderRing } from '../../../components/ui';
 import { niceAudio, toVtt, type Track, type Tracks } from './Video';
 
 export const canAvPlay = () => !!avplay();

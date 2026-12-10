@@ -2,10 +2,10 @@ import type { Row as RowT } from '@janala/core';
 import { ChevronRight } from 'lucide-react';
 import { memo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useLang } from '../lib/i18n';
-import { isOldEngine } from '../lib/platform';
+import { useLang } from '../../../lib/i18n';
+import { isOldEngine } from '../../../lib/platform';
 import { TitleCard } from './TitleCard';
-import { F, Zone } from './ui';
+import { F, Zone } from '../../../components/ui';
 
 const LITE = isOldEngine();
 /** TV / Lite mode keeps fewer focusable cards mounted per Home row so remote D-pad stays instant (full list in "See all"). */

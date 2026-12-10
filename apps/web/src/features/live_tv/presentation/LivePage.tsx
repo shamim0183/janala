@@ -3,20 +3,20 @@ import { ArrowLeft, Bell, BellRing, Maximize2, Mic, Minimize2, Radio, RefreshCw,
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Chip, Empty, F, LoaderRing, Zone } from '../components/ui';
-import { PopupLangToggle } from '../components/SyncPanels';
-import { Video } from '../components/Video';
-import { AvVideo, avplay } from '../components/AvVideo';
-import { freshChannelUrl } from '../lib/engine';
-import { t, useLang } from '../lib/i18n';
-import { backGuard, cancelMatchNotify, immersive, playNative, scheduleMatchNotify } from '../lib/native';
-import { isAndroid, isTV } from '../lib/platform';
-import { search as findChannels } from '../lib/chanMatch';
-import { listenAll, voiceSupported } from '../lib/native';
-import { directory, type FootballMatch } from '../lib/directory';
-import { channelHostLabel, cleanLiveCategory } from '../features/live_tv/domain/broadcasterRules';
-import { resolveExclusiveActiveChannels } from '../features/live_tv/data/ispChannelProber';
-import { toast, useStore } from '../lib/store';
+import { Button, Chip, Empty, F, LoaderRing, Zone } from '../../../components/ui';
+import { PopupLangToggle } from '../../sync/presentation/SyncPanels';
+import { Video } from '../../playback/presentation/Video';
+import { AvVideo, avplay } from '../../playback/presentation/AvVideo';
+import { freshChannelUrl } from '../../../lib/engine';
+import { t, useLang } from '../../../lib/i18n';
+import { backGuard, cancelMatchNotify, immersive, playNative, scheduleMatchNotify } from '../../../lib/native';
+import { isAndroid, isTV } from '../../../lib/platform';
+import { search as findChannels } from '../../../lib/chanMatch';
+import { listenAll, voiceSupported } from '../../../lib/native';
+import { directory, type FootballMatch } from '../../../lib/directory';
+import { channelHostLabel, cleanLiveCategory } from '../domain/broadcasterRules';
+import { resolveExclusiveActiveChannels } from '../data/ispChannelProber';
+import { toast, useStore } from '../../../lib/store';
 
 function ChannelLogo({ c }: { c: Channel }) {
   const [bad, setBad] = useState(false);

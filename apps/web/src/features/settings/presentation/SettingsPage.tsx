@@ -1,17 +1,17 @@
 import { Github, Heart } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PINNABLE_ROWS } from '@janala/core';
-import { Button, Chip, F, FocusWrap, Zone } from '../components/ui';
-import { t, useLang } from '../lib/i18n';
-import { isAndroid, platform } from '../lib/platform';
-import { openUrl } from '../lib/native';
-import { toast } from '../lib/store';
-import { checkNow, nativeLevel, nativeVersion } from '../lib/updater';
-import { APP_VERSION } from '../lib/version';
-import { showWhatsNew } from '../components/WhatsNew';
-import { LinkDevicesCard, SupportThemesCard } from '../components/SyncPanels';
-import { settings } from '../lib/settings';
-import { deviceCode } from '../lib/directory';
+import { Button, Chip, F, FocusWrap, Zone } from '../../../components/ui';
+import { t, useLang } from '../../../lib/i18n';
+import { isAndroid, platform } from '../../../lib/platform';
+import { openUrl } from '../../../lib/native';
+import { toast } from '../../../lib/store';
+import { checkNow, nativeLevel, nativeVersion } from '../../../lib/updater';
+import { APP_VERSION } from '../../../lib/version';
+import { showWhatsNew } from '../../../components/WhatsNew';
+import { LinkDevicesCard, SupportThemesCard } from '../../sync/presentation/SyncPanels';
+import { settings } from '../../../lib/settings';
+import { deviceCode } from '../../../lib/directory';
 
 function Toggle({ on, onPress, label, sub }: { on: boolean; onPress: () => void; label: string; sub?: string }) {
   return (

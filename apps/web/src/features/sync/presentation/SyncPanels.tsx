@@ -1,13 +1,13 @@
 import { Camera, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, F, Zone } from './ui';
-import { encodeQrMatrix } from '../lib/qr';
-import { backGuard, openUrl, scanQrNative } from '../lib/native';
-import { isAndroid, isTV, platform } from '../lib/platform';
-import { settings } from '../lib/settings';
-import { useLang } from '../lib/i18n';
-import { toast } from '../lib/store';
+import { Button, F, Zone } from '../../../components/ui';
+import { encodeQrMatrix } from '../../../lib/qr';
+import { backGuard, openUrl, scanQrNative } from '../../../lib/native';
+import { isAndroid, isTV, platform } from '../../../lib/platform';
+import { settings } from '../../../lib/settings';
+import { useLang } from '../../../lib/i18n';
+import { toast } from '../../../lib/store';
 import {
   createPairPin,
   ensureSyncRoom,
@@ -27,7 +27,7 @@ import {
   supportQrUrl,
   unlinkSync,
   useSyncState,
-} from '../lib/sync';
+} from '../../../lib/sync';
 
 function QrSvg({ data, size = 180 }: { data: string; size?: number }) {
   const matrix = useMemo(() => {

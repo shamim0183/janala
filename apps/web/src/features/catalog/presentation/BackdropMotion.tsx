@@ -7,8 +7,8 @@ import type { MediaFile, Title } from '@janala/core';
 import { Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useSyncExternalStore } from 'react';
-import { isOldEngine, isTV } from '../lib/platform';
-import { settings } from '../lib/settings';
+import { isOldEngine, isTV } from '../../../lib/platform';
+import { settings } from '../../../lib/settings';
 import { Poster } from './TitleCard';
 
 interface Props {

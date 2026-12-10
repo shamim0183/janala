@@ -1,7 +1,7 @@
 import type Hls from 'hls.js';
 import type React from 'react';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
-import { httpClient } from '../lib/http';
+import { httpClient } from '../../../lib/http';
 
 export interface Track {
   id: string;

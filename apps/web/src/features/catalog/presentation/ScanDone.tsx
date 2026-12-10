@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useLang } from '../lib/i18n';
-import { useStore } from '../lib/store';
+import { useLang } from '../../../lib/i18n';
+import { useStore } from '../../../lib/store';
 
 /** "Server scan complete": a card that rises at the bottom, a circle draws itself and a tick
  *  appears inside; gone after 3.5 s. Only stroke and transform animations (cheap on old TVs). */

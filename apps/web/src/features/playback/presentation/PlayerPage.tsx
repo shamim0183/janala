@@ -3,19 +3,19 @@ import { AlertTriangle, ArrowLeft, Captions, Check, ExternalLink, Maximize, Mini
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
-import { Button, F, Zone } from '../components/ui';
-import { Video, type Track, type Tracks } from '../components/Video';
-import { AvMovie, canAvPlay, type VideoLike } from '../components/AvMovie';
-import { GestureLayer } from '../components/GestureLayer';
-import { saveProgress } from '../lib/engine';
-import { tEn as t } from '../lib/i18n';
-import { openExternal, playNative } from '../lib/native';
-import { onlineSubs, type OnlineSub } from '../lib/onlineSubs';
-import { isAndroid, isTV } from '../lib/platform';
-import { settings } from '../lib/settings';
-import { toast, useStore } from '../lib/store';
-import { trackMinutes } from '../lib/usage';
-import { versions } from '../lib/quality';
+import { Button, F, Zone } from '../../../components/ui';
+import { Video, type Track, type Tracks } from './Video';
+import { AvMovie, canAvPlay, type VideoLike } from './AvMovie';
+import { GestureLayer } from './GestureLayer';
+import { saveProgress } from '../../../lib/engine';
+import { tEn as t } from '../../../lib/i18n';
+import { openExternal, playNative } from '../../../lib/native';
+import { onlineSubs, type OnlineSub } from '../../../lib/onlineSubs';
+import { isAndroid, isTV } from '../../../lib/platform';
+import { settings } from '../../../lib/settings';
+import { toast, useStore } from '../../../lib/store';
+import { trackMinutes } from '../../../lib/usage';
+import { versions } from '../../../lib/quality';
 
 
 export interface Playback {
