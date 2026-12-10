@@ -582,8 +582,9 @@ class SupportPopup {
 }
 
 /// Shown automatically once when Admin Approves (heartwarming celebration) or Rejects (dignified fake-TrxID warning).
-Future<void> showSupportDecisionDialog(BuildContext context, String status) async {
+Future<void> showSupportDecisionDialog(BuildContext context, String status, {int amount = 0, String name = ''}) async {
   final approved = status == 'approved';
+  final cleanName = name.trim();
   await showDialog<void>(
     context: context,
     barrierDismissible: true,
@@ -591,6 +592,20 @@ Future<void> showSupportDecisionDialog(BuildContext context, String status) asyn
       listenable: AppState.lang,
       builder: (ctx, _) {
         final bn = AppState.lang.value == 'bn';
+        final bnTitle = amount > 0
+            ? (cleanName.isNotEmpty
+                ? 'আপনার ৳$amount সাপোর্ট পেয়েছি, ধন্যবাদ $cleanName! ❤️'
+                : 'আপনার ৳$amount সাপোর্ট পেয়েছি, প্রিয় সাপোর্টার! ❤️')
+            : (cleanName.isNotEmpty
+                ? 'আপনার সাপোর্ট ভেরিফাই হয়েছে, ধন্যবাদ $cleanName! ❤️'
+                : 'আপনার সাপোর্ট ভেরিফাই হয়েছে, প্রিয় সাপোর্টার! ❤️');
+        final enTitle = amount > 0
+            ? (cleanName.isNotEmpty
+                ? 'Received your ৳$amount support — Thank you, $cleanName! ❤️'
+                : 'Received your ৳$amount support — Thank you! ❤️')
+            : (cleanName.isNotEmpty
+                ? 'Your Support is Verified — Thank you, $cleanName! ❤️'
+                : 'Your Support is Verified, Dear Supporter! ❤️');
         return Dialog(
           backgroundColor: AppTheme.surface900,
           shape: RoundedRectangleBorder(
@@ -649,22 +664,43 @@ Future<void> showSupportDecisionDialog(BuildContext context, String status) asyn
                           ],
                         ),
                         const SizedBox(height: 12),
-                        Container(
-                          width: 64,
-                          height: 64,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              colors: approved ? const [bdGreen, amber] : const [Color(0xFFDC2626), Color(0xFF7F1D1D)],
-                            ),
+                        TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0.72, end: 1.0),
+                          duration: const Duration(milliseconds: 520),
+                          curve: Curves.elasticOut,
+                          builder: (_, s, child) => Transform.scale(scale: s, child: child),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            clipBehavior: Clip.none,
+                            children: [
+                              if (approved) ...[
+                                const Positioned(left: -26, top: -4, child: Text('✨', style: TextStyle(fontSize: 16))),
+                                const Positioned(right: -26, top: 2, child: Text('🎊', style: TextStyle(fontSize: 16))),
+                                const Positioned(left: -18, bottom: -6, child: Text('💚', style: TextStyle(fontSize: 13))),
+                                const Positioned(right: -18, bottom: -6, child: Text('✨', style: TextStyle(fontSize: 14))),
+                              ],
+                              Container(
+                                width: 68,
+                                height: 68,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: LinearGradient(
+                                    colors: approved ? const [bdGreen, amber] : const [Color(0xFFDC2626), Color(0xFF7F1D1D)],
+                                  ),
+                                  boxShadow: approved
+                                      ? [BoxShadow(color: bdGreen.withValues(alpha: 0.35), blurRadius: 18, spreadRadius: 2)]
+                                      : null,
+                                ),
+                                child: Text(approved ? '🎉' : '😔', style: const TextStyle(fontSize: 32)),
+                              ),
+                            ],
                           ),
-                          child: Text(approved ? '🎉' : '😔', style: const TextStyle(fontSize: 30)),
                         ),
                         const SizedBox(height: 14),
                         Text(
                           approved
-                              ? (bn ? 'আপনার সাপোর্ট ভেরিফাই হয়েছে, প্রিয় সাপোর্টার! ❤️' : 'Your Support is Verified, Dear Supporter! ❤️')
+                              ? (bn ? bnTitle : enTitle)
                               : (bn ? 'দুঃখিত, এই TrxID-টি সঠিক নয়' : 'Sorry, This TrxID Could Not Be Verified'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w900),
