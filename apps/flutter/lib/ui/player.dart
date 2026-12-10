@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -224,6 +225,46 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _poke();
   }
   String get _fillKey => item.live ? 'player-fill-live' : 'player-fill';
+  static const _volKey = 'player-volume';
+  double get _maxVol => kIsWeb ? 100.0 : 150.0;
+  late double _vol = (Engine.prefs.getDouble(_volKey) ?? 100.0).clamp(0.0, _maxVol);
+  double _lastNonZeroVol = 100.0;
+
+  IconData get _volIcon => _vol <= 0
+      ? Icons.volume_off_rounded
+      : _vol < 35
+          ? Icons.volume_mute_rounded
+          : _vol < 75
+              ? Icons.volume_down_rounded
+              : Icons.volume_up_rounded;
+
+  void _setVol(double v, {bool showFlash = true}) {
+    final nv = v.clamp(0.0, _maxVol).roundToDouble();
+    if (nv > 0) _lastNonZeroVol = nv;
+    setState(() => _vol = nv);
+    Engine.prefs.setDouble(_volKey, nv);
+    player.setVolume(nv);
+    if (showFlash) {
+      if (nv <= 0) {
+        _flash(t('🔇 Muted', '🔇 মিউট'));
+      } else if (nv > 100) {
+        _flash('🔊 ${nv.round()}% · ${t('Boost', 'বুস্ট')}');
+      } else {
+        _flash('🔊 ${nv.round()}%');
+      }
+    }
+  }
+
+  void _stepVol(double delta) => _setVol(_vol + delta);
+
+  void _toggleMute() {
+    if (_vol > 0) {
+      _setVol(0);
+    } else {
+      _setVol(_lastNonZeroVol.clamp(20.0, _maxVol));
+    }
+  }
+
   double rate = 1;
   String? flash;
   Timer? hideT, flashT, saveT, _orientT;
@@ -237,6 +278,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    if (_vol > 0) _lastNonZeroVol = _vol;
+    if (!kIsWeb) {
+      // Allow up to 150% software audio boost in mpv (helpful for quiet movies & TV channels)
+      try {
+        (player.platform as dynamic).setProperty('volume-max', '150');
+      } catch (_) {}
+    }
+    player.setVolume(_vol);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     // films: landscape; live TV: turn the phone either way (portrait shows the channels under the picture)
     SystemChrome.setPreferredOrientations(widget.item.live
@@ -258,6 +307,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }),
       player.stream.buffering.listen((v) {
         if (mounted) setState(() => buffering = v);
+      }),
+      player.stream.volume.listen((v) {
+        final nv = v.clamp(0.0, _maxVol);
+        if (mounted && (nv - _vol).abs() >= 0.5) {
+          setState(() => _vol = nv);
+          if (nv > 0) _lastNonZeroVol = nv;
+        }
       }),
       player.stream.completed.listen((c) {
         if (c) _ended();
@@ -616,8 +672,255 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  /// Remote-friendly Volume & 150% Audio Boost dialog (works with TV D-pad ←/→, OK, and mouse/touch).
+  Future<void> _volumeDialog() async {
+    hideT?.cancel();
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black54,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) {
+          void apply(double v) {
+            _setVol(v, showFlash: false);
+            setModal(() {});
+          }
+
+          final boosted = _vol > 100;
+          final activeColor = boosted ? amber : AppTheme.accent;
+          final presets = <double>[25, 50, 100, if (!kIsWeb) 125, if (!kIsWeb) 150];
+          return Focus(
+            onKeyEvent: (_, e) {
+              if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+              final k = e.logicalKey;
+              if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.minus || k == LogicalKeyboardKey.numpadSubtract) {
+                apply(_vol - 10);
+                return KeyEventResult.handled;
+              }
+              if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.equal || k == LogicalKeyboardKey.add || k == LogicalKeyboardKey.numpadAdd) {
+                apply(_vol + 10);
+                return KeyEventResult.handled;
+              }
+              if (k == LogicalKeyboardKey.keyM) {
+                _toggleMute();
+                setModal(() {});
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: AlertDialog(
+              backgroundColor: const Color(0xF514141A),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(22),
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+              ),
+              contentPadding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+              content: SizedBox(
+                width: 360,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(_volIcon, color: _vol <= 0 ? Colors.white54 : activeColor, size: 26),
+                        const SizedBox(width: 10),
+                        Text(t('Volume', 'ভলিউম'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                        const Spacer(),
+                        if (boosted)
+                          Container(
+                            margin: const EdgeInsets.only(right: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(color: amber.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(6), border: Border.all(color: amber.withValues(alpha: 0.6))),
+                            child: Text(t('BOOST', 'বুস্ট'), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: amber)),
+                          ),
+                        Text(
+                          '${_vol.round()}%',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            color: _vol <= 0 ? Colors.white54 : (boosted ? amber : Colors.white),
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SliderTheme(
+                      data: SliderTheme.of(ctx).copyWith(
+                        trackHeight: 6,
+                        activeTrackColor: activeColor,
+                        thumbColor: Colors.white,
+                        inactiveTrackColor: Colors.white12,
+                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+                      ),
+                      child: Slider(
+                        min: 0,
+                        max: _maxVol,
+                        divisions: (_maxVol / 5).round(),
+                        value: _vol.clamp(0.0, _maxVol),
+                        onChanged: apply,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                            ),
+                            onPressed: () {
+                              _toggleMute();
+                              setModal(() {});
+                            },
+                            icon: Icon(_vol <= 0 ? Icons.volume_up_rounded : Icons.volume_off_rounded, size: 18),
+                            label: Text(_vol <= 0 ? t('Unmute', 'আনমিউট') : t('Mute', 'মিউট'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FilledButton.tonal(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Colors.white12,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                            ),
+                            onPressed: () => apply(_vol - 10),
+                            child: const Text('− 10%', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FilledButton(
+                            autofocus: true,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: activeColor,
+                              foregroundColor: boosted ? Colors.black : Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                            ),
+                            onPressed: () => apply(_vol + 10),
+                            child: const Text('+ 10%', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        for (final preset in presets)
+                          ChoiceChip(
+                            label: Text(
+                              preset > 100 ? '${preset.round()}% ⚡' : '${preset.round()}%',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: (_vol - preset).abs() < 1
+                                    ? (preset > 100 ? Colors.black : Colors.white)
+                                    : (preset > 100 ? amber : Colors.white70),
+                              ),
+                            ),
+                            selected: (_vol - preset).abs() < 1,
+                            selectedColor: preset > 100 ? amber : AppTheme.accent,
+                            backgroundColor: Colors.white10,
+                            side: BorderSide(color: preset > 100 ? amber.withValues(alpha: 0.45) : Colors.white12),
+                            showCheckmark: false,
+                            onSelected: (_) => apply(preset),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      kIsWeb
+                          ? t('Use ← / → or buttons to adjust', '← / → বা বাটন দিয়ে ভলিউম কমান-বাড়ান')
+                          : t('Use ← / → or buttons · up to 150% Boost', '← / → বা বাটন দিয়ে বদলান · ১৫০% পর্যন্ত বুস্ট'),
+                      style: const TextStyle(fontSize: 11.5, color: Colors.white54),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    _poke();
+  }
+
+  /// Inline PC volume control (Mute button + horizontal Slider + % readout, supports up to 150% boost).
+  Widget _pcVolumeControl({bool compact = false}) {
+    final boosted = _vol > 100;
+    final activeColor = boosted ? amber : Colors.white;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10, vertical: compact ? 3 : 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () {
+              _toggleMute();
+              _poke();
+            },
+            child: Tooltip(
+              message: t('Mute / Unmute (M)', 'মিউট / আনমিউট (M)'),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(_volIcon, size: 20, color: _vol <= 0 ? Colors.white54 : activeColor),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: compact ? 84 : 104,
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 3.5,
+                activeTrackColor: boosted ? amber : AppTheme.accent,
+                inactiveTrackColor: Colors.white24,
+                thumbColor: Colors.white,
+                overlayShape: SliderComponentShape.noOverlay,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+              ),
+              child: Slider(
+                min: 0,
+                max: _maxVol,
+                value: _vol.clamp(0.0, _maxVol),
+                onChangeStart: (_) => hideT?.cancel(),
+                onChanged: (v) => _setVol(v, showFlash: false),
+                onChangeEnd: (_) => _poke(),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          SizedBox(
+            width: 38,
+            child: Text(
+              '${_vol.round()}%',
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: _vol <= 0 ? Colors.white54 : (boosted ? amber : Colors.white70),
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// keyboard (PC) and TV remote: Space / Enter / OK play-pause, ← → 10 s, Esc back;
-  /// PC: ↑ ↓ volume (films), + − / PgUp PgDn volume, F full screen;
+  /// PC: ↑ ↓ volume (films), + − / PgUp PgDn volume, M mute, mouse wheel volume, F full screen;
   /// live TV (remote and keyboard alike): ↑ to the top buttons, ↓ ← → to the categories and channels
   Widget _keys(Widget child) => Focus(
         focusNode: _me,
@@ -658,12 +961,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
           }
           if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.mediaPlayPause || ok) {
             if (e is KeyDownEvent) player.playOrPause();
+          } else if (k == LogicalKeyboardKey.keyM && isDesktop) {
+            if (e is KeyDownEvent) _toggleMute();
           } else if (isDesktop && (k == LogicalKeyboardKey.pageUp || k == LogicalKeyboardKey.pageDown || k == LogicalKeyboardKey.equal || k == LogicalKeyboardKey.add || k == LogicalKeyboardKey.numpadAdd || k == LogicalKeyboardKey.minus || k == LogicalKeyboardKey.numpadSubtract)) {
             // PC volume keys (live TV uses the arrows for the channels)
             final up = k == LogicalKeyboardKey.pageUp || k == LogicalKeyboardKey.equal || k == LogicalKeyboardKey.add || k == LogicalKeyboardKey.numpadAdd;
-            final v = (player.state.volume + (up ? 10 : -10)).clamp(0.0, 100.0);
-            player.setVolume(v);
-            _flash('🔊 ${v.round()}%');
+            _stepVol(up ? 10 : -10);
           } else if (item.live && arrow) {
             // PC keyboard works like the TV remote here
             // live TV has nothing to skip: the arrows go to the channels (↑ to the top buttons)
@@ -677,9 +980,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           } else if (k == LogicalKeyboardKey.arrowRight) {
             _jump(10);
           } else if ((k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) && isDesktop) {
-            final v = (player.state.volume + (k == LogicalKeyboardKey.arrowUp ? 10 : -10)).clamp(0.0, 100.0);
-            player.setVolume(v);
-            _flash('🔊 ${v.round()}%');
+            _stepVol(k == LogicalKeyboardKey.arrowUp ? 10 : -10);
           } else if (k == LogicalKeyboardKey.arrowUp) {
             _focusLater(_top);
           } else if (k == LogicalKeyboardKey.arrowDown) {
@@ -706,7 +1007,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (mounted && n.context != null && n.canRequestFocus) n.requestFocus();
       });
 
-  /// PC bottom bar: a full-width seek bar, then ⟲10 ▶ 10⟳ and the time on the left,
+  /// PC bottom bar: a full-width seek bar, then ⟲10 ▶ 10⟳, time & volume on the left,
   /// speed · quality · audio & subtitles · full screen on the right
   Widget _pcBar(double p, bool hasNext) {
     final shown = drag != null ? (drag! * dur.inSeconds).round() : pos.inSeconds;
@@ -746,6 +1047,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           IconButton(tooltip: t('Forward 10 s', '১০ সে সামনে'), icon: const Icon(Icons.forward_10_rounded, size: 28), onPressed: () => _jump(10)),
           const SizedBox(width: 14),
           Text('${fmtTime(shown)} / ${fmtTime(dur.inSeconds)}', style: const TextStyle(fontSize: 14, color: Colors.white70, fontFeatures: [FontFeature.tabularFigures()])),
+          const SizedBox(width: 14),
+          _pcVolumeControl(),
           const Spacer(),
           _PcButton(label: '${rate == rate.roundToDouble() ? rate.round() : rate}×', tooltip: t('Speed', 'স্পিড'), onTap: _speed),
           _PcButton(icon: Icons.hd_outlined, label: qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'), onTap: _quality),
@@ -773,10 +1076,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Widget _stage(BuildContext context, {bool portrait = false}) {
     final p = drag ?? (dur.inMilliseconds > 0 ? pos.inMilliseconds / dur.inMilliseconds : 0.0);
     final hasNext = item.next != null;
-    return Stack(fit: StackFit.expand, children: [
+    final stage = Stack(fit: StackFit.expand, children: [
         _video(),
         // gestures: tap = controls, double-tap a side = jump (PC: move the mouse = controls,
-        // click = play / pause, double-click = full screen)
+        // click = play / pause, double-click = full screen, scroll wheel = volume)
         if (isDesktop)
           MouseRegion(
             cursor: ui ? SystemMouseCursors.basic : SystemMouseCursors.none,
@@ -835,6 +1138,34 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(6)),
                           child: const Text('LIVE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                        ),
+                      if (item.live && isDesktop) ...[
+                        const SizedBox(width: 10),
+                        _pcVolumeControl(compact: true),
+                        _PcButton(
+                          icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded,
+                          label: _modeNames[mode],
+                          tooltip: t('Picture size', 'ছবির মাপ'),
+                          onTap: _nextMode,
+                        ),
+                        _PcButton(
+                          icon: full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                          tooltip: t('Full screen (F)', 'পুরো স্ক্রিন (F)'),
+                          onTap: () => _fullScreen(),
+                        ),
+                      ],
+                      if (!isDesktop)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            foregroundColor: _vol <= 0 ? Colors.white54 : (_vol > 100 ? amber : Colors.white),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed: _volumeDialog,
+                          icon: Icon(_volIcon, size: 22),
+                          label: Text(
+                            '${_vol.round()}%',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]),
+                          ),
                         ),
                       if (!item.live && !isDesktop)
                         TextButton.icon(
@@ -954,6 +1285,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ),
       ]);
+    if (!isDesktop) return stage;
+    return Listener(
+      onPointerSignal: (signal) {
+        if (signal is PointerScrollEvent && signal.scrollDelta.dy != 0) {
+          _stepVol(signal.scrollDelta.dy < 0 ? 5 : -5);
+          _poke();
+        }
+      },
+      child: stage,
+    );
   }
 }
 
