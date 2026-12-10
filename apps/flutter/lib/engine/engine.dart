@@ -130,6 +130,17 @@ class Engine {
   /// true while an automatic re-check runs (6-hourly / resumed) — the status strip explains it
   static final autoRecheck = ValueNotifier<bool>(false);
 
+  /// non-null when the user switched to a new unseen ISP whose old servers don't respond:
+  /// UI shows a popup asking the user to tap Refresh instead of auto-scanning on startup.
+  static final ispChangePrompt = ValueNotifier<String?>(null);
+
+  static void dismissIspPrompt() => ispChangePrompt.value = null;
+
+  static Future<void> confirmIspRefresh() async {
+    ispChangePrompt.value = null;
+    await start(force: true);
+  }
+
   /// Called once when the app opens (and by "Check again").
   static Future<void> start({bool force = false}) async {
     if (_running) return;
@@ -137,15 +148,17 @@ class Engine {
     try {
       await _fetchServerList(force: force);
       if (force) {
+        ispChangePrompt.value = null;
         await _checkAll();
       } else if (!await _sameNetwork()) {
-        await _networkChanged();
+        final prompted = await _networkChanged();
+        if (prompted) return;
       } else {
         // same network as last time: only servers added since then are checked
         await _check(servers.value.where((x) => x.reachable == null && x.enabled).toList());
         // websites on the open internet answer everywhere and can fool that quick test: confirm the
         // ISP (one tiny request, no database) and switch to the right list if it changed
-        await _confirmIsp();
+        if (await _confirmIsp()) return;
       }
       // the ~1000 known BDIX servers built into the app: on a first install (and on any network
       // where nothing answers yet) the phone tries them all once and keeps what works
@@ -372,19 +385,22 @@ class Engine {
     return ok.any((x) => x);
   }
 
-  static Future<void> _confirmIsp() async {
-    if (_asn == 0) return;
+  static Future<bool> _confirmIsp() async {
+    if (_asn == 0) return false;
     try {
       final r = await http.get(dirUri('/v1/whoami')).timeout(const Duration(seconds: 6));
-      if (r.statusCode != 200) return;
+      if (r.statusCode != 200) return false;
       final asn = ((jsonDecode(r.body) as Map)['asn'] as num?)?.toInt() ?? 0;
-      if (asn != 0 && asn != _asn) await _networkChanged();
+      if (asn != 0 && asn != _asn) return await _networkChanged();
     } catch (_) {}
+    return false;
   }
 
   /// A different network: ask once which ISP this is. Known → its saved list (no checks).
-  /// New → check every server once and remember it.
-  static Future<void> _networkChanged() async {
+  /// New ISP for an existing user → show Refresh popup instead of auto-scanning.
+  /// Brand-new install → check every server once and remember it.
+  /// Returns true if the ISP-change prompt was shown (caller should pause auto-scanning).
+  static Future<bool> _networkChanged() async {
     final prevAsn = _asn;
     _asn = 0; // nothing is saved under the old ISP until we know this one
     await prefs.remove('asn');
@@ -403,7 +419,8 @@ class Engine {
       _asn = prevAsn;
       await prefs.setInt('asn', _asn);
     }
-    final p = _asn != 0 ? _profiles()['$_asn'] : null;
+    final profs = _profiles();
+    final p = _asn != 0 ? profs['$_asn'] : null;
     if (p is Map && p['reach'] is Map) {
       final reach = p['reach'] as Map;
       for (final sv in servers.value) {
@@ -416,9 +433,19 @@ class Engine {
       // Saved ISP profile exists: trust it and only probe brand-new unknown servers
       // (full re-check only runs when the user explicitly taps Refresh / Check again).
       await _check(servers.value.where((x) => x.reachable == null && x.enabled).toList());
-      return;
+      return false;
+    }
+    final hasHistory =
+        prevAsn != 0 ||
+        profs.isNotEmpty ||
+        servers.value.any((x) => x.reachable == true || (x.lastScan ?? 0) > 0);
+    if (hasHistory) {
+      // Existing user moved to a new ISP where previous servers don't respond: prompt to refresh
+      ispChangePrompt.value = isp.value ?? '';
+      return true;
     }
     await _checkAll();
+    return false;
   }
 
   // ── scanning ──────────────────────────────────────────────────────────────
