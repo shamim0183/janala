@@ -10,6 +10,7 @@ import { useLang } from '../../../lib/i18n';
 import { toast } from '../../../lib/store';
 import {
   createPairPin,
+  dismissSupportDecision,
   ensureSyncRoom,
   fetchSupportInfo,
   getSyncKey,
@@ -23,6 +24,7 @@ import {
   startThemePreview,
   stopThemePreview,
   submitSupportRequest,
+  submitUserFeedback,
   supporterDaysLeft,
   supportQrUrl,
   unlinkSync,
@@ -459,6 +461,69 @@ export function triggerSupportPopupPreview() {
   openPopupListeners.forEach((f) => f());
 }
 
+function QuickFeedbackBox({ bn }: { bn: boolean }) {
+  const [mood, setMood] = useState<'love' | 'good' | 'idea'>('love');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  if (sent) {
+    return (
+      <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-center text-xs font-bold text-emerald-300">
+        ✓ {bn ? 'আপনার মূল্যবান মতামত পৌঁছে গেছে, ধন্যবাদ! ❤️' : 'Your feedback has been sent, thank you! ❤️'}
+      </div>
+    );
+  }
+
+  const onSend = async () => {
+    setBusy(true);
+    const res = await submitUserFeedback({ mood, message: msg });
+    setBusy(false);
+    toast(res.msg, res.ok ? 'ok' : 'err');
+    if (res.ok) {
+      setMsg('');
+      setSent(true);
+    }
+  };
+
+  return (
+    <div className="space-y-2 rounded-xl border border-white/10 bg-white/5 p-3">
+      <p className="text-xs font-extrabold text-amber-300">
+        💬 {bn ? 'জানালা কেমন লাগছে? নতুন কোনো ফিচার চান?' : 'How is Janala? Any feature ideas?'}
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {([
+          ['love', bn ? '😍 দারুণ' : '😍 Love it'],
+          ['good', bn ? '👍 ভালো' : '👍 Good'],
+          ['idea', bn ? '💡 আইডিয়া' : '💡 Idea'],
+        ] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setMood(id)}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+              mood === id ? 'bg-amber-400 text-black' : 'bg-white/10 text-white/75 hover:bg-white/20'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <input
+          value={msg}
+          onChange={(e) => setMsg(e.target.value)}
+          placeholder={bn ? 'মতামত বা নতুন ফিচার লিখুন…' : 'Write feedback or feature request…'}
+          className="min-w-0 flex-1 rounded-xl bg-ink-800 px-3 py-1.5 text-xs text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-amber-400"
+        />
+        <Button variant="glass" className="shrink-0 !px-3 !py-1.5 text-xs font-bold" onPress={() => void onSend()}>
+          {busy ? '…' : bn ? 'পাঠান' : 'Send'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
   const bn = useLang() === 'bn';
   const nav = useNavigate();
@@ -468,7 +533,7 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
 
   useEffect(() => {
     const fn = () => {
-      fetchSupportInfo();
+      fetchSupportInfo(true);
       setShowForm(false);
       setOpen(true);
     };
@@ -480,12 +545,10 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
 
   useEffect(() => {
     if (hidden) return;
-    if (!shouldShowSupportPopup()) return;
     const t = setTimeout(async () => {
-      const info = await fetchSupportInfo();
-      const hasPay = !!(info.bkash || info.nagad || info.bmac || info.hasQr);
-      if (hasPay && shouldShowSupportPopup()) {
-        markSupportPopupShown();
+      const info = await fetchSupportInfo(true);
+      if (info.popupEnabled && shouldShowSupportPopup(info)) {
+        markSupportPopupShown(info.popupVersion);
         setOpen(true);
       }
     }, 3500);
@@ -504,6 +567,8 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
   if (hidden || !open) return null;
   const info = st.supportInfo;
   const tv = isTV();
+  const customTitle = bn ? info?.popupTitleBn : info?.popupTitleEn;
+  const customBody = bn ? info?.popupBodyBn : info?.popupBodyEn;
 
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" onClick={() => setOpen(false)}>
@@ -514,7 +579,7 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-base font-extrabold text-white">
-                  ❤️ {bn ? 'জানালা ১০০% ফ্রি ও বিজ্ঞাপনমুক্ত রাখুন' : 'Keep Janala 100% Free & Ad-Free'}
+                  {customTitle ? customTitle : `❤️ ${bn ? 'জানালা ১০০% ফ্রি ও বিজ্ঞাপনমুক্ত রাখুন' : 'Keep Janala 100% Free & Ad-Free'}`}
                 </h3>
                 <p className="text-xs text-white/55">
                   {bn ? 'স্বেচ্ছায় সাপোর্ট · ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ আনলক' : 'Voluntary support · unlocks 5 extra themes & Supporter badge'}
@@ -530,6 +595,12 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
                 </F>
               </div>
             </div>
+
+            {customBody ? (
+              <p className="rounded-xl border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs leading-relaxed text-amber-100/90">
+                {customBody}
+              </p>
+            ) : null}
 
             <p className="text-xs leading-relaxed text-white/75">
               {bn ? (
@@ -548,6 +619,8 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
                 </span>
               )}
             </p>
+
+            {!tv ? <QuickFeedbackBox bn={bn} /> : null}
 
             {info?.hasQr ? (
               <div className="flex flex-col items-center gap-1.5">
@@ -592,6 +665,136 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
               <Button autoFocus={tv} variant="glass" className="text-xs text-white/65" onPress={() => setOpen(false)}>
                 {bn ? 'পরে' : 'Later'}
               </Button>
+            </div>
+          </div>
+        </div>
+      </Zone>
+    </div>
+  );
+}
+
+/** Shown automatically once when Admin Approves (heartwarming celebration) or Rejects (dignified warning for fake TrxID). */
+export function SupportDecisionModal({ hidden = false }: { hidden?: boolean }) {
+  const bn = useLang() === 'bn';
+  const nav = useNavigate();
+  const st = useSyncState();
+  const dec = st.supportDecision;
+
+  useEffect(() => {
+    if (!dec || hidden) return;
+    const prev = backGuard.fn;
+    backGuard.fn = () => (dismissSupportDecision(), true);
+    return () => {
+      backGuard.fn = prev;
+    };
+  }, [dec, hidden]);
+
+  if (hidden || !dec) return null;
+  const approved = dec.status === 'approved';
+
+  return (
+    <div className="fixed inset-0 z-[99] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={dismissSupportDecision}>
+      <Zone
+        trap
+        className={`jl-modal w-full max-w-md overflow-hidden rounded-3xl bg-ink-900 shadow-2xl ring-1 animate-pageIn ${
+          approved ? 'ring-emerald-400/50' : 'ring-red-500/50'
+        }`}
+      >
+        <div onClick={(e) => e.stopPropagation()}>
+          <div
+            className="h-1.5 w-full"
+            style={{
+              background: approved
+                ? 'linear-gradient(90deg,#10b981,#f59e0b,#E2136E)'
+                : 'linear-gradient(90deg,#ef4444,#f59e0b)',
+            }}
+          />
+          <div className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-black tracking-wider ${
+                  approved
+                    ? 'border-emerald-400/40 bg-emerald-400/15 text-emerald-300'
+                    : 'border-red-400/40 bg-red-500/15 text-red-300'
+                }`}
+              >
+                {approved
+                  ? bn ? '🎉 ভেরিফাই সম্পন্ন' : '🎉 VERIFIED SUPPORTER'
+                  : bn ? '⚠️ ভেরিফিকেশন বাতিল' : '⚠️ VERIFICATION FAILED'}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <PopupLangToggle />
+                <F
+                  onPress={dismissSupportDecision}
+                  className="rounded-lg px-2 py-1 text-sm text-white/60 hover:bg-white/10 hover:text-white [&.is-focused]:bg-white [&.is-focused]:text-black"
+                >
+                  ✕
+                </F>
+              </div>
+            </div>
+
+            <div className="my-4 flex justify-center">
+              <div
+                className="flex h-16 w-16 items-center justify-center rounded-full text-3xl shadow-lg"
+                style={{
+                  background: approved
+                    ? 'linear-gradient(135deg,#10b981,#f59e0b)'
+                    : 'linear-gradient(135deg,#dc2626,#7f1d1d)',
+                }}
+              >
+                {approved ? '🎉' : '😔'}
+              </div>
+            </div>
+
+            <h3 className="text-center text-lg font-black text-white">
+              {approved
+                ? bn ? 'আপনার সাপোর্ট ভেরিফাই হয়েছে, প্রিয় সাপোর্টার! ❤️' : 'Your Support is Verified, Dear Supporter! ❤️'
+                : bn ? 'দুঃখিত, এই TrxID-টি সঠিক নয়' : 'Sorry, This TrxID Could Not Be Verified'}
+            </h3>
+
+            <p className="mt-2.5 text-center text-xs leading-relaxed text-white/75">
+              {approved
+                ? bn
+                  ? 'সত্যিকারের ভালো মানুষরাই অন্যের পরিশ্রমের মূল্য দিতে জানেন। আপনার আন্তরিক সাপোর্ট আমাদের মন ভরিয়ে দিয়েছে — জানালাকে সবার জন্য ১০০% ফ্রি, দ্রুত ও বিজ্ঞাপনমুক্ত রাখতে আপনিই আমাদের সবচেয়ে বড় শক্তি!'
+                  : 'Truly kind people know how to value hard work. Your heartfelt support means the world to us — you are the reason Janala stays 100% free, fast & ad-free for everyone!'
+                : bn
+                  ? 'আমরা bKash-এ যাচাই করে দেখেছি — এই TrxID-তে কোনো পেমেন্ট আসেনি। জানালা সবার জন্য ১০০% ফ্রি এবং সাপোর্ট করা সম্পূর্ণ ঐচ্ছিক; টাকা না পাঠিয়ে ভুয়া তথ্য দেওয়াটা সত্যিই দুঃখজনক ও অনুচিত। অনুগ্রহ করে ভবিষ্যতে এমনটা করবেন না — আর সত্যিই ভুল হয়ে থাকলে সঠিক TrxID দিন।'
+                  : "We checked bKash and found no payment matching this TrxID. Janala is 100% free for everyone and supporting is completely voluntary — submitting a fake TrxID without paying is truly disappointing. Please don't do this again; if it was a genuine mistake, feel free to submit the real TrxID."}
+            </p>
+
+            {approved ? (
+              <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-3">
+                <span className="text-base">🎁</span>
+                <p className="text-[11.5px] font-semibold leading-relaxed text-emerald-200">
+                  {bn
+                    ? 'আনলক হয়ে গেছে: আপনার সব লিংকড ডিভাইসে ✨ Supporter ব্যাজ ও ৫টি প্রিমিয়াম থিম এখন চালু!'
+                    : 'Unlocked now: Your ✨ Supporter badge & all 5 premium themes are now active across all linked devices!'}
+                </p>
+              </div>
+            ) : null}
+
+            <div className="mt-4 flex items-center gap-2.5">
+              {approved ? (
+                <>
+                  <Button
+                    variant="primary"
+                    className="flex-1 text-xs"
+                    onPress={() => {
+                      dismissSupportDecision();
+                      nav('/settings');
+                    }}
+                  >
+                    🎨 {bn ? 'প্রিমিয়াম থিম দেখুন' : 'Explore Themes'}
+                  </Button>
+                  <Button autoFocus variant="glass" className="text-xs" onPress={dismissSupportDecision}>
+                    {bn ? 'ধন্যবাদ! ❤️' : 'Thank You! ❤️'}
+                  </Button>
+                </>
+              ) : (
+                <Button autoFocus variant="glass" className="w-full text-xs" onPress={dismissSupportDecision}>
+                  {bn ? 'বুঝতে পেরেছি' : 'I Understand'}
+                </Button>
+              )}
             </div>
           </div>
         </div>

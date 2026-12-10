@@ -26,7 +26,19 @@ export interface SupportPublicInfo {
   noteEn: string;
   noteBn: string;
   hasQr?: boolean;
+  popupEnabled?: boolean;
+  popupVersion?: number;
+  popupTitleEn?: string;
+  popupTitleBn?: string;
+  popupBodyEn?: string;
+  popupBodyBn?: string;
   supporters: { name: string; since: number }[];
+}
+
+export interface SupportDecision {
+  id: number;
+  status: 'approved' | 'rejected';
+  at: number;
 }
 
 export interface JanalaThemeDef {
@@ -61,6 +73,7 @@ export interface SyncSnapshot {
   pairPin: string;
   pairPinExpiresAt: number;
   supportInfo: SupportPublicInfo | null;
+  supportDecision: SupportDecision | null;
 }
 
 const KEY_SYNC = 'janala:sync:key';
@@ -73,6 +86,8 @@ const KEY_SUP_NAME = 'janala:sync:supname';
 const KEY_THEME = 'janala:theme:id';
 const KEY_THEME_AT = 'janala:theme:at';
 const KEY_FIRST = 'janala:first-open-at';
+const KEY_POPUP_VER = 'janala:sup:popup-ver';
+const KEY_DEC_SEEN = 'janala:sup:dec-seen';
 const KEY_POPUP_AT = 'janala:sup-popup-at';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
 
@@ -127,6 +142,7 @@ let snapshot: SyncSnapshot = {
   pairPin: '',
   pairPinExpiresAt: 0,
   supportInfo: null,
+  supportDecision: null,
 };
 
 let savedBeforePreview: string | null = null;
@@ -388,6 +404,19 @@ function applyRemote(data: Record<string, unknown>, sup: boolean, until: number,
   }
 }
 
+function applySupportDecision(dec?: { id?: number; status?: string; at?: number } | null) {
+  if (!dec || !dec.id || (dec.status !== 'approved' && dec.status !== 'rejected')) return;
+  const seen = Number(lsGet(KEY_DEC_SEEN) || '0') || 0;
+  if (dec.id <= seen) return;
+  emit({ supportDecision: { id: dec.id, status: dec.status, at: Number(dec.at || 0) } });
+}
+
+export function dismissSupportDecision() {
+  const cur = snapshot.supportDecision;
+  if (cur?.id) lsSet(KEY_DEC_SEEN, String(cur.id));
+  emit({ supportDecision: null });
+}
+
 export async function pullSync(force = false): Promise<boolean> {
   const key = getSyncKey();
   if (!key || inFlight) return false;
@@ -405,6 +434,7 @@ export async function pullSync(force = false): Promise<boolean> {
       supporter?: boolean;
       supporterUntil?: number;
       pendingRequest?: boolean;
+      lastDecision?: { id?: number; status?: string; at?: number } | null;
       supporterName?: string;
       updatedAt?: number;
       data?: Record<string, unknown>;
@@ -413,6 +443,7 @@ export async function pullSync(force = false): Promise<boolean> {
       inFlight = false;
       return await pushSyncNow();
     }
+    applySupportDecision(j.lastDecision);
     if (j.unchanged) {
       applySupporterMeta(!!j.supporter, Number(j.supporterUntil || 0), !!j.pendingRequest, j.supporterName || '');
       return true;
@@ -450,10 +481,12 @@ export async function pushSyncNow(): Promise<boolean> {
       supporter?: boolean;
       supporterUntil?: number;
       pendingRequest?: boolean;
+      lastDecision?: { id?: number; status?: string; at?: number } | null;
       supporterName?: string;
       updatedAt?: number;
       data?: Record<string, unknown>;
     };
+    applySupportDecision(j.lastDecision);
     if (j.data) applyRemote(j.data, !!j.supporter, Number(j.supporterUntil || 0), !!j.pendingRequest, j.supporterName || '');
     const at = j.updatedAt || Date.now();
     lsSet(KEY_AT, String(at));
@@ -597,6 +630,12 @@ export async function fetchSupportInfo(force = false): Promise<SupportPublicInfo
         noteEn: c.noteEn || '',
         noteBn: c.noteBn || '',
         hasQr: !!c.hasQr,
+        popupEnabled: !!c.popupEnabled,
+        popupVersion: Number(c.popupVersion || 1),
+        popupTitleEn: c.popupTitleEn || '',
+        popupTitleBn: c.popupTitleBn || '',
+        popupBodyEn: c.popupBodyEn || '',
+        popupBodyBn: c.popupBodyBn || '',
         supporters: Array.isArray(j.supporters) ? j.supporters : [],
       };
       emit({ supportInfo: info });
@@ -606,6 +645,31 @@ export async function fetchSupportInfo(force = false): Promise<SupportPublicInfo
     /* offline */
   }
   return snapshot.supportInfo || { bkash: '', nagad: '', bmac: '', telegram: '', noteEn: '', noteBn: '', supporters: [] };
+}
+
+export async function submitUserFeedback(opts: {
+  mood: 'love' | 'good' | 'idea';
+  message: string;
+}): Promise<{ ok: boolean; msg: string }> {
+  const bn = settings.get().lang === 'bn';
+  const message = (opts.message || '').trim();
+  if (message.length < 2) {
+    return { ok: false, msg: bn ? 'আপনার মতামত বা আইডিয়া একটু লিখে দিন' : 'Please write a short message first' };
+  }
+  try {
+    const r = await fetch(`${dirBase()}/v1/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...appKeyHeaders() },
+      body: JSON.stringify({ mood: opts.mood, message, platform: platform() }),
+    });
+    const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (r.ok && j.ok) {
+      return { ok: true, msg: bn ? 'আপনার মতামত পৌঁছে গেছে, অসংখ্য ধন্যবাদ! ❤️' : 'Feedback sent, thank you so much! ❤️' };
+    }
+    return { ok: false, msg: j.error || (bn ? 'পাঠানো যায়নি, পরে আবার চেষ্টা করুন' : 'Could not send feedback') };
+  } catch {
+    return { ok: false, msg: bn ? 'সার্ভারে সংযোগ হয়নি' : 'Could not reach server' };
+  }
 }
 
 export async function submitSupportRequest(opts: {
@@ -679,18 +743,19 @@ export async function redeemSupporterCode(rawCode: string, wallName = ''): Promi
   }
 }
 
-/** Polite Support popup cadence: never during first 3 days, never for active Supporters or pending requests, max once every 7 days. */
-export function shouldShowSupportPopup(now = Date.now()): boolean {
-  if (isActiveSupporter(snapshot.supporter, snapshot.supporterUntil) || snapshot.pendingRequest) return false;
-  const first = Number(lsGet(KEY_FIRST) || '0') || now;
-  if (now - first < 3 * 86400_000) return false;
-  const last = Number(lsGet(KEY_POPUP_AT) || '0') || 0;
-  if (now - last < 7 * 86400_000) return false;
-  return true;
+/** Admin-controlled Support & Feedback popup: ONLY auto-shows when Admin turns popupEnabled ON (once per campaign version). */
+export function shouldShowSupportPopup(info?: SupportPublicInfo | null): boolean {
+  const cfg = info ?? snapshot.supportInfo;
+  if (!cfg?.popupEnabled) return false;
+  const ver = Number(cfg.popupVersion || 1);
+  const seen = Number(lsGet(KEY_POPUP_VER) || '0') || 0;
+  return ver > seen;
 }
 
-export function markSupportPopupShown(now = Date.now()) {
-  lsSet(KEY_POPUP_AT, String(now));
+export function markSupportPopupShown(version?: number) {
+  const ver = version ?? Number(snapshot.supportInfo?.popupVersion || Date.now());
+  lsSet(KEY_POPUP_VER, String(ver));
+  lsSet(KEY_POPUP_AT, String(Date.now()));
 }
 
 async function handleIncomingPairUrl(url?: string | null) {
