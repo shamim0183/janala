@@ -15,9 +15,12 @@ class DownloadManager {
   DownloadManager._();
 
   static const _prefsKey = 'downloads:v1';
+  static const _customDirKey = 'downloads:customDir';
   static final _activeClients = <String, HttpClient>{};
   static final _cancelled = <String>{};
   static final _paused = <String>{};
+
+  static bool get isDesktop => !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
 
   static List<DownloadItem> loadSaved() {
     try {
@@ -37,9 +40,106 @@ class DownloadManager {
 
   static String idFor(String url) => url.hashCode.toUnsigned(32).toRadixString(36);
 
-  static Future<Directory> _downloadsDir() async {
+  static Future<String> getDefaultDirPath() async {
     final base = await getApplicationDocumentsDirectory();
-    final dir = Directory('${base.path}${Platform.pathSeparator}janala_downloads');
+    return '${base.path}${Platform.pathSeparator}janala_downloads';
+  }
+
+  static String? getCustomDirPath() {
+    try {
+      final v = Engine.prefs.getString(_customDirKey)?.trim();
+      return (v != null && v.isNotEmpty) ? v : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<String> getDownloadDirPath() async {
+    final custom = getCustomDirPath();
+    if (custom != null) return custom;
+    return getDefaultDirPath();
+  }
+
+  /// Sets a user-chosen download folder (any drive/folder), or resets to default if null/empty.
+  /// Returns null on success or an error message if the directory is not writable.
+  static Future<String?> setCustomDownloadDir(String? path) async {
+    final trimmed = path?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      await Engine.prefs.remove(_customDirKey);
+      return null;
+    }
+    try {
+      final dir = Directory(trimmed);
+      if (!await dir.exists()) await dir.create(recursive: true);
+      final probe = File('${dir.path}${Platform.pathSeparator}.janala_write_test');
+      await probe.writeAsString('ok', flush: true);
+      await probe.delete();
+      await Engine.prefs.setString(_customDirKey, dir.path);
+      return null;
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// Opens the native OS folder picker on Desktop (Windows/macOS/Linux).
+  static Future<String?> pickFolderNative({String? initialDir}) async {
+    if (!isDesktop) return null;
+    try {
+      if (Platform.isWindows) {
+        final safeInit = (initialDir ?? '').replaceAll("'", "''");
+        final script =
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "\$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+            "\$d.Description = 'Select Janala Downloads Folder'; "
+            "\$d.ShowNewFolderButton = \$true; "
+            "${safeInit.isNotEmpty ? "\$d.SelectedPath = '$safeInit'; " : ''}"
+            "if (\$d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output \$d.SelectedPath }";
+        final res = await Process.run('powershell', ['-NoProfile', '-STA', '-Command', script]);
+        final out = (res.stdout as String).trim();
+        return out.isNotEmpty ? out : null;
+      }
+      if (Platform.isMacOS) {
+        final res = await Process.run('osascript', ['-e', 'POSIX path of (choose folder with prompt "Select Janala Downloads Folder")']);
+        final out = (res.stdout as String).trim();
+        return out.isNotEmpty ? out : null;
+      }
+      if (Platform.isLinux) {
+        final res = await Process.run('zenity', ['--file-selection', '--directory', '--title=Select Janala Downloads Folder']);
+        final out = (res.stdout as String).trim();
+        return out.isNotEmpty ? out : null;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Opens the download folder (or highlights [filePath]) in the OS file manager on Desktop.
+  static Future<void> openFolder({String? filePath}) async {
+    if (!isDesktop) return;
+    try {
+      if (Platform.isWindows) {
+        if (filePath != null && await File(filePath).exists()) {
+          await Process.start('explorer.exe', ['/select,${filePath.replaceAll('/', '\\')}']);
+        } else {
+          final dir = await _downloadsDir();
+          await Process.start('explorer.exe', [dir.path.replaceAll('/', '\\')]);
+        }
+      } else if (Platform.isMacOS) {
+        if (filePath != null && await File(filePath).exists()) {
+          await Process.start('open', ['-R', filePath]);
+        } else {
+          final dir = await _downloadsDir();
+          await Process.start('open', [dir.path]);
+        }
+      } else if (Platform.isLinux) {
+        final target = (filePath != null && await File(filePath).exists()) ? File(filePath).parent.path : (await _downloadsDir()).path;
+        await Process.start('xdg-open', [target]);
+      }
+    } catch (_) {}
+  }
+
+  static Future<Directory> _downloadsDir() async {
+    final path = await getDownloadDirPath();
+    final dir = Directory(path);
     if (!await dir.exists()) await dir.create(recursive: true);
     return dir;
   }
@@ -52,9 +152,21 @@ class DownloadManager {
     return '.mp4';
   }
 
-  static Future<String> allocatePath(String id, String url) async {
+  static String _safeName(String? title) {
+    if (title == null || title.trim().isEmpty) return '';
+    final cleaned = title
+        .trim()
+        .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '')
+        .replaceAll(RegExp(r'\s+'), ' ');
+    return cleaned.length > 60 ? cleaned.substring(0, 60).trim() : cleaned;
+  }
+
+  static Future<String> allocatePath(String id, String url, {String? title}) async {
     final dir = await _downloadsDir();
-    return '${dir.path}${Platform.pathSeparator}$id${_extFromUrl(url)}';
+    final ext = _extFromUrl(url);
+    final safe = _safeName(title);
+    final baseName = safe.isNotEmpty ? '$safe [$id]' : id;
+    return '${dir.path}${Platform.pathSeparator}$baseName$ext';
   }
 
   /// Downloads companion .srt/.vtt subtitle files next to the offline video.
