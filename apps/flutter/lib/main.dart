@@ -506,7 +506,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
               onUnlock: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage())),
             ),
           ]);
-          // a wide window (PC, TV, tablet): sleek Netflix-style icon-only rail with hover tooltips
+          // a wide window (PC, TV, tablet): clean left menu with live bilingual labels
           if (box.maxWidth >= 900) {
             return Scaffold(
               body: Row(children: [
@@ -514,42 +514,43 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                   backgroundColor: AppTheme.surface900,
                   selectedIndex: tab,
                   onDestinationSelected: (i) => setState(() => tab = i),
-                  labelType: NavigationRailLabelType.none,
+                  labelType: NavigationRailLabelType.all,
                   indicatorColor: AppTheme.accent,
-                  minWidth: 74,
-                  groupAlignment: -0.82,
+                  minWidth: 88,
+                  groupAlignment: -0.85,
                   leading: Padding(
                     padding: const EdgeInsets.only(top: 18, bottom: 22),
-                    child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/icon.png', width: 42, height: 42)),
+                    child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/icon.png', width: 44, height: 44)),
                   ),
                   selectedIconTheme: const IconThemeData(color: Colors.white, size: 26),
                   unselectedIconTheme: const IconThemeData(color: Colors.white60, size: 24),
+                  selectedLabelTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5),
+                  unselectedLabelTextStyle: const TextStyle(color: Colors.white60, fontSize: 12.5),
                   destinations: [
                     for (final (o, f, l) in items)
                       NavigationRailDestination(
-                        icon: Tooltip(message: l, child: Icon(o)),
-                        selectedIcon: Tooltip(message: l, child: Icon(f)),
+                        icon: Icon(o),
+                        selectedIcon: Icon(f),
                         label: Text(l),
                       ),
                   ],
                   trailing: Padding(
-                    padding: const EdgeInsets.only(top: 14, bottom: 16),
-                    child: Tooltip(
-                      message: t('Support Janala', 'জানালাকে সাপোর্ট করুন'),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => SupportPopup.show(context),
-                        child: Container(
-                          width: 46,
-                          height: 46,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE2136E).withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: const Color(0xFFE2136E).withValues(alpha: 0.55)),
-                          ),
-                          child: const Icon(Icons.favorite_rounded, color: Color(0xFFFF4D94), size: 22),
+                    padding: const EdgeInsets.only(top: 12, bottom: 16),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => SupportPopup.show(context),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE2136E).withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFE2136E).withValues(alpha: 0.55)),
                         ),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(Icons.favorite_rounded, color: Color(0xFFFF4D94), size: 22),
+                          const SizedBox(height: 2),
+                          Text(t('Support', 'সাপোর্ট'), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                        ]),
                       ),
                     ),
                   ),
@@ -563,12 +564,12 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             body: body,
             bottomNavigationBar: NavigationBar(
               selectedIndex: tab,
-              height: 58,
-              labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
+              height: 66,
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
               onDestinationSelected: (i) => setState(() => tab = i),
               destinations: [
                 for (final (o, f, l) in items)
-                  NavigationDestination(icon: Icon(o), selectedIcon: Icon(f), label: l, tooltip: l),
+                  NavigationDestination(icon: Icon(o), selectedIcon: Icon(f), label: l),
               ],
             ),
           );
