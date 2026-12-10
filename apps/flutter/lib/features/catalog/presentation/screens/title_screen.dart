@@ -370,16 +370,19 @@ class _ListButton extends StatelessWidget {
     final has = MyLists.has(list, titleKey);
     final accent = AppTheme.accent;
     return Expanded(
-      child: OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: has ? accent : Colors.white,
-          side: BorderSide(color: has ? accent : Colors.white24),
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: SizedBox(
+        height: 44,
+        child: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: has ? accent : Colors.white,
+            side: BorderSide(color: has ? accent : Colors.white24),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          onPressed: () => MyLists.toggle(list, titleKey),
+          icon: Icon(has ? on : off, size: 18),
+          label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
-        onPressed: () => MyLists.toggle(list, titleKey),
-        icon: Icon(has ? on : off),
-        label: Text(label),
       ),
     );
   }
