@@ -66,6 +66,7 @@ class SyncEngine {
   static final lastSyncAt = ValueNotifier<int>(0);
   static final supportInfo = ValueNotifier<SupportPublicInfo?>(null);
   static final supportDecision = ValueNotifier<(int, String)?>(null);
+  static final deviceBanned = ValueNotifier<String?>(null);
   static final pairPin = ValueNotifier<String>('');
   static final pairPinExpiresAt = ValueNotifier<int>(0);
   static final pairNotice = ValueNotifier<(bool, String)?>(null);
@@ -176,6 +177,9 @@ class SyncEngine {
       AppTheme.load();
     }
     pendingRequest.value = Engine.prefs.getBool('sync:pending-req') ?? false;
+    final cachedBan = Engine.prefs.getString('sync:dev-banned');
+    if (cachedBan != null && cachedBan.isNotEmpty) deviceBanned.value = cachedBan;
+    unawaited(checkDeviceBan());
     supporterName.value = Engine.prefs.getString('sync:supporter-name') ?? '';
     lastSyncAt.value = Engine.prefs.getInt('sync:at') ?? 0;
     _loadCachedDevices();
@@ -523,6 +527,27 @@ class SyncEngine {
     return supportInfo.value ?? const SupportPublicInfo();
   }
 
+  static Future<bool> checkDeviceBan() async {
+    try {
+      final res = await http
+          .get(dirUri('/v1/device-status?dev=${Uri.encodeComponent(deviceId)}'))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return deviceBanned.value != null;
+      final j = jsonDecode(res.body) as Map<String, dynamic>;
+      if (j['banned'] == true) {
+        final reason = '${j['reason'] ?? 'banned'}';
+        await Engine.prefs.setString('sync:dev-banned', reason);
+        deviceBanned.value = reason;
+        return true;
+      }
+      await Engine.prefs.remove('sync:dev-banned');
+      deviceBanned.value = null;
+      return false;
+    } catch (_) {
+      return deviceBanned.value != null;
+    }
+  }
+
   static Future<(bool, String)> submitUserFeedback({required String mood, required String message}) async {
     final msg = message.trim();
     if (msg.length < 2) {
@@ -533,7 +558,12 @@ class SyncEngine {
           .post(
             dirUri('/v1/feedback'),
             headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'mood': mood, 'message': msg, 'platform': AppState.tv ? 'next-tv' : (isDesktop ? 'next-pc' : 'next-mobile')}),
+            body: jsonEncode({
+              'mood': mood,
+              'message': msg,
+              'platform': AppState.tv ? 'next-tv' : (isDesktop ? 'next-pc' : 'next-mobile'),
+              'dev': deviceId,
+            }),
           )
           .timeout(const Duration(seconds: 10));
       final j = jsonDecode(res.body) as Map<String, dynamic>;

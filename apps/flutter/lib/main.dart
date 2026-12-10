@@ -106,11 +106,119 @@ class _JanalaAppState extends State<JanalaApp> {
         // the remote's OK / centre button works like Enter everywhere
         builder: (context, child) => FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: _focusAndCenter), child: child!),
         shortcuts: {...WidgetsApp.defaultShortcuts, const SingleActivator(LogicalKeyboardKey.select): const ActivateIntent()},
-        home: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 450),
-          child: splash ? Splash(key: const ValueKey('splash'), ready: ready, onDone: () => setState(() => splash = false)) : const Shell(key: ValueKey('shell')),
+        home: ValueListenableBuilder<String?>(
+          valueListenable: SyncEngine.deviceBanned,
+          builder: (_, banned, __) {
+            if (banned != null && banned.isNotEmpty) return const _DeviceBannedScreen();
+            return AnimatedSwitcher(
+              duration: const Duration(milliseconds: 450),
+              child: splash ? Splash(key: const ValueKey('splash'), ready: ready, onDone: () => setState(() => splash = false)) : const Shell(key: ValueKey('shell')),
+            );
+          },
         ),
       );
+      },
+    );
+  }
+}
+
+class _DeviceBannedScreen extends StatefulWidget {
+  const _DeviceBannedScreen();
+  @override
+  State<_DeviceBannedScreen> createState() => _DeviceBannedScreenState();
+}
+
+class _DeviceBannedScreenState extends State<_DeviceBannedScreen> {
+  bool _checking = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: AppState.lang,
+      builder: (context, _) {
+        final bn = AppState.lang.value == 'bn';
+        return Scaffold(
+          backgroundColor: const Color(0xFF07070A),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Container(
+                margin: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF14141C),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      height: 5,
+                      decoration: const BoxDecoration(gradient: LinearGradient(colors: [Colors.redAccent, amber, Colors.redAccent])),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 64,
+                            height: 64,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.redAccent.withValues(alpha: 0.16),
+                              border: Border.all(color: Colors.redAccent.withValues(alpha: 0.45)),
+                            ),
+                            child: const Text('🚫', style: TextStyle(fontSize: 30)),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            bn ? 'এই ডিভাইসটি ব্লক করা হয়েছে' : 'This Device Has Been Blocked',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            bn
+                                ? 'অশালীন বা আপত্তিকর আচরণের কারণে অ্যাডমিন এই ডিভাইসে জানালা অ্যাপ ব্যবহার করা বন্ধ করে দিয়েছেন। সবার জন্য সুন্দর ও নিরাপদ পরিবেশ বজায় রাখাই আমাদের লক্ষ্য।'
+                                : 'Access to Janala has been restricted on this device by the admin due to abusive or inappropriate behavior. We are committed to keeping Janala respectful for everyone.',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 13.5, height: 1.55, color: Colors.white70),
+                          ),
+                          const SizedBox(height: 20),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              OutlinedButton(
+                                onPressed: () => AppState.setLang(bn ? 'en' : 'bn'),
+                                child: Text(bn ? 'EN' : 'বাংলা', style: const TextStyle(fontWeight: FontWeight.w800)),
+                              ),
+                              const SizedBox(width: 10),
+                              FilledButton(
+                                autofocus: true,
+                                style: FilledButton.styleFrom(backgroundColor: AppTheme.accent, foregroundColor: Colors.white),
+                                onPressed: _checking
+                                    ? null
+                                    : () async {
+                                        setState(() => _checking = true);
+                                        await SyncEngine.checkDeviceBan();
+                                        if (mounted) setState(() => _checking = false);
+                                      },
+                                child: Text(_checking ? '…' : (bn ? 'আবার চেক করুন' : 'Check Again'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
       },
     );
   }
