@@ -461,86 +461,99 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      // Back on another tab goes Home first, then leaves the app
-      canPop: tab == 0,
-      onPopInvokedWithResult: (did, _) {
-        if (!did) setState(() => tab = 0);
-      },
-      child: LayoutBuilder(builder: (context, box) {
-        final items = [
-          (Icons.home_outlined, Icons.home_rounded, t('Home', 'হোম')),
-          (Icons.movie_outlined, Icons.movie_rounded, t('Movies', 'মুভি')),
-          (Icons.tv_outlined, Icons.tv_rounded, t('Series', 'সিরিজ')),
-          (Icons.live_tv_outlined, Icons.live_tv_rounded, t('Live TV', 'লাইভ')),
-          (Icons.search_rounded, Icons.search_rounded, t('Search', 'খুঁজুন')),
-          (Icons.settings_outlined, Icons.settings_rounded, t('Settings', 'সেটিংস')),
-        ];
-        final body = Stack(children: [
-          IndexedStack(index: tab, children: [
-            for (var i = 0; i < _pages.length; i++) ExcludeFocus(excluding: i != tab, child: _pages[i]),
-          ]),
-          ThemePreviewBanner(
-            onUnlock: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage())),
-          ),
-        ]);
-        // a wide window (PC, tablet): the menu sits on the left, like Netflix on a computer
-        if (box.maxWidth >= 900) {
-          return Scaffold(
-            body: Row(children: [
-              NavigationRail(
-                backgroundColor: AppTheme.surface900,
-                selectedIndex: tab,
-                onDestinationSelected: (i) => setState(() => tab = i),
-                labelType: NavigationRailLabelType.all,
-                indicatorColor: AppTheme.accent,
-                minWidth: 88,
-                groupAlignment: -0.85,
-                leading: Padding(
-                  padding: const EdgeInsets.only(top: 18, bottom: 22),
-                  child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/icon.png', width: 44, height: 44)),
-                ),
-                selectedIconTheme: const IconThemeData(color: Colors.white, size: 26),
-                unselectedIconTheme: const IconThemeData(color: Colors.white60, size: 24),
-                selectedLabelTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5),
-                unselectedLabelTextStyle: const TextStyle(color: Colors.white60, fontSize: 12.5),
-                destinations: [for (final (o, f, l) in items) NavigationRailDestination(icon: Icon(o), selectedIcon: Icon(f), label: Text(l))],
-                trailing: Padding(
-                  padding: const EdgeInsets.only(top: 12, bottom: 16),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => SupportPopup.show(context),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE2136E).withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFFE2136E).withValues(alpha: 0.55)),
+    return ListenableBuilder(
+      listenable: Listenable.merge([AppState.lang, AppTheme.current]),
+      builder: (context, _) => PopScope(
+        // Back on another tab goes Home first, then leaves the app
+        canPop: tab == 0,
+        onPopInvokedWithResult: (did, _) {
+          if (!did) setState(() => tab = 0);
+        },
+        child: LayoutBuilder(builder: (context, box) {
+          final items = [
+            (Icons.home_outlined, Icons.home_rounded, t('Home', 'হোম')),
+            (Icons.movie_outlined, Icons.movie_rounded, t('Movies', 'মুভি')),
+            (Icons.tv_outlined, Icons.tv_rounded, t('Series', 'সিরিজ')),
+            (Icons.live_tv_outlined, Icons.live_tv_rounded, t('Live TV', 'লাইভ')),
+            (Icons.search_rounded, Icons.search_rounded, t('Search', 'খুঁজুন')),
+            (Icons.settings_outlined, Icons.settings_rounded, t('Settings', 'সেটিংস')),
+          ];
+          final body = Stack(children: [
+            IndexedStack(index: tab, children: [
+              for (var i = 0; i < _pages.length; i++) ExcludeFocus(excluding: i != tab, child: _pages[i]),
+            ]),
+            ThemePreviewBanner(
+              onUnlock: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage())),
+            ),
+          ]);
+          // a wide window (PC, TV, tablet): sleek Netflix-style icon-only rail with hover tooltips
+          if (box.maxWidth >= 900) {
+            return Scaffold(
+              body: Row(children: [
+                NavigationRail(
+                  backgroundColor: AppTheme.surface900,
+                  selectedIndex: tab,
+                  onDestinationSelected: (i) => setState(() => tab = i),
+                  labelType: NavigationRailLabelType.none,
+                  indicatorColor: AppTheme.accent,
+                  minWidth: 74,
+                  groupAlignment: -0.82,
+                  leading: Padding(
+                    padding: const EdgeInsets.only(top: 18, bottom: 22),
+                    child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/icon.png', width: 42, height: 42)),
+                  ),
+                  selectedIconTheme: const IconThemeData(color: Colors.white, size: 26),
+                  unselectedIconTheme: const IconThemeData(color: Colors.white60, size: 24),
+                  destinations: [
+                    for (final (o, f, l) in items)
+                      NavigationRailDestination(
+                        icon: Tooltip(message: l, child: Icon(o)),
+                        selectedIcon: Tooltip(message: l, child: Icon(f)),
+                        label: Text(l),
                       ),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.favorite_rounded, color: Color(0xFFFF4D94), size: 22),
-                        const SizedBox(height: 2),
-                        Text(t('Support', 'সাপোর্ট'), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
-                      ]),
+                  ],
+                  trailing: Padding(
+                    padding: const EdgeInsets.only(top: 14, bottom: 16),
+                    child: Tooltip(
+                      message: t('Support Janala', 'জানালাকে সাপোর্ট করুন'),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => SupportPopup.show(context),
+                        child: Container(
+                          width: 46,
+                          height: 46,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE2136E).withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFE2136E).withValues(alpha: 0.55)),
+                          ),
+                          child: const Icon(Icons.favorite_rounded, color: Color(0xFFFF4D94), size: 22),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const VerticalDivider(width: 1, thickness: 1, color: Colors.white10),
-              Expanded(child: body),
-            ]),
+                const VerticalDivider(width: 1, thickness: 1, color: Colors.white10),
+                Expanded(child: body),
+              ]),
+            );
+          }
+          return Scaffold(
+            body: body,
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: tab,
+              height: 58,
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
+              onDestinationSelected: (i) => setState(() => tab = i),
+              destinations: [
+                for (final (o, f, l) in items)
+                  NavigationDestination(icon: Icon(o), selectedIcon: Icon(f), label: l, tooltip: l),
+              ],
+            ),
           );
-        }
-        return Scaffold(
-          body: body,
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: tab,
-            height: 66,
-            onDestinationSelected: (i) => setState(() => tab = i),
-            destinations: [for (final (o, f, l) in items) NavigationDestination(icon: Icon(o), selectedIcon: Icon(f), label: l)],
-          ),
-        );
-      }),
+        }),
+      ),
     );
   }
 }
