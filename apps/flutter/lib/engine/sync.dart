@@ -578,16 +578,40 @@ class SyncEngine {
     }
   }
 
-  /// Submits a bKash / Nagad TrxID (or last 4 digits) so Admin can approve in 1 click and auto-unlock all paired devices.
+  /// Official bKash TrxID: exactly 10 uppercase alphanumeric chars with both letters and digits (e.g. DLA0MAK256).
+  static bool isValidBkashTrxId(String raw) {
+    final s = raw.trim().toUpperCase().replaceAll(RegExp(r'\s+'), '');
+    return RegExp(r'^[A-Z0-9]{10}$').hasMatch(s) && RegExp(r'[A-Z]').hasMatch(s) && RegExp(r'[0-9]').hasMatch(s);
+  }
+
+  /// Submits a 10-char bKash TrxID (or screenshot proof) so Admin can approve in 1 click and auto-unlock all paired devices.
   static Future<(bool, String)> submitSupportRequest({
     required String method,
     required String trxId,
     String amount = '',
     String wallName = '',
+    String proofImg = '',
   }) async {
-    final cleanTrx = trxId.trim();
-    if (cleanTrx.length < 4) {
-      return (false, t('Please enter your TrxID or last 4 digits', 'আপনার TrxID অথবা শেষ ৪ ডিজিট লিখুন'));
+    final cleanTrx = trxId.trim().toUpperCase().replaceAll(RegExp(r'\s+'), '');
+    final cleanProof = proofImg.trim();
+    if (cleanTrx.isNotEmpty) {
+      if (!isValidBkashTrxId(cleanTrx)) {
+        return (
+          false,
+          t(
+            'Enter a valid 10-character bKash TrxID (e.g. DLA0MAK256)',
+            'সঠিক ১০ অক্ষরের bKash TrxID দিন (যেমন: DLA0MAK256)',
+          ),
+        );
+      }
+    } else if (cleanProof.isEmpty) {
+      return (
+        false,
+        t(
+          'Enter your 10-character bKash TrxID (e.g. DLA0MAK256)',
+          'আপনার ১০ অক্ষরের bKash TrxID লিখুন (যেমন: DLA0MAK256)',
+        ),
+      );
     }
     final key = await ensureRoom();
     try {
@@ -603,6 +627,7 @@ class SyncEngine {
               'name': wallName.trim(),
               'dev': deviceId,
               'deviceModel': devModel,
+              if (cleanProof.isNotEmpty) 'proofImg': cleanProof,
             }),
           )
           .timeout(const Duration(seconds: 12));
