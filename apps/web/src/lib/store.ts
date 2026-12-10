@@ -19,6 +19,8 @@ interface State {
   scanDone?: { at: number; servers: number; titles: number };
   probing?: { active: boolean; done: number; total: number };
   isp?: string;
+  /** shown when user switches to a new ISP whose previous servers do not answer */
+  ispChangePrompt?: { isp: string; asn: number };
   discovery?: { active: boolean; done: number; total: number; found: number };
   nativeUpdate?: { url: string; kind: 'android' | 'pc'; to?: string };
   uiUpdateReady?: boolean;
