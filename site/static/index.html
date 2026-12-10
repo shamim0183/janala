@@ -908,6 +908,31 @@
     }).catch(function(){err.textContent='ইন্টারনেট দেখে আবার চেষ্টা করুন';}).then(function(){send.disabled=false;send.textContent='পাঠান';});
   });
 
+  // Live latest version & build badges on every download button (Normal Janala + Janala Next)
+  (function(){
+    var st=document.createElement('style');
+    st.textContent='.vtag{display:inline-flex;align-items:center;margin-left:8px;padding:2px 8px;border-radius:99px;font:700 11px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(34,197,94,.16);color:#86efac;border:1px solid rgba(74,222,128,.42);vertical-align:middle;white-space:nowrap}.btn.primary .vtag{background:rgba(0,0,0,.28);color:#fff;border-color:rgba(255,255,255,.32)}';
+    document.head.appendChild(st);
+    function tagLinks(sel, label){
+      if(!label) return;
+      document.querySelectorAll(sel).forEach(function(a){
+        if(a.querySelector('.vtag')) return;
+        var span=document.createElement('span');
+        span.className='vtag';
+        span.textContent=label;
+        var small=a.querySelector('small');
+        if(small){ small.appendChild(document.createTextNode(' · ')); small.appendChild(span); }
+        else { a.appendChild(span); }
+      });
+    }
+    fetch('/app/version.json?t='+Date.now()).then(function(r){return r.ok?r.json():null;}).then(function(j){
+      if(j&&j.version) tagLinks('a[href^="/download/Janala-"]', 'v'+j.version);
+    }).catch(function(){});
+    fetch('/download/next/next.json?t='+Date.now()).then(function(r){return r.ok?r.json():null;}).then(function(j){
+      if(j&&j.version) tagLinks('a[href^="/download/next/"]', 'v'+j.version+(j.build?' · Build '+j.build:''));
+    }).catch(function(){});
+  })();
+
 })();
 </script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "0ed89caa2c18481298d5691068567d8c"}'></script><!-- End Cloudflare Web Analytics -->
