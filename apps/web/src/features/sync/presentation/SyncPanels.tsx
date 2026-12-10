@@ -1272,7 +1272,7 @@ export function SupportCornerPill() {
     <button
       type="button"
       onClick={() => triggerSupportPopupPreview()}
-      className="inline-flex animate-pulse items-center gap-1.5 rounded-full border border-white/25 bg-gradient-to-r from-[#E2136E] to-red-600 px-3 py-1.5 text-xs font-extrabold text-white shadow-[0_0_16px_rgba(226,19,110,0.5)] transition hover:scale-105 hover:animate-none active:scale-95"
+      className="inline-flex h-9 shrink-0 animate-pulse items-center gap-1 whitespace-nowrap rounded-full border border-white/25 bg-gradient-to-r from-[#E2136E] to-red-600 px-3 text-xs font-extrabold text-white shadow-[0_0_16px_rgba(226,19,110,0.5)] transition hover:scale-105 hover:animate-none active:scale-95"
     >
       <span>❤️</span>
       <span>{bn ? 'সাপোর্ট' : 'Support'}</span>
