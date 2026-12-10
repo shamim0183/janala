@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 import '../core/catalog.dart';
 import '../engine/engine.dart';
 import 'app.dart';
-import 'title_page.dart';
+import '../features/catalog/presentation/screens/title_screen.dart';
 
 /// Something you can tap on a phone, click on a PC, or pick with the TV remote's arrows + OK:
 /// shows a white ring while the remote is on it and scrolls itself into view.

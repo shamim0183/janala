@@ -7,7 +7,7 @@ import 'package:janala_next/features/sync/domain/sync_entities.dart';
 import 'package:janala_next/features/sync/domain/sync_repository.dart';
 import 'package:janala_next/features/sync/presentation/providers/sync_providers.dart';
 import 'package:janala_next/ui/app.dart';
-import 'package:janala_next/ui/qr.dart';
+import 'package:janala_next/features/sync/presentation/widgets/qr_widget.dart';
 
 class _FakeSyncRepository implements SyncRepository {
   SyncViewState _state = const SyncViewState();

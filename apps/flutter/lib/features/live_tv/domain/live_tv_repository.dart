@@ -2,7 +2,7 @@
 library;
 
 import '../../../core/types.dart';
-import '../../../ui/football.dart';
+import '../presentation/screens/football_screen.dart';
 
 abstract interface class LiveTvRepository {
   List<Channel> currentChannels();

@@ -5,11 +5,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' hide Title;
 
-import '../core/catalog.dart';
-import '../engine/engine.dart';
-import '../engine/sync.dart';
-import 'app.dart';
-import 'widgets.dart';
+import '../../../../core/catalog.dart';
+import '../../../../engine/engine.dart';
+import '../../../../engine/sync.dart';
+import '../../../../ui/app.dart';
+import '../../../../ui/widgets.dart';
 
 class BrowseScreen extends StatefulWidget {
   const BrowseScreen({super.key, required this.type});

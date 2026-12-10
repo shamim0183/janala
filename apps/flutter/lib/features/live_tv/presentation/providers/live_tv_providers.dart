@@ -6,7 +6,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/types.dart';
-import '../../../../ui/football.dart';
+import '../screens/football_screen.dart';
 import '../../data/live_tv_repository_impl.dart';
 import '../../domain/live_tv_repository.dart';
 

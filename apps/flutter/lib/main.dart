@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -9,13 +11,13 @@ import 'engine/engine.dart';
 import 'engine/hello.dart';
 import 'engine/sync.dart';
 import 'ui/app.dart';
-import 'ui/browse.dart';
-import 'ui/home.dart';
-import 'ui/live.dart';
+import 'features/catalog/presentation/screens/browse_screen.dart';
+import 'features/catalog/presentation/screens/home_screen.dart';
+import 'features/live_tv/presentation/screens/live_screen.dart';
 import 'ui/logo.dart';
-import 'ui/settings.dart';
+import 'features/settings/presentation/screens/settings_screen.dart';
 import 'ui/post_popup.dart';
-import 'ui/sync_ui.dart';
+import 'features/sync/presentation/widgets/sync_widgets.dart';
 import 'ui/whats_new.dart';
 
 Future<void> main() async {
