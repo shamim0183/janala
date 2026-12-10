@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/types.dart';
 import '../../../../ui/app.dart';
 import '../../domain/entities/download_item.dart';
+import 'download_fill_backdrop.dart';
 import '../providers/downloads_provider.dart';
 import '../screens/downloads_screen.dart';
 
@@ -29,6 +30,13 @@ class OfflineDownloadButton extends ConsumerWidget {
   final int? season;
   final int? episode;
 
+  String _fmtSpeed(int bps) {
+    if (bps <= 0) return '';
+    final mb = bps / (1024 * 1024);
+    if (mb >= 1) return ' · ${mb.toStringAsFixed(1)} MB/s';
+    return ' · ${(bps / 1024).round()} KB/s';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (AppState.tv || kIsWeb || file == null) return const SizedBox.shrink();
@@ -39,6 +47,8 @@ class OfflineDownloadButton extends ConsumerWidget {
     final isDone = existing?.status == DownloadStatus.completed;
     final isActive = existing?.isActive ?? false;
     final isPaused = existing?.status == DownloadStatus.paused;
+    final isFailed = existing?.status == DownloadStatus.failed;
+    final progress = existing?.progress ?? 0.0;
 
     final icon = isDone
         ? Icons.download_done_rounded
@@ -46,48 +56,82 @@ class OfflineDownloadButton extends ConsumerWidget {
             ? Icons.downloading_rounded
             : isPaused
                 ? Icons.pause_circle_outline_rounded
-                : Icons.download_rounded;
+                : isFailed
+                    ? Icons.refresh_rounded
+                    : Icons.download_rounded;
 
+    final speedStr = isActive && existing != null ? _fmtSpeed(existing.speedBps) : '';
     final label = isDone
         ? t('Downloaded', 'ডাউনলোডড ✓')
         : isActive
-            ? '${existing!.percent}%'
+            ? '${existing!.percent}%$speedStr'
             : isPaused
                 ? '${t('Paused', 'পজ')} ${existing!.percent}%'
-                : t('Download', 'ডাউনলোড');
+                : isFailed
+                    ? t('Retry', 'আবার চেষ্টা')
+                    : t('Download', 'ডাউনলোড');
 
-    return OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: isDone ? bdGreen : Colors.white,
-        side: BorderSide(color: isDone ? bdGreen.withValues(alpha: 0.65) : Colors.white24),
-        backgroundColor: isDone ? bdGreen.withValues(alpha: 0.12) : null,
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    return DownloadFillBackdrop(
+      progress: progress,
+      isActive: isActive,
+      isPaused: isPaused,
+      isDone: isDone,
+      isFailed: isFailed,
+      borderRadius: 12,
+      vivid: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () async {
+            if (existing != null) {
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadsScreen()));
+              return;
+            }
+            await ctrl.startDownload(
+              titleKey: titleKey,
+              title: title,
+              file: file!,
+              subtitle: subtitle,
+              poster: poster,
+              season: season,
+              episode: episode,
+            );
+            if (context.mounted) {
+              toast(
+                context,
+                t('Download started — view in Downloads ✓', 'ডাউনলোড শুরু হয়েছে — Downloads-এ দেখুন ✓'),
+                ok: true,
+              );
+            }
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18, color: isDone ? const Color(0xFF86EFAC) : Colors.white),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: isDone ? const Color(0xFFDCFCE7) : Colors.white,
+                      shadows: (isActive || isDone)
+                          ? [Shadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: 4)]
+                          : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-      onPressed: () async {
-        if (existing != null) {
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadsScreen()));
-          return;
-        }
-        await ctrl.startDownload(
-          titleKey: titleKey,
-          title: title,
-          file: file!,
-          subtitle: subtitle,
-          poster: poster,
-          season: season,
-          episode: episode,
-        );
-        if (context.mounted) {
-          toast(
-            context,
-            t('Download started — view in Downloads ✓', 'ডাউনলোড শুরু হয়েছে — Downloads-এ দেখুন ✓'),
-            ok: true,
-          );
-        }
-      },
-      icon: Icon(icon, size: 18),
-      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
     );
   }
 }
