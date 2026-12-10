@@ -76,21 +76,59 @@ class Engine {
       }
     }
     prefs = await SharedPreferences.getInstance();
-    await Store.init();
-    final sv = await Store.read('servers');
-    if (sv is List) servers.value = sv.whereType<Map>().map((m) => ServerEntry.fromJson(Map<String, dynamic>.from(m))).toList();
-    for (final sv in servers.value) {
-      final items = await Store.read('items-${sv.id}');
-      if (items is List) _items[sv.id] = items.whereType<Map>().take(tv ? _tvMaxPerServer : items.length).map((m) => RawItem.fromJson(Map<String, dynamic>.from(m))).toList();
-    }
-    final m = await Store.read('metas');
-    if (m is Map) {
-      for (final e in m.entries) {
-        if (e.value is Map) _metas['${e.key}'] = Meta.fromJson(Map<String, dynamic>.from(e.value as Map));
+    try {
+      await Store.init();
+    } catch (_) {}
+    try {
+      final sv = await Store.read('servers');
+      if (sv is List) {
+        final list = <ServerEntry>[];
+        for (final m in sv.whereType<Map>()) {
+          try {
+            list.add(ServerEntry.fromJson(Map<String, dynamic>.from(m)));
+          } catch (_) {}
+        }
+        servers.value = list;
       }
+    } catch (_) {}
+    for (final sv in servers.value) {
+      try {
+        final items = await Store.read('items-${sv.id}');
+        if (items is List) {
+          final parsed = <RawItem>[];
+          for (final m in items.whereType<Map>().take(tv ? _tvMaxPerServer : items.length)) {
+            try {
+              parsed.add(RawItem.fromJson(Map<String, dynamic>.from(m)));
+            } catch (_) {}
+          }
+          _items[sv.id] = parsed;
+        }
+      } catch (_) {}
     }
-    final ch = await Store.read('channels');
-    if (ch is List) channels.value = ch.whereType<Map>().map((c) => Channel.fromJson(Map<String, dynamic>.from(c))).toList();
+    try {
+      final m = await Store.read('metas');
+      if (m is Map) {
+        for (final e in m.entries) {
+          if (e.value is Map) {
+            try {
+              _metas['${e.key}'] = Meta.fromJson(Map<String, dynamic>.from(e.value as Map));
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
+    try {
+      final ch = await Store.read('channels');
+      if (ch is List) {
+        final list = <Channel>[];
+        for (final c in ch.whereType<Map>()) {
+          try {
+            list.add(Channel.fromJson(Map<String, dynamic>.from(c)));
+          } catch (_) {}
+        }
+        channels.value = list;
+      }
+    } catch (_) {}
     _asn = prefs.getInt('asn') ?? 0;
     isp.value = prefs.getString('isp');
     _rebuild();

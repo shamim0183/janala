@@ -58,12 +58,24 @@ class _JanalaAppState extends State<JanalaApp> {
   @override
   void initState() {
     super.initState();
+    // Failsafe: never stay stuck on Splash even if disk I/O or a Windows antivirus lock stalls startup
+    Future<void>.delayed(const Duration(seconds: 5), () {
+      if (!ready.value) ready.value = true;
+    });
     () async {
-      await Engine.init();
-      AppState.load();
-      SyncEngine.init();
+      try {
+        await Engine.init().timeout(const Duration(seconds: 8), onTimeout: () {});
+      } catch (_) {}
+      try {
+        AppState.load();
+      } catch (_) {}
+      try {
+        SyncEngine.init();
+      } catch (_) {}
       ready.value = true;
-      Engine.start();
+      try {
+        Engine.start();
+      } catch (_) {}
     }();
   }
 

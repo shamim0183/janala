@@ -194,6 +194,13 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
       tune!.setVolume(70);
       tune!.open(Media('asset:///assets/intro.mp3'));
     } catch (_) {}
+    // Safety fallback: never stay frozen on splash even on weird GPU/audio drivers
+    Future<void>.delayed(const Duration(milliseconds: 4500), () {
+      if (mounted && !finished) {
+        finished = true;
+        widget.onDone();
+      }
+    });
   }
 
   void _maybeDone() {
