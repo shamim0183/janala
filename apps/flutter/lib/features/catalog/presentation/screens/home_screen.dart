@@ -21,6 +21,7 @@ import '../../../live_tv/presentation/screens/football_screen.dart';
 import '../../../playback/presentation/providers/playback_providers.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
 import '../../../sync/presentation/widgets/sync_widgets.dart';
+import '../../../settings/presentation/widgets/share_janala.dart';
 import '../../../../ui/widgets.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -63,6 +64,11 @@ class HomeScreen extends ConsumerWidget {
                   const SupportCornerPill(),
                   const SizedBox(width: 4),
                 ],
+                IconButton(
+                  tooltip: t('Share Janala', 'জানালা শেয়ার করুন'),
+                  icon: const Icon(Icons.share_rounded),
+                  onPressed: () => ShareJanala.show(context),
+                ),
                 // My List: Watch later + Favourites
                 IconButton(
                   tooltip: t('My List', 'আমার তালিকা'),
