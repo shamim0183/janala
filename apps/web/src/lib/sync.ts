@@ -649,6 +649,25 @@ export async function fetchSupportInfo(force = false): Promise<SupportPublicInfo
   return snapshot.supportInfo || { bkash: '', nagad: '', bmac: '', telegram: '', noteEn: '', noteBn: '', supporters: [] };
 }
 
+function deviceModelLabel(): string {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const p = platform();
+  if (p === 'tizen') return 'Samsung Smart TV (Tizen)';
+  if (p === 'webos') return 'LG Smart TV (webOS)';
+  const and = /Android\s+([\d.]+);\s*([^;)]+?)(?:\s+Build\/|[;)])/i.exec(ua);
+  if (and) {
+    const model = and[2].trim();
+    if (model && model !== 'K' && model.toLowerCase() !== 'wv') return `${model} (Android ${and[1]})`;
+    return `Android ${and[1]}`;
+  }
+  if (/iPhone/i.test(ua)) return 'iPhone';
+  if (/iPad/i.test(ua)) return 'iPad';
+  if (/Windows/i.test(ua)) return p === 'hub' ? 'Windows PC (Hub)' : 'Windows PC';
+  if (/Macintosh|Mac OS/i.test(ua)) return 'Mac';
+  if (/Linux/i.test(ua)) return 'Linux PC';
+  return p || 'Device';
+}
+
 export async function submitUserFeedback(opts: {
   mood: 'love' | 'good' | 'idea';
   message: string;
@@ -662,7 +681,7 @@ export async function submitUserFeedback(opts: {
     const r = await fetch(`${dirBase()}/v1/feedback`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...appKeyHeaders() },
-      body: JSON.stringify({ mood: opts.mood, message, platform: platform(), dev: devId() }),
+      body: JSON.stringify({ mood: opts.mood, message, platform: platform(), dev: devId(), deviceModel: deviceModelLabel() }),
     });
     const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
     if (r.ok && j.ok) {
@@ -695,6 +714,8 @@ export async function submitSupportRequest(opts: {
         trxId,
         amount: (opts.amount || '').trim(),
         name: (opts.wallName || '').trim(),
+        dev: devId(),
+        deviceModel: deviceModelLabel(),
       }),
     });
     const j = (await r.json()) as { ok?: boolean; error?: string };
