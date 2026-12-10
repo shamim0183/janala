@@ -12,6 +12,7 @@ export {
   stopThemePreview,
   submitSupportRequest,
   supporterDaysLeft,
+  supportBankQrUrl,
   supportQrUrl,
   useSyncState as useSupporterState,
 } from '../../lib/sync';

@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-11a';
+const NEWS_ID = '2026-12-11b';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Cleaner Live TV & verified Sports channels: duplicate channels (like "18.Independent TV" / "Independent") now merge into one card, dead/off-air channels hide automatically for your ISP, and Sports "See all" highlights active working channels in green', 'আরও পরিষ্কার লাইভ টিভি ও চালু স্পোর্টস চ্যানেল: ডুপ্লিকেট চ্যানেল (যেমন "18.Independent TV" / "Independent") এখন একটি কার্ডে দেখাবে, আপনার ISP-তে বন্ধ থাকা চ্যানেল অটো হাইড হবে, আর স্পোর্টস "সব দেখুন"-এ চালু চ্যানেল সবুজ রঙে দেখাবে'],
   ['Live TV soundbar & controls now auto-hide: move your mouse or tap the video to show volume & fullscreen controls — they disappear cleanly after 3 seconds so scores and video are never blocked', 'লাইভ টিভির সাউন্ডবার ও কন্ট্রোল এখন অটো-হাইড হবে: ভিডিওতে মাউস নিলে বা টাচ করলে ভলিউম ও ফুলস্ক্রিন আইকন দেখাবে এবং ৩ সেকেন্ড পর নিজেই হাইড হয়ে যাবে — স্কোরবোর্ড আর ঢাকা পড়বে না'],
   ['Cross-Device QR Sync (No Login, 100% Free): open Settings → Link Devices to pair Web, Android, LG/Samsung TV & Janala Next (PC/Tablet) — Continue Watching, exact resume time & Watchlist stay synced automatically', 'ক্রস-ডিভাইস QR সিংক (লগইন ছাড়াই, ১০০% ফ্রি): Settings → ডিভাইস লিংক থেকে Web, Android, LG/Samsung TV আর Janala Next (PC/ট্যাবলেট) পেয়ার করুন — Continue Watching, ঠিক যেখানে থেমেছিলেন আর Watchlist অটোমেটিক সিংক থাকবে'],
   ['Voluntary Support Janala & Themes: all core features stay 100% free forever — voluntary supporters unlock the Supporter badge & 5 extra themes (OLED Black, BD Emerald, Royal Gold, Midnight Blue, AMOLED Violet) across every linked device', 'স্বেচ্ছায় সাপোর্ট ও এক্সট্রা থিম: সব ফিচার সবসময় ১০০% ফ্রি — স্বেচ্ছায় সাপোর্ট করলে Supporter ব্যাজ ও ৫টি এক্সট্রা থিম আপনার সব পেয়ার্ড ডিভাইসে আনলক হবে'],

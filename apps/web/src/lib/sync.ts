@@ -26,6 +26,7 @@ export interface SupportPublicInfo {
   noteEn: string;
   noteBn: string;
   hasQr?: boolean;
+  hasBankQr?: boolean;
   popupEnabled?: boolean;
   popupVersion?: number;
   popupTitleEn?: string;
@@ -631,6 +632,10 @@ export function supportQrUrl(): string {
   return `${dirBase()}/v1/supporters/qr`;
 }
 
+export function supportBankQrUrl(): string {
+  return `${dirBase()}/v1/supporters/bank-qr`;
+}
+
 export async function fetchSupportInfo(force = false): Promise<SupportPublicInfo> {
   if (!force && snapshot.supportInfo) return snapshot.supportInfo;
   try {
@@ -646,6 +651,7 @@ export async function fetchSupportInfo(force = false): Promise<SupportPublicInfo
         noteEn: c.noteEn || '',
         noteBn: c.noteBn || '',
         hasQr: !!c.hasQr,
+        hasBankQr: !!c.hasBankQr,
         popupEnabled: !!c.popupEnabled,
         popupVersion: Number(c.popupVersion || 1),
         popupTitleEn: c.popupTitleEn || '',
@@ -713,7 +719,7 @@ export function isValidBkashTrxId(raw: string): boolean {
 }
 
 export async function submitSupportRequest(opts: {
-  method: 'bkash' | 'nagad' | 'bmac';
+  method: 'bkash' | 'bank_qr' | 'nagad' | 'bmac';
   trxId: string;
   amount?: string;
   wallName?: string;
@@ -723,7 +729,16 @@ export async function submitSupportRequest(opts: {
   const trxId = (opts.trxId || '').trim().toUpperCase().replace(/\s+/g, '');
   const proofImg = (opts.proofImg || '').trim();
   if (trxId) {
-    if (!isValidBkashTrxId(trxId)) {
+    if (opts.method === 'bank_qr') {
+      if (!/^[A-Z0-9_-]{6,32}$/.test(trxId)) {
+        return {
+          ok: false,
+          msg: bn
+            ? 'সঠিক ব্যাংক রেফারেন্স / TrxID দিন (৬–৩২ অক্ষর) অথবা পেমেন্টের স্ক্রিনশট দিন'
+            : 'Enter a valid Bank Ref / TrxID (6–32 chars) or attach a screenshot',
+        };
+      }
+    } else if (!isValidBkashTrxId(trxId)) {
       return {
         ok: false,
         msg: bn
@@ -735,8 +750,8 @@ export async function submitSupportRequest(opts: {
     return {
       ok: false,
       msg: bn
-        ? '১০ অক্ষরের bKash TrxID দিন অথবা পেমেন্টের স্ক্রিনশট আপলোড করুন'
-        : 'Enter your 10-character bKash TrxID or upload a payment screenshot',
+        ? 'সঠিক TrxID / ব্যাংক রেফারেন্স দিন অথবা পেমেন্টের স্ক্রিনশট আপলোড করুন'
+        : 'Enter your TrxID / Bank Ref or upload a payment screenshot',
     };
   }
   const key = await ensureSyncRoom();

@@ -26,6 +26,7 @@ import {
   submitSupportRequest,
   submitUserFeedback,
   supporterDaysLeft,
+  supportBankQrUrl,
   supportQrUrl,
   unlinkSync,
   useSyncState,
@@ -394,7 +395,8 @@ function compressProofImage(file: File): Promise<string> {
 function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean; onSubmitted?: () => void }) {
   const bn = useLang() === 'bn';
   const st = useSyncState();
-  const [method] = useState<'bkash' | 'nagad' | 'bmac'>('bkash');
+  const hasBankQr = !!st.supportInfo?.hasBankQr;
+  const [method, setMethod] = useState<'bkash' | 'bank_qr' | 'nagad' | 'bmac'>(hasBankQr ? 'bank_qr' : 'bkash');
   const [trxId, setTrxId] = useState('');
   const [amount, setAmount] = useState('');
   const [wallName, setWallName] = useState('');
@@ -458,11 +460,33 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
           {bn ? 'সাপোর্ট ভেরিফাই করুন (অটো-আনলক)' : 'Verify Your Support (Auto-Unlock)'}
         </p>
         <p className="mt-0.5 text-xs text-white/60">
-          {bn
-            ? 'bKash-এ পাঠিয়ে থাকলে ১০ অক্ষরের TrxID দিন (যেমন: DLA0MAK256) অথবা পেমেন্টের স্ক্রিনশট দিন — অ্যাপ্রুভ করলেই ৫টি প্রিমিয়াম থিম অটো আনলক হবে।'
-            : 'Sent via bKash? Enter your 10-character TrxID (e.g. DLA0MAK256) or attach your payment screenshot — all 5 themes unlock automatically once verified.'}
+          {method === 'bank_qr'
+            ? bn
+              ? 'Bank BanglaQR-এ পাঠিয়ে থাকলে ব্যাংক রেফারেন্স / TrxID দিন অথবা পেমেন্টের স্ক্রিনশট দিন — অ্যাপ্রুভ করলেই ৫টি প্রিমিয়াম থিম অটো আনলক হবে।'
+              : 'Sent via Bank BanglaQR? Enter your Bank Ref / TrxID or attach a payment screenshot — all 5 themes unlock automatically once verified.'
+            : bn
+              ? 'bKash-এ পাঠিয়ে থাকলে ১০ অক্ষরের TrxID দিন (যেমন: DLA0MAK256) অথবা পেমেন্টের স্ক্রিনশট দিন — অ্যাপ্রুভ করলেই ৫টি প্রিমিয়াম থিম অটো আনলক হবে।'
+              : 'Sent via bKash? Enter your 10-character TrxID (e.g. DLA0MAK256) or attach your payment screenshot — all 5 themes unlock automatically once verified.'}
         </p>
       </div>
+      {hasBankQr ? (
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setMethod('bank_qr')}
+            className={`rounded-lg py-1.5 text-xs font-bold transition ${method === 'bank_qr' ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40' : 'bg-white/5 text-white/65 ring-1 ring-white/10 hover:text-white'}`}
+          >
+            🏦 {bn ? 'ব্যাংক BanglaQR' : 'Bank BanglaQR'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMethod('bkash')}
+            className={`rounded-lg py-1.5 text-xs font-bold transition ${method === 'bkash' ? 'bg-pink-500/20 text-pink-300 ring-1 ring-pink-400/40' : 'bg-white/5 text-white/65 ring-1 ring-white/10 hover:text-white'}`}
+          >
+            📱 bKash
+          </button>
+        </div>
+      ) : null}
       <input
         value={trxId}
         maxLength={10}
@@ -690,17 +714,8 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
 
             {!tv ? <QuickFeedbackBox bn={bn} /> : null}
 
-            {info?.hasQr ? (
-              <div className="flex flex-col items-center gap-1.5">
-                <img
-                  src={supportQrUrl()}
-                  alt="bKash QR"
-                  className={`${tv ? 'h-48 w-48' : 'h-36 w-36'} rounded-xl bg-white object-contain p-1.5`}
-                />
-                <span className="text-[11px] text-white/60">
-                  {bn ? 'ফোনের bKash অ্যাপ দিয়ে স্ক্যান করুন' : 'Scan with your phone bKash app'}
-                </span>
-              </div>
+            {info && (info.hasBankQr || info.hasQr) ? (
+              <SupportQrCard hasBankQr={!!info.hasBankQr} hasBkashQr={!!info.hasQr} bn={bn} tv={tv} />
             ) : null}
 
             {info?.bkash ? <BkashPayCard number={info.bkash} bn={bn} compact /> : null}
@@ -1174,9 +1189,13 @@ export function SupportThemesCard() {
         })}
       </div>
 
-      {info && (info.bkash || info.hasQr) ? (
+      {info && (info.bkash || info.hasQr || info.hasBankQr) ? (
         <div className="space-y-2.5 border-t border-white/10 pt-3">
-          <p className="text-xs font-extrabold uppercase tracking-wider text-pink-400">{bn ? 'বিকাশ-এর মাধ্যমে সাপোর্ট' : 'Support via bKash'}</p>
+          <p className="text-xs font-extrabold uppercase tracking-wider text-pink-400">
+            {info.hasBankQr
+              ? bn ? 'ব্যাংক BanglaQR ও বিকাশ-এর মাধ্যমে সাপোর্ট' : 'Support via Bank BanglaQR or bKash'
+              : bn ? 'বিকাশ-এর মাধ্যমে সাপোর্ট' : 'Support via bKash'}
+          </p>
           <p className="text-xs leading-relaxed text-white/75">
             {bn ? (
               <span key="bn">
@@ -1195,11 +1214,8 @@ export function SupportThemesCard() {
             )}
           </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-            {info.hasQr ? (
-              <div className="flex shrink-0 flex-col items-center gap-1.5 rounded-2xl border border-pink-500/40 bg-white/5 p-3">
-                <img src={supportQrUrl()} alt="bKash QR" className="h-36 w-36 rounded-xl bg-white object-contain p-1.5" />
-                <p className="text-xs font-semibold text-white/70">{bn ? 'bKash অ্যাপ দিয়ে স্ক্যান' : 'Scan with bKash app'}</p>
-              </div>
+            {info.hasBankQr || info.hasQr ? (
+              <SupportQrCard hasBankQr={!!info.hasBankQr} hasBkashQr={!!info.hasQr} bn={bn} tv={isTV()} />
             ) : null}
             <div className="flex-1">
               {info.bkash ? <BkashPayCard number={info.bkash} bn={bn} /> : null}
@@ -1221,6 +1237,101 @@ export function SupportThemesCard() {
             ))}
           </div>
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+function SupportQrCard({
+  hasBankQr,
+  hasBkashQr,
+  bn,
+  tv,
+}: {
+  hasBankQr: boolean;
+  hasBkashQr: boolean;
+  bn: boolean;
+  tv: boolean;
+}) {
+  const [tab, setTab] = useState<'bank' | 'bkash'>(hasBankQr ? 'bank' : 'bkash');
+  const active: 'bank' | 'bkash' = tab === 'bank' && hasBankQr ? 'bank' : hasBkashQr ? 'bkash' : 'bank';
+  const isBank = active === 'bank';
+  const qrSrc = isBank ? supportBankQrUrl() : supportQrUrl();
+  const fileName = isBank ? 'Janala-Bank-BanglaQR.png' : 'Janala-bKash-QR.png';
+
+  const saveQr = async () => {
+    try {
+      const r = await fetch(qrSrc);
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      toast(bn ? 'QR সেভ হয়েছে — গ্যালারি থেকে স্ক্যান করুন ✓' : 'QR saved — scan from Gallery ✓', 'ok');
+    } catch {
+      openUrl(qrSrc);
+    }
+  };
+
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+      {hasBankQr && hasBkashQr ? (
+        <div className="grid w-full grid-cols-2 gap-1.5 rounded-xl bg-white/[0.06] p-1 ring-1 ring-white/10">
+          <button
+            type="button"
+            onClick={() => setTab('bank')}
+            className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${isBank ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40' : 'text-white/65 hover:text-white'}`}
+          >
+            🏦 {bn ? 'ব্যাংক BanglaQR' : 'Bank BanglaQR'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('bkash')}
+            className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${!isBank ? 'bg-pink-500/20 text-pink-300 ring-1 ring-pink-400/40' : 'text-white/65 hover:text-white'}`}
+          >
+            📱 {bn ? 'বিকাশ QR' : 'bKash QR'}
+          </button>
+        </div>
+      ) : null}
+
+      <span
+        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
+          isBank
+            ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-400/30'
+            : 'bg-pink-500/15 text-pink-300 ring-pink-400/30'
+        }`}
+      >
+        {isBank
+          ? bn ? '✨ ০ চার্জ · Bank BanglaQR' : '✨ Zero Fee · Bank BanglaQR'
+          : bn ? '📱 bKash পার্সোনাল · Send Money' : '📱 bKash Personal · Send Money'}
+      </span>
+
+      <div className="overflow-hidden rounded-2xl bg-white p-1.5 shadow-lg">
+        <img
+          src={qrSrc}
+          alt={isBank ? 'Bank BanglaQR' : 'bKash QR'}
+          className={`${tv ? 'h-48 w-48' : 'h-52 w-52'} rounded-xl object-contain`}
+        />
+      </div>
+
+      <span className="text-center text-[11px] text-white/60">
+        {isBank
+          ? bn ? 'যেকোনো ব্যাংক অ্যাপ দিয়ে স্ক্যান করুন (বা QR সেভ → গ্যালারি)' : 'Scan with any Bank app (or Save QR → Gallery)'
+          : bn ? 'ফোনের bKash অ্যাপ দিয়ে স্ক্যান করুন' : 'Scan with your phone bKash app'}
+      </span>
+
+      {!tv ? (
+        <button
+          type="button"
+          onClick={() => void saveQr()}
+          className="w-full rounded-xl bg-white/10 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/15 transition hover:bg-white/15 active:scale-95"
+        >
+          ⬇ {bn ? 'QR সেভ করুন' : 'Save QR'}
+        </button>
       ) : null}
     </div>
   );

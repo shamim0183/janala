@@ -16,7 +16,7 @@ import { search as findChannels } from '../../../lib/chanMatch';
 import { listenAll, voiceSupported } from '../../../lib/native';
 import { directory, type FootballMatch } from '../../../lib/directory';
 import { channelHostLabel, cleanLiveCategory } from '../domain/broadcasterRules';
-import { resolveExclusiveActiveChannels } from '../data/ispChannelProber';
+import { probeChannelActive, resolveExclusiveActiveChannels } from '../data/ispChannelProber';
 import { toast, useStore } from '../../../lib/store';
 
 function ChannelLogo({ c }: { c: Channel }) {
@@ -33,8 +33,25 @@ function ChannelLogo({ c }: { c: Channel }) {
   return <img src={c.logo} alt="" loading="lazy" onError={() => setBad(true)} className="max-h-[80%] max-w-[85%] object-contain" />;
 }
 
-/** "Jamuna TV HD", "JAMUNA TV" … → one key (Bangla letters kept, so Bangla-named channels don't all collapse into one) */
-const keyOf = (c: Channel) => c.name.toLowerCase().replace(/[^a-z0-9ঀ-৿]/g, '') || `${c.serverId}|${c.id}`;
+/**
+ * Canonical dedupe key:
+ * "18.Independent TV", "Independent TV", "Independent" → "independent"
+ * "Jamuna TV HD", "JAMUNA TV" → "jamuna"
+ * Keeps interior numbers ("Star Sports 1" vs "Star Sports 2") and Bangla letters intact.
+ */
+const keyOf = (c: Channel) => {
+  const cleaned = c.name
+    .toLowerCase()
+    .replace(/^\s*\d+[\s.\-_:)\]]+/, '') // strip leading playlist numbering like "18." or "01 -"
+    .replace(/\([^)]*\)/g, ' ') // strip "(720p)", "(Backup)", etc.
+    .replace(/\[[^\]]*\]/g, ' ') // strip "[BD]", "[HD]", etc.
+    .replace(/\b(hd|fhd|uhd|sd|4k|720p|1080p|live|bd|backup|server|tv)\b/g, ' ')
+    .replace(/[^a-z0-9\u0980-\u09ff]/g, '');
+  return cleaned || c.name.toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]/g, '') || `${c.serverId}|${c.id}`;
+};
+
+/** Prefer clean display names without leading playlist numbers like "18." */
+const hasLeadingNum = (name: string) => /^\s*\d+[\s.\-_:)\]]+/.test(name);
 
 function liveClockLabel(clock: string) {
   const c = (clock || '').trim();
@@ -227,7 +244,10 @@ export function Live() {
     return m;
   }, [servers]);
 
-  // same channel on several servers → shown once; the fastest server plays, the others are fallbacks
+  const [deadKeys, setDeadKeys] = useState<Set<string>>(() => new Set());
+  const [livePick, setLivePick] = useState<Record<string, Channel>>({});
+
+  // same channel on several servers → shown once; the fastest/verified working server plays, the others are fallbacks
   const groups = useMemo(() => {
     const g = new Map<string, Channel[]>();
     for (const c of all) {
@@ -237,15 +257,30 @@ export function Live() {
       if (list) list.push(c);
       else g.set(k, [c]);
     }
-    for (const list of g.values()) list.sort((a, b) => rank.get(a.serverId)! - rank.get(b.serverId)!);
+    for (const list of g.values()) {
+      list.sort(
+        (a, b) =>
+          (rank.get(a.serverId)! - rank.get(b.serverId)!) ||
+          (Number(hasLeadingNum(a.name)) - Number(hasLeadingNum(b.name))) ||
+          (Number(!a.logo) - Number(!b.logo)),
+      );
+    }
     return g;
   }, [all, rank]);
   const channels = useMemo(
     () =>
-      [...groups.values()]
-        .map((l) => l[0])
+      [...groups.entries()]
+        .filter(([k]) => !deadKeys.has(k))
+        .map(([k, l]) => {
+          const picked = livePick[k] ?? l[0];
+          // Use the cleanest display name & logo from the group while keeping the verified working URL
+          const cleanNamed = l.find((x) => !hasLeadingNum(x.name)) ?? picked;
+          const withLogo = picked.logo ? picked : l.find((x) => x.logo);
+          if (cleanNamed.name === picked.name && (!withLogo || withLogo.logo === picked.logo)) return picked;
+          return { ...picked, name: cleanNamed.name, logo: withLogo?.logo ?? picked.logo };
+        })
         .sort((a, b) => (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
-    [groups, rank],
+    [groups, rank, deadKeys, livePick],
   );
   const cats = useMemo(() => {
     const counts = new Map<string, number>();
@@ -277,7 +312,7 @@ export function Live() {
   useEffect(() => {
     if (!channels.length) return;
     let alive = true;
-    const liveList = [...fbMatches, ...crMatches].filter((m) => m.state === 'in').slice(0, 10);
+    const liveList = [...fbMatches, ...crMatches].filter((m) => m.state === 'in').slice(0, 20);
     if (!liveList.length) return;
     void resolveExclusiveActiveChannels(liveList, channels).then((assigned) => {
       if (!alive) return;
@@ -364,6 +399,44 @@ export function Live() {
   const [listening, setListening] = useState(false);
   const searching = !!q.trim() || heard.length > 0;
   const list = searching ? findChannels(channels, heard.length ? heard : [q]) : cat === 'all' ? channels : channels.filter((c) => cleanLiveCategory(c.category) === cat);
+
+  // Background HTTP 200 probe for visible search results: promote working source, hide groups where 0/N sources return 200
+  useEffect(() => {
+    if (!searching || !list.length) return;
+    let alive = true;
+    const keysToCheck = list.slice(0, 16).map((c) => keyOf(c));
+    void (async () => {
+      for (let i = 0; i < keysToCheck.length; i += 4) {
+        if (!alive) return;
+        const batch = keysToCheck.slice(i, i + 4);
+        await Promise.all(
+          batch.map(async (k) => {
+            const variants = groups.get(k) ?? [];
+            if (!variants.length) return;
+            for (const v of variants.slice(0, 4)) {
+              if (!alive) return;
+              if (await probeChannelActive(v)) {
+                if (!alive) return;
+                setLivePick((prev) => (prev[k]?.id === v.id ? prev : { ...prev, [k]: v }));
+                return;
+              }
+            }
+            if (!alive) return;
+            setDeadKeys((prev) => {
+              if (prev.has(k)) return prev;
+              const next = new Set(prev);
+              next.add(k);
+              return next;
+            });
+          }),
+        );
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, heard, searching, groups]);
   const speak = async () => {
     if (listening) return;
     setListening(true);
@@ -444,6 +517,12 @@ export function Live() {
     if (!cur || keyOf(cur) !== a.key) return;
     if (!a.again) return void tune(cur, a.alt, true);
     if ((groups.get(a.key)?.length ?? 0) > a.alt + 1) return void tune(cur, a.alt + 1);
+    setDeadKeys((prev) => {
+      if (prev.has(a.key)) return prev;
+      const next = new Set(prev);
+      next.add(a.key);
+      return next;
+    });
     setDown(true);
   };
 
@@ -983,6 +1062,9 @@ export function Live() {
                       const isLive = m.state === 'in';
                       const isPre = m.state === 'pre';
                       const saved = fbNotify.includes(m.id);
+                      const ch = activeChans[m.id];
+                      const probed = Object.prototype.hasOwnProperty.call(activeChans, m.id);
+                      const host = ch ? channelHostLabel(ch.url) : '';
                       return (
                         <div
                           key={m.id}
@@ -1014,15 +1096,30 @@ export function Live() {
                               </span>
                               {!isPre && <span className="font-black tabular-nums">{m.awayScore}</span>}
                             </div>
+                            {isLive && (
+                              <div className={`truncate text-[11px] font-bold ${ch ? 'text-emerald-400' : 'text-white/45'}`}>
+                                {ch
+                                  ? `▶ ${ch.name}${host ? ` · ${host}` : ''}`
+                                  : probed
+                                    ? bn ? 'শুধু স্কোর (ISP-তে চালু চ্যানেল নেই)' : 'Score only (no active ISP channel)'
+                                    : bn ? 'ISP চ্যানেল যাচাই হচ্ছে…' : 'Checking ISP channels…'}
+                              </div>
+                            )}
                           </div>
                           <div className="h-8 w-px shrink-0 bg-white/10" />
                           {isLive ? (
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); watchMatch(m); }}
-                              className="shrink-0 rounded-lg bg-brand px-3 py-1.5 text-xs font-extrabold text-white"
+                              className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-extrabold ${
+                                ch
+                                  ? 'bg-emerald-600 text-white'
+                                  : probed
+                                    ? 'bg-white/10 text-white/55'
+                                    : 'bg-brand text-white'
+                              }`}
                             >
-                              {bn ? 'দেখুন' : 'Watch'}
+                              {ch ? (bn ? 'দেখুন' : 'Watch') : probed ? (bn ? 'স্কোর' : 'Score') : (bn ? 'দেখুন' : 'Watch')}
                             </button>
                           ) : isPre ? (
                             <button
