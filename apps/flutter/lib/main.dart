@@ -129,10 +129,13 @@ class _DeviceBannedScreen extends StatefulWidget {
 }
 
 class _DeviceBannedScreenState extends State<_DeviceBannedScreen> {
+  static const _telegramUrl = 'https://t.me/+81JRX2cBNJFhNWM1';
   bool _checking = false;
+  bool _copied = false;
 
   @override
   Widget build(BuildContext context) {
+    final devId = SyncEngine.deviceId;
     return ListenableBuilder(
       listenable: AppState.lang,
       builder: (context, _) {
@@ -140,80 +143,143 @@ class _DeviceBannedScreenState extends State<_DeviceBannedScreen> {
         return Scaffold(
           backgroundColor: const Color(0xFF07070A),
           body: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Container(
-                margin: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF14141C),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      height: 5,
-                      decoration: const BoxDecoration(gradient: LinearGradient(colors: [Colors.redAccent, amber, Colors.redAccent])),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 64,
-                            height: 64,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.redAccent.withValues(alpha: 0.16),
-                              border: Border.all(color: Colors.redAccent.withValues(alpha: 0.45)),
-                            ),
-                            child: const Text('🚫', style: TextStyle(fontSize: 30)),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            bn ? 'এই ডিভাইসটি ব্লক করা হয়েছে' : 'This Device Has Been Blocked',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            bn
-                                ? 'অশালীন বা আপত্তিকর আচরণের কারণে অ্যাডমিন এই ডিভাইসে জানালা অ্যাপ ব্যবহার করা বন্ধ করে দিয়েছেন। সবার জন্য সুন্দর ও নিরাপদ পরিবেশ বজায় রাখাই আমাদের লক্ষ্য।'
-                                : 'Access to Janala has been restricted on this device by the admin due to abusive or inappropriate behavior. We are committed to keeping Janala respectful for everyone.',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 13.5, height: 1.55, color: Colors.white70),
-                          ),
-                          const SizedBox(height: 20),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              OutlinedButton(
-                                onPressed: () => AppState.setLang(bn ? 'en' : 'bn'),
-                                child: Text(bn ? 'EN' : 'বাংলা', style: const TextStyle(fontWeight: FontWeight.w800)),
-                              ),
-                              const SizedBox(width: 10),
-                              FilledButton(
-                                autofocus: true,
-                                style: FilledButton.styleFrom(backgroundColor: AppTheme.accent, foregroundColor: Colors.white),
-                                onPressed: _checking
-                                    ? null
-                                    : () async {
-                                        setState(() => _checking = true);
-                                        await SyncEngine.checkDeviceBan();
-                                        if (mounted) setState(() => _checking = false);
-                                      },
-                                child: Text(_checking ? '…' : (bn ? 'আবার চেক করুন' : 'Check Again'), style: const TextStyle(fontWeight: FontWeight.w800)),
-                              ),
-                            ],
-                          ),
-                        ],
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF14141C),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        height: 5,
+                        decoration: const BoxDecoration(gradient: LinearGradient(colors: [Colors.redAccent, amber, Colors.redAccent])),
                       ),
-                    ),
-                  ],
+                      Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 64,
+                              height: 64,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Colors.redAccent.withValues(alpha: 0.16),
+                                border: Border.all(color: Colors.redAccent.withValues(alpha: 0.45)),
+                              ),
+                              child: const Text('🚫', style: TextStyle(fontSize: 30)),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              bn ? 'এই ডিভাইসটি ব্লক করা হয়েছে' : 'This Device Has Been Blocked',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              bn
+                                  ? 'ভুয়া পেমেন্ট তথ্য অথবা অশালীন আচরণের কারণে অ্যাডমিন এই ডিভাইসে জানালা অ্যাপ ব্যবহার করা বন্ধ করে দিয়েছেন। এটি ভুলবশত হয়ে থাকলে নিচের টেলিগ্রাম গ্রুপে আপনার ডিভাইস আইডি সহ যোগাযোগ করুন।'
+                                  : 'Access to Janala has been restricted on this device by the admin due to a fake payment submission or inappropriate behavior. If you believe this was a mistake, please contact us on Telegram with your Device ID below.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 13.5, height: 1.55, color: Colors.white70),
+                            ),
+                            const SizedBox(height: 16),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          bn ? 'আপনার ডিভাইস আইডি' : 'YOUR DEVICE ID',
+                                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: Colors.white54),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          devId,
+                                          style: const TextStyle(fontFamily: 'monospace', fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 0.8),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      Clipboard.setData(ClipboardData(text: devId));
+                                      setState(() => _copied = true);
+                                      Future.delayed(const Duration(milliseconds: 1800), () {
+                                        if (mounted) setState(() => _copied = false);
+                                      });
+                                    },
+                                    child: Text(
+                                      _copied ? (bn ? 'কপি হয়েছে ✓' : 'Copied ✓') : (bn ? 'কপি' : 'Copy'),
+                                      style: const TextStyle(fontWeight: FontWeight.w800),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: const Color(0xFF38BDF8),
+                                  backgroundColor: const Color(0xFF229ED9).withValues(alpha: 0.16),
+                                  side: BorderSide(color: const Color(0xFF38BDF8).withValues(alpha: 0.45)),
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                                onPressed: () => openUrl(_telegramUrl),
+                                icon: const Icon(Icons.send_rounded, size: 16),
+                                label: Text(
+                                  bn ? 'টেলিগ্রাম গ্রুপে যোগাযোগ করুন' : 'Contact Support on Telegram',
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                OutlinedButton(
+                                  onPressed: () => AppState.setLang(bn ? 'en' : 'bn'),
+                                  child: Text(bn ? 'EN' : 'বাংলা', style: const TextStyle(fontWeight: FontWeight.w800)),
+                                ),
+                                const SizedBox(width: 10),
+                                FilledButton(
+                                  autofocus: true,
+                                  style: FilledButton.styleFrom(backgroundColor: AppTheme.accent, foregroundColor: Colors.white),
+                                  onPressed: _checking
+                                      ? null
+                                      : () async {
+                                          setState(() => _checking = true);
+                                          await SyncEngine.checkDeviceBan();
+                                          if (mounted) setState(() => _checking = false);
+                                        },
+                                  child: Text(_checking ? '…' : (bn ? 'আবার চেক করুন' : 'Check Again'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
