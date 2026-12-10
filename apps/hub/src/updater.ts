@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { homedir } from 'node:os';
 import { dirname, join, normalize, sep } from 'node:path';
 
-export const HUB_LEVEL = 5; // bump when the hub gains features the UI depends on
+export const HUB_LEVEL = 6; // bump when the hub gains features the UI depends on
 const BASE = process.env.JANALA_UPDATE_URL || 'https://janala.janala-bd.workers.dev';
 const DATA = process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Janala') : join(homedir(), '.janala');
 const ROOT = join(DATA, 'web');

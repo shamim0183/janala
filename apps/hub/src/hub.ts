@@ -14,6 +14,7 @@ import { lookup } from 'node:dns/promises';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { HUB_LEVEL, installedWeb, updateWeb } from './updater';
+import { createHubDownloads } from './downloads';
 import { loadLibrary, resolveForAddon } from './library';
 import { shareShelf } from './shelf';
 import { handleStremio, manifest, type HttpClient } from '../../../packages/core/src/index';
@@ -300,11 +301,14 @@ function send(res: ServerResponse, status: number, body: string, type = 'text/pl
   res.end(body);
 }
 
+const downloadsApi = createHubDownloads(LIB, safeTarget);
+
 const server = createServer(async (req, res) => {
   if (!isLocalClient(req)) return send(res, 403, 'Janala Hub only serves your local network');
   try {
     if (req.method === 'POST' && req.url === '/proxy') return await proxy(req, res);
     if (req.method === 'POST' && req.url === '/probe') return await probeMany(req, res);
+    if (req.url?.startsWith('/downloads-api/')) return await downloadsApi(req, res, req.url.slice(14));
     if (req.url?.startsWith('/store/')) return await storeApi(req, res, req.url.slice(7));
     if (req.url?.startsWith('/stremio/')) return await stremio(req, res, req.url.slice(8));
     if (req.method === 'POST' && req.url === '/hub-quit') {
