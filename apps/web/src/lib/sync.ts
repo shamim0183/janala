@@ -697,16 +697,37 @@ export async function submitUserFeedback(opts: {
   }
 }
 
+export function isValidBkashTrxId(raw: string): boolean {
+  const s = (raw || '').trim().toUpperCase().replace(/\s+/g, '');
+  return /^[A-Z0-9]{10}$/.test(s) && /[A-Z]/.test(s) && /[0-9]/.test(s);
+}
+
 export async function submitSupportRequest(opts: {
   method: 'bkash' | 'nagad' | 'bmac';
   trxId: string;
   amount?: string;
   wallName?: string;
+  proofImg?: string;
 }): Promise<{ ok: boolean; msg: string }> {
   const bn = settings.get().lang === 'bn';
-  const trxId = (opts.trxId || '').trim();
-  if (trxId.length < 4) {
-    return { ok: false, msg: bn ? 'আপনার TrxID অথবা শেষ ৪ ডিজিট লিখুন' : 'Please enter your TrxID or last 4 digits' };
+  const trxId = (opts.trxId || '').trim().toUpperCase().replace(/\s+/g, '');
+  const proofImg = (opts.proofImg || '').trim();
+  if (trxId) {
+    if (!isValidBkashTrxId(trxId)) {
+      return {
+        ok: false,
+        msg: bn
+          ? 'সঠিক ১০ অক্ষরের bKash TrxID দিন (যেমন: DLA0MAK256) অথবা পেমেন্টের স্ক্রিনশট দিন'
+          : 'Enter a valid 10-character bKash TrxID (e.g. DLA0MAK256) or attach a screenshot',
+      };
+    }
+  } else if (!proofImg) {
+    return {
+      ok: false,
+      msg: bn
+        ? '১০ অক্ষরের bKash TrxID দিন অথবা পেমেন্টের স্ক্রিনশট আপলোড করুন'
+        : 'Enter your 10-character bKash TrxID or upload a payment screenshot',
+    };
   }
   const key = await ensureSyncRoom();
   try {
@@ -720,6 +741,7 @@ export async function submitSupportRequest(opts: {
         name: (opts.wallName || '').trim(),
         dev: devId(),
         deviceModel: deviceModelLabel(),
+        ...(proofImg ? { proofImg } : {}),
       }),
     });
     const j = (await r.json()) as { ok?: boolean; error?: string };
