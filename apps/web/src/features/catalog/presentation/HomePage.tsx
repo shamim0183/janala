@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { Logo } from '../../../components/Nav';
 import { Row } from './Row';
 import { SupportCornerPill } from '../../sync/presentation/SyncPanels';
+import { ShareCornerButton } from '../../../components/ShareJanala';
 import { BackdropMotion } from './BackdropMotion';
 import { Poster } from './TitleCard';
 import { Button, Empty, F, PageLoader, Zone } from '../../../components/ui';
@@ -318,14 +319,16 @@ export function Home() {
     <div className="relative pb-10">
       {/* desktop top-right pulsing ❤️ Support corner pill (hidden on TV where Left Rail has a remote-focusable ❤️ Support button) */}
       {!isTV() && (
-        <div className="fixed right-6 top-5 z-30 hidden md:block">
+        <div className="fixed right-6 top-5 z-30 hidden items-center gap-2 md:flex">
+          <ShareCornerButton />
           <SupportCornerPill />
         </div>
       )}
-      {/* phones: logo + Support + My List on top, then one banner card like Janala Next */}
+      {/* phones: logo + Share + Support + My List on top, then one banner card like Janala Next */}
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] md:hidden">
         <Logo />
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <ShareCornerButton />
           <SupportCornerPill />
           <button
             type="button"

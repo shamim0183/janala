@@ -9,6 +9,7 @@ import { toast } from '../../../lib/store';
 import { checkNow, nativeLevel, nativeVersion } from '../../../lib/updater';
 import { APP_VERSION } from '../../../lib/version';
 import { showWhatsNew } from '../../../components/WhatsNew';
+import { ShareJanalaCard } from '../../../components/ShareJanala';
 import { LinkDevicesCard, SupportThemesCard } from '../../sync/presentation/SyncPanels';
 import { settings } from '../../../lib/settings';
 import { deviceCode } from '../../../lib/directory';
@@ -188,6 +189,7 @@ export function SettingsPage() {
         </div>
         <p className="text-sm text-white/50">{t('subtitleSettingSub')}</p>
       </Card>
+      <ShareJanalaCard />
       <Card>
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('appVersion')}</h3>
         {/* tap: what came in this update, again */}
