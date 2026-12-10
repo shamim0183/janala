@@ -431,7 +431,9 @@ export async function init() {
     trendingIds = new Set(list.map((x) => `tmdb:${x.tmdbId}`));
     scheduleRebuild(500);
   });
-  startupRefresh().then(() => discover());
+  startupRefresh().then(() => {
+    if (!useStore.getState().ispChangePrompt) discover();
+  });
 }
 
 /**
@@ -527,10 +529,20 @@ async function startupRefresh() {
   return onNetwork(w, prevAsn);
 }
 
-/** the app is on network `w` (null = Cloudflare didn't say): use what's known about it, else check */
+/** User confirmed refresh on the "New ISP detected" popup */
+export async function confirmIspRefresh() {
+  useStore.setState({ ispChangePrompt: undefined });
+  await refresh(true);
+  discover(localStorage.getItem('janala:dev') !== '1');
+}
+
+export function dismissIspPrompt() {
+  useStore.setState({ ispChangePrompt: undefined });
+}
+
+/** the app is on network `w` (null = Cloudflare didn't say): use what's known about it, else prompt or check once on first install */
 async function onNetwork(w: { asn: number; isp: string } | null, prevAsn: number) {
   if (w?.asn && w.asn !== prevAsn) {
-    toast(t('networkChanged').replace('{isp}', w.isp || ''));
     try {
       localStorage.removeItem('janala:asn');
     } catch {
@@ -543,15 +555,25 @@ async function onNetwork(w: { asn: number; isp: string } | null, prevAsn: number
   const asn = w?.asn || prevAsn;
   const p = asn ? profiles()[asn] : undefined;
   if (p) {
+    if (w?.asn && w.asn !== prevAsn) toast(t('networkChanged').replace('{isp}', w.isp || ''));
     applyProfile(p);
     await saveServers();
     rebuild();
     // Saved ISP profile exists: trust it (full re-check only when the user clicks Refresh/Rescan)
     return refresh(false, 'new');
   }
-  // a network this device hasn't seen before: check every server once (and look for more on it)
+  const hasHistory =
+    prevAsn !== 0 ||
+    Object.keys(profiles()).length > 0 ||
+    useStore.getState().servers.some((s) => s.reachable || s.lastScan);
+  if (hasHistory) {
+    // Existing user moved to a new ISP where old servers don't answer: ask before scanning
+    useStore.setState({ ispChangePrompt: { isp: w?.isp || '', asn } });
+    return;
+  }
+  // Brand-new install: check every server once automatically and remember this ISP
   await refresh();
-  if (!p) discover(localStorage.getItem('janala:dev') !== '1');
+  discover(localStorage.getItem('janala:dev') !== '1');
 }
 function noteAsn(w: { asn: number; isp: string } | null | undefined) {
   if (!w?.asn) return;

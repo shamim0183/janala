@@ -8,7 +8,7 @@ import { WhatsNew } from './components/WhatsNew';
 import { PostPopup } from './components/PostPopup';
 import { SupporterThankYouModal, SupportPopupModal, ThemePreviewBar } from './components/SyncPanels';
 import { Button, PageLoader, Zone } from './components/ui';
-import { init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
+import { confirmIspRefresh, dismissIspPrompt, init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
 import { initSync, pushSyncNow, registerSyncRebuild } from './lib/sync';
 import { applyUpdateNow, initUpdater } from './lib/updater';
 import { t, useLang } from './lib/i18n';
@@ -125,6 +125,7 @@ function Shell() {
       {!fullscreen && <ScanDone />}
       <WhatsNew hidden={fullscreen} />
       <PostPopup hidden={fullscreen} />
+      <IspChangeModal hidden={fullscreen} />
       <SupportPopupModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
       <SupporterThankYouModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
       <ThemePreviewBar />
@@ -160,6 +161,58 @@ function Shell() {
           {toast.text}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Shown when the user moves to a new ISP whose previous servers do not respond:
+ *  asks before scanning so normal opens stay instant and lag-free. */
+function IspChangeModal({ hidden = false }: { hidden?: boolean }) {
+  const bn = useLang() === 'bn';
+  const prompt = useStore((s) => s.ispChangePrompt);
+  useEffect(() => {
+    if (!prompt || hidden) return;
+    const prev = backGuard.fn;
+    backGuard.fn = () => (dismissIspPrompt(), true);
+    return () => {
+      backGuard.fn = prev;
+    };
+  }, [prompt, hidden]);
+  if (!prompt || hidden) return null;
+  const ispLabel = prompt.isp ? ` (${prompt.isp})` : '';
+  return (
+    <div className="fixed inset-0 z-[97] flex items-center justify-center bg-black/80 p-4" onClick={dismissIspPrompt}>
+      <Zone trap className="jl-modal w-full max-w-md overflow-hidden rounded-3xl bg-ink-900 shadow-2xl ring-1 ring-amber-400/40">
+        <div onClick={(e) => e.stopPropagation()}>
+          <div className="h-1.5 w-full" style={{ background: 'linear-gradient(90deg,#f59e0b,#10b981,#e50914)' }} />
+          <div className="space-y-4 p-5">
+            <div className="flex items-start gap-3">
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-amber-500/15 text-xl ring-1 ring-amber-400/35">
+                🌐
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-extrabold text-white">
+                  {bn ? 'নতুন ইন্টারনেট (ISP) পাওয়া গেছে' : 'New Internet (ISP) Detected'}
+                </h3>
+                {prompt.isp ? <p className="mt-0.5 truncate text-xs font-semibold text-amber-300">{prompt.isp}</p> : null}
+              </div>
+            </div>
+            <p className="text-sm leading-relaxed text-white/75">
+              {bn
+                ? `আপনি নতুন ইন্টারনেটে${ispLabel} যুক্ত হয়েছেন — আগের সার্ভারগুলো এই নেটওয়ার্কে নাও চলতে পারে। এই ISP-র চালু সার্ভার ও লাইভ টিভি কানেক্ট করতে একবার রিফ্রেশ করে নিন।`
+                : `You switched to a new internet network${ispLabel} — your previous servers may not respond here. Refresh once to connect the working servers & Live TV for this ISP.`}
+            </p>
+            <div className="flex items-center gap-2.5 pt-1">
+              <Button autoFocus variant="primary" className="flex-1 text-sm" onPress={() => void confirmIspRefresh()}>
+                🔄 {bn ? 'এখনই রিফ্রেশ করুন' : 'Refresh Now'}
+              </Button>
+              <Button variant="glass" className="text-sm text-white/70" onPress={dismissIspPrompt}>
+                {bn ? 'পরে' : 'Later'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Zone>
     </div>
   );
 }
