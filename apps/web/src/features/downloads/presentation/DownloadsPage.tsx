@@ -205,34 +205,32 @@ export function DownloadsPage() {
             const speedStr = fmtSpeed(d.speedBps);
 
             const fillBg = isDone
-              ? 'linear-gradient(90deg, rgba(5,150,105,0.18), rgba(34,197,94,0.30))'
+              ? 'linear-gradient(90deg, rgba(6,95,70,0.16), rgba(5,150,105,0.26))'
               : isPaused
-                ? 'linear-gradient(90deg, rgba(217,119,6,0.16), rgba(245,158,11,0.26))'
+                ? 'linear-gradient(90deg, rgba(120,53,15,0.15), rgba(180,83,9,0.22))'
                 : isFail
-                  ? 'linear-gradient(90deg, rgba(239,68,68,0.16), rgba(248,113,113,0.26))'
-                  : pct >= 80
-                    ? 'linear-gradient(90deg, rgba(5,150,105,0.28), rgba(34,197,94,0.48))'
-                    : pct >= 50
-                      ? 'linear-gradient(90deg, rgba(245,158,11,0.26), rgba(16,185,129,0.44))'
-                      : 'linear-gradient(90deg, rgba(229,9,20,0.26), rgba(249,115,22,0.44))';
+                  ? 'linear-gradient(90deg, rgba(127,29,29,0.16), rgba(185,28,28,0.24))'
+                  : pct >= 75
+                    ? 'linear-gradient(90deg, rgba(15,118,110,0.18), rgba(16,185,129,0.30))'
+                    : 'linear-gradient(90deg, rgba(30,58,95,0.18), rgba(14,116,144,0.30))';
 
-            const edgeColor = pct >= 80 ? '#4ade80' : pct >= 50 ? '#34d399' : '#fb923c';
+            const edgeColor = pct >= 75 ? '#34d399' : '#38bdf8';
 
             return (
               <div
                 key={d.id}
                 style={{
-                  borderColor: isDone ? 'rgba(34,197,94,0.45)' : isDown ? `${edgeColor}66` : 'rgba(255,255,255,0.1)',
-                  boxShadow: isDown && pct >= 80 ? '0 0 20px rgba(34,197,94,0.22)' : undefined,
+                  borderColor: isDone ? 'rgba(16,185,129,0.42)' : isDown ? `${edgeColor}55` : 'rgba(255,255,255,0.1)',
+                  boxShadow: isDown && pct >= 75 ? '0 0 14px rgba(16,185,129,0.14)' : undefined,
                 }}
                 className="relative overflow-hidden rounded-2xl border bg-[#121218] p-3.5 transition-all"
               >
-                {/* 100% height liquid progress fill behind the card */}
+                {/* 100% height eye-comfort liquid progress fill behind the card */}
                 {(isDown || isPaused || isDone || isFail) && (
                   <div
                     aria-hidden="true"
                     style={{
-                      width: `${isDone ? 100 : Math.max(isDown ? 4 : 0, pct)}%`,
+                      width: `${isDone ? 100 : Math.max(isDown ? 3 : 0, pct)}%`,
                       background: fillBg,
                       transition: 'width 400ms cubic-bezier(0.22, 1, 0.36, 1), background 400ms ease',
                     }}
@@ -241,7 +239,7 @@ export function DownloadsPage() {
                     {isDown && (
                       <div
                         style={{
-                          background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.16), transparent)',
+                          background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.09), transparent)',
                           animation: 'janalaCardSheen 1.9s linear infinite',
                         }}
                         className="absolute inset-y-0 left-0 w-1/2"
@@ -251,9 +249,9 @@ export function DownloadsPage() {
                       <div
                         style={{
                           background: edgeColor,
-                          boxShadow: `0 0 12px ${edgeColor}`,
+                          boxShadow: `0 0 6px ${edgeColor}`,
                         }}
-                        className="absolute inset-y-0 right-0 w-[2.5px]"
+                        className="absolute inset-y-0 right-0 w-[2px] opacity-75"
                       />
                     )}
                   </div>
