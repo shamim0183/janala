@@ -184,16 +184,24 @@ export function BottomNav() {
           <span>{sig.tooltip}</span>
         </button>
       )}
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-white/5 bg-ink-950/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-white/5 bg-ink-950/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
         {items.map(({ to, icon: Icon, label }) => {
           const active = to === '/' ? pathname === '/' : pathname.startsWith(to);
           const showDot = to === '/settings' && (sig.busy || sig.onlineCount > 0);
           return (
-            <button key={to} onClick={() => nav(to)} className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-[0.625rem] ${active ? 'text-white' : 'text-white/45'}`}>
-              <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 1.8} />
-              <span className="flex items-center justify-center gap-1 truncate text-center">
-                {showDot && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${sig.busy ? 'ip-signal-dot bg-emerald-400' : 'bg-emerald-500/80'}`} />}
-                <span className="truncate">{t(label)}</span>
+            <button
+              key={to}
+              type="button"
+              aria-label={t(label)}
+              title={t(label)}
+              onClick={() => nav(to)}
+              className={`relative flex min-w-0 flex-1 items-center justify-center py-2.5 transition ${active ? 'text-white' : 'text-white/45 hover:text-white/80'}`}
+            >
+              <span className={`relative grid h-9 w-11 place-items-center rounded-full transition ${active ? 'bg-brand text-white shadow-md' : ''}`}>
+                <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 1.9} />
+                {showDot && (
+                  <span className={`absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full ${sig.busy ? 'ip-signal-dot bg-emerald-400' : 'bg-emerald-500'}`} />
+                )}
               </span>
             </button>
           );
