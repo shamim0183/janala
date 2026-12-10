@@ -359,25 +359,59 @@ export function LinkDevicesCard() {
   );
 }
 
+function compressProofImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('read failed'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('invalid image'));
+      img.onload = () => {
+        const maxW = 900;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('canvas unavailable'));
+        ctx.drawImage(img, 0, 0, w, h);
+        let q = 0.82;
+        let data = canvas.toDataURL('image/jpeg', q);
+        while (data.length > 220_000 && q > 0.35) {
+          q -= 0.1;
+          data = canvas.toDataURL('image/jpeg', q);
+        }
+        resolve(data);
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean; onSubmitted?: () => void }) {
   const bn = useLang() === 'bn';
   const st = useSyncState();
-  const [method, setMethod] = useState<'bkash' | 'nagad' | 'bmac'>('bkash');
+  const [method] = useState<'bkash' | 'nagad' | 'bmac'>('bkash');
   const [trxId, setTrxId] = useState('');
   const [amount, setAmount] = useState('');
   const [wallName, setWallName] = useState('');
+  const [proofImg, setProofImg] = useState('');
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [forceForm, setForceForm] = useState(false);
 
   const onSubmit = async () => {
     setBusy(true);
-    const res = await submitSupportRequest({ method, trxId, amount, wallName });
+    const res = await submitSupportRequest({ method, trxId, amount, wallName, proofImg });
     setBusy(false);
     toast(res.msg, res.ok ? 'ok' : 'err');
     if (res.ok) {
       setTrxId('');
       setAmount('');
+      setProofImg('');
       setForceForm(false);
       onSubmitted?.();
       triggerSupporterThankYou();
@@ -425,16 +459,50 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
         </p>
         <p className="mt-0.5 text-xs text-white/60">
           {bn
-            ? 'bKash-এ পাঠিয়ে থাকলে TrxID বা শেষ ৪ ডিজিট দিন — অ্যাপ্রুভ করলেই পুরো মাস পপআপ বন্ধ থাকবে ও ৫টি থিম অটো আনলক হবে।'
-            : 'Sent via bKash? Submit your TrxID or last 4 digits — once approved, popup hides for 30 days & all 5 themes unlock automatically.'}
+            ? 'bKash-এ পাঠিয়ে থাকলে ১০ অক্ষরের TrxID দিন (যেমন: DLA0MAK256) অথবা পেমেন্টের স্ক্রিনশট দিন — অ্যাপ্রুভ করলেই ৫টি প্রিমিয়াম থিম অটো আনলক হবে।'
+            : 'Sent via bKash? Enter your 10-character TrxID (e.g. DLA0MAK256) or attach your payment screenshot — all 5 themes unlock automatically once verified.'}
         </p>
       </div>
       <input
         value={trxId}
-        onChange={(e) => setTrxId(e.target.value)}
-        placeholder={bn ? 'TrxID অথবা শেষ ৪ ডিজিট (যেমন 9A8B7C বা 4821)' : 'TrxID or last 4 digits (e.g. 9A8B7C or 4821)'}
-        className="w-full rounded-xl bg-ink-800 px-3 py-2 font-mono text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
+        maxLength={10}
+        onChange={(e) => setTrxId(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+        placeholder={bn ? '১০ অক্ষরের bKash TrxID (যেমন: DLA0MAK256)' : '10-character bKash TrxID (e.g. DLA0MAK256)'}
+        className="w-full rounded-xl bg-ink-800 px-3 py-2 font-mono text-sm tracking-wider text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
       />
+      <div className="flex items-center gap-2">
+        <label className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white/8 px-3 py-2 text-xs font-bold text-white/85 ring-1 ring-white/15 transition hover:bg-white/15">
+          <span>📸 {proofImg ? (bn ? 'স্ক্রিনশট পরিবর্তন করুন' : 'Change screenshot') : bn ? 'অথবা পেমেন্ট স্ক্রিনশট দিন (ঐচ্ছিক)' : 'Or attach payment screenshot (optional)'}</span>
+          <input
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              try {
+                const compressed = await compressProofImage(f);
+                setProofImg(compressed);
+                toast(bn ? 'স্ক্রিনশট যুক্ত হয়েছে ✓' : 'Screenshot attached ✓', 'ok');
+              } catch {
+                toast(bn ? 'ছবিটি নেওয়া যায়নি' : 'Could not read image', 'err');
+              }
+            }}
+          />
+        </label>
+        {proofImg && (
+          <div className="flex items-center gap-1.5">
+            <img src={proofImg} alt="Proof" className="h-9 w-9 rounded-lg object-cover ring-1 ring-white/25" />
+            <button
+              type="button"
+              onClick={() => setProofImg('')}
+              className="rounded-lg bg-red-500/20 px-2 py-1 text-xs font-bold text-red-300 hover:bg-red-500/30"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+      </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <input
           value={amount}
