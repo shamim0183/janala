@@ -61,6 +61,8 @@ class OfflineDownloadButton extends ConsumerWidget {
         foregroundColor: isDone ? bdGreen : Colors.white,
         side: BorderSide(color: isDone ? bdGreen.withValues(alpha: 0.65) : Colors.white24),
         backgroundColor: isDone ? bdGreen.withValues(alpha: 0.12) : null,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       onPressed: () async {
         if (existing != null) {
