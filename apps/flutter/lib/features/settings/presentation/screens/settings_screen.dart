@@ -9,6 +9,7 @@ import '../../../../engine/sync.dart';
 import '../../../../engine/wifi_hub.dart';
 import '../../../../ui/app.dart';
 import '../../../sync/presentation/widgets/sync_widgets.dart';
+import '../widgets/share_janala.dart';
 import '../../../../ui/whats_new.dart';
 import '../../../wifi_hub/presentation/widgets/wifi_hub_card.dart';
 
@@ -110,6 +111,12 @@ class SettingsScreen extends StatelessWidget {
               onTap: () => showDialog<void>(context: context, builder: (_) => const _AddServer()),
             ),
             _Head(t('Help', 'সাহায্য')),
+            ListTile(
+              leading: const Icon(Icons.share_rounded, color: Color(0xFF4ADE80)),
+              title: Text(t('Share Janala with Friends', 'বন্ধুদের সাথে জানালা শেয়ার করুন')),
+              subtitle: Text(t('WhatsApp, Telegram, Facebook or Copy Link', 'WhatsApp, Telegram, Facebook বা লিংক কপি করুন')),
+              onTap: () => ShareJanala.show(context),
+            ),
             ListTile(
               leading: const Icon(Icons.send_rounded, color: Color(0xFF38BDF8)),
               title: Text(t('Problem? Tell us on Telegram', 'কোনো সমস্যা? Telegram গ্রুপে জানান')),
