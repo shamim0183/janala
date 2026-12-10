@@ -553,23 +553,22 @@ class ThemePreviewBanner extends StatelessWidget {
   }
 }
 
-/// Polite Support popup: never shown in the first 3 days, max once every 7 days, never for active Supporters or pending requests.
+/// Admin-controlled Support & Feedback popup (only auto-shows when Admin turns popupEnabled ON, once per campaign version).
 class SupportPopup {
   static bool _showing = false;
 
   static Future<void> maybeShow(BuildContext context) async {
-    if (_showing || !SyncEngine.shouldShowSupportPopup()) return;
-    final info = await SyncEngine.fetchSupportInfo();
-    final hasPay = info.bkash.isNotEmpty || info.nagad.isNotEmpty || info.bmac.isNotEmpty || info.hasQr;
-    if (!hasPay || !context.mounted) return;
-    SyncEngine.markSupportPopupShown();
+    if (_showing) return;
+    final info = await SyncEngine.fetchSupportInfo(force: true);
+    if (!info.popupEnabled || !SyncEngine.shouldShowSupportPopup(info: info) || !context.mounted) return;
+    SyncEngine.markSupportPopupShown(version: info.popupVersion);
     await show(context);
   }
 
   static Future<void> show(BuildContext context) async {
     if (_showing || !context.mounted) return;
     _showing = true;
-    unawaited(SyncEngine.fetchSupportInfo());
+    unawaited(SyncEngine.fetchSupportInfo(force: true));
     try {
       await showDialog<void>(
         context: context,
@@ -579,6 +578,282 @@ class SupportPopup {
     } finally {
       _showing = false;
     }
+  }
+}
+
+/// Shown automatically once when Admin Approves (heartwarming celebration) or Rejects (dignified fake-TrxID warning).
+Future<void> showSupportDecisionDialog(BuildContext context, String status) async {
+  final approved = status == 'approved';
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (ctx) => ListenableBuilder(
+      listenable: AppState.lang,
+      builder: (ctx, _) {
+        final bn = AppState.lang.value == 'bn';
+        return Dialog(
+          backgroundColor: AppTheme.surface900,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: BorderSide(color: (approved ? bdGreen : Colors.redAccent).withValues(alpha: 0.5)),
+          ),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    height: 5,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: approved ? const [bdGreen, amber, Color(0xFFE2136E)] : const [Colors.redAccent, amber],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: (approved ? bdGreen : Colors.redAccent).withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: (approved ? bdGreen : Colors.redAccent).withValues(alpha: 0.45)),
+                              ),
+                              child: Text(
+                                approved
+                                    ? (bn ? '🎉 ভেরিফাই সম্পন্ন' : '🎉 VERIFIED SUPPORTER')
+                                    : (bn ? '⚠️ ভেরিফিকেশন বাতিল' : '⚠️ VERIFICATION FAILED'),
+                                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: approved ? bdGreen : Colors.redAccent),
+                              ),
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const PopupLangToggle(),
+                                IconButton(
+                                  icon: const Icon(Icons.close_rounded, color: Colors.white54, size: 20),
+                                  onPressed: () => Navigator.of(ctx).pop(),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Container(
+                          width: 64,
+                          height: 64,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              colors: approved ? const [bdGreen, amber] : const [Color(0xFFDC2626), Color(0xFF7F1D1D)],
+                            ),
+                          ),
+                          child: Text(approved ? '🎉' : '😔', style: const TextStyle(fontSize: 30)),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          approved
+                              ? (bn ? 'আপনার সাপোর্ট ভেরিফাই হয়েছে, প্রিয় সাপোর্টার! ❤️' : 'Your Support is Verified, Dear Supporter! ❤️')
+                              : (bn ? 'দুঃখিত, এই TrxID-টি সঠিক নয়' : 'Sorry, This TrxID Could Not Be Verified'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w900),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          approved
+                              ? (bn
+                                  ? 'সত্যিকারের ভালো মানুষরাই অন্যের পরিশ্রমের মূল্য দিতে জানেন। আপনার আন্তরিক সাপোর্ট আমাদের মন ভরিয়ে দিয়েছে — জানালাকে সবার জন্য ১০০% ফ্রি, দ্রুত ও বিজ্ঞাপনমুক্ত রাখতে আপনিই আমাদের সবচেয়ে বড় শক্তি!'
+                                  : 'Truly kind people know how to value hard work. Your heartfelt support means the world to us — you are the reason Janala stays 100% free, fast & ad-free for everyone!')
+                              : (bn
+                                  ? 'আমরা bKash-এ যাচাই করে দেখেছি — এই TrxID-তে কোনো পেমেন্ট আসেনি। জানালা সবার জন্য ১০০% ফ্রি এবং সাপোর্ট করা সম্পূর্ণ ঐচ্ছিক; টাকা না পাঠিয়ে ভুয়া তথ্য দেওয়াটা সত্যিই দুঃখজনক ও অনুচিত। অনুগ্রহ করে ভবিষ্যতে এমনটা করবেন না — আর সত্যিই ভুল হয়ে থাকলে সঠিক TrxID দিন।'
+                                  : "We checked bKash and found no payment matching this TrxID. Janala is 100% free for everyone and supporting is completely voluntary — submitting a fake TrxID without paying is truly disappointing. Please don't do this again; if it was a genuine mistake, feel free to submit the real TrxID."),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 13, height: 1.55, color: Colors.white70),
+                        ),
+                        if (approved) ...[
+                          const SizedBox(height: 14),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: bdGreen.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: bdGreen.withValues(alpha: 0.4)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Text('🎁', style: TextStyle(fontSize: 18)),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    bn
+                                        ? 'আনলক হয়ে গেছে: আপনার সব লিংকড ডিভাইসে ✨ Supporter ব্যাজ ও ৫টি প্রিমিয়াম থিম এখন চালু!'
+                                        : 'Unlocked now: Your ✨ Supporter badge & all 5 premium themes are now active across all linked devices!',
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFA7F3D0)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            if (approved) ...[
+                              Expanded(
+                                child: FilledButton(
+                                  style: FilledButton.styleFrom(backgroundColor: AppTheme.accent, foregroundColor: Colors.white),
+                                  onPressed: () {
+                                    Navigator.of(ctx).pop();
+                                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage()));
+                                  },
+                                  child: Text(bn ? '🎨 প্রিমিয়াম থিম দেখুন' : '🎨 Explore Themes', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Expanded(
+                              child: OutlinedButton(
+                                autofocus: true,
+                                onPressed: () => Navigator.of(ctx).pop(),
+                                child: Text(
+                                  approved ? (bn ? 'ধন্যবাদ! ❤️' : 'Thank You! ❤️') : (bn ? 'বুঝতে পেরেছি' : 'I Understand'),
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+class _QuickFeedbackBox extends StatefulWidget {
+  const _QuickFeedbackBox();
+  @override
+  State<_QuickFeedbackBox> createState() => _QuickFeedbackBoxState();
+}
+
+class _QuickFeedbackBoxState extends State<_QuickFeedbackBox> {
+  String _mood = 'love';
+  final _ctrl = TextEditingController();
+  bool _busy = false;
+  bool _sent = false;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    setState(() => _busy = true);
+    final (ok, msg) = await SyncEngine.submitUserFeedback(mood: _mood, message: _ctrl.text);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (ok) {
+        _sent = true;
+        _ctrl.clear();
+      }
+    });
+    toast(context, msg);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bn = AppState.lang.value == 'bn';
+    if (_sent) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: bdGreen.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: bdGreen.withValues(alpha: 0.4)),
+        ),
+        child: Text(
+          bn ? '✓ আপনার মূল্যবান মতামত পৌঁছে গেছে, ধন্যবাদ! ❤️' : '✓ Your feedback has been sent, thank you! ❤️',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFA7F3D0)),
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            bn ? '💬 জানালা কেমন লাগছে? নতুন কোনো ফিচার চান?' : '💬 How is Janala? Any feature ideas?',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: amber),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final (id, en, b) in [('love', '😍 Love it', '😍 দারুণ'), ('good', '👍 Good', '👍 ভালো'), ('idea', '💡 Idea', '💡 আইডিয়া')])
+                ChoiceChip(
+                  label: Text(bn ? b : en, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _mood == id ? Colors.black : Colors.white70)),
+                  selected: _mood == id,
+                  selectedColor: amber,
+                  backgroundColor: Colors.white10,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _mood = id),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _ctrl,
+                  style: const TextStyle(fontSize: 12.5),
+                  decoration: InputDecoration(
+                    hintText: bn ? 'মতামত বা নতুন ফিচার লিখুন…' : 'Write feedback or feature request…',
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    filled: true,
+                    fillColor: AppTheme.surface800,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Colors.white12)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              FilledButton.tonal(
+                onPressed: _busy ? null : _send,
+                child: Text(_busy ? '…' : (bn ? 'পাঠান' : 'Send'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -599,6 +874,9 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
         final info = SyncEngine.supportInfo.value;
         final accent = AppTheme.accent;
         final pending = SyncEngine.pendingRequest.value;
+        final bn = AppState.lang.value == 'bn';
+        final customTitle = bn ? (info?.popupTitleBn ?? '') : (info?.popupTitleEn ?? '');
+        final customBody = bn ? (info?.popupBodyBn ?? '') : (info?.popupBodyEn ?? '');
         return Dialog(
           backgroundColor: AppTheme.surface900,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: amber.withValues(alpha: 0.35))),
@@ -625,8 +903,10 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(t('Keep Janala 100% Free & Ad-Free', 'জানালা ১০০% ফ্রি ও বিজ্ঞাপনমুক্ত রাখুন'),
-                                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5)),
+                            Text(
+                              customTitle.isNotEmpty ? customTitle : t('Keep Janala 100% Free & Ad-Free', 'জানালা ১০০% ফ্রি ও বিজ্ঞাপনমুক্ত রাখুন'),
+                              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5),
+                            ),
                             Text(t('Voluntary support · unlocks 5 extra themes & Supporter badge', 'স্বেচ্ছায় সাপোর্ট · ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ আনলক'),
                                 style: const TextStyle(color: Colors.white54, fontSize: 12)),
                           ]),
@@ -637,8 +917,25 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ]),
+                      if (customBody.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: amber.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: amber.withValues(alpha: 0.25)),
+                          ),
+                          child: Text(customBody, style: const TextStyle(fontSize: 12.5, height: 1.5, color: Color(0xFFFEF3C7))),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       _supportPitchText(),
+                      if (!AppState.tv) ...[
+                        const SizedBox(height: 12),
+                        const _QuickFeedbackBox(),
+                      ],
                       const SizedBox(height: 14),
                       if (info != null && info.hasQr) ...[
                         Center(

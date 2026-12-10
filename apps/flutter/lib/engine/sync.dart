@@ -30,6 +30,9 @@ class SyncDeviceInfo {
 class SupportPublicInfo {
   final String bkash, nagad, bmac, telegram, noteEn, noteBn;
   final bool hasQr;
+  final bool popupEnabled;
+  final int popupVersion;
+  final String popupTitleEn, popupTitleBn, popupBodyEn, popupBodyBn;
   final List<(String, int)> supporters;
   const SupportPublicInfo({
     this.bkash = '',
@@ -39,6 +42,12 @@ class SupportPublicInfo {
     this.noteEn = '',
     this.noteBn = '',
     this.hasQr = false,
+    this.popupEnabled = false,
+    this.popupVersion = 1,
+    this.popupTitleEn = '',
+    this.popupTitleBn = '',
+    this.popupBodyEn = '',
+    this.popupBodyBn = '',
     this.supporters = const [],
   });
 }
@@ -56,6 +65,7 @@ class SyncEngine {
   static final devices = ValueNotifier<List<SyncDeviceInfo>>([]);
   static final lastSyncAt = ValueNotifier<int>(0);
   static final supportInfo = ValueNotifier<SupportPublicInfo?>(null);
+  static final supportDecision = ValueNotifier<(int, String)?>(null);
   static final pairPin = ValueNotifier<String>('');
   static final pairPinExpiresAt = ValueNotifier<int>(0);
   static final pairNotice = ValueNotifier<(bool, String)?>(null);
@@ -437,6 +447,21 @@ class SyncEngine {
       supporterName.value = name;
       Engine.prefs.setString('sync:supporter-name', name);
     }
+    final dec = body['lastDecision'];
+    if (dec is Map) {
+      final id = (dec['id'] as num?)?.toInt() ?? 0;
+      final status = '${dec['status'] ?? ''}';
+      final seen = Engine.prefs.getInt('sync:dec-seen') ?? 0;
+      if (id > seen && (status == 'approved' || status == 'rejected')) {
+        supportDecision.value = (id, status);
+      }
+    }
+  }
+
+  static void dismissSupportDecision() {
+    final cur = supportDecision.value;
+    if (cur != null) Engine.prefs.setInt('sync:dec-seen', cur.$1);
+    supportDecision.value = null;
   }
 
   static void _applyRemoteData(Map<String, dynamic> data) {
@@ -483,6 +508,12 @@ class SyncEngine {
           noteEn: '${c['noteEn'] ?? ''}',
           noteBn: '${c['noteBn'] ?? ''}',
           hasQr: c['hasQr'] == true,
+          popupEnabled: c['popupEnabled'] == true,
+          popupVersion: (c['popupVersion'] as num?)?.toInt() ?? 1,
+          popupTitleEn: '${c['popupTitleEn'] ?? ''}',
+          popupTitleBn: '${c['popupTitleBn'] ?? ''}',
+          popupBodyEn: '${c['popupBodyEn'] ?? ''}',
+          popupBodyBn: '${c['popupBodyBn'] ?? ''}',
           supporters: list,
         );
         supportInfo.value = info;
@@ -490,6 +521,29 @@ class SyncEngine {
       }
     } catch (_) {}
     return supportInfo.value ?? const SupportPublicInfo();
+  }
+
+  static Future<(bool, String)> submitUserFeedback({required String mood, required String message}) async {
+    final msg = message.trim();
+    if (msg.length < 2) {
+      return (false, t('Please write a short message first', 'আপনার মতামত বা আইডিয়া একটু লিখে দিন'));
+    }
+    try {
+      final res = await http
+          .post(
+            dirUri('/v1/feedback'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'mood': mood, 'message': msg, 'platform': AppState.tv ? 'next-tv' : (isDesktop ? 'next-pc' : 'next-mobile')}),
+          )
+          .timeout(const Duration(seconds: 10));
+      final j = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode == 200 && j['ok'] == true) {
+        return (true, t('Feedback sent, thank you so much! ❤️', 'আপনার মতামত পৌঁছে গেছে, অসংখ্য ধন্যবাদ! ❤️'));
+      }
+      return (false, '${j['error'] ?? t('Could not send feedback', 'পাঠানো যায়নি, পরে আবার চেষ্টা করুন')}');
+    } catch (_) {
+      return (false, t('Could not reach server. Try again.', 'সার্ভারে সংযোগ হয়নি। আবার চেষ্টা করুন।'));
+    }
   }
 
   /// Submits a bKash / Nagad TrxID (or last 4 digits) so Admin can approve in 1 click and auto-unlock all paired devices.
@@ -573,19 +627,18 @@ class SyncEngine {
     }
   }
 
-  /// Polite Support popup cadence: never during first 3 days, never for active Supporters or pending requests, max once every 7 days.
-  static bool shouldShowSupportPopup({int? nowMs}) {
-    if (isSupporterActive || pendingRequest.value) return false;
-    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
-    final first = Engine.prefs.getInt('first-open-at') ?? now;
-    if (now - first < 3 * 86400 * 1000) return false;
-    final last = Engine.prefs.getInt('supporter:popup-at') ?? 0;
-    if (now - last < 7 * 86400 * 1000) return false;
-    return true;
+  /// Admin-controlled Support & Feedback popup: ONLY auto-shows when Admin turns popupEnabled ON (once per campaign version).
+  static bool shouldShowSupportPopup({SupportPublicInfo? info}) {
+    final cfg = info ?? supportInfo.value;
+    if (cfg == null || !cfg.popupEnabled) return false;
+    final seen = Engine.prefs.getInt('supporter:popup-ver') ?? 0;
+    return cfg.popupVersion > seen;
   }
 
-  static void markSupportPopupShown({int? nowMs}) {
-    Engine.prefs.setInt('supporter:popup-at', nowMs ?? DateTime.now().millisecondsSinceEpoch);
+  static void markSupportPopupShown({int? version}) {
+    final ver = version ?? supportInfo.value?.popupVersion ?? DateTime.now().millisecondsSinceEpoch;
+    Engine.prefs.setInt('supporter:popup-ver', ver);
+    Engine.prefs.setInt('supporter:popup-at', DateTime.now().millisecondsSinceEpoch);
   }
 
   /// Inline polite home card eligibility: >= 7 days since first open, not supporter, not dismissed in last 30 days.
