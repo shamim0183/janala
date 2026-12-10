@@ -9,6 +9,7 @@ import '../../../../ui/app.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
 import '../../domain/entities/download_item.dart';
 import '../providers/downloads_provider.dart';
+import '../widgets/download_fill_backdrop.dart';
 
 /// Netflix-style In-App Offline Downloads screen (Phone & PC only; hidden on TV).
 class DownloadsScreen extends ConsumerWidget {
@@ -139,21 +140,28 @@ class DownloadsScreen extends ConsumerWidget {
                   final d = items[i];
                   final isDone = d.status == DownloadStatus.completed;
                   final isDown = d.status == DownloadStatus.downloading || d.status == DownloadStatus.queued;
+                  final isPaused = d.status == DownloadStatus.paused;
                   final isFail = d.status == DownloadStatus.failed;
                   final accent = isDone ? bdGreen : (isFail ? Colors.redAccent : AppTheme.accent);
                   final speedStr = _fmtSpeed(d.speedBps);
 
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: isDone ? () => _playOffline(context, d) : null,
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppTheme.surface900,
+                  return DownloadFillBackdrop(
+                    progress: d.progress,
+                    isActive: isDown,
+                    isPaused: isPaused,
+                    isDone: isDone,
+                    isFailed: isFail,
+                    borderRadius: 16,
+                    vivid: false,
+                    backgroundColor: AppTheme.surface900,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: isDone ? bdGreen.withValues(alpha: 0.35) : Colors.white.withValues(alpha: 0.1)),
-                      ),
-                      child: Row(
+                        onTap: isDone ? () => _playOffline(context, d) : null,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Row(
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(10),
@@ -257,8 +265,10 @@ class DownloadsScreen extends ConsumerWidget {
                         ],
                       ),
                     ),
-                  );
-                },
+                  ),
+                ),
+              );
+            },
               ),
       ),
     );
