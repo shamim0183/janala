@@ -44,7 +44,8 @@ class DownloadsNotifier extends Notifier<List<DownloadItem>> {
     if (existing != null && existing.status == DownloadStatus.completed) return existing;
     if (existing != null && existing.isActive) return existing;
 
-    final filePath = existing?.filePath ?? await DownloadManager.allocatePath(id, file.url);
+    final labelName = subtitle.isNotEmpty ? '$title - $subtitle' : title;
+    final filePath = existing?.filePath ?? await DownloadManager.allocatePath(id, file.url, title: labelName);
     final item = (existing ??
             DownloadItem(
               id: id,
