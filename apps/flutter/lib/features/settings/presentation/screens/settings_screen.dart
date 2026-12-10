@@ -265,21 +265,55 @@ class _AddServer extends StatefulWidget {
 class _AddServerState extends State<_AddServer> {
   final _c = TextEditingController();
   bool _busy = false;
+  bool _testing = false;
   String? _err;
+  ServerCheckResult? _check;
+  bool _added = false;
+
+  Future<void> _test() async {
+    setState(() {
+      _testing = true;
+      _err = null;
+      _check = null;
+      _added = false;
+    });
+    final res = await Engine.testServerUrl(_c.text, t: t);
+    if (!mounted) return;
+    setState(() {
+      _testing = false;
+      _check = res;
+      if (!res.ok) _err = res.error;
+    });
+  }
 
   Future<void> _go() async {
     setState(() {
       _busy = true;
       _err = null;
+      _added = false;
     });
+    final check = await Engine.testServerUrl(_c.text, t: t);
+    if (!mounted) return;
+    if (!check.ok) {
+      setState(() {
+        _busy = false;
+        _check = check;
+        _err = check.error;
+      });
+      return;
+    }
     final e = await Engine.addServer(_c.text, t: t);
     if (!mounted) return;
     if (e == null) {
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t('Added — its movies / channels are coming in', 'যোগ হয়েছে — মুভি / চ্যানেল আসছে'))));
+      setState(() {
+        _busy = false;
+        _check = check;
+        _added = true;
+      });
     } else {
       setState(() {
         _busy = false;
+        _check = check;
         _err = e;
       });
     }
@@ -291,41 +325,134 @@ class _AddServerState extends State<_AddServer> {
     super.dispose();
   }
 
+  Widget _buildResultCard() {
+    final r = _check;
+    if (r == null) return const SizedBox.shrink();
+    final isWarn = r.isSingleStream;
+    final accent = r.ok ? bdGreen : (isWarn ? amber : Colors.redAccent);
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accent.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                r.ok ? Icons.check_circle_rounded : (isWarn ? Icons.warning_amber_rounded : Icons.error_rounded),
+                color: accent,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _added
+                      ? t('Added & active in your ISP!', 'সফলভাবে যোগ হয়েছে ও আপনার ISP-তে চালু আছে!')
+                      : r.ok
+                          ? t('Working in your ISP!', 'আপনার ISP থেকে চালু আছে!')
+                          : (isWarn ? t('Single stream, not a playlist', 'সিঙ্গেল স্ট্রিম — প্লেলিস্ট না') : t('Not working in your ISP', 'আপনার ISP থেকে কাজ করছে না')),
+                  style: TextStyle(color: accent, fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+              ),
+              if (r.statusCode > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.black38,
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: accent.withValues(alpha: 0.5)),
+                  ),
+                  child: Text(
+                    'HTTP ${r.statusCode} · ${r.latencyMs} ms',
+                    style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w800, fontFamily: 'monospace'),
+                  ),
+                ),
+            ],
+          ),
+          if (r.ok && r.channelCount > 0) ...[
+            const SizedBox(height: 6),
+            Text(
+              t('📺 ${r.channelCount} Live TV channels found', '📺 ${bnNum(r.channelCount)}টি লাইভ টিভি চ্যানেল পাওয়া গেছে'),
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.white),
+            ),
+            if (r.sampleChannels.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                r.sampleChannels.join(' · '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11.5, color: Colors.white70),
+              ),
+            ],
+          ] else if (!r.ok && r.error != null) ...[
+            const SizedBox(height: 6),
+            Text(r.error!, style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.4)),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
         backgroundColor: ink900,
-        title: Text(t('Add a server', 'সার্ভার যোগ করুন')),
+        title: Text(t('Add a server / M3U', 'সার্ভার বা M3U যোগ করুন')),
         content: SizedBox(
-          width: 420,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            TextField(
-              controller: _c,
-              autofocus: true,
-              enabled: !_busy,
-              keyboardType: TextInputType.url,
-              onSubmitted: (_) => _busy ? null : _go(),
-              decoration: InputDecoration(
-                hintText: 'http://10.16.100.244  ·  ftp.example.net  ·  …/list.m3u',
-                hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
-                errorText: _err,
-                errorMaxLines: 3,
-                border: const OutlineInputBorder(),
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              TextField(
+                controller: _c,
+                autofocus: true,
+                enabled: !_busy && !_testing,
+                keyboardType: TextInputType.url,
+                onSubmitted: (_) => (_busy || _testing) ? null : _go(),
+                decoration: InputDecoration(
+                  hintText: 'http://10.16.100.244  ·  ftp.example.net  ·  …/list.m3u',
+                  hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                  errorText: _check == null ? _err : null,
+                  errorMaxLines: 3,
+                  border: const OutlineInputBorder(),
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Text(t('Janala works out the kind by itself (FTP, Emby / Jellyfin, live TV, IPTV).', 'জানালা নিজেই বুঝে নেবে কোন ধরনের (FTP, Emby / Jellyfin, লাইভ TV, IPTV)।'),
-                style: const TextStyle(color: Colors.white54, fontSize: 13)),
-          ]),
+              const SizedBox(height: 8),
+              Text(
+                t(
+                  'Checks live HTTP 200 status & channel count from your own ISP before saving.',
+                  'সেভ করার আগে আপনার নিজের ISP থেকে HTTP 200 স্ট্যাটাস ও চ্যানেল সংখ্যা যাচাই করে দেখাবে।',
+                ),
+                style: const TextStyle(color: Colors.white54, fontSize: 12.5),
+              ),
+              _buildResultCard(),
+            ]),
+          ),
         ),
         actions: [
-          TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(t('Cancel', 'বাতিল'))),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white),
-            onPressed: _busy ? null : _go,
-            child: _busy
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
-                : Text(t('Add', 'যোগ করুন')),
+          TextButton(
+            onPressed: (_busy || _testing) ? null : () => Navigator.pop(context),
+            child: Text(_added ? t('Done', 'সম্পন্ন') : t('Cancel', 'বাতিল')),
           ),
+          if (!_added)
+            OutlinedButton.icon(
+              onPressed: (_busy || _testing) ? null : _test,
+              icon: _testing
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.network_check_rounded, size: 16),
+              label: Text(t('Test', 'চেক করুন')),
+            ),
+          if (!_added)
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white),
+              onPressed: (_busy || _testing) ? null : _go,
+              child: _busy
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
+                  : Text(t('Add', 'যোগ করুন')),
+            ),
         ],
       );
 }
