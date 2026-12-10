@@ -39,15 +39,8 @@ import { indexProgress, useStore, toast, type Progress } from './store';
 import { t } from './i18n';
 
 const ctx = (): Ctx => ({ http: httpClient() });
-const RESCAN_AFTER = 6 * 3600_000;
-/** TVs don't move: their servers stay the same for months, so they check fully once a day */
+/** TVs stay on one ISP */
 const FIXED = isTV();
-const FULL_EVERY = FIXED ? 24 * 3600_000 : RESCAN_AFTER;
-/** servers are saved per ISP after the first full check; on a known network every server is
- *  checked again only weekly (a new ISP is checked right away, see startupRefresh) */
-const CHECK_EVERY = 7 * 24 * 3600_000;
-/** a known ISP whose servers don't answer at start-up is checked again at most this often */
-const RECHECK_ISP = 6 * 3600_000;
 /** old, slow TV engine → lighter background work (see isOldEngine) */
 const LITE = isOldEngine();
 /** an old TV (often 2 GB RAM, much of it used by the TV itself) keeps only the newest titles of each server */
@@ -316,13 +309,18 @@ export async function refresh(force = false, checkServers: boolean | 'new' = tru
     }
 
     // 3) scan (fastest first, three at a time)
+    // Never auto-rescan servers that were already scanned: only scan brand-new never-scanned servers
+    // automatically, or when the user explicitly clicks Refresh / Rescan (force === true).
+    const cachedChannels = useStore.getState().channels;
     const todo = useStore
       .getState()
       .servers.filter(
         (s) =>
           s.enabled !== false &&
           s.reachable &&
-          (force || isLiveKind(s.kind) || ((!s.lastScan || Date.now() - s.lastScan > FULL_EVERY) && (!s.lastTry || Date.now() - s.lastTry > FULL_EVERY))),
+          (force ||
+            (isLiveKind(s.kind) && (!s.lastScan || !cachedChannels.some((c) => c.serverId === s.id))) ||
+            (!s.lastScan && !s.lastTry)),
       )
       .sort((a, b) => (isLiveKind(b.kind) ? 1 : 0) - (isLiveKind(a.kind) ? 1 : 0) || (a.latencyMs ?? 9e9) - (b.latencyMs ?? 9e9));
     let i = 0;
@@ -434,14 +432,6 @@ export async function init() {
     scheduleRebuild(500);
   });
   startupRefresh().then(() => discover());
-  // once a day look for new titles on the saved servers; phones also re-check servers weekly.
-  // TVs stay on one ISP: the server search and the full check run once (and when the ISP changes),
-  // after that only when the viewer asks (Servers → Search all servers again / ↻)
-  setInterval(() => {
-    const last = Number(localStorage.getItem('janala:refreshed-at') || 0);
-    refresh(false, !isTV() && Date.now() - last > CHECK_EVERY ? true : 'new');
-    if (!isTV()) discover();
-  }, FULL_EVERY);
 }
 
 /**
@@ -522,8 +512,8 @@ async function startupRefresh() {
         },
         () => {},
       );
-    // a weekly quiet re-check keeps the list honest (servers do come and go)
-    return refresh(false, !isTV() && Date.now() - last > CHECK_EVERY ? true : 'new');
+    // Never force a full server re-check automatically; only probe brand-new servers
+    return refresh(false, 'new');
   }
   // the network changed: until we know which one this is, nothing is saved under the old ISP
   const prevAsn = currentAsn;
@@ -556,11 +546,10 @@ async function onNetwork(w: { asn: number; isp: string } | null, prevAsn: number
     applyProfile(p);
     await saveServers();
     rebuild();
-    if (Date.now() - p.at < RECHECK_ISP || (await sameNetwork())) return refresh(false, 'new');
-    toast(t('serversUpdating'));
+    // Saved ISP profile exists: trust it (full re-check only when the user clicks Refresh/Rescan)
+    return refresh(false, 'new');
   }
-  // a network this device hasn't seen (or one last checked over 6 hours ago): check every server
-  // once (and look for more on it)
+  // a network this device hasn't seen before: check every server once (and look for more on it)
   await refresh();
   if (!p) discover(localStorage.getItem('janala:dev') !== '1');
 }
