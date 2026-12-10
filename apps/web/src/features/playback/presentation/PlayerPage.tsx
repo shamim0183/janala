@@ -1,5 +1,6 @@
 import type { MediaFile } from '@janala/core';
 import { AlertTriangle, ArrowLeft, Captions, Check, ExternalLink, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Shuffle } from 'lucide-react';
+import { VolumeControl } from './VolumeControl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
@@ -498,6 +499,7 @@ export function Player() {
               <span className="ml-2 text-sm tabular-nums text-white/80">
                 {fmt(pos)} / {fmt(dur)}
               </span>
+              {!useAv && <VolumeControl videoRef={v} className="ml-2" />}
               <div className="ml-auto flex gap-2">
                 {/* the TV's hardware player has no in-between speeds */}
                 {!useAv && <div className="relative">

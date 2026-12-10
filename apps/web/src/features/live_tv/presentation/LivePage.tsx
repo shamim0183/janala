@@ -1,5 +1,6 @@
 import type { Channel } from '@janala/core';
 import { ArrowLeft, Bell, BellRing, Maximize2, Mic, Minimize2, Radio, RefreshCw, Search as SearchIcon, Tv, X, RectangleHorizontal, VolumeX } from 'lucide-react';
+import { VolumeControl } from '../../playback/presentation/VolumeControl';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -752,6 +753,11 @@ export function Live() {
               {t('tapSound')}
             </Button>
           )}
+          {!useAv && !full && (
+            <div className={`absolute bottom-3 right-16 transition-opacity ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+              <VolumeControl videoRef={video} compact onInteract={pokeChrome} />
+            </div>
+          )}
           <button
             type="button"
             aria-label={full || pcFull ? 'Exit full screen' : 'Full screen'}
@@ -792,6 +798,7 @@ export function Live() {
                 <ArrowLeft className="h-6 w-6" />
               </button>
               <span className="min-w-0 flex-1 truncate text-base font-semibold text-white">{cur?.name}</span>
+              {!useAv && <VolumeControl videoRef={video} compact onInteract={pokeChrome} />}
               <button
                 type="button"
                 aria-label={fill ? 'Show the whole picture' : 'Fill the screen'}
