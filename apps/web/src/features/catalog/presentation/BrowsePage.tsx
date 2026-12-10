@@ -2,10 +2,10 @@ import { byCategory, freshness } from '@janala/core';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { TitleCard } from '../components/TitleCard';
-import { Chip, Zone } from '../components/ui';
-import { useLang } from '../lib/i18n';
-import { useStore } from '../lib/store';
+import { TitleCard } from './TitleCard';
+import { Chip, Zone } from '../../../components/ui';
+import { useLang } from '../../../lib/i18n';
+import { useStore } from '../../../lib/store';
 
 const CATS: [string, string, string][] = [
   ['all', 'All', 'সব'],

@@ -1,13 +1,13 @@
 import { CheckCircle2, CircleDashed, Wifi } from 'lucide-react';
 import { useState } from 'react';
-import { AnimatedLogo } from '../components/AnimatedLogo';
-import { Logo } from '../components/Nav';
-import { Button, Spinner, Zone } from '../components/ui';
-import { t, useLang } from '../lib/i18n';
-import { settings } from '../lib/settings';
-import { playIntroSound, unlockAudio } from '../lib/sound';
-import { useStore } from '../lib/store';
-import { AddServerBox, DiscoveryBar } from './Servers';
+import { AnimatedLogo } from '../../../components/AnimatedLogo';
+import { Logo } from '../../../components/Nav';
+import { Button, Spinner, Zone } from '../../../components/ui';
+import { t, useLang } from '../../../lib/i18n';
+import { settings } from '../../../lib/settings';
+import { playIntroSound, unlockAudio } from '../../../lib/sound';
+import { useStore } from '../../../lib/store';
+import { AddServerBox, DiscoveryBar } from './ServersPage';
 
 export function Onboarding() {
   useLang();

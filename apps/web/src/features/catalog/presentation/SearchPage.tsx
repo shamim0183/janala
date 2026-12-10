@@ -3,12 +3,12 @@ import { navigateByDirection, setFocus } from '@noriginmedia/norigin-spatial-nav
 import { Mic, Radio, Search as SearchIcon, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { TitleCard } from '../components/TitleCard';
-import { F, FocusWrap, Zone } from '../components/ui';
-import { t, useLang } from '../lib/i18n';
-import { listen, setVoiceLang, voiceLang, voiceSupported, VOICE_LANGS, type VoiceLang } from '../lib/native';
-import { isOldEngine, isTV } from '../lib/platform';
-import { toast, useStore } from '../lib/store';
+import { TitleCard } from './TitleCard';
+import { F, FocusWrap, Zone } from '../../../components/ui';
+import { t, useLang } from '../../../lib/i18n';
+import { listen, setVoiceLang, voiceLang, voiceSupported, VOICE_LANGS, type VoiceLang } from '../../../lib/native';
+import { isOldEngine, isTV } from '../../../lib/platform';
+import { toast, useStore } from '../../../lib/store';
 
 const LITE = isOldEngine();
 const QUICK_QUERIES = ['2026', '2025', 'Bangla', 'Hindi', 'South', 'Korean', 'Anime', 'Marvel'];

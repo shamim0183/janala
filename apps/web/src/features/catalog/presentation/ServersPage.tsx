@@ -1,13 +1,13 @@
 import { Camera, CheckCircle2, CircleDashed, FolderOpen, Plus, QrCode, Radar, RefreshCw, ScanLine, Smartphone, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, F, FocusWrap, Spinner, Zone } from '../components/ui';
-import { directory } from '../lib/directory';
-import { addServer, canBrowseFolders, discover, refresh, removeServer, rescan } from '../lib/engine';
+import { Button, F, FocusWrap, Spinner, Zone } from '../../../components/ui';
+import { directory } from '../../../lib/directory';
+import { addServer, canBrowseFolders, discover, refresh, removeServer, rescan } from '../../../lib/engine';
 import { useNavigate } from 'react-router-dom';
-import { t, useLang } from '../lib/i18n';
-import { isTV } from '../lib/platform';
-import { settings } from '../lib/settings';
-import { toast, useStore } from '../lib/store';
+import { t, useLang } from '../../../lib/i18n';
+import { isTV } from '../../../lib/platform';
+import { settings } from '../../../lib/settings';
+import { toast, useStore } from '../../../lib/store';
 
 const KIND_LABEL: Record<string, string> = {
   h5ai: 'FTP', autoindex: 'FTP', emby: 'Emby', jellyfin: 'Jellyfin', livetv: 'Live TV', m3u: 'IPTV', cms: 'Movie site', flixhub: 'Stream site', softin: 'ISP FTP', portal: 'Portal',

@@ -5,7 +5,7 @@
  * on the page is hidden (html.avplay-on, see styles.css) and only `.avplay-host` stays visible.
  */
 import { useEffect, useState } from 'react';
-import { LoaderRing } from './ui';
+import { LoaderRing } from '../../../components/ui';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AvPlay = any;

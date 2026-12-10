@@ -2,11 +2,11 @@ import { fileFormat, type DirEntry } from '@janala/core';
 import { ArrowLeft, ChevronRight, Film, Folder, FolderUp } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Button, Empty, F, PageLoader, Zone } from '../components/ui';
-import { listFolder } from '../lib/engine';
-import { useLang } from '../lib/i18n';
-import { useStore } from '../lib/store';
-import { setPlayback } from './Player';
+import { Button, Empty, F, PageLoader, Zone } from '../../../components/ui';
+import { listFolder } from '../../../lib/engine';
+import { useLang } from '../../../lib/i18n';
+import { useStore } from '../../../lib/store';
+import { setPlayback } from '../../playback/presentation/PlayerPage';
 
 const VIDEO = /\.(mkv|mp4|m4v|avi|webm|mov|ts|m2ts|wmv|flv)$/i;
 const fmtSize = (b?: number) => (!b ? '' : b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB');

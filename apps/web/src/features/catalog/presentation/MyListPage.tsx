@@ -5,12 +5,12 @@
 import type { Title } from '@janala/core';
 import { Bookmark, Heart, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { TitleCard } from '../components/TitleCard';
-import { Chip, Zone } from '../components/ui';
-import { useLang } from '../lib/i18n';
-import { toggleList, useList, type ListName } from '../lib/mylist';
-import { getSyncKey, pullSync } from '../lib/sync';
-import { useStore } from '../lib/store';
+import { TitleCard } from './TitleCard';
+import { Chip, Zone } from '../../../components/ui';
+import { useLang } from '../../../lib/i18n';
+import { toggleList, useList, type ListName } from '../../../lib/mylist';
+import { getSyncKey, pullSync } from '../../../lib/sync';
+import { useStore } from '../../../lib/store';
 
 function labelFromKey(key: string): { title: string; meta: string } {
   const parts = key.split(':');

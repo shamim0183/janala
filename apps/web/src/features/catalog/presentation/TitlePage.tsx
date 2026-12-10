@@ -3,15 +3,15 @@ import { ArrowLeft, Bookmark, BookmarkCheck, ExternalLink, Heart, Play, Server, 
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { norm } from '@janala/core';
-import { Poster } from '../components/TitleCard';
-import { Button, Chip, Empty, F, Spinner, Zone } from '../components/ui';
-import { ensureMeta, resolveTitle, type SourceOption } from '../lib/engine';
-import { t, useLang } from '../lib/i18n';
-import { openExternal } from '../lib/native';
-import { setPlayback, type Playback } from './Player';
-import { BackdropMotion } from '../components/BackdropMotion';
-import { useStore } from '../lib/store';
-import { toggleList, useList } from '../lib/mylist';
+import { Poster } from './TitleCard';
+import { Button, Chip, Empty, F, Spinner, Zone } from '../../../components/ui';
+import { ensureMeta, resolveTitle, type SourceOption } from '../../../lib/engine';
+import { t, useLang } from '../../../lib/i18n';
+import { openExternal } from '../../../lib/native';
+import { setPlayback, type Playback } from '../../playback/presentation/PlayerPage';
+import { BackdropMotion } from './BackdropMotion';
+import { useStore } from '../../../lib/store';
+import { toggleList, useList } from '../../../lib/mylist';
 
 function fmtSize(b?: number) {
   if (!b) return '';

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { t, useLang, type TKey } from '../lib/i18n';
 import { useStore } from '../lib/store';
-import { triggerSupportPopupPreview } from './SyncPanels';
+import { triggerSupportPopupPreview } from '../features/sync/presentation/SyncPanels';
 import { F, Zone } from './ui';
 
 const ITEMS: { to: string; icon: typeof Home; label: TKey }[] = [

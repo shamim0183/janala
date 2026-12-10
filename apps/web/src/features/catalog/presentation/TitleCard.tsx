@@ -1,10 +1,10 @@
 import type { Title } from '@janala/core';
 import { memo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { t } from '../lib/i18n';
-import { isOldEngine, isTV } from '../lib/platform';
-import { useStore } from '../lib/store';
-import { F } from './ui';
+import { t } from '../../../lib/i18n';
+import { isOldEngine, isTV } from '../../../lib/platform';
+import { useStore } from '../../../lib/store';
+import { F } from '../../../components/ui';
 
 const LITE = isOldEngine();
 /** TVs: the focused card keeps its size (a brand-red ring shows where the remote is). A zoomed card
