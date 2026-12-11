@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /download/
+Disallow: /app/
+
+Sitemap: https://janala.janala-bd.workers.dev/sitemap.xml
