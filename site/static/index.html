@@ -973,6 +973,9 @@
     fetch('/download/next/next.json?t='+Date.now()).then(function(r){return r.ok?r.json():null;}).then(function(j){
       if(j&&j.version) tagLinks('a[href^="/download/next/"]', 'v'+j.version+(j.build?' · Build '+j.build:''));
     }).catch(function(){});
+    try{
+      fetch('https://janala-directory.janala-bd.workers.dev/v1/visit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({page:location.pathname||'/',ref:document.referrer||''}),keepalive:true}).catch(function(){});
+    }catch(e){}
   })();
 
 })();

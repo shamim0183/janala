@@ -261,6 +261,7 @@ document.querySelectorAll('.tabs').forEach(function(t){
     document.querySelectorAll('.pane[data-group="'+g+'"]').forEach(function(p){p.classList.toggle('on',p.dataset.p===b.dataset.p);});
   });
 });
+try{fetch('https://janala-directory.janala-bd.workers.dev/v1/visit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({page:'/tv.html',ref:document.referrer||''}),keepalive:true}).catch(function(){});}catch(e){}
 </script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "0ed89caa2c18481298d5691068567d8c"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
