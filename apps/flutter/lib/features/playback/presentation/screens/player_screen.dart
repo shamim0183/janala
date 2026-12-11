@@ -1120,78 +1120,135 @@ class _PlayerScreenState extends State<PlayerScreen> {
         AnimatedOpacity(
           opacity: ui && !locked ? 1 : 0,
           duration: const Duration(milliseconds: 220),
-          child: IgnorePointer(
-            ignoring: !ui || locked,
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.black87, Colors.transparent, Colors.transparent, Colors.black87], stops: [0, 0.25, 0.65, 1]),
-              ),
-              child: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  child: Column(children: [
-                    Row(children: [
-                      IconButton(focusNode: _top, icon: const Icon(Icons.arrow_back_rounded), onPressed: () => Navigator.pop(context)),
-                      Expanded(child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
-                      if (item.live)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(6)),
-                          child: const Text('LIVE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
-                        ),
-                      if (item.live && isDesktop) ...[
-                        const SizedBox(width: 10),
-                        _pcVolumeControl(compact: true),
-                        _PcButton(
-                          icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded,
-                          label: _modeNames[mode],
-                          tooltip: t('Picture size', 'ছবির মাপ'),
-                          onTap: _nextMode,
-                        ),
-                        _PcButton(
-                          icon: full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
-                          tooltip: t('Full screen (F)', 'পুরো স্ক্রিন (F)'),
-                          onTap: () => _fullScreen(),
-                        ),
-                      ],
-                      if (!isDesktop)
-                        TextButton.icon(
-                          style: TextButton.styleFrom(
-                            foregroundColor: _vol <= 0 ? Colors.white54 : (_vol > 100 ? amber : Colors.white),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: ExcludeFocus(
+            excluding: !ui || locked,
+            child: IgnorePointer(
+              ignoring: !ui || locked,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.black87, Colors.transparent, Colors.transparent, Colors.black87], stops: [0, 0.25, 0.65, 1]),
+                ),
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Column(children: [
+                      FocusTraversalGroup(
+                        policy: OrderedTraversalPolicy(),
+                        child: Row(children: [
+                          FocusTraversalOrder(
+                            order: const NumericFocusOrder(1),
+                            child: _TvTopButton(
+                              focusNode: _top,
+                              icon: Icons.arrow_back_rounded,
+                              tooltip: t('Back', 'ফিরুন'),
+                              onTap: () => Navigator.pop(context),
+                            ),
                           ),
-                          onPressed: _volumeDialog,
-                          icon: Icon(_volIcon, size: 22),
-                          label: Text(
-                            '${_vol.round()}%',
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]),
+                          const SizedBox(width: 6),
+                          Expanded(child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+                          if (item.live)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(6)),
+                              child: const Text('LIVE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                            ),
+                          if (item.live && isDesktop) ...[
+                            const SizedBox(width: 10),
+                            _pcVolumeControl(compact: true),
+                            _PcButton(
+                              icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded,
+                              label: _modeNames[mode],
+                              tooltip: t('Picture size', 'ছবির মাপ'),
+                              onTap: _nextMode,
+                            ),
+                            _PcButton(
+                              icon: full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                              tooltip: t('Full screen (F)', 'পুরো স্ক্রিন (F)'),
+                              onTap: () => _fullScreen(),
+                            ),
+                          ],
+                          if (!isDesktop)
+                            FocusTraversalOrder(
+                              order: const NumericFocusOrder(2),
+                              child: _TvTopButton(
+                                icon: _volIcon,
+                                label: '${_vol.round()}%',
+                                color: _vol <= 0 ? Colors.white54 : (_vol > 100 ? amber : Colors.white),
+                                tooltip: t('Volume', 'ভলিউম'),
+                                onTap: _volumeDialog,
+                              ),
+                            ),
+                          if (!item.live && !isDesktop)
+                            FocusTraversalOrder(
+                              order: const NumericFocusOrder(3),
+                              child: _TvTopButton(
+                                icon: Icons.hd_outlined,
+                                label: qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'),
+                                tooltip: t('Quality', 'কোয়ালিটি'),
+                                onTap: _quality,
+                              ),
+                            ),
+                          if (_pipOk)
+                            FocusTraversalOrder(
+                              order: const NumericFocusOrder(4),
+                              child: _TvTopButton(
+                                icon: Icons.picture_in_picture_alt_rounded,
+                                tooltip: t('Picture-in-picture', 'ছোট উইন্ডো (PiP)'),
+                                onTap: _enterPip,
+                              ),
+                            ),
+                          if (_touch)
+                            FocusTraversalOrder(
+                              order: const NumericFocusOrder(5),
+                              child: _TvTopButton(
+                                icon: Icons.lock_outline_rounded,
+                                tooltip: t('Lock screen', 'স্ক্রিন লক'),
+                                onTap: _lock,
+                              ),
+                            ),
+                          if (!isDesktop)
+                            FocusTraversalOrder(
+                              order: const NumericFocusOrder(6),
+                              child: _TvTopButton(
+                                icon: Icons.subtitles_outlined,
+                                label: Engine.tv ? t('Subtitles', 'সাবটাইটেল') : null,
+                                tooltip: t('Audio & subtitles', 'অডিও ও সাবটাইটেল'),
+                                onTap: _tracks,
+                              ),
+                            ),
+                          if (!isDesktop)
+                            FocusTraversalOrder(
+                              order: const NumericFocusOrder(7),
+                              child: _TvTopButton(
+                                icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded,
+                                label: _modeNames[mode],
+                                tooltip: t('Picture size', 'ছবির মাপ'),
+                                onTap: _nextMode,
+                              ),
+                            ),
+                          if (_touch && item.live && !portrait)
+                            FocusTraversalOrder(
+                              order: const NumericFocusOrder(8),
+                              child: _TvTopButton(
+                                icon: Icons.fullscreen_exit_rounded,
+                                tooltip: t('Exit full screen', 'ছোট স্ক্রিন'),
+                                onTap: () => _toggleLiveFull(false),
+                              ),
+                            ),
+                        ]),
+                      ),
+                      if (Engine.tv)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              t('↑ Options (Subtitles · Fit · Volume)  ·  ← → Seek 10s  ·  OK Play/Pause', '↑ অপশন (সাবটাইটেল · ফিট · ভলিউম)  ·  ← → ১০ সে.  ·  OK প্লে/পজ'),
+                              style: const TextStyle(fontSize: 11.5, color: Colors.white60, fontWeight: FontWeight.w600),
+                            ),
                           ),
                         ),
-                      if (!item.live && !isDesktop)
-                        TextButton.icon(
-                          style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8)),
-                          onPressed: _quality,
-                          icon: const Icon(Icons.hd_outlined, size: 22),
-                          label: Text(qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                        ),
-                      if (_pipOk) IconButton(tooltip: t('Picture-in-picture', 'ছোট উইন্ডো (PiP)'), icon: const Icon(Icons.picture_in_picture_alt_rounded), onPressed: _enterPip),
-                      if (_touch) IconButton(tooltip: t('Lock screen', 'স্ক্রিন লক'), icon: const Icon(Icons.lock_outline_rounded), onPressed: _lock),
-                      if (!isDesktop) IconButton(tooltip: t('Audio & subtitles', 'অডিও ও সাবটাইটেল'), icon: const Icon(Icons.subtitles_outlined), onPressed: _tracks),
-                      if (!isDesktop)
-                        TextButton.icon(
-                          style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8)),
-                          onPressed: _nextMode,
-                          icon: Icon(fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded, size: 22),
-                          label: Text(_modeNames[mode], style: const TextStyle(fontWeight: FontWeight.w700)),
-                        ),
-                      if (_touch && item.live && !portrait)
-                        IconButton(
-                          tooltip: t('Exit full screen', 'ছোট স্ক্রিন'),
-                          icon: const Icon(Icons.fullscreen_exit_rounded),
-                          onPressed: () => _toggleLiveFull(false),
-                        ),
-                    ]),
-                    const Spacer(),
+                      const Spacer(),
                     if (!isDesktop || item.live) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                       if (!item.live) _Round(icon: Icons.replay_10_rounded, size: 34, onTap: () {
               _jump(-10);
@@ -1261,6 +1318,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ),
         ),
+        ),
         // locked: a tap shows this for 3 s; nothing else reacts to touch
         if (locked && unlockShown)
           SafeArea(
@@ -1294,6 +1352,104 @@ class _PlayerScreenState extends State<PlayerScreen> {
         }
       },
       child: stage,
+    );
+  }
+}
+
+/// Top-bar action button with crystal-clear Netflix/Google TV white focus ring,
+/// smooth scale feedback, and reliable D-Pad OK/Select activation.
+class _TvTopButton extends StatefulWidget {
+  const _TvTopButton({
+    this.focusNode,
+    required this.icon,
+    this.label,
+    this.color = Colors.white,
+    this.tooltip,
+    required this.onTap,
+  });
+
+  final FocusNode? focusNode;
+  final IconData icon;
+  final String? label;
+  final Color color;
+  final String? tooltip;
+  final VoidCallback onTap;
+
+  @override
+  State<_TvTopButton> createState() => _TvTopButtonState();
+}
+
+class _TvTopButtonState extends State<_TvTopButton> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final child = Focus(
+      focusNode: widget.focusNode,
+      onFocusChange: (f) {
+        if (mounted && _focused != f) setState(() => _focused = f);
+      },
+      onKeyEvent: (_, e) {
+        if (e is! KeyDownEvent) return KeyEventResult.ignored;
+        final k = e.logicalKey;
+        if (k == LogicalKeyboardKey.select ||
+            k == LogicalKeyboardKey.enter ||
+            k == LogicalKeyboardKey.numpadEnter ||
+            k == LogicalKeyboardKey.space) {
+          widget.onTap();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: AnimatedScale(
+        scale: _focused ? 1.08 : 1.0,
+        duration: const Duration(milliseconds: 130),
+        curve: Curves.easeOut,
+        child: Material(
+          color: _focused ? Colors.white.withValues(alpha: 0.24) : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            canRequestFocus: false,
+            borderRadius: BorderRadius.circular(12),
+            onTap: widget.onTap,
+            child: Container(
+              padding: EdgeInsets.symmetric(horizontal: widget.label == null ? 9 : 11, vertical: 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _focused ? Colors.white : Colors.transparent,
+                  width: 2.0,
+                ),
+                boxShadow: _focused
+                    ? [BoxShadow(color: Colors.white.withValues(alpha: 0.28), blurRadius: 10, spreadRadius: 0)]
+                    : null,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(widget.icon, size: 22, color: _focused ? Colors.white : widget.color),
+                  if (widget.label != null) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      widget.label!,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                        color: _focused ? Colors.white : widget.color,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: widget.tooltip == null ? child : Tooltip(message: widget.tooltip!, child: child),
     );
   }
 }
@@ -1333,6 +1489,7 @@ class _Round extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => InkResponse(
+        canRequestFocus: !Engine.tv,
         onTap: onTap,
         radius: size,
         child: Container(
