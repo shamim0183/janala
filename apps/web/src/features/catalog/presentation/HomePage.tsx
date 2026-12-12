@@ -302,6 +302,7 @@ export function Home() {
     const i = baseRows.findIndex((r) => r.id === 'continue');
     return [...baseRows.slice(0, i + 1), ...mine, ...baseRows.slice(i + 1)];
   }, [baseRows, catalog, later, favs]);
+  const [activeRow, setActiveRow] = useState(0);
   const ready = useStore((s) => s.ready);
   const scanning = useStore((s) => s.scan.active || s.servers.some((x) => x.enabled !== false && x.reachable === undefined));
   // up to 6 featured titles: trending/new ones with artwork first
@@ -363,9 +364,13 @@ export function Home() {
       <div className="hidden md:block">{heroes.length > 0 && <Hero titles={heroes} />}</div>
       <div className="relative z-10 mt-5 md:-mt-32">
         <HomeLiveMatches />
-        {rows.map((r) => (
-          <Row key={r.id} row={r} />
-        ))}
+        {rows.map((r, idx) =>
+          LITE && Math.abs(idx - activeRow) > 3 ? (
+            <section key={r.id} className="row-section mb-6 md:mb-9" style={{ height: 290 }} aria-hidden="true" />
+          ) : (
+            <Row key={r.id} row={r} onRowFocus={LITE ? () => setActiveRow(idx) : undefined} />
+          ),
+        )}
       </div>
     </div>
   );
