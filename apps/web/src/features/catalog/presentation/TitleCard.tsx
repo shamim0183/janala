@@ -72,13 +72,14 @@ function QualityBadge({ title }: { title: Title }) {
   );
 }
 
-export const TitleCard = memo(function TitleCard({ title, wide = false, fill = false, index = 0, focusKey, onRemove }: { title: Title; wide?: boolean; fill?: boolean; index?: number; focusKey?: string; onRemove?: () => void }) {
+export const TitleCard = memo(function TitleCard({ title, wide = false, fill = false, index = 0, focusKey, onRemove, onFocused }: { title: Title; wide?: boolean; fill?: boolean; index?: number; focusKey?: string; onRemove?: () => void; onFocused?: () => void }) {
   const nav = useNavigate();
   const prog = useStore((s) => s.progressByTitle[title.key]);
   const isNew = title.addedAt && Date.now() - title.addedAt < 7 * 864e5;
   return (
     <F
       focusKey={focusKey}
+      onFocused={onFocused}
       onPress={() => {
         try {
           sessionStorage.setItem('janala:last-title', title.key);
