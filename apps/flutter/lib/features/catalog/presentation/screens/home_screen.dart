@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/catalog.dart';
 import '../../../../core/types.dart';
+import '../../../../engine/bg_music.dart';
 import '../../../../engine/engine.dart';
 import '../providers/catalog_providers.dart';
 import '../../../live_tv/data/isp_channel_prober.dart';
@@ -78,6 +79,17 @@ class HomeScreen extends ConsumerWidget {
                   const SupportCornerPill(),
                   const SizedBox(width: 2),
                 ],
+                ValueListenableBuilder<bool>(
+                  valueListenable: BgMusic.enabled,
+                  builder: (_, on, __) => IconButton(
+                    tooltip: on ? t('Mute Theme Music', 'থিম মিউজিক মিউট করুন') : t('Play Theme Music', 'থিম মিউজিক চালু করুন'),
+                    icon: Icon(on ? Icons.volume_up_rounded : Icons.volume_off_rounded, size: 21, color: on ? amber : Colors.white54),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                    onPressed: BgMusic.toggle,
+                  ),
+                ),
                 IconButton(
                   tooltip: t('Share Janala', 'জানালা শেয়ার করুন'),
                   icon: const Icon(Icons.share_rounded, size: 21),
