@@ -15,6 +15,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../../../core/parse.dart';
 import '../../../../core/types.dart';
+import '../../../../engine/bg_music.dart';
 import '../../../../engine/engine.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
@@ -280,6 +281,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    BgMusic.setVideoActive(true);
     if (_vol > 0) _lastNonZeroVol = _vol;
     if (!kIsWeb) {
       // Allow up to 150% software audio boost in mpv (helpful for quiet movies & TV channels)
@@ -369,6 +371,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    BgMusic.setVideoActive(false);
     _save(flush: true);
     if (full) windowManager.setFullScreen(false);
     for (final s in subs) {
