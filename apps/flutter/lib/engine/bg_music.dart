@@ -1,6 +1,6 @@
 /// Mild looping background theme music for Janala Next (Android Phone/TV, Windows PC, iOS).
 /// Uses the already-bundled media_kit Player — zero extra dependencies.
-/// Auto-pauses whenever a movie, series, or Live TV plays or when the app goes to background.
+/// Auto-pauses during movies/Live TV, when backgrounded, or after 2.5 minutes of inactivity.
 library;
 
 import 'dart:async';
@@ -13,6 +13,7 @@ import 'engine.dart';
 class BgMusic {
   static const _prefKey = 'bg:music';
   static const _volPrefKey = 'bg:music-vol';
+  static const _idleDuration = Duration(seconds: 150); // 2.5 minutes
 
   static final ValueNotifier<bool> enabled = ValueNotifier<bool>(true);
   static final ValueNotifier<String> level = ValueNotifier<String>('med');
@@ -22,7 +23,10 @@ class BgMusic {
   static bool _started = false;
   static bool _videoActive = false;
   static bool _appBackgrounded = false;
+  static bool _isIdle = false;
+  static int _lastActivityMs = 0;
   static Timer? _fadeTimer;
+  static Timer? _idleTimer;
 
   /// mpv uses a perceptual volume curve, so 48 matches web HTMLAudio ~0.20.
   static double get _targetVol => switch (level.value) {
@@ -46,13 +50,38 @@ class BgMusic {
   /// Starts ambient music once the app shell is ready (after the splash intro chime).
   static void start() {
     _started = true;
+    _isIdle = false;
+    _scheduleIdle();
     _sync();
+  }
+
+  /// Throttled activity ping from touch, mouse, or TV remote keys (zero lag during rapid scrolling).
+  static void recordActivity() {
+    if (!_started) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (!_isIdle && now - _lastActivityMs < 2500) return;
+    _lastActivityMs = now;
+    final wasIdle = _isIdle;
+    _isIdle = false;
+    _scheduleIdle();
+    if (wasIdle) _sync();
+  }
+
+  static void _scheduleIdle() {
+    _idleTimer?.cancel();
+    _idleTimer = Timer(_idleDuration, () {
+      if (_isIdle) return;
+      _isIdle = true;
+      _fadeOutAndPause();
+    });
   }
 
   /// Turns background theme music on or off and persists the user's choice.
   static void setEnabled(bool on) {
     if (enabled.value == on) return;
     enabled.value = on;
+    _isIdle = false;
+    if (on) _scheduleIdle();
     try {
       Engine.prefs.setBool(_prefKey, on);
     } catch (_) {}
@@ -66,6 +95,8 @@ class BgMusic {
     final clean = (lv == 'low' || lv == 'med' || lv == 'high') ? lv : 'med';
     if (level.value == clean) return;
     level.value = clean;
+    _isIdle = false;
+    _scheduleIdle();
     try {
       Engine.prefs.setString(_volPrefKey, clean);
     } catch (_) {}
@@ -81,6 +112,10 @@ class BgMusic {
   static void setVideoActive(bool active) {
     if (_videoActive == active) return;
     _videoActive = active;
+    if (!active) {
+      _isIdle = false;
+      _scheduleIdle();
+    }
     _sync();
   }
 
@@ -88,10 +123,14 @@ class BgMusic {
   static void setAppBackgrounded(bool bg) {
     if (_appBackgrounded == bg) return;
     _appBackgrounded = bg;
+    if (!bg) {
+      _isIdle = false;
+      _scheduleIdle();
+    }
     _sync();
   }
 
-  static bool get _shouldPlay => _started && enabled.value && !_videoActive && !_appBackgrounded;
+  static bool get _shouldPlay => _started && enabled.value && !_videoActive && !_appBackgrounded && !_isIdle;
 
   static Future<void> _sync() async {
     _fadeTimer?.cancel();
@@ -142,9 +181,37 @@ class BgMusic {
     });
   }
 
+  static void _fadeOutAndPause() {
+    final p = _player;
+    if (p == null) return;
+    _fadeTimer?.cancel();
+    var step = 0;
+    const steps = 10;
+    final startVol = _targetVol;
+    _fadeTimer = Timer.periodic(const Duration(milliseconds: 80), (timer) {
+      step++;
+      if (_shouldPlay) {
+        timer.cancel();
+        return;
+      }
+      final v = (startVol * (1.0 - step / steps)).clamp(0.0, startVol);
+      try {
+        p.setVolume(v);
+      } catch (_) {}
+      if (step >= steps) {
+        timer.cancel();
+        try {
+          p.pause();
+        } catch (_) {}
+      }
+    });
+  }
+
   static void dispose() {
     _fadeTimer?.cancel();
     _fadeTimer = null;
+    _idleTimer?.cancel();
+    _idleTimer = null;
     try {
       _player?.dispose();
     } catch (_) {}
