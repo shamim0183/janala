@@ -183,10 +183,11 @@ void openTitle(BuildContext context, Title t) => Navigator.of(context).push(Mate
 
 /// A poster card: tap opens the title.
 class TitleCard extends StatelessWidget {
-  const TitleCard(this.title, {super.key, this.width = 118, this.showProgress = false});
+  const TitleCard(this.title, {super.key, this.width = 118, this.showProgress = false, this.onRemove});
   final Title title;
   final double width;
   final bool showProgress;
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -215,7 +216,30 @@ class TitleCard extends StatelessWidget {
                   child: Row(children: [
                     if (isNew) Tag(t('NEW', 'নতুন'), color: accent),
                     const Spacer(),
-                    if (q != null) Tag(q, color: q == 'CAM' ? const Color(0xFFB45309) : null),
+                    if (onRemove != null && !AppState.tv)
+                      Tooltip(
+                        message: t('Remove', 'সরান'),
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onRemove,
+                            child: Container(
+                              width: 24,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.72),
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white24),
+                              ),
+                              alignment: Alignment.center,
+                              child: const Icon(Icons.close_rounded, size: 15, color: Colors.white),
+                            ),
+                          ),
+                        ),
+                      )
+                    else if (q != null)
+                      Tag(q, color: q == 'CAM' ? const Color(0xFFB45309) : null),
                   ]),
                 ),
                 if (frac != null)
@@ -231,9 +255,10 @@ class TitleCard extends StatelessWidget {
 
 /// A titled horizontal row of cards.
 class ShelfView extends StatelessWidget {
-  const ShelfView({super.key, required this.shelf, this.onAll});
+  const ShelfView({super.key, required this.shelf, this.onAll, this.onRemove});
   final Shelf shelf;
   final VoidCallback? onAll;
+  final void Function(Title)? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -263,7 +288,11 @@ class ShelfView extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: shelf.items.length,
             separatorBuilder: (_, __) => const SizedBox(width: 10),
-            itemBuilder: (_, i) => TitleCard(shelf.items[i], showProgress: shelf.id == 'continue'),
+            itemBuilder: (_, i) => TitleCard(
+              shelf.items[i],
+              showProgress: shelf.id == 'continue',
+              onRemove: onRemove == null ? null : () => onRemove!(shelf.items[i]),
+            ),
           ),
         ),
       ]),
