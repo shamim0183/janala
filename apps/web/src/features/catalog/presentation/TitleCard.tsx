@@ -18,9 +18,9 @@ const GRADS = ['from-rose-600 to-orange-500', 'from-violet-600 to-fuchsia-500', 
 export function Poster({ title, className = '' }: { title: Title; className?: string }) {
   // each https picture gets a plain-http twin right after it: old TVs that can't check a newer
   // https certificate still show the cover
-  const list = ([title.meta?.poster, title.poster, ...title.posterCandidates].filter(Boolean) as string[]).flatMap((u) =>
-    u.startsWith('https:') ? [u, 'http:' + u.slice(6)] : [u],
-  );
+  const list = ([title.meta?.poster, title.poster, ...title.posterCandidates].filter(Boolean) as string[])
+    .map((u) => (LITE && u.includes('image.tmdb.org/t/p/') ? u.replace(/\/t\/p\/(w342|w500|w780|original)\//, '/t/p/w185/') : u))
+    .flatMap((u) => (u.startsWith('https:') ? [u, 'http:' + u.slice(6)] : [u]));
   const [i, setI] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const src = list[i];
