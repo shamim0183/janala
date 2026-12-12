@@ -64,13 +64,22 @@ class PlayItem {
       );
 }
 
-const _rank = {'2160p': 5, '1080p': 4, '720p': 3, '576p': 2, '480p': 1, '360p': 0};
+const _rankBest = {'2160p': 5, '1080p': 4, '720p': 3, '576p': 2, '480p': 1, '360p': 0};
+const _rankTv1080 = {'1080p': 6, '720p': 5, '2160p': 4, '576p': 2, '480p': 1, '360p': 0};
+const _rankTv720 = {'720p': 6, '1080p': 5, '576p': 3, '480p': 2, '2160p': 1, '360p': 0};
 String? qualityOf(MediaFile f) => f.quality ?? parseName(f.name.isNotEmpty ? f.name : Uri.decodeComponent(f.url.split('/').last)).quality;
 
-/// the playing file and its copies, best quality first, each with a short label: "1080p · HEVC · 2.1 GB · host"
+/// the playing file and its copies, preferred quality first, each with a short label: "1080p · HEVC · 2.1 GB · host"
 List<(MediaFile, String?, String)> versionsOf(PlayItem it) {
   final seen = <String>{};
   final all = [it.file, ...it.alternatives].where((f) => seen.add(f.url)).toList();
+  final rank = Engine.tv
+      ? switch (AppState.tvQuality.value) {
+          '4k' => _rankBest,
+          '720p' => _rankTv720,
+          _ => _rankTv1080,
+        }
+      : _rankBest;
   final l = all.map((f) {
     final q = qualityOf(f);
     final host = Uri.tryParse(f.url)?.host ?? '';
@@ -79,7 +88,7 @@ List<(MediaFile, String?, String)> versionsOf(PlayItem it) {
   }).toList()
     ..sort((a, b) {
       final cam = RegExp(r'\b(hd-?cam|cam-?rip|camrip|hdts|hdtc|telesync|predvd|dvdscr)\b', caseSensitive: false);
-      int score((MediaFile, String?, String) x) => cam.hasMatch('${x.$1.name} ${x.$1.url}') ? -100 : (_rank[x.$2] ?? 2);
+      int score((MediaFile, String?, String) x) => cam.hasMatch('${x.$1.name} ${x.$1.url}') ? -100 : (rank[x.$2] ?? 2);
       final r = score(b) - score(a);
       return r != 0 ? r : (b.$1.size ?? 0) - (a.$1.size ?? 0);
     });
