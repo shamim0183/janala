@@ -177,7 +177,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
   Future<void> _play(Channel c) async {
     final url = await Engine.channelUrl(c);
     if (!mounted) return;
-    await playFile(context, PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true));
+    await playFile(context, PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true, liveGroup: group.isNotEmpty ? group : null));
   }
 
   @override
