@@ -848,7 +848,7 @@ function writeContDel(m: Record<string, number>) {
   } catch {
     /* private mode */
   }
-}
+} 
 
 export function saveProgress(key: string, p: Progress, flush = false) {
   if (p.pos >= 60) {
