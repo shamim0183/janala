@@ -849,6 +849,30 @@ export function saveProgress(key: string, p: Progress, flush = false) {
   else progressTimer = setTimeout(write, 1500);
 }
 
+export function removeProgress(titleKey: string) {
+  let changed = false;
+  useStore.setState((s) => {
+    const next: Record<string, Progress> = {};
+    for (const [k, v] of Object.entries(s.progress)) {
+      if (k === titleKey || k.startsWith(titleKey + '|')) {
+        changed = true;
+        continue;
+      }
+      next[k] = v;
+    }
+    if (!changed) return s;
+    return { progress: next, progressByTitle: indexProgress(next) };
+  });
+  if (!changed) return;
+  if (progressTimer) {
+    clearTimeout(progressTimer);
+    progressTimer = null;
+  }
+  db.set('progress', useStore.getState().progress);
+  rebuild();
+  syncFlushHook?.();
+}
+
 /** Browse a server's folders by hand (Servers → Browse): only plain folder servers can be walked. */
 export const canBrowseFolders = (s: ServerEntry) => s.kind === 'h5ai' || s.kind === 'autoindex';
 export async function listFolder(s: ServerEntry, dirUrl: string): Promise<DirEntry[]> {
