@@ -124,6 +124,42 @@ function patchServer(id: string, patch: Partial<ServerEntry>) {
 // ── metadata (posters, overview, rating) ────────────────────────────────────
 const metaQueue: Title[] = [];
 let metaRunning = 0;
+const pendingMeta = new Map<string, Meta>();
+let metaFlushTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Patch newly fetched posters/ratings directly onto existing rows & catalog without rebuilding 29k+ titles. */
+function flushPendingMeta() {
+  metaFlushTimer = null;
+  if (!pendingMeta.size) return;
+  if (LITE && Date.now() - lastInputAt < 1800) {
+    metaFlushTimer = setTimeout(flushPendingMeta, 1500);
+    return;
+  }
+  const batch = new Map(pendingMeta);
+  pendingMeta.clear();
+  useStore.setState((s) => {
+    let catChanged = false;
+    const catalog = s.catalog.map((it) => {
+      const m = batch.get(it.key);
+      if (!m) return it;
+      catChanged = true;
+      return { ...it, meta: m };
+    });
+    if (!catChanged) return s;
+    const rows = s.rows.map((r) => {
+      let rowChanged = false;
+      const items = r.items.map((it) => {
+        const m = batch.get(it.key);
+        if (!m) return it;
+        rowChanged = true;
+        return { ...it, meta: m };
+      });
+      return rowChanged ? { ...r, items } : r;
+    });
+    return { catalog, rows };
+  });
+}
+
 function queueMeta(titles: Title[]) {
   for (const t of titles) if (!metas.has(t.key) && !metaQueue.includes(t)) metaQueue.push(t);
   pumpMeta();
@@ -139,16 +175,19 @@ function pumpMeta() {
       .then((m) => {
         if (m) {
           metas.set(tt.key, m);
-          scheduleRebuild(LITE ? 12000 : 1500);
+          pendingMeta.set(tt.key, m);
+          if (!metaFlushTimer) metaFlushTimer = setTimeout(flushPendingMeta, LITE ? 2200 : 500);
         }
       })
       .finally(() => {
         metaRunning--;
-        if (!metaQueue.length)
+        if (!metaQueue.length) {
+          if (pendingMeta.size && !metaFlushTimer) metaFlushTimer = setTimeout(flushPendingMeta, 300);
           db.set(
             'metas',
             [...metas].filter(([, v]) => v),
           );
+        }
         pumpMeta();
       });
   }
@@ -167,6 +206,8 @@ async function scanServer(s: ServerEntry) {
       const others = useStore.getState().channels.filter((c) => c.serverId !== s.id);
       useStore.setState({ channels: [...others, ...ch] });
       await db.set('channels:' + s.id, ch);
+      patchServer(s.id, { lastScan: Date.now() });
+      await saveServers();
     } catch {
       /* offline */
     }
@@ -192,7 +233,7 @@ async function scanServer(s: ServerEntry) {
     // weak TVs: a big server could keep the chip spinning (and the remote sluggish) for an hour —
     // stop after 4 minutes with what was found; the rest comes on the next scan
     const stop = new AbortController();
-    const cap = LITE ? window.setTimeout(() => stop.abort(), 4 * 60_000) : 0;
+    const cap = LITE ? window.setTimeout(() => stop.abort(), (userAsked && litePerServer() === 0 ? 15 : 4) * 60_000) : 0;
     try {
     for await (const it of conn.scan(ctx(), s, {
       concurrency: LITE ? 2 : 4,
