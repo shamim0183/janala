@@ -127,7 +127,53 @@ class Poster extends StatefulWidget {
 
 class _PosterState extends State<Poster> {
   int i = 0;
+  String? _lastPoster;
+  bool _listening = false;
+
   List<String> get urls => [if (widget.title.poster != null) widget.title.poster!, ...widget.title.posterCandidates];
+
+  void _syncListener() {
+    final need = widget.title.poster == null;
+    if (need && !_listening) {
+      Engine.changed.addListener(_onMeta);
+      _listening = true;
+    } else if (!need && _listening) {
+      Engine.changed.removeListener(_onMeta);
+      _listening = false;
+    }
+  }
+
+  void _onMeta() {
+    if (!mounted) return;
+    if (widget.title.poster != _lastPoster && widget.title.poster != null) {
+      _lastPoster = widget.title.poster;
+      _syncListener();
+      setState(() => i = 0);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _lastPoster = widget.title.poster;
+    _syncListener();
+  }
+
+  @override
+  void didUpdateWidget(covariant Poster oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.title.key != widget.title.key || widget.title.poster != _lastPoster) {
+      i = 0;
+      _lastPoster = widget.title.poster;
+      _syncListener();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_listening) Engine.changed.removeListener(_onMeta);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -137,14 +183,16 @@ class _PosterState extends State<Poster> {
       key: ValueKey(l[i]),
       imageUrl: l[i],
       fit: widget.fit,
-      fadeInDuration: AppState.tv ? Duration.zero : const Duration(milliseconds: 140),
-      memCacheWidth: AppState.tv ? 240 : 320,
-      placeholder: (_, __) => Container(color: AppTheme.surface800),
+      filterQuality: FilterQuality.low,
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
+      memCacheWidth: AppState.tv ? 220 : 260,
+      placeholder: (_, __) => _Placeholder(widget.title),
       errorWidget: (_, __, ___) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) setState(() => i++);
         });
-        return Container(color: AppTheme.surface800);
+        return _Placeholder(widget.title);
       },
     );
   }
@@ -197,7 +245,8 @@ class TitleCard extends StatelessWidget {
     final isNew = tt.addedAt != null && DateTime.now().millisecondsSinceEpoch - tt.addedAt! < 7 * 86400000;
     final frac = showProgress ? Progress.fraction(tt.key) : null;
     final accent = AppTheme.accent;
-    return SizedBox(
+    return RepaintBoundary(
+      child: SizedBox(
       width: width,
       child: Pressable(
         onTap: () => openTitle(context, tt),
@@ -249,6 +298,7 @@ class TitleCard extends StatelessWidget {
           ),
         ]),
       ),
+    ),
     );
   }
 }
@@ -396,16 +446,24 @@ class PosterGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomScrollView(controller: controller, slivers: [
-      if (header != null) SliverToBoxAdapter(child: header),
-      SliverPadding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-        sliver: SliverGrid(
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 130, childAspectRatio: 2 / 3, crossAxisSpacing: 10, mainAxisSpacing: 12),
-          delegate: SliverChildBuilderDelegate((_, i) => TitleCard(items[i], width: double.infinity), childCount: items.length),
+    return CustomScrollView(
+      controller: controller,
+      cacheExtent: AppState.tv ? 400 : 1400,
+      slivers: [
+        if (header != null) SliverToBoxAdapter(child: header),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 130, childAspectRatio: 2 / 3, crossAxisSpacing: 10, mainAxisSpacing: 12),
+            delegate: SliverChildBuilderDelegate(
+              (_, i) => TitleCard(items[i], key: ValueKey(items[i].key), width: double.infinity),
+              childCount: items.length,
+              addAutomaticKeepAlives: false,
+            ),
+          ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 }
 
