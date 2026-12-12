@@ -138,7 +138,19 @@ class BgMusic {
 
     if (_shouldPlay) {
       try {
-        _player ??= Player();
+        if (_player == null) {
+          _player = Player(
+            configuration: const PlayerConfiguration(
+              bufferSize: 1 * 1024 * 1024, // 1 MB audio-only buffer (saves ~31 MB RAM on 2 GB TVs)
+              title: 'Janala Music',
+            ),
+          );
+          try {
+            (_player!.platform as dynamic).setProperty('vid', 'no');
+            (_player!.platform as dynamic).setProperty('vo', 'null');
+          } catch (_) {}
+          _loaded = false;
+        }
         final p = _player!;
         if (!_loaded) {
           _loaded = true;
@@ -154,9 +166,19 @@ class BgMusic {
         // Silently skip if the device audio driver rejects playback
       }
     } else {
-      try {
-        await _player?.pause();
-      } catch (_) {}
+      // On 2 GB RAM Android TVs, release the audio player completely while video/Live TV is playing
+      // so the video decoder has maximum native memory.
+      if (Engine.tv && _videoActive && _player != null) {
+        try {
+          await _player?.dispose();
+        } catch (_) {}
+        _player = null;
+        _loaded = false;
+      } else {
+        try {
+          await _player?.pause();
+        } catch (_) {}
+      }
     }
   }
 
