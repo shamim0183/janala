@@ -7,7 +7,16 @@ import { settings } from './settings';
  * - Automatically pauses during video playback (/play), Live TV (/live), in-app trailers,
  *   or when the app/tab goes to the background, and smoothly fades back in when browsing.
  */
-const TARGET_VOLUME = 0.18; 
+const VOL_MAP: Record<'low' | 'med' | 'high', number> = {
+  low: 0.10,
+  med: 0.20,
+  high: 0.34,
+};
+
+function targetVolume(): number {
+  const lv = settings.get().bgMusicVol;
+  return VOL_MAP[lv] ?? VOL_MAP.med;
+}
 const FADE_MS = 650;
 
 let audio: HTMLAudioElement | null = null;
@@ -82,23 +91,24 @@ function sync(immediate = false) {
   const el = ensureAudio();
   if (!el) return;
 
+  const target = targetVolume();
   if (shouldPlay()) {
     if (el.paused) {
-      el.volume = immediate ? TARGET_VOLUME : 0;
+      el.volume = immediate ? target : 0;
       const p = el.play();
       if (p && typeof p.then === 'function') {
         p.then(() => {
           unlocked = true;
-          if (!immediate && shouldPlay()) fadeTo(el, TARGET_VOLUME);
+          if (!immediate && shouldPlay()) fadeTo(el, targetVolume());
         }).catch(() => {
           /* Browser autoplay policy blocked before first user gesture; unlock listener will start it */
         });
       } else {
         unlocked = true;
-        if (!immediate) fadeTo(el, TARGET_VOLUME);
+        if (!immediate) fadeTo(el, targetVolume());
       }
-    } else if (el.volume < TARGET_VOLUME - 0.01) {
-      fadeTo(el, TARGET_VOLUME);
+    } else if (Math.abs(el.volume - target) > 0.01) {
+      fadeTo(el, target);
     }
   } else {
     clearFade();
