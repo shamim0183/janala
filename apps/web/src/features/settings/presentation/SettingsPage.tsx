@@ -5,7 +5,7 @@ import { Button, Chip, F, FocusWrap, Zone } from '../../../components/ui';
 import { t, useLang } from '../../../lib/i18n';
 import { isAndroid, isOldEngine, isTV, platform } from '../../../lib/platform';
 import { refresh } from '../../../lib/engine';
-import { openUrl } from '../../../lib/native';
+import { backGuard, openUrl } from '../../../lib/native';
 import { toast } from '../../../lib/store';
 import { checkNow, nativeLevel, nativeVersion } from '../../../lib/updater';
 import { APP_VERSION } from '../../../lib/version';
@@ -154,6 +154,18 @@ export function SettingsPage() {
   const [hub, setHub] = useState(s.hubUrl);
   const [tvModal, setTvModal] = useState<'fast' | 'more' | 'full' | null>(null);
   const [tvApplying, setTvApplying] = useState(false);
+
+  useEffect(() => {
+    if (!tvModal) return;
+    const prev = backGuard.fn;
+    backGuard.fn = () => {
+      if (!tvApplying) setTvModal(null);
+      return true;
+    };
+    return () => {
+      backGuard.fn = prev;
+    };
+  }, [tvModal, tvApplying]);
 
   const TV_MODES = {
     fast: {
@@ -421,10 +433,12 @@ export function SettingsPage() {
             className="fixed inset-0 z-[95] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm animate-cardIn"
             onClick={() => !tvApplying && setTvModal(null)}
           >
-            <div
-              className={`w-full max-w-md overflow-hidden rounded-3xl border bg-gradient-to-b bg-ink-900 p-6 shadow-2xl transition-all duration-300 ${info.glow}`}
-              onClick={(e) => e.stopPropagation()}
+            <Zone
+              trap
+              focusKey="TV_LIMIT_MODAL"
+              className={`jl-modal w-full max-w-md overflow-hidden rounded-3xl border bg-gradient-to-b bg-ink-900 p-6 shadow-2xl transition-all duration-300 ${info.glow}`}
             >
+            <div onClick={(e) => e.stopPropagation()}>
               <div className="flex items-center gap-3">
                 <div className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl border text-2xl ${info.pill}`}>
                   {info.icon}
@@ -451,19 +465,21 @@ export function SettingsPage() {
                   </p>
                 </div>
               ) : (
-                <Zone className="mt-6 flex items-center justify-end gap-2.5">
+                <div className="mt-6 flex items-center justify-end gap-2.5">
                   <Button variant="glass" onPress={() => setTvModal(null)}>
                     {lang === 'bn' ? 'বাতিল' : 'Cancel'}
                   </Button>
                   <F
+                    autoFocus
                     onPress={() => void applyTvLimit(tvModal)}
-                    className={`rounded-full px-5 py-2.5 text-sm font-extrabold shadow-lg transition active:scale-95 [&.is-focused]:ring-2 [&.is-focused]:ring-white ${info.btn}`}
+                    className={`rounded-full px-5 py-2.5 text-sm font-extrabold shadow-lg transition active:scale-95 [&.is-focused]:scale-105 [&.is-focused]:ring-4 [&.is-focused]:ring-white ${info.btn}`}
                   >
                     {lang === 'bn' ? 'চালু করুন ও লোড দিন' : 'Apply & Load Library'}
                   </F>
-                </Zone>
+                </div>
               )}
             </div>
+            </Zone>
           </div>
         );
       })()}
