@@ -283,7 +283,17 @@ export function Home() {
   const favs = useList('fav');
   // Watch later + Favourites sit right after "Continue watching" (or first)
   const rows = useMemo(() => {
-    const pick = (keys: string[]) => keys.map((k) => catalog.find((x) => x.key === k)).filter((x): x is Title => !!x);
+    const want = new Set([...later, ...favs]);
+    const byKey = new Map<string, Title>();
+    if (want.size) {
+      for (const x of catalog) {
+        if (want.has(x.key)) {
+          byKey.set(x.key, x);
+          if (byKey.size === want.size) break;
+        }
+      }
+    }
+    const pick = (keys: string[]) => keys.map((k) => byKey.get(k)).filter((x): x is Title => !!x);
     const mine = [
       { id: 'later', title: 'Watch later', titleBn: 'পরে দেখব', items: pick(later) },
       { id: 'fav', title: 'Favourites', titleBn: 'পছন্দের', items: pick(favs) },
