@@ -1,494 +1,81 @@
-import { Github, Heart } from 'lucide-react';
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { PINNABLE_ROWS } from '@janala/core';
-import { Button, Chip, F, FocusWrap, Zone } from '../../../components/ui';
-import { t, useLang } from '../../../lib/i18n';
-import { isAndroid, isOldEngine, isTV, platform } from '../../../lib/platform';
-import { refresh } from '../../../lib/engine';
-import { openUrl } from '../../../lib/native';
-import { toast } from '../../../lib/store';
-import { checkNow, nativeLevel, nativeVersion } from '../../../lib/updater';
-import { APP_VERSION } from '../../../lib/version';
-import { showWhatsNew } from '../../../components/WhatsNew';
-import { ShareJanalaCard } from '../../../components/ShareJanala';
-import { LinkDevicesCard, SupportThemesCard } from '../../sync/presentation/SyncPanels';
-import { settings } from '../../../lib/settings';
-import { deviceCode } from '../../../lib/directory';
-
-function Toggle({ on, onPress, label, sub }: { on: boolean; onPress: () => void; label: string; sub?: string }) {
-  return (
-    <F onPress={onPress} className="flex w-full items-center gap-4 rounded-2xl bg-white/5 p-4 text-left hover:bg-white/10 [&.is-focused]:ring-2 [&.is-focused]:ring-white">
-      <div className="flex-1">
-        <div className="font-semibold">{label}</div>
-        {sub && <div className="mt-0.5 text-sm text-white/50">{sub}</div>}
-      </div>
-      <span className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? 'bg-bd-green' : 'bg-white/20'}`}>
-        <span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${on ? 'left-6' : 'left-1'}`} />
-      </span>
-    </F>
-  );
+/** Small synchronous settings store (localStorage, safe on every TV). */
+export interface Settings {
+  lang: 'bn' | 'en';
+  shareServers: boolean;
+  hubUrl: string;
+  externalPlayer: boolean;
+  onboarded: boolean;
+  directoryUrl: string;
+  introSound: boolean;
+  /** Android: use the built-in ExoPlayer instead of the web player */
+  nativePlayer: boolean;
+  /** Android player engine: VLC plays almost everything; ExoPlayer is the lighter fallback */
+  /** vlc / exo = Janala's own player; mx / vlcapp = that app; ask = Android's "Open with" every time */
+  playerEngine: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask';
+  /** Home rows kept on top, in this order (e.g. ['animation', 'anime']) */
+  pinRows: string[];
+  /** subtitles: 'auto' (Bangla, else English), 'off', or a language code */
+  subLang: string;
+  /** play trailers / clips behind the hero and title pages */
+  bgTrailer: boolean;
+  /** Smart TV library size cap per server: fast (800), more (2500), full (unlimited) */
+  tvLimit: 'fast' | 'more' | 'full';
+  /** play soft background theme music while browsing */
+  bgMusic: boolean;
 }
 
-function Card({ children }: { children: ReactNode }) {
-  return <section className="space-y-3">{children}</section>;
-}
+const DEFAULTS: Settings = {
+  lang: 'en',
+  shareServers: true,
+  hubUrl: '',
+  externalPlayer: false,
+  onboarded: false,
+  introSound: true,
+  nativePlayer: true,
+  playerEngine: 'vlc',
+  pinRows: [],
+  subLang: 'auto',
+  bgTrailer: true,
+  tvLimit: 'fast',
+  bgMusic: true,
+  directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.janala-bd.workers.dev',
+};
 
-const ONLINE_ADDON = 'https://janala-directory.janala-bd.workers.dev/stremio/manifest.json';
+let cache: Settings | null = null;
+const listeners = new Set<() => void>();
 
-/** "Add Janala to Stremio" — the PC's own addon (full library) and the online one (per ISP). */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- Stremio add-on retired (7 Dec 2026)
-function StremioCard() {
-  useLang();
-  const local = platform() === 'hub' ? `http://127.0.0.1:${location.port || '7777'}/stremio/manifest.json` : null;
-  const copy = async (u: string) => {
-    try {
-      await navigator.clipboard.writeText(u);
-      toast(t('copied'));
-    } catch {
-      prompt('', u);
-    }
-  };
-  const Line = ({ title, sub, url }: { title: string; sub: string; url: string }) => (
-    <div className="rounded-2xl bg-white/5 p-4">
-      <div className="font-semibold">{title}</div>
-      <p className="mt-1 text-sm text-white/55">{sub}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button className="text-sm" onPress={() => openUrl(url.replace(/^https?:\/\//, 'stremio://'))}>
-          {t('addToStremio')}
-        </Button>
-        <Button variant="glass" className="text-sm" onPress={() => copy(url)}>
-          {t('copyLink')}
-        </Button>
-      </div>
-      <code className="mt-2 block break-all text-xs text-white/35">{url}</code>
-    </div>
-  );
-  return (
-    <Card>
-      <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">Stremio</h3>
-      {local && <Line title={t('stremioLocal')} sub={t('stremioLocalSub')} url={local} />}
-      <Line title={t('stremioOnline')} sub={t('stremioOnlineSub')} url={ONLINE_ADDON} />
-    </Card>
-  );
-}
-
-/** Settings → "সংযোগ পরীক্ষা": which internet services this device can reach (covers, movie info, phone pairing). */
-const CHECKS: { name: string; url: string; img?: boolean }[] = [
-  { name: 'Movie info (https)', url: 'https://v3-cinemeta.strem.io/manifest.json' },
-  { name: 'Movie info (http)', url: 'http://v3-cinemeta.strem.io/manifest.json' },
-  { name: 'Covers (https)', url: 'https://image.tmdb.org/t/p/w92/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg', img: true },
-  { name: 'Covers (http)', url: 'http://image.tmdb.org/t/p/w92/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg', img: true },
-  { name: 'Janala directory (https)', url: 'https://janala-directory.janala-bd.workers.dev/v1/whoami' },
-  { name: 'Janala directory (http)', url: 'http://janala-directory.janala-bd.workers.dev/v1/whoami' },
-];
-function checkOne(c: { url: string; img?: boolean }): Promise<boolean> {
-  return new Promise((ok) => {
-    const done = (v: boolean) => (clearTimeout(timer), ok(v));
-    const timer = setTimeout(() => ok(false), 8000);
-    if (c.img) {
-      const im = new Image();
-      im.onload = () => done(true);
-      im.onerror = () => done(false);
-      im.src = c.url + '?t=' + Date.now();
-    } else {
-      fetch(c.url, { cache: 'no-store' }).then((r) => done(r.ok), () => done(false));
-    }
-  });
-}
-function ConnectionCheck() {
-  const [res, setRes] = useState<Record<string, boolean | null>>({});
-  const run = () => {
-    setRes(Object.fromEntries(CHECKS.map((c) => [c.name, null])));
-    for (const c of CHECKS) checkOne(c).then((v) => setRes((r) => ({ ...r, [c.name]: v })));
-  };
-  return (
-    <div className="rounded-2xl bg-white/5 p-4">
-      <p className="font-semibold">{settings.get().lang === 'bn' ? 'সংযোগ পরীক্ষা' : 'Connection check'}</p>
-      <p className="mb-3 text-sm text-white/55">
-        {settings.get().lang === 'bn' ? 'কভার, মুভির তথ্য আর ফোন-সংযোগের জন্য ইন্টারনেটের কোন অংশ এই ডিভাইসে খোলে, দেখুন।' : 'See which internet services this device can reach (covers, movie info, phone pairing).'}
-      </p>
-      <Button variant="glass" className="text-sm" onPress={run}>
-        {settings.get().lang === 'bn' ? 'পরীক্ষা করুন' : 'Run check'}
-      </Button>
-      <div className="mt-3 space-y-1 text-sm">
-        {CHECKS.filter((c) => c.name in res).map((c) => (
-          <div key={c.name} className="flex justify-between gap-4">
-            <span className="text-white/70">{c.name}</span>
-            <span className={res[c.name] === null ? 'text-white/40' : res[c.name] ? 'text-bd-green' : 'text-red-400'}>{res[c.name] === null ? '…' : res[c.name] ? '✓ OK' : '✗'}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-const PLAYERS = [
-  ['vlc', 'Janala player (same as Janala Next)', 'জানালা প্লেয়ার (Janala Next-এর মতো)'],
-  ['mx', 'MX Player', 'MX Player'],
-  ['vlcapp', 'VLC app', 'VLC অ্যাপ'],
-  ['ask', 'Ask every time', 'প্রতিবার জিজ্ঞেস করুন'],
-] as const;
-
-/** saved at once (no Save button) — say so; MX / VLC app need APK 0.11+, older APKs ignore them */
-async function pickPlayer(e: (typeof PLAYERS)[number][0], name: string, bn: boolean) {
-  settings.set({ playerEngine: e, nativePlayer: true });
-  if ((e === 'mx' || e === 'vlcapp' || e === 'ask') && (await nativeLevel()) < 11) {
-    toast(bn ? 'এটা চালাতে নতুন অ্যাপ (0.11) ইনস্টল করুন — ওয়েবসাইট থেকে নামান' : 'Install the new app (0.11) from the website to use this', 'err');
-    return;
+function load(): Settings {
+  try {
+    const saved = JSON.parse(localStorage.getItem('janala:settings') || '{}') as Partial<Settings>;
+    // the old placeholder address never existed — move everyone to the live directory
+    if (saved.directoryUrl === 'https://janala-directory.workers.dev') delete saved.directoryUrl;
+    // the old "external player" switch is now the "Ask every time" player choice
+    if (saved.externalPlayer) Object.assign(saved, { externalPlayer: false, nativePlayer: true, playerEngine: 'ask' });
+    // one Janala player now (the Janala Next look, on VLC with ExoPlayer as a backup): the old
+    // "ExoPlayer" choice and the "Janala player" switch are gone
+    if (saved.playerEngine === 'exo') saved.playerEngine = 'vlc';
+    saved.nativePlayer = true;
+    return { ...DEFAULTS, ...saved };
+  } catch {
+    return { ...DEFAULTS };
   }
-  toast(bn ? `সেভ হয়েছে ✓ এখন থেকে ${name}-এ চলবে` : `Saved ✓ Videos now play in ${name}`);
 }
 
-export function SettingsPage() {
-  const lang = useLang();
-  // "Check for updates": a card with a spinner, then the answer
-  const [chk, setChk] = useState<null | 'checking' | 'new' | 'latest' | 'offline'>(null);
-  const runCheck = async () => {
-    setChk('checking');
-    const t0 = Date.now();
-    const r = await checkNow();
-    await new Promise((ok) => setTimeout(ok, Math.max(0, 900 - (Date.now() - t0)))); // a flash looks like a glitch
-    setChk(r);
-  };
-  const s = useSyncExternalStore(settings.subscribe, settings.get);
-  const [hub, setHub] = useState(s.hubUrl);
-  const [tvModal, setTvModal] = useState<'fast' | 'more' | 'full' | null>(null);
-  const [tvApplying, setTvApplying] = useState(false);
-
-  const TV_MODES = {
-    fast: {
-      icon: '⚡',
-      en: 'Fast (800 / server)',
-      bn: 'ফাস্ট (৮০০ / সার্ভার)',
-      timeEn: '~2–4 seconds',
-      timeBn: 'প্রায় ২–৪ সেকেন্ড',
-      descEn: 'Loads the newest 800 titles per server across all categories. Fastest startup and smoothest remote navigation on older TVs.',
-      descBn: 'সব ক্যাটাগরি মিলিয়ে প্রতি সার্ভারের নতুন ৮০০টি মুভি-সিরিজ লোড হবে। পুরোনো স্মার্ট টিভিতে সবচেয়ে ফাস্ট ও স্মুথ চলবে।',
-      pill: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
-      glow: 'from-emerald-500/25 via-teal-500/10 to-transparent border-emerald-400/35',
-      bar: 'bg-emerald-400',
-      btn: 'bg-emerald-500 hover:bg-emerald-400 text-black',
-    },
-    more: {
-      icon: '⚖️',
-      en: 'More (2,500 / server)',
-      bn: 'মিডিয়াম (২,৫০০ / সার্ভার)',
-      timeEn: '~8–15 seconds',
-      timeBn: 'প্রায় ৮–১৫ সেকেন্ড',
-      descEn: 'Loads up to 2,500 titles per server. Great balance of a much larger library while staying smooth after the first load.',
-      descBn: 'প্রতি সার্ভার থেকে ২,৫০০টি মুভি-সিরিজ লোড হবে। প্রথমবার লোড হতে একটু সময় নেবে, এরপর টিভিতে সেভ হয়ে স্মুথ চলবে।',
-      pill: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
-      glow: 'from-amber-500/25 via-orange-500/10 to-transparent border-amber-400/35',
-      bar: 'bg-amber-400',
-      btn: 'bg-amber-400 hover:bg-amber-300 text-black',
-    },
-    full: {
-      icon: '🎬',
-      en: 'Full (All titles)',
-      bn: 'ফুল (সব মুভি-সিরিজ)',
-      timeEn: '~20–45 seconds',
-      timeBn: 'প্রায় ২০–৪৫ সেকেন্ড',
-      descEn: 'Loads the complete mobile catalog (10,000–25,000+ titles). First scan takes longer, then caches on your TV for smooth browsing.',
-      descBn: 'মোবাইলের মতো সম্পূর্ণ ক্যাটালগ (১০,০০০–২৫,০০০+ টাইটেল) লোড হবে। প্রথমবার লোড হতে একটু বেশি সময় লাগবে, এরপর টিভিতে ক্যাশ হয়ে যাবে।',
-      pill: 'bg-rose-500/20 text-rose-300 border-rose-400/40',
-      glow: 'from-rose-500/25 via-fuchsia-500/10 to-transparent border-rose-400/35',
-      bar: 'bg-rose-500',
-      btn: 'bg-rose-500 hover:bg-rose-400 text-white',
-    },
-  } as const;
-
-  const applyTvLimit = async (mode: 'fast' | 'more' | 'full') => {
-    setTvApplying(true);
-    settings.set({ tvLimit: mode });
+export const settings = {
+  get(): Settings {
+    return (cache ??= load());
+  },
+  set(patch: Partial<Settings>) {
+    cache = { ...settings.get(), ...patch };
     try {
-      await refresh(true, false);
-    } finally {
-      setTvApplying(false);
-      setTvModal(null);
-      toast(
-        lang === 'bn'
-          ? `টিভি লাইব্রেরি আপডেট সম্পন্ন (${TV_MODES[mode].bn}) ✓`
-          : `TV library updated (${TV_MODES[mode].en}) ✓`,
-        'ok',
-      );
+      localStorage.setItem('janala:settings', JSON.stringify(cache));
+    } catch {
+      /* private mode */
     }
-  };
-  const [apk, setApk] = useState<string | null>(null);
-  useEffect(() => {
-    nativeVersion().then(setApk);
-  }, []);
-  return (
-    <Zone className="mx-auto max-w-2xl space-y-8 px-4 pb-16 pt-6 md:pt-10">
-      <h1 className="text-3xl font-black md:text-4xl">{t('settings')}</h1>
-      <LinkDevicesCard />
-      <SupportThemesCard />
-      <Card>
-        <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('language')}</h3>
-        <div className="flex gap-2">
-          <Chip active={s.lang === 'en'} onPress={() => settings.set({ lang: 'en' })}>
-            English
-          </Chip>
-          <Chip active={s.lang === 'bn'} onPress={() => settings.set({ lang: 'bn' })}>
-            বাংলা
-          </Chip>
-        </div>
-      </Card>
-      <Card>
-        <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('subtitleSetting')}</h3>
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              ['eng', 'English'],
-              ['ben', 'বাংলা'],
-              ['hin', 'हिन्दी'],
-              ['off', t('off')],
-            ] as const
-          ).map(([v, label]) => (
-            <Chip key={v} active={(s.subLang === 'auto' ? 'eng' : s.subLang) === v} onPress={() => settings.set({ subLang: v })}>
-              {label}
-            </Chip>
-          ))}
-        </div>
-        <p className="text-sm text-white/50">{t('subtitleSettingSub')}</p>
-      </Card>
-      <ShareJanalaCard />
-      <Card>
-        <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('appVersion')}</h3>
-        {/* tap: what came in this update, again */}
-        <Button variant="ghost" onPress={showWhatsNew} className="-mx-3 !justify-start text-left text-white/70">
-          <span>
-            {APP_VERSION} · {t('autoUpdates')}
-            <span className="ml-2 text-sm font-semibold text-amber-400">{lang === 'bn' ? 'নতুন কী এসেছে ›' : "What's new ›"}</span>
-          </span>
-        </Button>
-      </Card>
-      <Card>
-        <ConnectionCheck />
-        <Toggle on={s.shareServers} onPress={() => settings.set({ shareServers: !s.shareServers })} label={t('share')} sub={t('shareSub')} />
-        <div className="rounded-2xl bg-white/5 p-4">
-          <p className="font-semibold">{lang === 'bn' ? 'Home-এ সবার ওপরে' : 'Keep on top of Home'}</p>
-          <p className="mb-3 text-sm text-white/55">{lang === 'bn' ? 'যে ধরনগুলো বেশি দেখেন, বেছে নিন — Home-এ সবার আগে থাকবে। (যা বেশি দেখেন, জানালা নিজেও সেগুলো ওপরে আনে।)' : 'Pick the kinds you watch most — they stay at the top of Home. (Janala also moves up what you watch most.)'}</p>
-          <div className="flex flex-wrap gap-2">
-            {PINNABLE_ROWS.filter((r) => !['wrestling', 'shows', '4k'].includes(r.id)).map((r) => {
-              const on = (s.pinRows ?? []).includes(r.id);
-              return (
-                <Button
-                  key={r.id}
-                  variant={on ? 'primary' : 'glass'}
-                  className="text-sm"
-                  onPress={() => settings.set({ pinRows: on ? s.pinRows.filter((x) => x !== r.id) : [...(s.pinRows ?? []), r.id] })}
-                >
-                  {on ? '✓ ' : ''}
-                  {lang === 'bn' ? r.bn : r.en}
-                </Button>
-              );
-            })}
-          </div>
-        </div>
-        <Toggle on={s.bgTrailer} onPress={() => settings.set({ bgTrailer: !s.bgTrailer })} label={t('bgTrailer')} sub={t('bgTrailerSub')} />
-        {(isTV() || isOldEngine()) && (
-          <div className="space-y-2.5 rounded-2xl border border-white/10 bg-white/5 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="font-semibold">{lang === 'bn' ? 'টিভি মুভি লাইব্রেরি সাইজ' : 'TV Movie Library Size'}</div>
-                <p className="mt-0.5 text-xs text-white/55">
-                  {lang === 'bn'
-                    ? 'ফাস্ট = দ্রুত ও স্মুথ · মিডিয়াম = ২,৫০০ · ফুল = মোবাইলের মতো সব মুভি'
-                    : 'Fast = quickest & smoothest · More = 2,500 · Full = complete mobile catalog'}
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {(['fast', 'more', 'full'] as const).map((m) => {
-                const info = TV_MODES[m];
-                const active = (s.tvLimit || 'fast') === m;
-                return (
-                  <Button
-                    key={m}
-                    variant={active ? 'primary' : 'glass'}
-                    className="text-sm"
-                    onPress={() => {
-                      if (!active) setTvModal(m);
-                    }}
-                  >
-                    {active ? '✓ ' : ''}
-                    {info.icon} {lang === 'bn' ? info.bn : info.en}
-                  </Button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-        <Toggle on={s.introSound} onPress={() => settings.set({ introSound: !s.introSound })} label={t('introSound')} sub={t('introSoundSub')} />
-        <Toggle
-          on={s.bgMusic}
-          onPress={() => settings.set({ bgMusic: !s.bgMusic })}
-          label={lang === 'bn' ? 'ব্যাকগ্রাউন্ড থিম মিউজিক' : 'Background Theme Music'}
-          sub={
-            lang === 'bn'
-              ? 'অ্যাপ ব্রাউজ করার সময় হালকা জ্যাজ পিয়ানো মিউজিক বাজবে (মুভি, ট্রেইলার বা লাইভ টিভি চালালে অটো থেমে যাবে)'
-              : 'Play soft jazz piano music while browsing (auto-pauses during movies, trailers & Live TV)'
-          }
-        />
-        {isAndroid() && (
-          <div className="space-y-2 pl-1">
-            <p className="text-sm text-white/60">{lang === 'bn' ? 'কোন প্লেয়ারে চলবে' : 'Play videos with'}</p>
-            <div className="flex flex-wrap gap-2">
-              {PLAYERS.map(([e, en, bn]) => (
-                <Button key={e} variant={s.nativePlayer && s.playerEngine === e ? 'primary' : 'glass'} className="text-sm" onPress={() => pickPlayer(e, lang === 'bn' ? bn : en, lang === 'bn')}>
-                  {s.nativePlayer && s.playerEngine === e ? '✓ ' : ''}
-                  {lang === 'bn' ? bn : en}
-                </Button>
-              ))}
-            </div>
-            {(s.playerEngine === 'mx' || s.playerEngine === 'vlcapp') && (
-              <p className="text-xs text-white/45">
-                {lang === 'bn'
-                  ? 'অ্যাপটা ফোন/টিভিতে ইনস্টল থাকতে হবে। না থাকলে জানালার প্লেয়ারে চলবে। Continue watching ঠিকই থাকবে।'
-                  : 'The app must be installed. If it isn’t, Janala’s own player is used. Continue watching still works.'}
-              </p>
-            )}
-          </div>
-        )}
-      </Card>
-      <Card>
-        <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('hub')}</h3>
-        <div className="flex gap-2">
-          <FocusWrap className="min-w-0 flex-1 rounded-2xl">
-          <input
-            value={hub}
-            onChange={(e) => setHub(e.target.value)}
-            placeholder="http://192.168.0.10:7777"
-            className="w-full rounded-2xl border border-white/10 bg-black/40 px-4 py-3 outline-none focus:border-white/50"
-          />
-          </FocusWrap>
-          <Button variant="glass" onPress={() => settings.set({ hubUrl: hub.trim() })}>
-            OK
-          </Button>
-        </div>
-      </Card>
-      <Card>
-        <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('about')}</h3>
-        <div className="rounded-2xl bg-white/5 p-5 text-sm leading-relaxed text-white/70">
-          <p>
-            {/* tap the version: what came in this update */}
-            <button type="button" onClick={showWhatsNew} className="font-semibold text-white underline decoration-white/30 underline-offset-4">
-              Janala {APP_VERSION}
-            </button>
-            {apk && <> · {lang === 'bn' ? 'অ্যাপ (APK)' : 'app (APK)'} {apk}</>} · free · © Md Shamim Hossain.
-          </p>
-          <Button variant="glass" className="mt-3 rounded-xl px-4 py-2 text-sm" onPress={() => void runCheck()}>
-            {lang === 'bn' ? 'আপডেট আছে কিনা দেখুন' : 'Check for updates'}
-          </Button>
-          {chk && <UpdateCheckCard state={chk} onClose={() => setChk(null)} />}
-          <p className="mt-2">{t('disclaimer')}</p>
-          {/* the owner switches devices on with this code (Insights → admin) */}
-          <p className="mt-2 text-white/50">
-            {lang === 'bn' ? 'ডিভাইস কোড' : 'Device code'}: <span className="select-all font-mono font-semibold tracking-widest text-white/80">{deviceCode()}</span>
-          </p>
-          <a href="https://github.com/shamim0183/janala" target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 font-semibold text-black">
-            <Github className="h-4 w-4" /> Star on GitHub <Heart className="h-4 w-4 fill-brand text-brand" />
-          </a>
-        </div>
-      </Card>
-      {tvModal && (() => {
-        const info = TV_MODES[tvModal];
-        return (
-          <div
-            className="fixed inset-0 z-[95] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm animate-cardIn"
-            onClick={() => !tvApplying && setTvModal(null)}
-          >
-            <div
-              className={`w-full max-w-md overflow-hidden rounded-3xl border bg-gradient-to-b bg-ink-900 p-6 shadow-2xl transition-all duration-300 ${info.glow}`}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center gap-3">
-                <div className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl border text-2xl ${info.pill}`}>
-                  {info.icon}
-                </div>
-                <div className="min-w-0">
-                  <div className="text-lg font-black text-white">{lang === 'bn' ? info.bn : info.en}</div>
-                  <div className={`mt-1 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-extrabold ${info.pill}`}>
-                    ⏱ {lang === 'bn' ? `আনুমানিক সময়: ${info.timeBn}` : `Estimated time: ${info.timeEn}`}
-                  </div>
-                </div>
-              </div>
-              <p className="mt-4 text-sm leading-relaxed text-white/80">
-                {lang === 'bn' ? info.descBn : info.descEn}
-              </p>
-              {tvApplying ? (
-                <div className="mt-5 space-y-2.5">
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-                    <div className={`h-full w-2/3 animate-pulse rounded-full ${info.bar}`} />
-                  </div>
-                  <p className="text-center text-xs font-semibold text-white/75">
-                    {lang === 'bn'
-                      ? `লাইব্রেরি লোড হচ্ছে (${info.timeBn}) — অনুগ্রহ করে একটু অপেক্ষা করুন…`
-                      : `Loading library (${info.timeEn}) — please wait a moment…`}
-                  </p>
-                </div>
-              ) : (
-                <Zone className="mt-6 flex items-center justify-end gap-2.5">
-                  <Button variant="glass" onPress={() => setTvModal(null)}>
-                    {lang === 'bn' ? 'বাতিল' : 'Cancel'}
-                  </Button>
-                  <F
-                    onPress={() => void applyTvLimit(tvModal)}
-                    className={`rounded-full px-5 py-2.5 text-sm font-extrabold shadow-lg transition active:scale-95 [&.is-focused]:ring-2 [&.is-focused]:ring-white ${info.btn}`}
-                  >
-                    {lang === 'bn' ? 'চালু করুন ও লোড দিন' : 'Apply & Load Library'}
-                  </F>
-                </Zone>
-              )}
-            </div>
-          </div>
-        );
-      })()}
-    </Zone>
-  );
-}
-
-/** the "Check for updates" answer: spinner → tick / new version / no internet. Enter, Esc or Back closes it. */
-function UpdateCheckCard({ state, onClose }: { state: 'checking' | 'new' | 'latest' | 'offline'; onClose: () => void }) {
-  const bn = settings.get().lang !== 'en';
-  const L = (en: string, b: string) => (bn ? b : en);
-  useEffect(() => {
-    if (state === 'checking') return;
-    const k = (e: KeyboardEvent) => {
-      if (['Enter', 'Escape', 'Backspace', 'GoBack', 'XF86Back'].includes(e.key) || e.keyCode === 10009 || e.keyCode === 461) {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', k, true);
-    return () => window.removeEventListener('keydown', k, true);
-  }, [state, onClose]);
-  const [icon, title, sub] =
-    state === 'latest'
-      ? [<span key="ok" className="grid h-[4.5rem] w-[4.5rem] animate-popIn place-items-center rounded-full bg-emerald-500/20 text-4xl text-emerald-400">✓</span>, L('You have the newest version', 'সর্বশেষ ভার্সন আছে'), `Janala ${APP_VERSION}`]
-      : state === 'new'
-        ? [<span key="new" className="grid h-[4.5rem] w-[4.5rem] animate-popIn place-items-center rounded-full bg-brand/20 text-4xl text-brand">↓</span>, L('A new version is out', 'নতুন ভার্সন এসেছে'), L('Take it from the card at the bottom of the screen', 'স্ক্রিনের নিচের কার্ড থেকে নিন')]
-        : state === 'offline'
-          ? [<span key="off" className="grid h-[4.5rem] w-[4.5rem] animate-popIn place-items-center rounded-full bg-amber-500/20 text-3xl text-amber-400">!</span>, L("Couldn't check", 'এখন দেখা গেল না'), L('Check the internet and try again', 'ইন্টারনেট দেখে আবার চেষ্টা করুন')]
-          : [<span key="spin" className="block h-[4.5rem] w-[4.5rem] animate-spin rounded-full border-[6px] border-white/10 border-t-brand" />, L('Checking for updates…', 'আপডেট খোঁজা হচ্ছে…'), `Janala ${APP_VERSION}`];
-  return (
-    <div className="fixed inset-0 z-[70] grid animate-fadeIn place-items-center bg-black/60 p-4" onClick={state === 'checking' ? undefined : onClose}>
-      <div className="w-[min(21rem,100%)] animate-cardIn overflow-hidden rounded-3xl bg-ink-900 shadow-2xl ring-1 ring-white/10" onClick={(e) => e.stopPropagation()}>
-        <div className="h-1.5 bg-gradient-to-r from-brand via-amber-400 to-emerald-500" />
-        <div className="flex flex-col items-center px-6 pb-6 pt-7 text-center">
-          {icon}
-          <p className="mt-4 text-lg font-bold">{title}</p>
-          <p className="mt-1 text-sm text-white/60">{sub}</p>
-          {state === 'checking' ? (
-            <div className="mt-5 h-12" />
-          ) : (
-            <button type="button" autoFocus onClick={onClose} className="mt-5 w-full rounded-xl bg-brand py-3 font-semibold text-white focus:outline-none focus:ring-4 focus:ring-white/60">
-              {L('OK', 'ঠিক আছে')}
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
+    listeners.forEach((l) => l());
+  },
+  subscribe(l: () => void) {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  },
+};
