@@ -114,6 +114,7 @@ class HomeScreen extends ConsumerWidget {
                   return ShelfView(
                     shelf: s,
                     onAll: cat0 == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SeeAll(title: t(s.title, s.titleBn), category: cat0.$1, type: cat0.$2))),
+                    onRemove: s.id == 'continue' ? (title) => ref.read(playbackControllerProvider.notifier).forgetContinue(title.key) : null,
                   );
                 },
               ),
