@@ -29,6 +29,9 @@ Future<void> main() async {
   if (AppState.tv) {
     PaintingBinding.instance.imageCache.maximumSizeBytes = 56 << 20; // 56 MB cap for 2 GB RAM TV boxes
     PaintingBinding.instance.imageCache.maximumSize = 180;
+  } else {
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 220 << 20; // keep ~1500 decoded posters in RAM for instant up/down scroll
+    PaintingBinding.instance.imageCache.maximumSize = 1500;
   }
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, systemNavigationBarColor: bg));
   runApp(const ProviderScope(child: JanalaApp()));
