@@ -23,20 +23,49 @@ class _BrowseScreenState extends State<BrowseScreen> {
   int? year;
   bool older = false;
 
+  List<Title>? _srcCatalog;
+  List<Title> _all = const [];
+  List<int> _years = const [];
+  List<int> _shown = const [];
+  bool _hasImdbTop = false;
+  String? _cachedCat;
+  int? _cachedYear;
+  bool? _cachedOlder;
+  List<Title> _items = const [];
+
+  void _ensureMemo(List<Title> raw) {
+    if (!identical(raw, _srcCatalog)) {
+      _srcCatalog = raw;
+      _all = raw.where((x) => x.type == widget.type).toList();
+      final counts = <int, int>{};
+      var imdb = false;
+      for (final x in _all) {
+        if (x.year != null) counts[x.year!] = (counts[x.year!] ?? 0) + 1;
+        if (!imdb && x.categories.contains('IMDb Top')) imdb = true;
+      }
+      _years = counts.keys.toList()..sort((a, b) => b.compareTo(a));
+      _shown = _years.take(20).toList();
+      _hasImdbTop = imdb;
+      _cachedCat = null;
+    }
+    if (_cachedCat != cat || _cachedYear != year || _cachedOlder != older) {
+      _cachedCat = cat;
+      _cachedYear = year;
+      _cachedOlder = older;
+      _items = byCategory(_all, cat, year: year, older: older);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([Engine.catalog, AppState.lang]),
       builder: (context, _) {
-        final all = Engine.catalog.value.where((x) => x.type == widget.type).toList();
-        // years that actually have titles, newest first (top 20, then "Older")
-        final counts = <int, int>{};
-        for (final x in all) {
-          if (x.year != null) counts[x.year!] = (counts[x.year!] ?? 0) + 1;
-        }
-        final years = counts.keys.toList()..sort((a, b) => b.compareTo(a));
-        final shown = years.take(20).toList();
-        final items = byCategory(all, cat, year: year, older: older);
+        _ensureMemo(Engine.catalog.value);
+        final all = _all;
+        final years = _years;
+        final shown = _shown;
+        final items = _items;
         final heading = widget.type == 'series' ? t('TV & Web Series', 'টিভি ও ওয়েব সিরিজ') : t('Movies', 'মুভি');
         return Scaffold(
           backgroundColor: AppTheme.surfaceBg,
@@ -53,7 +82,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
                         // "IMDb Top 250" only when a server here has such a folder (DhakaFlix…)
                         options: [
                           for (final (id, en, bn) in browseCats)
-                            if (id != 'IMDb Top' || cat == id || all.any((x) => x.categories.contains('IMDb Top'))) (id, t(en, bn)),
+                            if (id != 'IMDb Top' || cat == id || _hasImdbTop) (id, t(en, bn)),
                         ],
                         selected: cat,
                         onPick: (v) => setState(() => cat = v),
