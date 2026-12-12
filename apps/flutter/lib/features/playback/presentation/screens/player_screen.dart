@@ -28,6 +28,7 @@ class PlayItem {
   final int? season;
   final int? episode;
   final bool live;
+  final String? liveGroup;
   final PlayItem? Function()? next;
   final VoidCallback? onStart;
 
@@ -40,6 +41,7 @@ class PlayItem {
     this.season,
     this.episode,
     this.live = false,
+    this.liveGroup,
     this.next,
     this.onStart,
     this.alternatives = const [],
@@ -657,7 +659,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           child: Column(children: [
             AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: Colors.black, child: _stage(context, portrait: true))),
             const SizedBox(height: 8),
-            Expanded(child: IgnorePointer(ignoring: locked, child: AnimatedOpacity(opacity: locked ? 0.35 : 1, duration: const Duration(milliseconds: 200), child: LiveGuide(playingId: _playingId, onPick: _switch, playingFocus: _guide)))),
+            Expanded(child: IgnorePointer(ignoring: locked, child: AnimatedOpacity(opacity: locked ? 0.35 : 1, duration: const Duration(milliseconds: 200), child: LiveGuide(playingId: _playingId, onPick: _switch, playingFocus: _guide, initialGroup: item.liveGroup)))),
           ]),
         ),
       ),
@@ -1278,7 +1280,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       ),
                     // landscape live TV: categories + channels, see-through, over the bottom of the picture
                     if (item.live && !portrait)
-                      LiveGuide(playingId: _playingId, onPick: _switch, strip: true, onTouch: _poke, playingFocus: _guide),
+                      LiveGuide(playingId: _playingId, onPick: _switch, strip: true, onTouch: _poke, playingFocus: _guide, initialGroup: item.liveGroup),
                     if (!item.live && isDesktop) _pcBar(p, hasNext),
                     if (!item.live && !isDesktop)
                       Row(children: [
