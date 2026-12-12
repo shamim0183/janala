@@ -18,6 +18,8 @@ export interface Settings {
   subLang: string;
   /** play trailers / clips behind the hero and title pages */
   bgTrailer: boolean;
+  /** Smart TV library size cap per server: fast (800), more (2500), full (unlimited) */
+  tvLimit: 'fast' | 'more' | 'full';
 }
 
 const DEFAULTS: Settings = {
@@ -32,6 +34,7 @@ const DEFAULTS: Settings = {
   pinRows: [],
   subLang: 'auto',
   bgTrailer: true,
+  tvLimit: 'fast',
   directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.janala-bd.workers.dev',
 };
 
