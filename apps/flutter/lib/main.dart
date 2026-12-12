@@ -145,7 +145,12 @@ class _JanalaAppState extends State<JanalaApp> {
           ),
         ),
         // the remote's OK / centre button works like Enter everywhere
-        builder: (context, child) => FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: _focusAndCenter), child: child!),
+        builder: (context, child) => Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => BgMusic.recordActivity(),
+          onPointerSignal: (_) => BgMusic.recordActivity(),
+          child: FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: _focusAndCenter), child: child!),
+        ),
         shortcuts: {...WidgetsApp.defaultShortcuts, const SingleActivator(LogicalKeyboardKey.select): const ActivateIntent()},
         home: ValueListenableBuilder<String?>(
           valueListenable: SyncEngine.deviceBanned,
@@ -345,6 +350,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_onKeyActivity);
     Engine.scanDone.addListener(_done);
     Engine.ispChangePrompt.addListener(_onIspChangePrompt);
     SyncEngine.pairNotice.addListener(_onPairNotice);
@@ -382,8 +388,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     }
   }
 
+  bool _onKeyActivity(KeyEvent _) {
+    BgMusic.recordActivity();
+    return false;
+  }
+
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKeyActivity);
     WidgetsBinding.instance.removeObserver(this);
     Engine.scanDone.removeListener(_done);
     Engine.ispChangePrompt.removeListener(_onIspChangePrompt);
