@@ -2,6 +2,7 @@ import type { Row as RowT } from '@janala/core';
 import { ChevronRight } from 'lucide-react';
 import { memo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { removeProgress } from '../../../lib/engine';
 import { useLang } from '../../../lib/i18n';
 import { isOldEngine } from '../../../lib/platform';
 import { TitleCard } from './TitleCard';
@@ -30,7 +31,12 @@ export const Row = memo(function Row({ row }: { row: RowT }) {
       </div>
       <div className={`no-scrollbar flex gap-2.5 overflow-x-auto px-4 py-3 md:gap-3.5 md:px-12 ${LITE ? '' : 'scroll-smooth'}`}>
         {list.map((tt, i) => (
-          <TitleCard key={tt.key} title={tt} index={i} />
+          <TitleCard
+            key={tt.key}
+            title={tt}
+            index={i}
+            onRemove={row.id === 'continue' ? () => removeProgress(tt.key) : undefined}
+          />
         ))}
       </div>
     </Zone>
