@@ -833,7 +833,32 @@ export function registerProgressSyncHook(fn: () => void) {
 export function triggerRebuildFromSync() {
   scheduleRebuild(100);
 }
+const CONT_DEL_KEY = 'janala:cont-del';
+function readContDel(): Record<string, number> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CONT_DEL_KEY) || '{}');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+function writeContDel(m: Record<string, number>) {
+  try {
+    localStorage.setItem(CONT_DEL_KEY, JSON.stringify(m));
+  } catch {
+    /* private mode */
+  }
+}
+
 export function saveProgress(key: string, p: Progress, flush = false) {
+  if (p.pos >= 60) {
+    const tk = key.split('|')[0];
+    const del = readContDel();
+    if (del[tk]) {
+      delete del[tk];
+      writeContDel(del);
+    }
+  }
   useStore.setState((s) => {
     const progress = { ...s.progress, [key]: p };
     return { progress, progressByTitle: indexProgress(progress) };
@@ -850,6 +875,10 @@ export function saveProgress(key: string, p: Progress, flush = false) {
 }
 
 export function removeProgress(titleKey: string) {
+  const del = readContDel();
+  del[titleKey] = Date.now();
+  writeContDel(del);
+
   let changed = false;
   useStore.setState((s) => {
     const next: Record<string, Progress> = {};
@@ -863,13 +892,14 @@ export function removeProgress(titleKey: string) {
     if (!changed) return s;
     return { progress: next, progressByTitle: indexProgress(next) };
   });
-  if (!changed) return;
   if (progressTimer) {
     clearTimeout(progressTimer);
     progressTimer = null;
   }
-  db.set('progress', useStore.getState().progress);
-  rebuild();
+  if (changed) {
+    db.set('progress', useStore.getState().progress);
+    rebuild();
+  }
   syncFlushHook?.();
 }
 
