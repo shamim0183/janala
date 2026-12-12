@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.42';
+const kNewsId = 'next-0.5.46';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.45';
+const kVersion = '0.5.46';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,9 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Butter-smooth movie & series scrolling: posters now pre-load ahead of view with a larger RAM cache and visible-first loading so scrolling up and down stays instant with zero blank cards', 'আরও স্মুথ মুভি ও সিরিজ স্ক্রলিং: স্ক্রল করার আগেই পোস্টার প্রি-লোড হবে ও বড় RAM ক্যাশে জমা থাকবে, তাই উপরে-নিচে স্ক্রল করলে কোনো ল্যাগ বা ফাঁকা কার্ড দেখাবে না'),
+      ('Live TV ♥ Favourites tab & in-player guide: tap ♥ on any channel (or long-press on TV) to save it — opening a channel from Favourites now keeps your Favourites list active right inside the player', 'লাইভ টিভিতে ♥ পছন্দের (Favourites) ট্যাব: যেকোনো চ্যানেলে ♥ ট্যাপ করে (বা TV-তে লং-প্রেস করে) সেভ করুন — পছন্দের তালিকা থেকে চ্যানেল চালালে প্লেয়ারের ভেতরেও শুধু আপনার পছন্দের চ্যানেলগুলোই দেখাবে'),
+      ('Remove from Continue Watching (×) + Watch Trailer button: clear any item from Continue Watching in 1 tap (synced across devices) and preview official trailers right from any movie or series page', 'Continue Watching থেকে রিমুভ (×) ও Watch Trailer বাটন: ১ ট্যাপেই Continue Watching থেকে যেকোনো মুভি সরান (সব পেয়ার্ড ডিভাইসে সিংক হবে) এবং যেকোনো মুভি বা সিরিজের অফিসিয়াল ট্রেইলার দেখুন'),
       ('Cleaner Live TV & verified Sports channels: duplicate channels (like "T Sports (1080p)" / "T SPORTS" or "18.Independent TV") now merge into one card, off-air channels hide automatically per ISP on search, and Sports "See all" highlights active working channels in green with server IP', 'আরও পরিষ্কার লাইভ টিভি ও চালু স্পোর্টস চ্যানেল: ডুপ্লিকেট চ্যানেল (যেমন "T Sports (1080p)" / "T SPORTS" বা "18.Independent TV") এখন এক কার্ডে দেখাবে, সার্চে আপনার ISP-তে বন্ধ চ্যানেল অটো হাইড হবে, আর স্পোর্টস "সব দেখুন"-এ চালু চ্যানেল ও সার্ভার IP সবুজ রঙে দেখাবে'),
       ('Wi-Fi Hub Share for iPhone / iPad & Browsers: open Settings → Share on Wi-Fi on Android or PC, scan the QR with an iPhone camera, and watch BDIX movies & Live TV in Safari (or 1-tap VLC) — no Mac/PC required', 'iPhone / iPad ও ব্রাউজারের জন্য Wi-Fi Hub শেয়ার: Android বা PC-তে Settings → Wi-Fi শেয়ার চালু করে iPhone ক্যামেরা দিয়ে QR স্ক্যান করলেই Safari-তে (বা ১ ট্যাপে VLC-তে) BDIX মুভি ও লাইভ টিভি চলবে — কোনো Mac/PC ছাড়াই'),
       ('Cross-Device QR Sync (No Login, 100% Free): open Settings → Link Devices to pair your PC, Android phone/tablet & TV — Continue Watching, exact playback position, last episode & Watchlist sync automatically', 'ক্রস-ডিভাইস QR সিংক (লগইন ছাড়াই, ১০০% ফ্রি): Settings → ডিভাইস লিংক থেকে PC, Android ফোন/ট্যাবলেট আর TV পেয়ার করুন — Continue Watching, ঠিক যেখানে থেমেছিলেন, শেষ এপিসোড আর Watchlist অটোমেটিক সিংক থাকবে'),
