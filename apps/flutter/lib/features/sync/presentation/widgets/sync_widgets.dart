@@ -3,7 +3,12 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1101,7 +1106,7 @@ class _SupportSubmitCard extends StatefulWidget {
 }
 
 class _SupportSubmitCardState extends State<_SupportSubmitCard> {
-  String _method = 'bkash';
+  late String _method = (SyncEngine.supportInfo.value?.hasBankQr ?? false) ? 'bank_qr' : 'bkash';
   final _trxCtrl = TextEditingController();
   final _amtCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
@@ -1111,6 +1116,9 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
   final _codeCtrl = TextEditingController();
   bool _showCode = false;
   bool _redeeming = false;
+  String _proofImg = '';
+  Uint8List? _proofPreview;
+  bool _pickingProof = false;
 
   @override
   void dispose() {
@@ -1121,6 +1129,52 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
     super.dispose();
   }
 
+  Future<Uint8List> _shrinkImage(Uint8List raw, int targetW) async {
+    final codec = await ui.instantiateImageCodec(raw, targetWidth: targetW);
+    final frame = await codec.getNextFrame();
+    final bd = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+    frame.image.dispose();
+    codec.dispose();
+    return bd != null ? bd.buffer.asUint8List() : raw;
+  }
+
+  Future<void> _pickProof() async {
+    if (_pickingProof) return;
+    setState(() => _pickingProof = true);
+    try {
+      final res = await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
+      if (res == null || res.files.isEmpty) return;
+      final f = res.files.first;
+      Uint8List? bytes = f.bytes;
+      if (bytes == null && !kIsWeb && f.path != null) {
+        bytes = await File(f.path!).readAsBytes();
+      }
+      if (bytes == null || bytes.isEmpty) {
+        if (mounted) toast(context, t('Could not read image', 'ছবি পড়া যায়নি'));
+        return;
+      }
+      final ext = (f.extension ?? '').toLowerCase();
+      var mime = ext == 'png' ? 'image/png' : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
+      var outBytes = bytes;
+      if (outBytes.length > 200000) {
+        outBytes = await _shrinkImage(bytes, 720);
+        mime = 'image/png';
+        if (outBytes.length > 240000) {
+          outBytes = await _shrinkImage(bytes, 480);
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _proofImg = 'data:$mime;base64,${base64Encode(outBytes)}';
+        _proofPreview = outBytes;
+      });
+    } catch (_) {
+      if (mounted) toast(context, t('Could not attach screenshot', 'স্ক্রিনশট অ্যাটাচ করা যায়নি'));
+    } finally {
+      if (mounted) setState(() => _pickingProof = false);
+    }
+  }
+
   Future<void> _submit() async {
     setState(() => _sending = true);
     final (ok, msg) = await SyncEngine.submitSupportRequest(
@@ -1128,6 +1182,7 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
       trxId: _trxCtrl.text,
       amount: _amtCtrl.text,
       wallName: _nameCtrl.text,
+      proofImg: _proofImg,
     );
     if (!mounted) return;
     setState(() => _sending = false);
@@ -1135,6 +1190,8 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
     if (ok) {
       _trxCtrl.clear();
       _amtCtrl.clear();
+      _proofImg = '';
+      _proofPreview = null;
       _forceForm = false;
       widget.onSubmitted?.call();
       if (mounted) {
@@ -1232,20 +1289,54 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
             const SizedBox(height: 4),
             Text(
               t(
-                'Sent via bKash? Enter your 10-character TrxID (e.g. DLA0MAK256) — once approved, all 5 themes unlock automatically.',
-                'bKash-এ পাঠিয়ে থাকলে ১০ অক্ষরের TrxID দিন (যেমন: DLA0MAK256) — অ্যাপ্রুভ করলেই ৫টি প্রিমিয়াম থিম অটো আনলক হবে।',
+                'Enter your Bank Ref / bKash TrxID or attach a payment screenshot — all 5 themes unlock automatically once verified.',
+                'ব্যাংক রেফারেন্স / bKash TrxID দিন অথবা পেমেন্ট স্ক্রিনশট অ্যাটাচ করুন — ভেরিফাই হলেই ৫টি প্রিমিয়াম থিম অটো আনলক হবে।',
               ),
               style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
             ),
             const SizedBox(height: 10),
+            if (SyncEngine.supportInfo.value?.hasBankQr ?? false) ...[
+              Row(children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => setState(() => _method = 'bank_qr'),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: _method == 'bank_qr' ? bdGreen.withValues(alpha: 0.22) : AppTheme.surface900,
+                      foregroundColor: _method == 'bank_qr' ? bdGreen : Colors.white70,
+                      side: BorderSide(color: _method == 'bank_qr' ? bdGreen : Colors.white24),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: Text(t('🏦 Bank BanglaQR', '🏦 ব্যাংক বাংলাQR'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => setState(() => _method = 'bkash'),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: _method == 'bkash' ? const Color(0xFFE2136E).withValues(alpha: 0.22) : AppTheme.surface900,
+                      foregroundColor: _method == 'bkash' ? const Color(0xFFFF6BA8) : Colors.white70,
+                      side: BorderSide(color: _method == 'bkash' ? const Color(0xFFE2136E) : Colors.white24),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: Text(t('📱 bKash', '📱 বিকাশ'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 8),
+            ],
             TextField(
               controller: _trxCtrl,
-              maxLength: 10,
+              maxLength: _method == 'bank_qr' ? 32 : 10,
               textCapitalization: TextCapitalization.characters,
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]'))],
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(_method == 'bank_qr' ? r'[a-zA-Z0-9_-]' : r'[a-zA-Z0-9]'))],
               decoration: InputDecoration(
                 counterText: '',
-                hintText: t('10-char bKash TrxID (e.g. DLA0MAK256)', '১০ অক্ষরের bKash TrxID (যেমন: DLA0MAK256)'),
+                hintText: _method == 'bank_qr'
+                    ? t('Bank Ref / TrxID (optional if screenshot)', 'ব্যাংক রেফারেন্স / TrxID (স্ক্রিনশট দিলে ঐচ্ছিক)')
+                    : t('10-char bKash TrxID (e.g. DLA0MAK256)', '১০ অক্ষরের bKash TrxID (যেমন: DLA0MAK256)'),
                 filled: true,
                 fillColor: AppTheme.surface900,
                 isDense: true,
@@ -1253,6 +1344,51 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
               ),
               style: const TextStyle(fontFamily: 'monospace', fontSize: 13.5, letterSpacing: 1.1),
             ),
+            if (!AppState.tv) ...[
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _pickingProof ? null : _pickProof,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.06),
+                      foregroundColor: Colors.white.withValues(alpha: 0.88),
+                      side: const BorderSide(color: Colors.white24),
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                    ),
+                    icon: _pickingProof
+                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.photo_camera_outlined, size: 17),
+                    label: Text(
+                      _proofImg.isNotEmpty
+                          ? t('Change screenshot', 'স্ক্রিনশট পরিবর্তন করুন')
+                          : t('Or attach payment screenshot (optional)', 'অথবা পেমেন্ট স্ক্রিনশট দিন (ঐচ্ছিক)'),
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                if (_proofPreview != null) ...[
+                  const SizedBox(width: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.memory(_proofPreview!, width: 38, height: 38, fit: BoxFit.cover),
+                  ),
+                  IconButton(
+                    tooltip: t('Remove screenshot', 'স্ক্রিনশট সরান'),
+                    onPressed: () => setState(() {
+                      _proofImg = '';
+                      _proofPreview = null;
+                    }),
+                    icon: const Icon(Icons.close_rounded, size: 18, color: Colors.white70),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                  ),
+                ],
+              ]),
+            ],
             const SizedBox(height: 8),
             Row(children: [
               Expanded(
