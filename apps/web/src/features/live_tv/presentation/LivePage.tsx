@@ -1,5 +1,5 @@
 import type { Channel } from '@janala/core';
-import { ArrowLeft, Bell, BellRing, Maximize2, Mic, Minimize2, Radio, RefreshCw, Search as SearchIcon, Tv, X, RectangleHorizontal, VolumeX } from 'lucide-react';
+import { ArrowLeft, Bell, BellRing, Heart, Maximize2, Mic, Minimize2, Radio, RefreshCw, Search as SearchIcon, Tv, X, RectangleHorizontal, VolumeX } from 'lucide-react';
 import { VolumeControl } from '../../playback/presentation/VolumeControl';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -111,6 +111,32 @@ export function Live() {
       /* no storage */
     }
   };
+  const [favKeys, setFavKeys] = useState<string[]>(() => {
+    try {
+      const arr = JSON.parse(localStorage.getItem('janala:live-favs') || '[]');
+      return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const favSet = useMemo(() => new Set(favKeys), [favKeys]);
+  const toggleFav = useCallback(
+    (c: Channel) => {
+      const k = keyOf(c);
+      setFavKeys((prev) => {
+        const has = prev.includes(k);
+        const next = has ? prev.filter((x) => x !== k) : [k, ...prev];
+        try {
+          localStorage.setItem('janala:live-favs', JSON.stringify(next));
+        } catch {
+          /* ignore */
+        }
+        toast(has ? (bn ? `${c.name} পছন্দের তালিকা থেকে সরানো হয়েছে` : `Removed ${c.name} from Favourites`) : bn ? `${c.name} পছন্দের তালিকায় যোগ হয়েছে ♥` : `Added ${c.name} to Favourites ♥`);
+        return next;
+      });
+    },
+    [bn],
+  );
   const [cur, setCur] = useState<Channel | null>(null);
   // n changes on every attempt, so a retry with the same URL still restarts the player
   const [play, setPlay] = useState<{ src: string; n: number } | null>(null);
@@ -289,7 +315,7 @@ export function Live() {
       counts.set(g, (counts.get(g) ?? 0) + 1);
     }
     const sorted = [...counts.keys()].sort((a, b) => catRank(a) - catRank(b) || (counts.get(b) ?? 0) - (counts.get(a) ?? 0));
-    return ['all', ...sorted];
+    return ['all', '__fav__', ...sorted];
   }, [channels]);
   const [fbMatches, setFbMatches] = useState<FootballMatch[]>([]);
   const [crMatches, setCrMatches] = useState<FootballMatch[]>([]);
@@ -398,7 +424,26 @@ export function Live() {
   const [heard, setHeard] = useState<string[]>([]);
   const [listening, setListening] = useState(false);
   const searching = !!q.trim() || heard.length > 0;
-  const list = searching ? findChannels(channels, heard.length ? heard : [q]) : cat === 'all' ? channels : channels.filter((c) => cleanLiveCategory(c.category) === cat);
+  const favCount = useMemo(() => channels.reduce((n, c) => n + (favSet.has(keyOf(c)) ? 1 : 0), 0), [channels, favSet]);
+  const catLabel = (c: string) =>
+    c === 'all'
+      ? t('allChannels')
+      : c === '__fav__'
+        ? favCount > 0
+          ? bn
+            ? `♥ পছন্দের (${favCount})`
+            : `♥ Favourites (${favCount})`
+          : bn
+            ? '♥ পছন্দের'
+            : '♥ Favourites'
+        : c;
+  const list = searching
+    ? findChannels(channels, heard.length ? heard : [q])
+    : cat === 'all'
+      ? channels
+      : cat === '__fav__'
+        ? channels.filter((c) => favSet.has(keyOf(c)))
+        : channels.filter((c) => cleanLiveCategory(c.category) === cat);
 
   // Background HTTP 200 probe for visible search results: promote working source, hide groups where 0/N sources return 200
   useEffect(() => {
@@ -699,6 +744,15 @@ export function Live() {
           {cur && (
             <div className="mb-4 flex items-center gap-3 text-lg font-semibold">
               <span className="h-2.5 w-2.5 rounded-full bg-brand" /> LIVE · {cur.name}
+              <F
+                onPress={() => toggleFav(cur)}
+                className={`ml-2 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-bold ${
+                  favSet.has(keyOf(cur)) ? 'bg-rose-600 text-white' : 'bg-white/15 text-white/85'
+                } [&.is-focused]:bg-brand [&.is-focused]:text-white [&.is-focused]:shadow-[0_0_0_3px_#fff]`}
+              >
+                <Heart className={`h-4 w-4 ${favSet.has(keyOf(cur)) ? 'fill-current' : ''}`} />
+                {favSet.has(keyOf(cur)) ? (bn ? 'পছন্দের' : 'Favourited') : bn ? 'পছন্দ করুন' : 'Favourite'}
+              </F>
             </div>
           )}
           {/* categories: moving onto one opens it straight away (one clear red style: where the
@@ -717,7 +771,7 @@ export function Live() {
                   c === cat ? 'bg-white/90 text-black' : 'bg-black/60 text-white/80'
                 } [&.is-focused]:bg-brand [&.is-focused]:text-white [&.is-focused]:shadow-[0_0_0_3px_#fff]`}
               >
-                {c === 'all' ? t('allChannels') : c}
+                {catLabel(c)}
               </F>
             ))}
           </Zone>
@@ -915,7 +969,7 @@ export function Live() {
       <Zone className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:mt-5 md:px-0">
         {cats.map((c) => (
           <Chip key={c} active={c === cat} onPress={() => setCat(c)}>
-            {c === 'all' ? t('allChannels') : c}
+            {catLabel(c)}
           </Chip>
         ))}
       </Zone>
@@ -995,19 +1049,45 @@ export function Live() {
             )}
             {searchBar(false)}</div>
       {searching && !list.length && <p className="mt-4 text-sm text-white/60">No channel sounds like “{q}”. Try another spelling or say it again.</p>}
+      {!searching && cat === '__fav__' && !list.length && (
+        <p className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-6 text-center text-sm text-white/65">
+          {bn
+            ? 'এখনো কোনো পছন্দের চ্যানেল নেই — যেকোনো চ্যানেলের ♥ আইকনে ট্যাপ করে এখানে যোগ করুন।'
+            : 'No favourite channels yet — tap the ♥ icon on any channel to add it here.'}
+        </p>
+      )}
       <Zone className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3 md:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))]">
-        {list.map((c) => (
-          <F
-            key={c.serverId + c.id}
-            onPress={() => tune(c)}
-            className={`group flex flex-col items-center gap-2 rounded-2xl p-3 transition-transform duration-200 hover:-translate-y-1 ${cur && keyOf(cur) === keyOf(c) ? 'bg-white/15 ring-2 ring-brand' : 'bg-white/5 hover:bg-white/10'} [&.is-focused]:scale-105 [&.is-focused]:bg-white [&.is-focused]:text-black`}
-          >
-            <div className="grid aspect-video w-full place-items-center overflow-hidden rounded-xl bg-white">
-              <ChannelLogo c={c} />
-            </div>
-            <span className="line-clamp-1 text-xs font-semibold">{c.name}</span>
-          </F>
-        ))}
+        {list.map((c) => {
+          const isFav = favSet.has(keyOf(c));
+          return (
+            <F
+              key={c.serverId + c.id}
+              onPress={() => tune(c)}
+              className={`group relative flex flex-col items-center gap-2 rounded-2xl p-3 transition-transform duration-200 hover:-translate-y-1 ${cur && keyOf(cur) === keyOf(c) ? 'bg-white/15 ring-2 ring-brand' : 'bg-white/5 hover:bg-white/10'} [&.is-focused]:scale-105 [&.is-focused]:bg-white [&.is-focused]:text-black`}
+            >
+              <div className="relative grid aspect-video w-full place-items-center overflow-hidden rounded-xl bg-white">
+                <ChannelLogo c={c} />
+                <span
+                  role="button"
+                  tabIndex={-1}
+                  title={isFav ? (bn ? 'পছন্দের তালিকা থেকে সরান' : 'Remove from Favourites') : bn ? 'পছন্দের তালিকায় যোগ করুন' : 'Add to Favourites'}
+                  aria-label={isFav ? 'Remove from Favourites' : 'Add to Favourites'}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    toggleFav(c);
+                  }}
+                  className={`absolute right-1.5 top-1.5 grid h-6 w-6 cursor-pointer place-items-center rounded-full transition active:scale-90 ${
+                    isFav ? 'bg-rose-600 text-white shadow' : 'bg-black/55 text-white/85 hover:bg-black/75'
+                  }`}
+                >
+                  <Heart className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
+                </span>
+              </div>
+              <span className="line-clamp-1 text-xs font-semibold">{c.name}</span>
+            </F>
+          );
+        })}
       </Zone>
       {fbOpen && (() => {
         const leagues = [...new Set(matches.map((m) => m.league).filter(Boolean))];
