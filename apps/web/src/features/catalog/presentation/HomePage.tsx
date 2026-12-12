@@ -327,25 +327,29 @@ export function Home() {
         </div>
       )}
       {/* phones: logo + Share + Support + My List on top, cleanly spaced with uniform 36px height */}
-      <div className="flex items-center justify-between gap-2 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] md:hidden">
-        <div className="shrink-0 origin-left scale-90">
-          <Logo />
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <ShareCornerButton />
-          <SupportCornerPill />
-          <button
-            type="button"
-            onClick={() => nav('/mylist')}
-            title={t('myList')}
-            aria-label={t('myList')}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-ink-900 text-white transition active:scale-95"
-          >
-            <Bookmark className="h-4 w-4 text-brand" />
-          </button>
-        </div>
-      </div>
-      {heroes.length > 0 && <PhoneHero titles={heroes} />}
+      {!isTV() && (
+        <>
+          <div className="flex items-center justify-between gap-2 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] md:hidden">
+            <div className="shrink-0 origin-left scale-90">
+              <Logo />
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <ShareCornerButton />
+              <SupportCornerPill />
+              <button
+                type="button"
+                onClick={() => nav('/mylist')}
+                title={t('myList')}
+                aria-label={t('myList')}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-ink-900 text-white transition active:scale-95"
+              >
+                <Bookmark className="h-4 w-4 text-brand" />
+              </button>
+            </div>
+          </div>
+          {heroes.length > 0 && <PhoneHero titles={heroes} />}
+        </>
+      )}
       <div className="hidden md:block">{heroes.length > 0 && <Hero titles={heroes} />}</div>
       <div className="relative z-10 mt-5 md:-mt-32">
         <HomeLiveMatches />
