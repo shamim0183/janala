@@ -318,8 +318,22 @@ export function pushSyncSoon() {
   }, 2000);
 }
 
+const KEY_CONT_DEL = 'janala:cont-del';
+function readContDel(): Record<string, number> {
+  try {
+    const raw = JSON.parse(lsGet(KEY_CONT_DEL) || '{}');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+function writeContDel(m: Record<string, number>) {
+  lsSet(KEY_CONT_DEL, JSON.stringify(m));
+}
+
 function buildPayload() {
   const progStore = useStore.getState().progress;
+  const delMap = readContDel();
   const prog: Record<string, { p: number; d: number; u: number; l?: string }> = {};
   const contMap: Record<string, number> = {};
   const ep: Record<string, { v: string; u: number }> = {};
@@ -332,13 +346,17 @@ function buildPayload() {
     prog[k] = v.label ? { p: savedPos, d: Math.floor(v.dur), u, l: v.label.slice(0, 32) } : { p: savedPos, d: Math.floor(v.dur), u };
     const parts = k.split('|');
     const tk = parts[0];
-    if (!done && v.pos >= 60 && (!contMap[tk] || u > contMap[tk])) contMap[tk] = u;
+    if (!done && v.pos >= 60 && (!delMap[tk] || u > delMap[tk]) && (!contMap[tk] || u > contMap[tk])) contMap[tk] = u;
     if (parts[1] && /^\d+x\d+$/.test(parts[1])) {
       const se = parts[1].replace('x', ':');
       if (!ep[tk] || u > ep[tk].u) ep[tk] = { v: se, u };
     }
   }
-  const cont = Object.entries(contMap).map(([k, u]) => ({ k, u }));
+  const cont: { k: string; u: number; del?: 1 }[] = Object.entries(contMap).map(([k, u]) => ({ k, u }));
+  for (const [k, u] of Object.entries(delMap)) {
+    if (!u || (contMap[k] && contMap[k] > u)) continue;
+    cont.push({ k, u, del: 1 });
+  }
 
   return {
     v: 1,
@@ -384,15 +402,48 @@ function applyRemote(data: Record<string, unknown>, sup: boolean, until: number,
     setAppTheme(th.v, th.u, false);
   }
 
+  const delMap = readContDel();
+  let delChanged = false;
+  if (Array.isArray(data.continue)) {
+    for (const item of data.continue as { k?: string; u?: number; del?: number }[]) {
+      if (!item || typeof item !== 'object' || !item.k) continue;
+      const k = String(item.k);
+      const ru = Number(item.u || 0);
+      const curDel = delMap[k] || 0;
+      if (item.del === 1) {
+        if (ru > curDel) {
+          delMap[k] = ru;
+          delChanged = true;
+        }
+      } else if (curDel && ru > curDel) {
+        delete delMap[k];
+        delChanged = true;
+      }
+    }
+    if (delChanged) writeContDel(delMap);
+  }
+
   const remoteProg = data.prog as Record<string, { p: number; d: number; u: number; l?: string }> | undefined;
-  if (remoteProg && typeof remoteProg === 'object') {
+  {
     const cur = { ...useStore.getState().progress };
     let changed = false;
-    for (const [k, rv] of Object.entries(remoteProg)) {
-      if (!rv || typeof rv !== 'object') continue;
-      const lv: Progress | undefined = cur[k];
-      if (!lv || (rv.u || 0) >= (lv.at || 0)) {
-        cur[k] = { pos: rv.p || 0, dur: rv.d || 0, at: rv.u || Date.now(), ...(rv.l ? { label: rv.l } : {}) };
+    if (remoteProg && typeof remoteProg === 'object') {
+      for (const [k, rv] of Object.entries(remoteProg)) {
+        if (!rv || typeof rv !== 'object') continue;
+        const tk = k.split('|')[0];
+        const dAt = delMap[tk] || 0;
+        if (dAt && (rv.u || 0) <= dAt) continue;
+        const lv: Progress | undefined = cur[k];
+        if (!lv || (rv.u || 0) >= (lv.at || 0)) {
+          cur[k] = { pos: rv.p || 0, dur: rv.d || 0, at: rv.u || Date.now(), ...(rv.l ? { label: rv.l } : {}) };
+          changed = true;
+        }
+      }
+    }
+    for (const [k, v] of Object.entries(cur)) {
+      const dAt = delMap[k.split('|')[0]] || 0;
+      if (dAt && (v.at || 0) <= dAt) {
+        delete cur[k];
         changed = true;
       }
     }
