@@ -13,6 +13,7 @@ import { DownloadButton } from '../../downloads/presentation/DownloadButton';
 import { setPlayback, type Playback } from '../../playback/presentation/PlayerPage';
 import { BackdropMotion } from './BackdropMotion';
 import { useStore } from '../../../lib/store';
+import { pauseBgMusic, resumeBgMusic } from '../../../lib/bgMusic';
 import { toggleList, useList } from '../../../lib/mylist';
 
 function fmtSize(b?: number) {
@@ -75,6 +76,12 @@ export function TitlePage() {
   const [sel, setSel] = useState(0);
   const [season, setSeason] = useState<number | null>(null);
   const [trailerOpen, setTrailerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!trailerOpen) return;
+    pauseBgMusic();
+    return () => resumeBgMusic();
+  }, [trailerOpen]);
 
   useEffect(() => {
     if (!title) return;
