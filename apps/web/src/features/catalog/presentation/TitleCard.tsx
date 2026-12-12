@@ -87,8 +87,14 @@ export const TitleCard = memo(function TitleCard({ title, wide = false, fill = f
         }
         nav('/title/' + encodeURIComponent(title.key));
       }}
-      style={LITE ? undefined : { animationDelay: `${Math.min(index, 12) * 35}ms` }}
-      className={`group relative shrink-0 animate-cardIn overflow-hidden rounded-xl bg-ink-800 shadow-card transition-[transform,box-shadow] duration-300 ease-out ${
+      style={
+        fill
+          ? { contentVisibility: 'auto', containIntrinsicSize: '150px 225px', ...(LITE || index >= 12 ? {} : { animationDelay: `${index * 25}ms` }) }
+          : LITE || index >= 12
+            ? undefined
+            : { animationDelay: `${index * 25}ms` }
+      }
+      className={`group relative shrink-0 ${!LITE && index < 12 ? 'animate-cardIn' : ''} overflow-hidden rounded-xl bg-ink-800 shadow-card transition-[transform,box-shadow] duration-300 ease-out ${
         // in a grid the card fills its cell (no gaps beside it); in a row it has its own width
         fill ? 'w-full' : wide ? 'w-[16.25rem] md:w-[18.75rem]' : 'w-[7.4rem] sm:w-[8.75rem] md:w-[10rem] lg:w-[11rem]'
       } ${TV ? 'jl-tvcard [&.is-focused]:z-10' : '[&.is-focused]:z-10 [@media(hover:hover)]:[&.is-focused]:scale-[1.1] [@media(hover:hover)]:[&.is-focused]:shadow-focus [@media(hover:hover)]:hover:scale-[1.04]'}`}
