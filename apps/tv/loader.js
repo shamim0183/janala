@@ -194,7 +194,8 @@
 
   var started = false;
   function joinAsset(base, p) {
-    return base + String(p || '').replace(/^\.\//, '');
+    var clean = String(p || '').replace(/^\.\//, '');
+    return base ? (base + clean) : ('./' + clean);
   }
   function start(m, base, onFail) {
     var css = add('link', { rel: 'stylesheet', href: joinAsset(base, m.css) });
