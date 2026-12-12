@@ -187,9 +187,49 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final ctrl = TextEditingController();
   String q = '';
+  List<Title> _results = const [];
+  Timer? _debounce;
+  int _seq = 0;
+
+  void _onCatalogChanged() {
+    if (q.trim().isNotEmpty) _runSearch(q, immediate: true);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    Engine.catalog.addListener(_onCatalogChanged);
+  }
+
+  void _runSearch(String query, {bool immediate = false}) {
+    _debounce?.cancel();
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      _seq++;
+      if (_results.isNotEmpty) setState(() => _results = const []);
+      return;
+    }
+    Future<void> go() async {
+      final seq = ++_seq;
+      final found = await Engine.findAsync(trimmed);
+      if (mounted && seq == _seq) setState(() => _results = found);
+    }
+    if (immediate) {
+      unawaited(go());
+    } else {
+      _debounce = Timer(Duration(milliseconds: Engine.tv ? 160 : 70), () => unawaited(go()));
+    }
+  }
+
+  void _setQuery(String v, {bool immediate = false}) {
+    setState(() => q = v);
+    _runSearch(v, immediate: immediate);
+  }
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    Engine.catalog.removeListener(_onCatalogChanged);
     ctrl.dispose();
     super.dispose();
   }
@@ -207,12 +247,12 @@ class _SearchScreenState extends State<SearchScreen> {
               controller: ctrl,
               autofocus: false,
               textInputAction: TextInputAction.search,
-              onChanged: (v) => setState(() => q = v),
+              onChanged: (v) => _setQuery(v),
               style: const TextStyle(fontSize: 16),
               decoration: InputDecoration(
                 hintText: t('Movie, series or year…', 'মুভি, সিরিজ বা সাল লিখুন…'),
                 prefixIcon: const Icon(Icons.search),
-                suffixIcon: q.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => q = (ctrl..clear()).text)),
+                suffixIcon: q.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => _setQuery((ctrl..clear()).text, immediate: true)),
                 filled: true,
                 fillColor: AppTheme.surface800,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
@@ -220,15 +260,11 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
           Expanded(
-            child: ListenableBuilder(
-              listenable: Engine.catalog,
-              builder: (_, __) {
-                if (q.trim().isEmpty) return _Suggest(onPick: (v) => setState(() => q = (ctrl..text = v).text));
-                final r = Engine.find(q);
-                if (r.isEmpty) return Center(child: Text(t('Nothing found', 'কিছু পাওয়া যায়নি'), style: const TextStyle(color: Colors.white54)));
-                return PosterGrid(items: r);
-              },
-            ),
+            child: q.trim().isEmpty
+                ? _Suggest(onPick: (v) => _setQuery((ctrl..text = v).text, immediate: true))
+                : _results.isEmpty
+                    ? Center(child: Text(t('Nothing found', 'কিছু পাওয়া যায়নি'), style: const TextStyle(color: Colors.white54)))
+                    : PosterGrid(items: _results),
           ),
         ]),
       ),
