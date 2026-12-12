@@ -141,14 +141,10 @@ class BgMusic {
         if (_player == null) {
           _player = Player(
             configuration: const PlayerConfiguration(
-              bufferSize: 1 * 1024 * 1024, // 1 MB audio-only buffer (saves ~31 MB RAM on 2 GB TVs)
+              bufferSize: 2 * 1024 * 1024, // 2 MB lightweight buffer (safe on all Android TVs)
               title: 'Janala Music',
             ),
           );
-          try {
-            (_player!.platform as dynamic).setProperty('vid', 'no');
-            (_player!.platform as dynamic).setProperty('vo', 'null');
-          } catch (_) {}
           _loaded = false;
         }
         final p = _player!;
