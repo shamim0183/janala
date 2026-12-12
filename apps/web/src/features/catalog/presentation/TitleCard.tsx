@@ -1,4 +1,5 @@
 import type { Title } from '@janala/core';
+import { X } from 'lucide-react';
 import { memo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { t } from '../../../lib/i18n';
@@ -71,7 +72,7 @@ function QualityBadge({ title }: { title: Title }) {
   );
 }
 
-export const TitleCard = memo(function TitleCard({ title, wide = false, fill = false, index = 0, focusKey }: { title: Title; wide?: boolean; fill?: boolean; index?: number; focusKey?: string }) {
+export const TitleCard = memo(function TitleCard({ title, wide = false, fill = false, index = 0, focusKey, onRemove }: { title: Title; wide?: boolean; fill?: boolean; index?: number; focusKey?: string; onRemove?: () => void }) {
   const nav = useNavigate();
   const prog = useStore((s) => s.progressByTitle[title.key]);
   const isNew = title.addedAt && Date.now() - title.addedAt < 7 * 864e5;
@@ -95,7 +96,24 @@ export const TitleCard = memo(function TitleCard({ title, wide = false, fill = f
       <Poster title={title} className={`w-full ${wide ? 'aspect-video' : 'aspect-[2/3]'}`} />
       <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-between p-1.5">
         {isNew ? <span className="rounded-md bg-brand px-1.5 py-0.5 text-[0.625rem] font-bold tracking-wide">{t('newBadge')}</span> : <span />}
-        <QualityBadge title={title} />
+        {onRemove && !TV ? (
+          <span
+            role="button"
+            tabIndex={-1}
+            title={t('myList') === 'আমার তালিকা' ? 'আবার দেখুন থেকে সরান' : 'Remove from Continue watching'}
+            aria-label={t('myList') === 'আমার তালিকা' ? 'আবার দেখুন থেকে সরান' : 'Remove from Continue watching'}
+            onClick={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              onRemove();
+            }}
+            className="pointer-events-auto grid h-6 w-6 cursor-pointer place-items-center rounded-full bg-black/75 text-white/90 ring-1 ring-white/25 transition hover:bg-red-600 hover:text-white active:scale-90"
+          >
+            <X className="h-3.5 w-3.5" />
+          </span>
+        ) : (
+          <QualityBadge title={title} />
+        )}
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-2 pt-8 text-left opacity-0 transition group-hover:opacity-100 group-[.is-focused]:opacity-100">
         <div className="line-clamp-2 text-sm font-semibold leading-tight">{title.title}</div>
