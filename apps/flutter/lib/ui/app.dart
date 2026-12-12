@@ -127,9 +127,13 @@ class AppTheme {
 
 class AppState {
   static final lang = ValueNotifier<String>('en');
+  /// Default video quality preference on Android TV: '1080p' (default, smooth on 2 GB RAM TVs), '4k', or '720p'
+  static final tvQuality = ValueNotifier<String>('1080p');
 
   static void load() {
     lang.value = Engine.prefs.getString('lang') ?? 'en'; // English unless the viewer picks বাংলা
+    final savedQ = Engine.prefs.getString('tv-quality') ?? '1080p';
+    tvQuality.value = (savedQ == '4k' || savedQ == '1080p' || savedQ == '720p') ? savedQ : '1080p';
     AppTheme.load();
     if (!Engine.prefs.containsKey('first-open-at')) {
       Engine.prefs.setInt('first-open-at', DateTime.now().millisecondsSinceEpoch);
@@ -139,6 +143,12 @@ class AppState {
   static void setLang(String l) {
     lang.value = l;
     Engine.prefs.setString('lang', l);
+  }
+
+  static void setTvQuality(String q) {
+    final clean = (q == '4k' || q == '1080p' || q == '720p') ? q : '1080p';
+    tvQuality.value = clean;
+    Engine.prefs.setString('tv-quality', clean);
   }
 
   /// an Android TV / Google TV box: remote-first (set once at start)
