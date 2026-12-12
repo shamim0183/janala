@@ -322,6 +322,12 @@ html.tv .shadow-2xl,
 html.tv .shadow-lg {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45) !important;
 }
+html.tv .row-section {
+  contain: layout style;
+}
+html.tv .jl-tvcard {
+  contain: layout paint style;
+}
 
 /* ── Sleek Theme-Aware Dark Scrollbar (matches Janala dark UI & all supporter themes) ── */
 :root {
