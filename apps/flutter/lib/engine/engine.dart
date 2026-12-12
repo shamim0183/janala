@@ -737,17 +737,36 @@ class Engine {
 
   static final _metaQueue = <Title>[];
   static int _metaRunning = 0;
+  static Timer? _metaNotifyT;
 
-  /// Ask for details of titles that are on screen (4 at a time, each title once).
+  /// Ask for details of titles that are on screen (LIFO so currently visible cards load first).
   static void wantMeta(Title t) {
-    if (_metas.containsKey(t.key) || _metaQueue.contains(t)) return;
+    if (_metas.containsKey(t.key)) return;
+    final idx = _metaQueue.indexOf(t);
+    if (idx >= 0) {
+      // bump to highest priority (tail) when scrolled back into view
+      if (idx != _metaQueue.length - 1) {
+        _metaQueue.removeAt(idx);
+        _metaQueue.add(t);
+      }
+      return;
+    }
+    if (_metaQueue.length >= 36) _metaQueue.removeAt(0);
     _metaQueue.add(t);
     _pumpMeta();
   }
 
+  static void _bumpMetaChanged() {
+    _metaNotifyT ??= Timer(const Duration(milliseconds: 220), () {
+      _metaNotifyT = null;
+      changed.value++;
+    });
+  }
+
   static void _pumpMeta() {
-    while (_metaRunning < 4 && _metaQueue.isNotEmpty) {
-      final t = _metaQueue.removeAt(0);
+    final maxConc = tv ? 4 : 8;
+    while (_metaRunning < maxConc && _metaQueue.isNotEmpty) {
+      final t = _metaQueue.removeLast();
       if (_metas.containsKey(t.key)) continue;
       _metaRunning++;
       _metas[t.key] = null;
@@ -755,7 +774,7 @@ class Engine {
         if (m != null) {
           _metas[t.key] = m;
           applyMeta(t, m);
-          changed.value++;
+          _bumpMetaChanged();
         }
       }).whenComplete(() {
         _metaRunning--;
