@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.51';
+const kNewsId = 'next-0.5.52';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.51';
+const kVersion = '0.5.52';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Android TV default 1080p playback: movies & episodes now pick smooth 1080p first on Android TV (great for 2 GB RAM TVs) — switch to 4K / Best or 720p anytime in Settings or the player Quality menu', 'Android TV-তে ডিফল্ট 1080p প্লেব্যাক: ২ জিবি র‍্যাম টিভিতে স্মুথ চলার জন্য Android TV-তে এখন অটোমেটিক 1080p আগে চালু হবে — চাইলে Settings বা প্লেয়ারের Quality মেনু থেকে যেকোনো সময় 4K বা 720p বেছে নিতে পারবেন'),
       ('Android TV / Google TV crash & rescan fix: much lower memory usage during library scans and background music so 2 GB RAM TVs stay rock-solid and never re-scan after finishing once', 'Android TV / Google TV ক্র্যাশ ও বারবার স্ক্যান ফিক্স: ২ জিবি র‍্যামের টিভিতে স্ক্যান ও থিম মিউজিকের মেমোরি ব্যবহার অনেক কমানো হয়েছে, তাই আর অ্যাপ ক্লোজ হবে না এবং একবার স্ক্যান শেষ হলে বারবার স্ক্যান করবে না'),
       ('Soft Background Theme Music with smart idle auto-pause & Low/Medium/High volume: enjoy relaxing jazz piano while browsing — auto-pauses during movies, Live TV, or after 2.5 min idle (1-tap mute in Home/sidebar & volume in Settings)', 'হালকা ব্যাকগ্রাউন্ড থিম মিউজিক (স্মার্ট অটো-পজ ও Low/Medium/High সাউন্ড): ব্রাউজ করার সময় মিষ্টি জ্যাজ পিয়ানো বাজবে — মুভি, লাইভ টিভি চালালে বা ২.৫ মিনিট অলস থাকলে অটো থেমে যাবে (১-ট্যাপ মিউট ও Settings-এ সাউন্ড কন্ট্রোল)'),
       ('Cleaner borderless sidebar & sleek dark scrollbars: refined PC/TV navigation rail and slim theme-aware dark scrollbars across all Janala themes', 'আরও ক্লিন বর্ডারলেস সাইডবার ও ডার্ক স্ক্রলবার: PC ও TV-র বাম মেনু আরও গোছানো করা হয়েছে এবং সব থিমের সাথে মানানসই স্লিম ডার্ক স্ক্রলবার যুক্ত হয়েছে'),
