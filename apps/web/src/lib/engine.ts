@@ -875,8 +875,10 @@ export function saveProgress(key: string, p: Progress, flush = false) {
   const write = () => {
     progressTimer = null;
     db.set('progress', useStore.getState().progress);
-    scheduleRebuild(100);
-    if (flush) syncFlushHook?.();
+    if (flush) {
+      scheduleRebuild(300);
+      syncFlushHook?.();
+    }
   };
   if (flush) write();
   else progressTimer = setTimeout(write, 1500);
@@ -898,15 +900,19 @@ export function removeProgress(titleKey: string) {
       next[k] = v;
     }
     if (!changed) return s;
-    return { progress: next, progressByTitle: indexProgress(next) };
+    // Instant O(1) Netflix-smooth removal: only strip this title from the "Continue watching" row
+    // instead of synchronously rebuilding all 29,000+ catalog titles on Smart TVs.
+    const rows = s.rows
+      .map((r) => (r.id === 'continue' ? { ...r, items: r.items.filter((it) => it.key !== titleKey) } : r))
+      .filter((r) => r.id !== 'continue' || r.items.length > 0);
+    return { progress: next, progressByTitle: indexProgress(next), rows };
   });
   if (progressTimer) {
     clearTimeout(progressTimer);
     progressTimer = null;
   }
   if (changed) {
-    db.set('progress', useStore.getState().progress);
-    rebuild();
+    void db.set('progress', useStore.getState().progress);
   }
   syncFlushHook?.();
 }
