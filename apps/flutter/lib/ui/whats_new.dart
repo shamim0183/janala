@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.50';
+const kNewsId = 'next-0.5.51';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.50';
+const kVersion = '0.5.51';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
