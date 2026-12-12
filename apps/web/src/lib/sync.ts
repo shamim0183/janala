@@ -908,7 +908,7 @@ export async function checkDeviceBan(): Promise<boolean> {
   } catch {
     return !!snapshot.deviceBanned;
   }
-}
+} 
 
 export function initSync() {
   if (!lsGet(KEY_FIRST)) lsSet(KEY_FIRST, String(Date.now()));
