@@ -1,9 +1,11 @@
-import { Bookmark, Clapperboard, Heart, Home, Radio, Search, Server, Settings, Tv } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Bookmark, Clapperboard, Heart, Home, Radio, Search, Server, Settings, Tv, Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { t, useLang, type TKey } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import { triggerSupportPopupPreview } from '../features/sync/presentation/SyncPanels';
+import { settings } from '../lib/settings';
+import { toggleBgMusic } from '../lib/bgMusic';
 import { F, Zone } from './ui';
 
 const ITEMS: { to: string; icon: typeof Home; label: TKey }[] = [
@@ -90,6 +92,7 @@ export function SideNav() {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const sig = useIpSignal();
+  const musicOn = useSyncExternalStore(settings.subscribe, () => settings.get().bgMusic);
   const [hideScan, setHideScan] = useState(false);
 
   useEffect(() => {
@@ -145,6 +148,21 @@ export function SideNav() {
           ❤️ {bn ? 'সাপোর্ট' : 'Support'}
         </span>
       </F>
+      {/* 1-tap Background Theme Music mute / unmute (TV remote & desktop) */}
+      <F
+        focusKey="NAV:/music"
+        onPress={() => {
+          clearTimeout(peek);
+          toggleBgMusic();
+        }}
+        title={musicOn ? (bn ? 'থিম মিউজিক মিউট করুন' : 'Mute Theme Music') : (bn ? 'থিম মিউজিক চালু করুন' : 'Play Theme Music')}
+        className={`relative mt-1 grid h-11 w-11 place-items-center rounded-2xl transition ${musicOn ? 'text-amber-300 hover:bg-amber-400/15' : 'text-white/35 hover:bg-white/10 hover:text-white/70'} [&.is-focused]:bg-white [&.is-focused]:text-black`}
+      >
+        {musicOn ? <Volume2 className="h-5 w-5" strokeWidth={2.2} /> : <VolumeX className="h-5 w-5" strokeWidth={2} />}
+        <span className="pointer-events-none absolute left-14 whitespace-nowrap rounded-lg bg-white px-2.5 py-1 text-sm font-semibold text-black opacity-0 shadow-lg [.is-focused>&]:opacity-100">
+          {musicOn ? (bn ? 'মিউজিক চালু (মিউট করুন)' : 'Music On (Mute)') : (bn ? 'মিউজিক মিউট (চালু করুন)' : 'Music Muted (Unmute)')}
+        </span>
+      </F>
       {/* busy signal: one small turning green ring at the bottom of the menu; auto-hides after 1 min
           so long background scans stay quiet and never irritate the user */}
       {sig.busy && !hideScan && (
@@ -161,10 +179,12 @@ export function SideNav() {
 }
 
 export function BottomNav() {
-  useLang();
+  const bn = useLang() === 'bn';
   const nav = useNavigate();
   const { pathname } = useLocation();
   const sig = useIpSignal();
+  const musicOn = useSyncExternalStore(settings.subscribe, () => settings.get().bgMusic);
+  const hideMusicBtn = pathname.startsWith('/live');
   // phones: My List lives on Home as rows (8 icons would be too tight); Settings one tap away
   const items = ITEMS.filter((i) => i.to !== '/mylist');
   return (
@@ -182,6 +202,21 @@ export function BottomNav() {
             <span className="ip-signal-dot relative h-2 w-2 rounded-full bg-emerald-400" />
           </span>
           <span>{sig.tooltip}</span>
+        </button>
+      )}
+      {!hideMusicBtn && (
+        <button
+          type="button"
+          onClick={toggleBgMusic}
+          aria-label={musicOn ? (bn ? 'থিম মিউজিক মিউট করুন' : 'Mute Theme Music') : (bn ? 'থিম মিউজিক চালু করুন' : 'Play Theme Music')}
+          title={musicOn ? (bn ? 'থিম মিউজিক মিউট করুন' : 'Mute Theme Music') : (bn ? 'থিম মিউজিক চালু করুন' : 'Play Theme Music')}
+          className={`fixed bottom-[4.6rem] right-3 z-40 grid h-10 w-10 place-items-center rounded-full border shadow-xl backdrop-blur-xl transition active:scale-95 md:hidden ${
+            musicOn
+              ? 'border-amber-400/40 bg-ink-950/90 text-amber-300'
+              : 'border-white/15 bg-ink-950/80 text-white/45'
+          }`}
+        >
+          {musicOn ? <Volume2 className="h-4 w-4" strokeWidth={2.2} /> : <VolumeX className="h-4 w-4" strokeWidth={2} />}
         </button>
       )}
       <nav className="fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-white/5 bg-ink-950/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
