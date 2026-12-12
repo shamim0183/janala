@@ -7,6 +7,7 @@ import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'engine/bg_music.dart';
 import 'engine/engine.dart';
 import 'engine/hello.dart';
 import 'engine/sync.dart';
@@ -71,6 +72,7 @@ class _JanalaAppState extends State<JanalaApp> {
       } catch (_) {}
       try {
         AppState.load();
+        BgMusic.load();
       } catch (_) {}
       try {
         SyncEngine.init();
@@ -346,15 +348,20 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         });
       }
       Hello.send(); // once a day: counted on the owner's admin page (random id + phone model)
+      Future<void>.delayed(const Duration(milliseconds: 900), () {
+        if (mounted) BgMusic.start();
+      });
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      BgMusic.setAppBackgrounded(false);
       SyncEngine.checkDeepLink();
       if (SyncEngine.paired.value) SyncEngine.pull();
     } else if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      BgMusic.setAppBackgrounded(true);
       if (SyncEngine.paired.value) SyncEngine.pushNow();
     }
   }
@@ -538,24 +545,47 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                       ),
                   ],
                   trailing: Padding(
-                    padding: const EdgeInsets.only(top: 12, bottom: 16),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () => SupportPopup.show(context),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE2136E).withValues(alpha: 0.16),
+                    padding: const EdgeInsets.only(top: 8, bottom: 14),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      ValueListenableBuilder<bool>(
+                        valueListenable: BgMusic.enabled,
+                        builder: (_, on, __) => InkWell(
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFFE2136E).withValues(alpha: 0.55)),
+                          onTap: BgMusic.toggle,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: on ? amber.withValues(alpha: 0.14) : Colors.white.withValues(alpha: 0.06),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: on ? amber.withValues(alpha: 0.45) : Colors.white12),
+                            ),
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(on ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: on ? amber : Colors.white54, size: 20),
+                              const SizedBox(height: 2),
+                              Text(on ? t('Music', 'মিউজিক') : t('Muted', 'মিউট'), style: TextStyle(color: on ? Colors.white : Colors.white60, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                            ]),
+                          ),
                         ),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          const Icon(Icons.favorite_rounded, color: Color(0xFFFF4D94), size: 22),
-                          const SizedBox(height: 2),
-                          Text(t('Support', 'সাপোর্ট'), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
-                        ]),
                       ),
-                    ),
+                      const SizedBox(height: 10),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => SupportPopup.show(context),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE2136E).withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFE2136E).withValues(alpha: 0.55)),
+                          ),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.favorite_rounded, color: Color(0xFFFF4D94), size: 22),
+                            const SizedBox(height: 2),
+                            Text(t('Support', 'সাপোর্ট'), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                          ]),
+                        ),
+                      ),
+                    ]),
                   ),
                 ),
                 const VerticalDivider(width: 1, thickness: 1, color: Colors.white10),
