@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart' hide Title;
 
 import '../../../../core/types.dart';
+import '../../../../engine/bg_music.dart';
 import '../../../../engine/engine.dart';
 import '../../../../engine/sync.dart';
 import '../../../../engine/wifi_hub.dart';
@@ -21,7 +22,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([AppState.lang, AppTheme.current, SyncEngine.paired, SyncEngine.supporter, WifiHub.running, Engine.servers, Engine.status, Engine.isp]),
+      listenable: Listenable.merge([AppState.lang, AppTheme.current, BgMusic.enabled, SyncEngine.paired, SyncEngine.supporter, WifiHub.running, Engine.servers, Engine.status, Engine.isp]),
       builder: (context, _) {
         final sv = Engine.servers.value.where((x) => x.enabled).toList();
         final ok = sv.where((x) => x.reachable == true).toList()..sort((a, b) => (a.latencyMs ?? 9999).compareTo(b.latencyMs ?? 9999));
@@ -80,6 +81,20 @@ class SettingsScreen extends StatelessWidget {
               ),
               trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage())),
+            ),
+            SwitchListTile(
+              secondary: Icon(BgMusic.enabled.value ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: BgMusic.enabled.value ? amber : Colors.white54),
+              title: Text(t('Background Theme Music', 'ব্যাকগ্রাউন্ড থিম মিউজিক')),
+              subtitle: Text(
+                t(
+                  'Play soft jazz piano music while browsing (auto-pauses during movies & Live TV)',
+                  'অ্যাপ ব্রাউজ করার সময় হালকা জ্যাজ পিয়ানো মিউজিক বাজবে (মুভি বা লাইভ টিভি চালালে অটো থেমে যাবে)',
+                ),
+                style: const TextStyle(color: Colors.white60),
+              ),
+              activeThumbColor: bdGreen,
+              value: BgMusic.enabled.value,
+              onChanged: BgMusic.setEnabled,
             ),
             _Head(t('Language', 'ভাষা')),
             _Choice(options: const [('en', 'English'), ('bn', 'বাংলা')], value: AppState.lang.value, onPick: AppState.setLang),
