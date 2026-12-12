@@ -12,9 +12,10 @@ import 'engine.dart';
 
 class BgMusic {
   static const _prefKey = 'bg:music';
-  static const double _targetVol = 18.0; // gentle, mild background volume (0–100)
+  static const _volPrefKey = 'bg:music-vol';
 
   static final ValueNotifier<bool> enabled = ValueNotifier<bool>(true);
+  static final ValueNotifier<String> level = ValueNotifier<String>('med');
 
   static Player? _player;
   static bool _loaded = false;
@@ -23,12 +24,22 @@ class BgMusic {
   static bool _appBackgrounded = false;
   static Timer? _fadeTimer;
 
-  /// Reads saved mute/unmute preference (defaults to ON).
+  /// mpv uses a perceptual volume curve, so 48 matches web HTMLAudio ~0.20.
+  static double get _targetVol => switch (level.value) {
+        'low' => 28.0,
+        'high' => 72.0,
+        _ => 48.0,
+      };
+
+  /// Reads saved mute/unmute & volume level preferences (defaults to ON / Medium).
   static void load() {
     try {
       enabled.value = Engine.prefs.getBool(_prefKey) ?? true;
+      final savedLv = Engine.prefs.getString(_volPrefKey) ?? 'med';
+      level.value = (savedLv == 'low' || savedLv == 'med' || savedLv == 'high') ? savedLv : 'med';
     } catch (_) {
       enabled.value = true;
+      level.value = 'med';
     }
   }
 
@@ -49,6 +60,22 @@ class BgMusic {
   }
 
   static void toggle() => setEnabled(!enabled.value);
+
+  /// Updates volume level ('low' | 'med' | 'high') and applies live immediately.
+  static void setLevel(String lv) {
+    final clean = (lv == 'low' || lv == 'med' || lv == 'high') ? lv : 'med';
+    if (level.value == clean) return;
+    level.value = clean;
+    try {
+      Engine.prefs.setString(_volPrefKey, clean);
+    } catch (_) {}
+    if (_shouldPlay && _player != null) {
+      _fadeTimer?.cancel();
+      try {
+        _player!.setVolume(_targetVol);
+      } catch (_) {}
+    }
+  }
 
   /// Called by PlayerScreen when playback (movie, series, or Live TV) starts or ends.
   static void setVideoActive(bool active) {
@@ -104,7 +131,8 @@ class BgMusic {
         timer.cancel();
         return;
       }
-      final v = (_targetVol * step / steps).clamp(0.0, _targetVol);
+      final target = _targetVol;
+      final v = (target * step / steps).clamp(0.0, target);
       try {
         p.setVolume(v);
       } catch (_) {}
