@@ -5,7 +5,7 @@
 import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { Loader2 } from 'lucide-react';
 import React, { useEffect, useRef, type ReactNode } from 'react';
-import { isTV } from '../lib/platform';
+import { isOldEngine, isTV } from '../lib/platform';
 
 // ── Smooth focus scrolling (our own: old TV browsers ignore scrollIntoView's options and jump the
 // card to the top-left corner) ────────────────────────────────────────────────────────────────
@@ -18,6 +18,10 @@ function glide(box: Element, axis: 'x' | 'y', to: number) {
   const from = box[key];
   const end = Math.max(0, Math.min(max, Math.round(to)));
   if (Math.abs(end - from) < 2) return;
+  if (isOldEngine()) {
+    box[key] = end;
+    return;
+  }
   const t0 = performance.now();
   const DUR = 220;
   const step = (now: number) => {
