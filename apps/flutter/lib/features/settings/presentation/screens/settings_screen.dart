@@ -22,7 +22,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([AppState.lang, AppTheme.current, BgMusic.enabled, SyncEngine.paired, SyncEngine.supporter, WifiHub.running, Engine.servers, Engine.status, Engine.isp]),
+      listenable: Listenable.merge([AppState.lang, AppTheme.current, BgMusic.enabled, BgMusic.level, SyncEngine.paired, SyncEngine.supporter, WifiHub.running, Engine.servers, Engine.status, Engine.isp]),
       builder: (context, _) {
         final sv = Engine.servers.value.where((x) => x.enabled).toList();
         final ok = sv.where((x) => x.reachable == true).toList()..sort((a, b) => (a.latencyMs ?? 9999).compareTo(b.latencyMs ?? 9999));
@@ -96,6 +96,16 @@ class SettingsScreen extends StatelessWidget {
               value: BgMusic.enabled.value,
               onChanged: BgMusic.setEnabled,
             ),
+            if (BgMusic.enabled.value)
+              _Choice(
+                options: [
+                  ('low', t('Low', 'হালকা')),
+                  ('med', t('Medium', 'মাঝারি')),
+                  ('high', t('High', 'বেশি')),
+                ],
+                value: BgMusic.level.value,
+                onPick: BgMusic.setLevel,
+              ),
             _Head(t('Language', 'ভাষা')),
             _Choice(options: const [('en', 'English'), ('bn', 'বাংলা')], value: AppState.lang.value, onPick: AppState.setLang),
             if (isAndroidApp) _Head(t('Player', 'প্লেয়ার')),
