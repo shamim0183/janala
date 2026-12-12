@@ -11,6 +11,7 @@ import { Button, PageLoader, Zone } from './components/ui';
 import { confirmIspRefresh, dismissIspPrompt, init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
 import { checkDeviceBan, getDeviceId, initSync, pushSyncNow, registerSyncRebuild, useSyncState } from './lib/sync';
 import { applyUpdateNow, initUpdater } from './lib/updater';
+import { initBgMusic, setBgMusicRoute } from './lib/bgMusic';
 import { t, useLang } from './lib/i18n';
 import { openUrl } from './lib/native';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
@@ -62,6 +63,7 @@ function Shell() {
     });
     initSync();
     initUpdater();
+    initBgMusic();
     // safety net: if the remote's cursor is ever lost (its button vanished with a page), the next
     // arrow key brings it back to the side menu instead of doing nothing
     const lost = (e: KeyboardEvent) => {
@@ -105,6 +107,10 @@ function Shell() {
       goBack();
     });
   }, []);
+
+  useEffect(() => {
+    setBgMusicRoute(loc.pathname);
+  }, [loc.pathname]);
 
   useEffect(() => {
     document.documentElement.lang = settings.get().lang;
