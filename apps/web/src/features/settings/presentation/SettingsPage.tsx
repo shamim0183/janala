@@ -236,7 +236,7 @@ export function SettingsPage() {
       <SupportThemesCard />
       <Card>
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('language')}</h3>
-        <div className="flex gap-2">
+        <div className="flex gap-3">
           <Chip active={s.lang === 'en'} onPress={() => settings.set({ lang: 'en' })}>
             English
           </Chip>
@@ -247,7 +247,7 @@ export function SettingsPage() {
       </Card>
       <Card>
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('subtitleSetting')}</h3>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-3">
           {(
             [
               ['eng', 'English'],
@@ -280,14 +280,14 @@ export function SettingsPage() {
         <div className="rounded-2xl bg-white/5 p-4">
           <p className="font-semibold">{lang === 'bn' ? 'Home-এ সবার ওপরে' : 'Keep on top of Home'}</p>
           <p className="mb-3 text-sm text-white/55">{lang === 'bn' ? 'যে ধরনগুলো বেশি দেখেন, বেছে নিন — Home-এ সবার আগে থাকবে। (যা বেশি দেখেন, জানালা নিজেও সেগুলো ওপরে আনে।)' : 'Pick the kinds you watch most — they stay at the top of Home. (Janala also moves up what you watch most.)'}</p>
-          <div className="flex flex-wrap gap-2">
+          <Zone focusKey="SETTINGS_PIN_ROWS" className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
             {PINNABLE_ROWS.filter((r) => !['wrestling', 'shows', '4k'].includes(r.id)).map((r) => {
               const on = (s.pinRows ?? []).includes(r.id);
               return (
                 <Button
                   key={r.id}
                   variant={on ? 'primary' : 'glass'}
-                  className="text-sm"
+                  className="w-full px-3 py-2.5 text-sm [&.is-focused]:scale-[1.03] [&.is-focused]:ring-2 [&.is-focused]:ring-white"
                   onPress={() => settings.set({ pinRows: on ? s.pinRows.filter((x) => x !== r.id) : [...(s.pinRows ?? []), r.id] })}
                 >
                   {on ? '✓ ' : ''}
@@ -295,7 +295,7 @@ export function SettingsPage() {
                 </Button>
               );
             })}
-          </div>
+          </Zone>
         </div>
         <Toggle on={s.bgTrailer} onPress={() => settings.set({ bgTrailer: !s.bgTrailer })} label={t('bgTrailer')} sub={t('bgTrailerSub')} />
         {(isTV() || isOldEngine()) && (
@@ -310,7 +310,7 @@ export function SettingsPage() {
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {(['fast', 'more', 'full'] as const).map((m) => {
                 const info = TV_MODES[m];
                 const active = (s.tvLimit || 'fast') === m;
@@ -318,7 +318,7 @@ export function SettingsPage() {
                   <Button
                     key={m}
                     variant={active ? 'primary' : 'glass'}
-                    className="text-sm"
+                    className="w-full px-3 py-2.5 text-sm [&.is-focused]:scale-[1.03] [&.is-focused]:ring-2 [&.is-focused]:ring-white"
                     onPress={() => {
                       if (!active) setTvModal(m);
                     }}
@@ -345,7 +345,7 @@ export function SettingsPage() {
         {s.bgMusic && (
           <div className="space-y-2 pl-1">
             <p className="text-sm text-white/60">{lang === 'bn' ? 'থিম মিউজিক সাউন্ড' : 'Theme Music Volume'}</p>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid max-w-md grid-cols-3 gap-3">
               {(
                 [
                   ['low', 'Low', 'হালকা'],
@@ -356,7 +356,7 @@ export function SettingsPage() {
                 <Button
                   key={lv}
                   variant={(s.bgMusicVol || 'med') === lv ? 'primary' : 'glass'}
-                  className="text-sm"
+                  className="w-full px-3 py-2.5 text-sm [&.is-focused]:scale-[1.03] [&.is-focused]:ring-2 [&.is-focused]:ring-white"
                   onPress={() => settings.set({ bgMusicVol: lv })}
                 >
                   {lang === 'bn' ? bn : en}
@@ -368,7 +368,7 @@ export function SettingsPage() {
         {isAndroid() && (
           <div className="space-y-2 pl-1">
             <p className="text-sm text-white/60">{lang === 'bn' ? 'কোন প্লেয়ারে চলবে' : 'Play videos with'}</p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-3">
               {PLAYERS.map(([e, en, bn]) => (
                 <Button key={e} variant={s.nativePlayer && s.playerEngine === e ? 'primary' : 'glass'} className="text-sm" onPress={() => pickPlayer(e, lang === 'bn' ? bn : en, lang === 'bn')}>
                   {s.nativePlayer && s.playerEngine === e ? '✓ ' : ''}
