@@ -330,6 +330,29 @@ export function SettingsPage() {
               : 'Play soft jazz piano music while browsing (auto-pauses during movies, trailers & Live TV)'
           }
         />
+        {s.bgMusic && (
+          <div className="space-y-2 pl-1">
+            <p className="text-sm text-white/60">{lang === 'bn' ? 'থিম মিউজিক সাউন্ড' : 'Theme Music Volume'}</p>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['low', 'Low', 'হালকা'],
+                  ['med', 'Medium', 'মাঝারি'],
+                  ['high', 'High', 'বেশি'],
+                ] as const
+              ).map(([lv, en, bn]) => (
+                <Button
+                  key={lv}
+                  variant={(s.bgMusicVol || 'med') === lv ? 'primary' : 'glass'}
+                  className="text-sm"
+                  onPress={() => settings.set({ bgMusicVol: lv })}
+                >
+                  {lang === 'bn' ? bn : en}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
         {isAndroid() && (
           <div className="space-y-2 pl-1">
             <p className="text-sm text-white/60">{lang === 'bn' ? 'কোন প্লেয়ারে চলবে' : 'Play videos with'}</p>
