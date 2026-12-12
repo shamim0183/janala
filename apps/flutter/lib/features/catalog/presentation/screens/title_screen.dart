@@ -51,14 +51,24 @@ class _TitlePageState extends State<TitlePage> {
 
   static final _camRe = RegExp(r'\b(hd-?cam|cam-?rip|camrip|hdts|hdtc|telesync|predvd|dvdscr)\b', caseSensitive: false);
   static final _qualRe = RegExp(r'\b(2160p|4k|uhd|1080p|720p|576p|480p|360p)\b', caseSensitive: false);
-  static const _qualScore = {'2160p': 60, '4k': 60, 'uhd': 60, '1080p': 50, '720p': 40, '576p': 30, '480p': 20, '360p': 10};
+  static const _qualScoreBest = {'2160p': 60, '4k': 60, 'uhd': 60, '1080p': 50, '720p': 40, '576p': 30, '480p': 20, '360p': 10};
+  static const _qualScoreTv1080 = {'1080p': 65, '720p': 50, '2160p': 45, '4k': 45, 'uhd': 45, '576p': 30, '480p': 20, '360p': 10};
+  static const _qualScoreTv720 = {'720p': 65, '1080p': 50, '576p': 35, '480p': 25, '2160p': 20, '4k': 20, 'uhd': 20, '360p': 15};
 
-  /// 4K → 1080p → 720p → SD → Unknown → CAM (even "1080p HDCAM" ranks below real prints)
+  /// Android TV defaults to 1080p (smooth on 2 GB RAM TVs) unless user picks 4K/720p in Settings;
+  /// Phone/PC/iOS pick 4K → 1080p → 720p → SD → Unknown → CAM.
   static int _fileRank(MediaFile f) {
     final text = '${f.name} ${f.url}';
     if (_camRe.hasMatch(text)) return -100;
     final q = (f.quality ?? _qualRe.firstMatch(text)?.group(1))?.toLowerCase();
-    return q != null ? (_qualScore[q] ?? 25) : 25;
+    final table = Engine.tv
+        ? switch (AppState.tvQuality.value) {
+            '4k' => _qualScoreBest,
+            '720p' => _qualScoreTv720,
+            _ => _qualScoreTv1080,
+          }
+        : _qualScoreBest;
+    return q != null ? (table[q] ?? 25) : 25;
   }
 
   /// every episode, one entry per season+episode (several servers → several files, best quality first)
