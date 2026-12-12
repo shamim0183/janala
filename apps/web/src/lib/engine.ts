@@ -44,9 +44,17 @@ const ctx = (): Ctx => ({ http: httpClient() });
 const FIXED = isTV();
 /** old, slow TV engine → lighter background work (see isOldEngine) */
 const LITE = isOldEngine();
-/** an old TV (often 2 GB RAM, much of it used by the TV itself) keeps only the newest titles of each server */
-const LITE_PER_SERVER = 800;
-const newestFirst = (list: RawItem[]) => (LITE && list.length > LITE_PER_SERVER ? [...list].sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)).slice(0, LITE_PER_SERVER) : list);
+/** TV library size cap per server (Settings → TV Movie Library Size): fast 800, more 2500, full unlimited */
+function litePerServer(): number {
+  const mode = settings.get().tvLimit;
+  if (mode === 'full') return 0;
+  if (mode === 'more') return 2500;
+  return 800;
+}
+const newestFirst = (list: RawItem[]) => {
+  const lim = LITE ? litePerServer() : 0;
+  return lim > 0 && list.length > lim ? [...list].sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)).slice(0, lim) : list;
+};
 
 const items = new Map<string, RawItem[]>();
 let metas = new Map<string, Meta | null>();
@@ -188,7 +196,7 @@ async function scanServer(s: ServerEntry) {
     try {
     for await (const it of conn.scan(ctx(), s, {
       concurrency: LITE ? 2 : 4,
-      maxItems: LITE ? LITE_PER_SERVER : undefined,
+      maxItems: LITE && litePerServer() > 0 ? litePerServer() : undefined,
       signal: stop.signal,
     })) {
       fresh.push(it);
