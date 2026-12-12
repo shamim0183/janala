@@ -9,7 +9,7 @@ import { F, Zone } from '../../../components/ui';
 
 const LITE = isOldEngine();
 /** TV / Lite mode keeps fewer focusable cards mounted per Home row so remote D-pad stays instant (full list in "See all"). */
-const LITE_ROW_LIMIT = 14;
+const LITE_ROW_LIMIT = 10;
 
 export const Row = memo(function Row({ row }: { row: RowT }) {
   const lang = useLang();
