@@ -35,8 +35,24 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
   final Map<String, Channel?> _activeChans = {};
   final Set<String> _deadKeys = {};
   final Map<String, Channel> _livePick = {};
+  Set<String> _favKeys = {};
   Timer? _fbT;
   int _probeSeq = 0;
+
+  void _toggleFav(Channel c) {
+    final k = _chanKey(c);
+    final next = Set<String>.from(_favKeys);
+    final added = next.add(k);
+    if (!added) next.remove(k);
+    setState(() => _favKeys = next);
+    Engine.prefs.setStringList('live:favs', next.toList());
+    toast(
+      context,
+      added
+          ? t('Added ${c.name} to Favourites ♥', '${c.name} পছন্দের তালিকায় যোগ হয়েছে ♥')
+          : t('Removed ${c.name} from Favourites', '${c.name} পছন্দের তালিকা থেকে সরানো হয়েছে'),
+    );
+  }
 
   static final _leadNumRe = RegExp(r'^\s*\d+[\s.\-_:)\]]+');
   static final _parenRe = RegExp(r'\([^)]*\)|\[[^\]]*\]');
@@ -96,6 +112,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
   @override
   void initState() {
     super.initState();
+    _favKeys = (Engine.prefs.getStringList('live:favs') ?? const []).toSet();
     Engine.channels.addListener(_onChannelsReady);
     _loadFootball();
     _fbT = Timer.periodic(const Duration(minutes: 2), (_) => _loadFootball());
@@ -185,7 +202,14 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
           return r != 0 ? r : groups[b]!.compareTo(groups[a]!);
         });
         final searching = query.isNotEmpty;
-        final list = searching ? searchByName<Channel>(all, (c) => c.name, query) : group.isEmpty ? all : all.where((c) => cleanLiveCategory(c.category) == group).toList();
+        final favCount = all.where((c) => _favKeys.contains(_chanKey(c))).length;
+        final list = searching
+            ? searchByName<Channel>(all, (c) => c.name, query)
+            : group.isEmpty
+                ? all
+                : group == '__fav__'
+                    ? all.where((c) => _favKeys.contains(_chanKey(c))).toList()
+                    : all.where((c) => cleanLiveCategory(c.category) == group).toList();
         return Scaffold(
           backgroundColor: bg,
           body: SafeArea(
@@ -351,15 +375,24 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                   child: SizedBox(
                     height: 46,
                     child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), children: [
-                      for (final g in ['', ...names])
+                      for (final g in ['', '__fav__', ...names])
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: ChoiceChip(
-                            label: Text(g.isEmpty ? t('All (${all.length})', 'সব (${bnNum(all.length)})') : g),
+                            label: Text(
+                              g.isEmpty
+                                  ? t('All (${all.length})', 'সব (${bnNum(all.length)})')
+                                  : g == '__fav__'
+                                      ? (favCount > 0 ? t('♥ Favourites ($favCount)', '♥ পছন্দের (${bnNum(favCount)})') : t('♥ Favourites', '♥ পছন্দের'))
+                                      : g,
+                            ),
                             selected: group == g,
                             onSelected: (_) => setState(() => group = g),
-                            selectedColor: Colors.white,
-                            labelStyle: TextStyle(color: group == g ? Colors.black : Colors.white, fontWeight: FontWeight.w600),
+                            selectedColor: g == '__fav__' ? const Color(0xFFE11D48) : Colors.white,
+                            labelStyle: TextStyle(
+                              color: group == g ? (g == '__fav__' ? Colors.white : Colors.black) : Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
                             backgroundColor: ink700,
                             side: BorderSide.none,
                             showCheckmark: false,
@@ -368,13 +401,44 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                     ]),
                   ),
                 ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-                  sliver: SliverGrid(
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 120, childAspectRatio: 0.9, crossAxisSpacing: 10, mainAxisSpacing: 10),
-                    delegate: SliverChildBuilderDelegate((_, i) => _ChannelTile(c: list[i], onTap: () => _play(list[i])), childCount: list.length),
+                if (!searching && group == '__fav__' && list.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
+                      child: Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: ink800,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Colors.white12),
+                        ),
+                        child: Text(
+                          t(
+                            'No favourite channels yet — tap the ♥ icon on any channel (or long-press on TV) to add it here.',
+                            'এখনো কোনো পছন্দের চ্যানেল নেই — যেকোনো চ্যানেলের ♥ আইকনে ট্যাপ করে (বা TV-তে লং-প্রেস করে) এখানে যোগ করুন।',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white70, height: 1.45),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                    sliver: SliverGrid(
+                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 120, childAspectRatio: 0.9, crossAxisSpacing: 10, mainAxisSpacing: 10),
+                      delegate: SliverChildBuilderDelegate(
+                        (_, i) => _ChannelTile(
+                          c: list[i],
+                          isFav: _favKeys.contains(_chanKey(list[i])),
+                          onTap: () => _play(list[i]),
+                          onToggleFav: () => _toggleFav(list[i]),
+                        ),
+                        childCount: list.length,
+                      ),
+                    ),
                   ),
-                ),
               ],
             ]),
           ),
@@ -385,30 +449,58 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
 }
 
 class _ChannelTile extends StatelessWidget {
-  const _ChannelTile({required this.c, required this.onTap});
+  const _ChannelTile({required this.c, required this.onTap, required this.isFav, required this.onToggleFav});
   final Channel c;
   final VoidCallback onTap;
+  final bool isFav;
+  final VoidCallback onToggleFav;
   @override
   Widget build(BuildContext context) {
     return Material(
       color: ink800,
       borderRadius: BorderRadius.circular(12),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Column(children: [
-            Expanded(
-              child: c.logo == null
-                  ? const Icon(Icons.live_tv_rounded, size: 36, color: Colors.white38)
-                  : CachedNetworkImage(imageUrl: c.logo!, fit: BoxFit.contain, errorWidget: (_, __, ___) => const Icon(Icons.live_tv_rounded, size: 36, color: Colors.white38)),
-            ),
-            const SizedBox(height: 6),
-            Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-          ]),
+      child: Stack(fit: StackFit.expand, children: [
+        InkWell(
+          onTap: onTap,
+          onLongPress: onToggleFav,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(children: [
+              Expanded(
+                child: c.logo == null
+                    ? const Icon(Icons.live_tv_rounded, size: 36, color: Colors.white38)
+                    : CachedNetworkImage(imageUrl: c.logo!, fit: BoxFit.contain, errorWidget: (_, __, ___) => const Icon(Icons.live_tv_rounded, size: 36, color: Colors.white38)),
+              ),
+              const SizedBox(height: 6),
+              Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+            ]),
+          ),
         ),
-      ),
+        if (!AppState.tv || isFav)
+          Positioned(
+            top: 4,
+            right: 4,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: AppState.tv ? null : onToggleFav,
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: isFav ? const Color(0xFFE11D48) : Colors.black.withValues(alpha: 0.55),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                  size: 13.5,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+      ]),
     );
   }
 }
