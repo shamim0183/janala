@@ -22,7 +22,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([AppState.lang, AppTheme.current, BgMusic.enabled, BgMusic.level, SyncEngine.paired, SyncEngine.supporter, WifiHub.running, Engine.servers, Engine.status, Engine.isp]),
+      listenable: Listenable.merge([AppState.lang, AppState.tvQuality, AppTheme.current, BgMusic.enabled, BgMusic.level, SyncEngine.paired, SyncEngine.supporter, WifiHub.running, Engine.servers, Engine.status, Engine.isp]),
       builder: (context, _) {
         final sv = Engine.servers.value.where((x) => x.enabled).toList();
         final ok = sv.where((x) => x.reachable == true).toList()..sort((a, b) => (a.latencyMs ?? 9999).compareTo(b.latencyMs ?? 9999));
@@ -117,6 +117,17 @@ class SettingsScreen extends StatelessWidget {
                 onPick: (v) => set(() => AppState.player = v),
               ),
             ),
+            if (Engine.tv) _Head(t('Default Video Quality (Android TV)', 'ডিফল্ট ভিডিও কোয়ালিটি (Android TV)')),
+            if (Engine.tv)
+              _Choice(
+                options: [
+                  ('1080p', t('1080p (Recommended)', '1080p (টিভি স্মুথ)')),
+                  ('4k', t('4K / Best', '4K / সেরা')),
+                  ('720p', t('720p (Lightest)', '720p (সবচেয়ে হালকা)')),
+                ],
+                value: AppState.tvQuality.value,
+                onPick: AppState.setTvQuality,
+              ),
             _Head(t('Servers on this internet', 'এই ইন্টারনেটের সার্ভার')),
             ListTile(
               leading: const Icon(Icons.router_outlined),
