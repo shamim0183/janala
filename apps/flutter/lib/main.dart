@@ -28,8 +28,8 @@ Future<void> main() async {
   await AppState.detectTv();
   Engine.tv = AppState.tv;
   if (AppState.tv) {
-    PaintingBinding.instance.imageCache.maximumSizeBytes = 56 << 20; // 56 MB cap for 2 GB RAM TV boxes
-    PaintingBinding.instance.imageCache.maximumSize = 180;
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 36 << 20; // 36 MB cap for 2 GB RAM TV boxes
+    PaintingBinding.instance.imageCache.maximumSize = 120;
   } else {
     PaintingBinding.instance.imageCache.maximumSizeBytes = 220 << 20; // keep ~1500 decoded posters in RAM for instant up/down scroll
     PaintingBinding.instance.imageCache.maximumSize = 1500;
@@ -370,7 +370,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         });
       }
       Hello.send(); // once a day: counted on the owner's admin page (random id + phone model)
-      Future<void>.delayed(const Duration(milliseconds: 900), () {
+      // Start after splash intro chime disposes (~2s) so two libmpv players never overlap in RAM
+      Future<void>.delayed(const Duration(milliseconds: 2400), () {
         if (mounted) BgMusic.start();
       });
     });
