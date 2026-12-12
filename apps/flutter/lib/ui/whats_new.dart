@@ -20,7 +20,7 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.46';
+const kNewsId = 'next-0.5.48';
 
 /// shown in Settings (keep in step with pubspec.yaml)
 const kVersion = '0.5.48';
@@ -32,6 +32,8 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Soft Background Theme Music with 1-tap mute & Low/Medium/High volume: enjoy relaxing jazz piano while browsing — auto-pauses during movies & Live TV (easy mute in Home/sidebar & volume control in Settings)', 'হালকা ব্যাকগ্রাউন্ড থিম মিউজিক (১-ট্যাপ মিউট ও Low/Medium/High সাউন্ড): অ্যাপ ব্রাউজ করার সময় মিষ্টি জ্যাজ পিয়ানো বাজবে — মুভি বা লাইভ টিভি চালালেই অটো থেমে যাবে (হোম/সাইডবার থেকে ১ ট্যাপে মিউট ও Settings-এ সাউন্ড কন্ট্রোল)'),
+      ('Cleaner borderless sidebar & sleek dark scrollbars: refined PC/TV navigation rail and slim theme-aware dark scrollbars across all Janala themes', 'আরও ক্লিন বর্ডারলেস সাইডবার ও ডার্ক স্ক্রলবার: PC ও TV-র বাম মেনু আরও গোছানো করা হয়েছে এবং সব থিমের সাথে মানানসই স্লিম ডার্ক স্ক্রলবার যুক্ত হয়েছে'),
       ('Butter-smooth movie & series scrolling: posters now pre-load ahead of view with a larger RAM cache and visible-first loading so scrolling up and down stays instant with zero blank cards', 'আরও স্মুথ মুভি ও সিরিজ স্ক্রলিং: স্ক্রল করার আগেই পোস্টার প্রি-লোড হবে ও বড় RAM ক্যাশে জমা থাকবে, তাই উপরে-নিচে স্ক্রল করলে কোনো ল্যাগ বা ফাঁকা কার্ড দেখাবে না'),
       ('Live TV ♥ Favourites tab & in-player guide: tap ♥ on any channel (or long-press on TV) to save it — opening a channel from Favourites now keeps your Favourites list active right inside the player', 'লাইভ টিভিতে ♥ পছন্দের (Favourites) ট্যাব: যেকোনো চ্যানেলে ♥ ট্যাপ করে (বা TV-তে লং-প্রেস করে) সেভ করুন — পছন্দের তালিকা থেকে চ্যানেল চালালে প্লেয়ারের ভেতরেও শুধু আপনার পছন্দের চ্যানেলগুলোই দেখাবে'),
       ('Remove from Continue Watching (×) + Watch Trailer button: clear any item from Continue Watching in 1 tap (synced across devices) and preview official trailers right from any movie or series page', 'Continue Watching থেকে রিমুভ (×) ও Watch Trailer বাটন: ১ ট্যাপেই Continue Watching থেকে যেকোনো মুভি সরান (সব পেয়ার্ড ডিভাইসে সিংক হবে) এবং যেকোনো মুভি বা সিরিজের অফিসিয়াল ট্রেইলার দেখুন'),
