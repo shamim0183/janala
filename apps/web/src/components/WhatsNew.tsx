@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-13b';
+const NEWS_ID = '2026-12-13c';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Smart TV Max Smoothness (Samsung Tizen, LG webOS & Android TV): Home Row Virtualization, background Web Worker search, instant Continue Watching removal (× Remove), lightweight w185 TV posters, and spaced TV Settings grids for effortless remote control', 'Smart TV সর্বোচ্চ স্মুথনেস আপডেট (Samsung, LG ও Android TV): Home রো ভার্চুয়ালাইজেশন, ব্যাকগ্রাউন্ড ওয়েব ওয়ার্কার সার্চ, ইনস্ট্যান্ট Continue Watching রিমুভ (× Remove), হালকা পোস্টার ও গোছানো সেটিংস গ্রিড — টিভি রিমোটে এখন একদম মাখনের মতো চলবে'],
   ['Soft Background Theme Music with smart idle auto-pause & Low/Medium/High volume: enjoy relaxing jazz piano while browsing — auto-pauses during movies, trailers, Live TV, or after 2.5 min idle (1-tap mute in sidebar/mobile & volume in Settings)', 'হালকা ব্যাকগ্রাউন্ড থিম মিউজিক (স্মার্ট অটো-পজ ও Low/Medium/High সাউন্ড): ব্রাউজ করার সময় মিষ্টি জ্যাজ পিয়ানো বাজবে — মুভি, ট্রেইলার, লাইভ টিভি চালালে বা ২.৫ মিনিট অলস থাকলে অটো থেমে যাবে (১-ট্যাপ মিউট ও Settings-এ সাউন্ড কন্ট্রোল)'],
   ['Sleek dark theme-aware UI polish: clean slim dark scrollbars matching every Janala theme across web, PC & mobile (and completely hidden on Smart TVs)', 'ডার্ক থিম-ম্যাচিং UI পোলিশ: ওয়েব, পিসি ও মোবাইলে জানালার থিমের সাথে মিল রেখে স্লিম ডার্ক স্ক্রলবার যুক্ত করা হয়েছে (স্মার্ট টিভিতে সম্পূর্ণ ক্লিন থাকবে)'],
   ['Live TV ♥ Favourites tab: tap the ♥ icon on any channel (or Favourite in the TV overlay) to save it — open the new ♥ Favourites tab to watch only your chosen channels', 'লাইভ টিভিতে ♥ পছন্দের (Favourites) ট্যাব: যেকোনো চ্যানেলে ♥ ট্যাপ করে (বা TV ওভারলে থেকে) সেভ করুন — নতুন ♥ পছন্দের ট্যাব থেকে শুধু আপনার বাছাই করা চ্যানেলগুলোই দেখুন'],
