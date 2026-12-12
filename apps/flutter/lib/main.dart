@@ -118,6 +118,22 @@ class _JanalaAppState extends State<JanalaApp> {
             ),
             contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700),
           ),
+          // sleek 6px dark theme-aware scrollbar across Windows/Phone/iOS (hidden on TV)
+          scrollbarTheme: ScrollbarThemeData(
+            radius: const Radius.circular(999),
+            thickness: WidgetStateProperty.all(AppState.tv ? 0.0 : 6.0),
+            crossAxisMargin: 2,
+            mainAxisMargin: 4,
+            trackColor: WidgetStateProperty.all(Colors.transparent),
+            trackBorderColor: WidgetStateProperty.all(Colors.transparent),
+            thumbColor: WidgetStateProperty.resolveWith((s) {
+              if (AppState.tv) return Colors.transparent;
+              if (s.contains(WidgetState.dragged) || s.contains(WidgetState.hovered)) {
+                return th.accent.withValues(alpha: 0.78);
+              }
+              return Colors.white.withValues(alpha: 0.18);
+            }),
+          ),
           // bottom menu in Janala's colours: the chosen tab is a solid accent pill with a white icon
           navigationBarTheme: NavigationBarThemeData(
             backgroundColor: th.ink900,
@@ -545,44 +561,50 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                       ),
                   ],
                   trailing: Padding(
-                    padding: const EdgeInsets.only(top: 8, bottom: 14),
+                    padding: const EdgeInsets.only(top: 10, bottom: 14),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       ValueListenableBuilder<bool>(
                         valueListenable: BgMusic.enabled,
-                        builder: (_, on, __) => InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: BgMusic.toggle,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                            decoration: BoxDecoration(
-                              color: on ? amber.withValues(alpha: 0.14) : Colors.white.withValues(alpha: 0.06),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: on ? amber.withValues(alpha: 0.45) : Colors.white12),
+                        builder: (_, on, __) => SizedBox(
+                          width: 68,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: BgMusic.toggle,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                Icon(on ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: on ? amber : Colors.white54, size: 24),
+                                const SizedBox(height: 3),
+                                Text(
+                                  on ? t('Music', 'মিউজিক') : t('Muted', 'মিউট'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: on ? Colors.white : Colors.white60, fontSize: 12, fontWeight: on ? FontWeight.w700 : FontWeight.w500),
+                                ),
+                              ]),
                             ),
-                            child: Column(mainAxisSize: MainAxisSize.min, children: [
-                              Icon(on ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: on ? amber : Colors.white54, size: 20),
-                              const SizedBox(height: 2),
-                              Text(on ? t('Music', 'মিউজিক') : t('Muted', 'মিউট'), style: TextStyle(color: on ? Colors.white : Colors.white60, fontSize: 10.5, fontWeight: FontWeight.w700)),
-                            ]),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => SupportPopup.show(context),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE2136E).withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: const Color(0xFFE2136E).withValues(alpha: 0.55)),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        width: 68,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => SupportPopup.show(context),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              const Icon(Icons.favorite_rounded, color: Color(0xFFFF4D94), size: 24),
+                              const SizedBox(height: 3),
+                              Text(
+                                t('Support', 'সাপোর্ট'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+                              ),
+                            ]),
                           ),
-                          child: Column(mainAxisSize: MainAxisSize.min, children: [
-                            const Icon(Icons.favorite_rounded, color: Color(0xFFFF4D94), size: 22),
-                            const SizedBox(height: 2),
-                            Text(t('Support', 'সাপোর্ট'), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
-                          ]),
                         ),
                       ),
                     ]),
