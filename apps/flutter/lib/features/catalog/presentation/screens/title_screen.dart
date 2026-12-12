@@ -224,6 +224,23 @@ class _TitlePageState extends State<TitlePage> {
                       ),
                     ],
                   ]),
+                  if (m?.trailer != null && m!.trailer!.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white24),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () => openUrl('https://www.youtube.com/watch?v=${Uri.encodeComponent(m.trailer!)}'),
+                        icon: const Icon(Icons.ondemand_video_rounded, size: 19),
+                        label: Text(t('Watch Trailer', 'ট্রেইলার দেখুন'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ],
                   if (m?.overview != null) ...[
                     const SizedBox(height: 16),
                     Text(m!.overview!, style: const TextStyle(color: Colors.white70, height: 1.5)),
