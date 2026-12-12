@@ -136,13 +136,32 @@ class Engine {
 
   // ── catalog ───────────────────────────────────────────────────────────────
 
+  static Map<String, Title> _byKey = const {};
+  static int _rebuildSeq = 0;
+
+  static void _applyCatalog(List<Title> built) {
+    _byKey = {for (final t in built) t.key: t};
+    catalog.value = built;
+  }
+
   static void _rebuild() {
     final ok = {for (final sv in servers.value) if (sv.enabled && sv.reachable != false) sv.id};
     final all = <RawItem>[];
     for (final e in _items.entries) {
       if (ok.contains(e.key)) all.addAll(e.value);
     }
-    catalog.value = buildCatalog(all, {for (final e in _metas.entries) if (e.value != null) e.key: e.value!});
+    final metaCopy = <String, Meta>{for (final e in _metas.entries) if (e.value != null) e.key: e.value!};
+    final seq = ++_rebuildSeq;
+    // Offload large catalog merges/sorts to a background Dart Isolate so 2 GB RAM Android TVs never stutter.
+    if (!kIsWeb && all.length > 500) {
+      compute(_buildCatalogIsolate, (all, metaCopy)).then((built) {
+        if (seq == _rebuildSeq) _applyCatalog(built);
+      }).catchError((_) {
+        if (seq == _rebuildSeq) _applyCatalog(buildCatalog(all, metaCopy));
+      });
+      return;
+    }
+    _applyCatalog(buildCatalog(all, metaCopy));
   }
 
   static void _rebuildSoon() {
@@ -150,7 +169,7 @@ class Engine {
     _rebuildT = Timer(const Duration(milliseconds: 600), _rebuild);
   }
 
-  static Title? byKey(String key) => catalog.value.where((t) => t.key == key).firstOrNull;
+  static Title? byKey(String key) => _byKey[key];
   /// title search; a category word ("Bangla", "হিন্দি", "Anime") shows that whole category
   static List<Title> find(String q) {
     final w = q.trim().toLowerCase();
@@ -158,6 +177,18 @@ class Engine {
       if (id != 'all' && (w == en.toLowerCase() || w == bn || w == id.toLowerCase())) return byCategory(catalog.value, id);
     }
     return s.search(catalog.value, q);
+  }
+
+  /// Off-main-thread search via background Isolate on large libraries (instant fallback for small lists).
+  static Future<List<Title>> findAsync(String q) async {
+    final list = catalog.value;
+    if (q.trim().isEmpty) return const [];
+    if (kIsWeb || list.length <= 1500) return find(q);
+    try {
+      return await compute(_findCatalogIsolate, (list, q));
+    } catch (_) {
+      return find(q);
+    }
   }
   static ServerEntry? server(String id) => servers.value.where((x) => x.id == id).firstOrNull;
 
@@ -817,4 +848,15 @@ class ServerCheckResult {
   final List<String> sampleChannels;
   final bool isSingleStream;
   final String? error;
+}
+
+List<Title> _buildCatalogIsolate((List<RawItem>, Map<String, Meta>) args) => buildCatalog(args.$1, args.$2);
+
+List<Title> _findCatalogIsolate((List<Title>, String) args) {
+  final (list, q) = args;
+  final w = q.trim().toLowerCase();
+  for (final (id, en, bn) in browseCats) {
+    if (id != 'all' && (w == en.toLowerCase() || w == bn || w == id.toLowerCase())) return byCategory(list, id);
+  }
+  return s.search(list, q);
 }
