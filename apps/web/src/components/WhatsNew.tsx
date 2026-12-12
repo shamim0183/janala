@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-13';
+const NEWS_ID = '2026-12-13b';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,7 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
-  ['Soft Background Theme Music with 1-tap mute & Low/Medium/High volume: enjoy relaxing jazz piano while browsing — auto-pauses during movies, trailers & Live TV (easy mute in sidebar/mobile & volume in Settings)', 'হালকা ব্যাকগ্রাউন্ড থিম মিউজিক (১-ট্যাপ মিউট ও Low/Medium/High সাউন্ড): অ্যাপ ব্রাউজ করার সময় মিষ্টি জ্যাজ পিয়ানো বাজবে — মুভি, ট্রেইলার বা লাইভ টিভি চালালেই অটো থেমে যাবে (সাইডবার/মোবাইল থেকে ১ ট্যাপে মিউট ও Settings-এ সাউন্ড কন্ট্রোল)'],
+  ['Soft Background Theme Music with smart idle auto-pause & Low/Medium/High volume: enjoy relaxing jazz piano while browsing — auto-pauses during movies, trailers, Live TV, or after 2.5 min idle (1-tap mute in sidebar/mobile & volume in Settings)', 'হালকা ব্যাকগ্রাউন্ড থিম মিউজিক (স্মার্ট অটো-পজ ও Low/Medium/High সাউন্ড): ব্রাউজ করার সময় মিষ্টি জ্যাজ পিয়ানো বাজবে — মুভি, ট্রেইলার, লাইভ টিভি চালালে বা ২.৫ মিনিট অলস থাকলে অটো থেমে যাবে (১-ট্যাপ মিউট ও Settings-এ সাউন্ড কন্ট্রোল)'],
   ['Sleek dark theme-aware UI polish: clean slim dark scrollbars matching every Janala theme across web, PC & mobile (and completely hidden on Smart TVs)', 'ডার্ক থিম-ম্যাচিং UI পোলিশ: ওয়েব, পিসি ও মোবাইলে জানালার থিমের সাথে মিল রেখে স্লিম ডার্ক স্ক্রলবার যুক্ত করা হয়েছে (স্মার্ট টিভিতে সম্পূর্ণ ক্লিন থাকবে)'],
   ['Live TV ♥ Favourites tab: tap the ♥ icon on any channel (or Favourite in the TV overlay) to save it — open the new ♥ Favourites tab to watch only your chosen channels', 'লাইভ টিভিতে ♥ পছন্দের (Favourites) ট্যাব: যেকোনো চ্যানেলে ♥ ট্যাপ করে (বা TV ওভারলে থেকে) সেভ করুন — নতুন ♥ পছন্দের ট্যাব থেকে শুধু আপনার বাছাই করা চ্যানেলগুলোই দেখুন'],
   ['Remove from Continue Watching (×) + Watch Trailer button: clear finished or unwanted titles in 1 tap (synced across devices) and watch official trailers right inside any movie or series page', 'Continue Watching থেকে রিমুভ (×) ও Watch Trailer বাটন: ১ ট্যাপেই Continue Watching থেকে যেকোনো মুভি সরান (সব ডিভাইসে সিংক হবে) এবং মুভি/সিরিজ পেজেই অফিসিয়াল ট্রেইলার দেখুন'],
