@@ -2,22 +2,23 @@ import { settings } from './settings';
 
 /**
  * Mild looping background theme music for Janala (Web, PC Hub, Android, Samsung Tizen, LG webOS).
- * - Starts automatically when the app opens (on strict browsers that block autoplay before
- *   the first gesture, unlocks seamlessly on the user's very first tap, click, or key press).
- * - Automatically pauses during video playback (/play), Live TV (/live), in-app trailers,
- *   or when the app/tab goes to the background, and smoothly fades back in when browsing.
+ * - Starts automatically when the app opens (on strict browsers, unlocks on the first gesture).
+ * - Auto-pauses during video playback (/play), Live TV (/live), in-app trailers, or when hidden.
+ * - Smart idle auto-pause: smoothly fades out after 2.5 minutes of inactivity so it never feels
+ *   repetitive when the TV/PC is left open, and gently resumes on the next remote/tap/scroll.
  */
 const VOL_MAP: Record<'low' | 'med' | 'high', number> = {
   low: 0.10,
   med: 0.20,
   high: 0.34,
 };
+const FADE_MS = 650;
+const IDLE_MS = 150_000; // 2.5 minutes
 
 function targetVolume(): number {
   const lv = settings.get().bgMusicVol;
   return VOL_MAP[lv] ?? VOL_MAP.med;
 }
-const FADE_MS = 650;
 
 let audio: HTMLAudioElement | null = null;
 let initialized = false;
@@ -26,6 +27,9 @@ let readyToStart = false;
 let routeBlocked = false;
 let modalPauseCount = 0;
 let docHidden = typeof document !== 'undefined' ? document.hidden : false;
+let isIdle = false;
+let lastActivityAt = 0;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let fadeTimer: ReturnType<typeof setInterval> | null = null;
 
 function ensureAudio(): HTMLAudioElement | null {
@@ -84,7 +88,28 @@ function fadeTo(el: HTMLAudioElement, target: number, onDone?: () => void) {
 }
 
 function shouldPlay(): boolean {
-  return readyToStart && settings.get().bgMusic && !routeBlocked && modalPauseCount <= 0 && !docHidden;
+  return readyToStart && settings.get().bgMusic && !routeBlocked && modalPauseCount <= 0 && !docHidden && !isIdle;
+}
+
+function scheduleIdle() {
+  if (idleTimer !== null) clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    idleTimer = null;
+    if (isIdle) return;
+    isIdle = true;
+    const el = audio;
+    if (el && !el.paused) {
+      fadeTo(el, 0, () => {
+        if (!shouldPlay()) {
+          try {
+            el.pause();
+          } catch {
+            /* ignore */
+          }
+        }
+      });
+    }
+  }, IDLE_MS);
 }
 
 function sync(immediate = false) {
@@ -123,16 +148,28 @@ function sync(immediate = false) {
   }
 }
 
-function onFirstGesture() {
-  if (unlocked) return;
-  readyToStart = true;
-  if (!shouldPlay()) return;
-  sync(false);
+function onUserActivity() {
+  const now = Date.now();
+  // Fast-path throttle: zero work during rapid TV D-pad presses or scrolling
+  if (!isIdle && unlocked && now - lastActivityAt < 2500) return;
+  lastActivityAt = now;
+
+  const wasIdle = isIdle;
+  isIdle = false;
+  scheduleIdle();
+
+  if (!unlocked) {
+    readyToStart = true;
+    if (shouldPlay()) sync(false);
+  } else if (wasIdle) {
+    sync(false);
+  }
 }
 
 export function initBgMusic() {
   if (initialized || typeof window === 'undefined') return;
   initialized = true;
+  scheduleIdle();
 
   // Give the short splash intro chime (~1.5s) a moment to finish before fading in ambient music
   const delay = settings.get().introSound ? 1800 : 250;
@@ -142,29 +179,33 @@ export function initBgMusic() {
   }, delay);
 
   settings.subscribe(() => {
+    isIdle = false;
+    scheduleIdle();
     sync(false);
   });
 
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
       docHidden = document.hidden;
+      if (!docHidden) {
+        isIdle = false;
+        scheduleIdle();
+      }
       sync(false);
     });
   }
 
-  // Unlock audio on first user interaction for strict desktop/mobile browsers
-  const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart', 'click'];
-  const handler = () => {
-    onFirstGesture();
-    if (unlocked) {
-      events.forEach((ev) => window.removeEventListener(ev, handler, true));
-    }
-  };
-  events.forEach((ev) => window.addEventListener(ev, handler, { capture: true, passive: true }));
+  // Passive listeners for browser autoplay unlock + smart 2.5-min idle reset (zero scroll/remote lag)
+  const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'click'];
+  events.forEach((ev) => window.addEventListener(ev, onUserActivity, { capture: true, passive: true }));
 }
 
 export function setBgMusicRoute(pathname: string) {
   routeBlocked = pathname.startsWith('/play') || pathname.startsWith('/live');
+  if (!routeBlocked) {
+    isIdle = false;
+    scheduleIdle();
+  }
   sync(false);
 }
 
@@ -175,12 +216,18 @@ export function pauseBgMusic() {
 
 export function resumeBgMusic() {
   modalPauseCount = Math.max(0, modalPauseCount - 1);
+  if (modalPauseCount === 0) {
+    isIdle = false;
+    scheduleIdle();
+  }
   sync(false);
 }
 
 export function toggleBgMusic() {
   const next = !settings.get().bgMusic;
   readyToStart = true;
+  isIdle = false;
+  scheduleIdle();
   settings.set({ bgMusic: next });
   if (next) sync(false);
 }
