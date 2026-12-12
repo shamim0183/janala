@@ -320,6 +320,16 @@ export function SettingsPage() {
           </div>
         )}
         <Toggle on={s.introSound} onPress={() => settings.set({ introSound: !s.introSound })} label={t('introSound')} sub={t('introSoundSub')} />
+        <Toggle
+          on={s.bgMusic}
+          onPress={() => settings.set({ bgMusic: !s.bgMusic })}
+          label={lang === 'bn' ? 'ব্যাকগ্রাউন্ড থিম মিউজিক' : 'Background Theme Music'}
+          sub={
+            lang === 'bn'
+              ? 'অ্যাপ ব্রাউজ করার সময় হালকা জ্যাজ পিয়ানো মিউজিক বাজবে (মুভি, ট্রেইলার বা লাইভ টিভি চালালে অটো থেমে যাবে)'
+              : 'Play soft jazz piano music while browsing (auto-pauses during movies, trailers & Live TV)'
+          }
+        />
         {isAndroid() && (
           <div className="space-y-2 pl-1">
             <p className="text-sm text-white/60">{lang === 'bn' ? 'কোন প্লেয়ারে চলবে' : 'Play videos with'}</p>
