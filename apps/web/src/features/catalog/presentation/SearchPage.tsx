@@ -1,4 +1,5 @@
-import { banglaToLatin, search } from '@janala/core';
+import { banglaToLatin } from '@janala/core';
+import { searchCatalogAsync } from '../../../lib/searchWorker';
 import { navigateByDirection, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { Mic, Radio, Search as SearchIcon, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -40,7 +41,20 @@ export function Search() {
     return () => clearTimeout(id);
   }, [q]);
 
-  const results = useMemo(() => search(catalog, debouncedQ, LITE ? 40 : 80), [catalog, debouncedQ]);
+  const [results, setResults] = useState<typeof catalog>([]);
+  useEffect(() => {
+    let alive = true;
+    if (!debouncedQ.trim()) {
+      setResults([]);
+      return;
+    }
+    void searchCatalogAsync(catalog, debouncedQ, LITE ? 40 : 80).then((r) => {
+      if (alive) setResults(r);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [catalog, debouncedQ]);
   const chans = useMemo(() => {
     const raw = debouncedQ.trim().toLowerCase();
     const n = banglaToLatin(debouncedQ).toLowerCase().replace(/[^a-z0-9]/g, '');
