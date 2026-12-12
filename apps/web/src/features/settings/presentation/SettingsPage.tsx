@@ -472,7 +472,7 @@ export function SettingsPage() {
                   <F
                     autoFocus
                     onPress={() => void applyTvLimit(tvModal)}
-                    className={`rounded-full px-5 py-2.5 text-sm font-extrabold shadow-lg transition active:scale-95 [&.is-focused]:scale-105 [&.is-focused]:ring-4 [&.is-focused]:ring-white ${info.btn}`}
+                    className={`rounded-full px-5 py-2.5 text-sm font-extrabold shadow-lg transition active:scale-95 ${info.btn} [&.is-focused]:scale-105 [&.is-focused]:!bg-white [&.is-focused]:!text-black [&.is-focused]:ring-4 [&.is-focused]:ring-white/60`}
                   >
                     {lang === 'bn' ? 'চালু করুন ও লোড দিন' : 'Apply & Load Library'}
                   </F>
