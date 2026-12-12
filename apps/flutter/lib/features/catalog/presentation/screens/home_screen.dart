@@ -438,7 +438,7 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
       },
     );
   }
-}
+} 
 
 class _LiveTeamRow extends StatelessWidget {
   const _LiveTeamRow({required this.name, required this.logo, required this.score});
