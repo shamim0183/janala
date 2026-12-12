@@ -15,10 +15,13 @@ import 'channel_search.dart';
 import '../../../../ui/widgets.dart';
 
 class LiveGuide extends StatefulWidget {
-  const LiveGuide({super.key, required this.playingId, required this.onPick, this.strip = false, this.onTouch, this.playingFocus});
+  const LiveGuide({super.key, required this.playingId, required this.onPick, this.strip = false, this.onTouch, this.playingFocus, this.initialGroup});
 
   /// the TV remote lands here (the playing channel) when it comes down into the guide
   final FocusNode? playingFocus;
+
+  /// optional starting category (e.g. '__fav__' when opened from Live TV Favourites)
+  final String? initialGroup;
 
   /// id of the channel on screen
   final String playingId;
@@ -36,16 +39,66 @@ class LiveGuide extends StatefulWidget {
 class _LiveGuideState extends State<LiveGuide> {
   String group = '';
   List<String> query = const [];
+  Set<String> _favKeys = {};
   final _row = ScrollController();
 
+  static final _leadNumRe = RegExp(r'^\s*\d+[\s.\-_:)\]]+');
+  static final _parenRe = RegExp(r'\([^)]*\)|\[[^\]]*\]');
+  static final _noiseRe = RegExp(r'\b(hd|fhd|uhd|sd|4k|720p|1080p|live|bd|backup|server|tv)\b', caseSensitive: false);
+  static final _keepRe = RegExp(r'[^a-z0-9\u0980-\u09ff]');
+
+  String _chanKey(Channel c) {
+    final cleaned = c.name
+        .toLowerCase()
+        .replaceFirst(_leadNumRe, '')
+        .replaceAll(_parenRe, ' ')
+        .replaceAll(_noiseRe, ' ')
+        .replaceAll(_keepRe, '');
+    if (cleaned.isNotEmpty) return cleaned;
+    final fb = c.name.toLowerCase().replaceAll(_keepRe, '');
+    return fb.isNotEmpty ? fb : c.id;
+  }
+
+  void _toggleFav(Channel c) {
+    final k = _chanKey(c);
+    final next = Set<String>.from(_favKeys);
+    final added = next.add(k);
+    if (!added) next.remove(k);
+    setState(() => _favKeys = next);
+    Engine.prefs.setStringList('live:favs', next.toList());
+    toast(
+      context,
+      added
+          ? t('Added ${c.name} to Favourites ♥', '${c.name} পছন্দের তালিকায় যোগ হয়েছে ♥')
+          : t('Removed ${c.name} from Favourites', '${c.name} পছন্দের তালিকা থেকে সরানো হয়েছে'),
+    );
+  }
+
   String _cat(Channel c) => c.category?.trim().isNotEmpty == true ? c.category!.trim() : t('Other', 'অন্যান্য');
+
+  List<Channel> _favChannels(List<Channel> all) {
+    final byKey = <String, Channel>{};
+    for (final c in all) {
+      final k = _chanKey(c);
+      if (!_favKeys.contains(k)) continue;
+      if (!byKey.containsKey(k) || c.id == widget.playingId) {
+        byKey[k] = c;
+      }
+    }
+    return byKey.values.toList();
+  }
 
   @override
   void initState() {
     super.initState();
-    // open on the playing channel's category, scrolled to it
-    final now = Engine.channels.value.where((c) => c.id == widget.playingId).firstOrNull;
-    if (now != null) group = _cat(now);
+    _favKeys = (Engine.prefs.getStringList('live:favs') ?? const []).toSet();
+    if (widget.initialGroup != null && widget.initialGroup!.isNotEmpty) {
+      group = widget.initialGroup!;
+    } else {
+      // open on the playing channel's category, scrolled to it
+      final now = Engine.channels.value.where((c) => c.id == widget.playingId).firstOrNull;
+      if (now != null) group = _cat(now);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToPlaying());
   }
 
@@ -68,6 +121,7 @@ class _LiveGuideState extends State<LiveGuide> {
   List<Channel> _list() {
     final all = Engine.channels.value;
     if (query.isNotEmpty) return searchByName<Channel>(all, (c) => c.name, query);
+    if (group == '__fav__') return _favChannels(all);
     return group.isEmpty ? all : all.where((c) => _cat(c) == group).toList();
   }
 
@@ -81,6 +135,7 @@ class _LiveGuideState extends State<LiveGuide> {
           counts[_cat(c)] = (counts[_cat(c)] ?? 0) + 1;
         }
         final cats = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+        final favCount = _favChannels(all).length;
         final list = _list();
         final chips = SizedBox(
           height: 44,
@@ -88,13 +143,18 @@ class _LiveGuideState extends State<LiveGuide> {
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.symmetric(horizontal: widget.strip ? 4 : 12),
             children: [
-              for (final g in ['', ...cats])
+              for (final g in ['', '__fav__', ...cats])
                 Padding(
                   padding: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
                   child: _Chip(
-                    label: g.isEmpty ? t('All (${all.length})', 'সব (${bnNum(all.length)})') : g,
+                    label: g.isEmpty
+                        ? t('All (${all.length})', 'সব (${bnNum(all.length)})')
+                        : g == '__fav__'
+                            ? (favCount > 0 ? t('♥ Favourites ($favCount)', '♥ পছন্দের (${bnNum(favCount)})') : t('♥ Favourites', '♥ পছন্দের'))
+                            : g,
                     on: group == g,
                     glass: widget.strip,
+                    fav: g == '__fav__',
                     onTap: () {
                       widget.onTouch?.call();
                       setState(() => group = g);
@@ -108,11 +168,16 @@ class _LiveGuideState extends State<LiveGuide> {
         Widget tile(Channel c) => _Tile(
               c: c,
               playing: c.id == widget.playingId,
+              isFav: _favKeys.contains(_chanKey(c)),
               focusNode: c.id == widget.playingId ? widget.playingFocus : null,
               glass: widget.strip,
               onTap: () {
                 widget.onTouch?.call();
                 if (c.id != widget.playingId) widget.onPick(c);
+              },
+              onToggleFav: () {
+                widget.onTouch?.call();
+                _toggleFav(c);
               },
             );
         final body = NotificationListener<ScrollNotification>(
@@ -177,13 +242,13 @@ class _LiveGuideState extends State<LiveGuide> {
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.on, required this.onTap, this.glass = false});
+  const _Chip({required this.label, required this.on, required this.onTap, this.glass = false, this.fav = false});
   final String label;
-  final bool on, glass;
+  final bool on, glass, fav;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Material(
-        color: on ? brand : (glass ? Colors.black.withValues(alpha: 0.45) : ink700),
+        color: on ? (fav ? const Color(0xFFE11D48) : brand) : (glass ? Colors.black.withValues(alpha: 0.45) : ink700),
         shape: StadiumBorder(side: BorderSide(color: on ? Colors.white : Colors.white.withValues(alpha: glass ? 0.25 : 0.08))),
         child: Pressable(
           radius: 22,
@@ -198,11 +263,12 @@ class _Chip extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile({required this.c, required this.playing, required this.onTap, this.glass = false, this.focusNode});
+  const _Tile({required this.c, required this.playing, required this.onTap, this.glass = false, this.focusNode, this.isFav = false, this.onToggleFav});
   final FocusNode? focusNode;
   final Channel c;
-  final bool playing, glass;
+  final bool playing, glass, isFav;
   final VoidCallback onTap;
+  final VoidCallback? onToggleFav;
   @override
   Widget build(BuildContext context) {
     final logo = c.logo == null
@@ -243,6 +309,29 @@ class _Tile extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                         decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(4)),
                         child: const Text('● LIVE', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: Colors.white)),
+                      ),
+                    ),
+                  if (onToggleFav != null && (!AppState.tv || isFav))
+                    Positioned(
+                      right: 3,
+                      top: 3,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: AppState.tv ? null : onToggleFav,
+                        child: Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: isFav ? const Color(0xFFE11D48) : Colors.black.withValues(alpha: 0.55),
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                            size: 11.5,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
                     ),
                 ]),
