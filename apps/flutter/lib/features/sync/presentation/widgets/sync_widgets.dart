@@ -4,11 +4,9 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1142,18 +1140,14 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
     if (_pickingProof) return;
     setState(() => _pickingProof = true);
     try {
-      final res = await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
-      if (res == null || res.files.isEmpty) return;
-      final f = res.files.first;
-      Uint8List? bytes = f.bytes;
-      if (bytes == null && !kIsWeb && f.path != null) {
-        bytes = await File(f.path!).readAsBytes();
-      }
-      if (bytes == null || bytes.isEmpty) {
+      final f = await FilePicker.pickFile(type: FileType.image);
+      if (f == null) return;
+      final bytes = await f.readAsBytes();
+      if (bytes.isEmpty) {
         if (mounted) toast(context, t('Could not read image', 'ছবি পড়া যায়নি'));
         return;
       }
-      final ext = (f.extension ?? '').toLowerCase();
+      final ext = f.name.contains('.') ? f.name.split('.').last.toLowerCase() : '';
       var mime = ext == 'png' ? 'image/png' : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
       var outBytes = bytes;
       if (outBytes.length > 200000) {
@@ -2165,7 +2159,7 @@ class _DualSupportQrCardState extends State<_DualSupportQrCard> {
               height: widget.qrSize,
               fit: BoxFit.contain,
               errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-            ), 
+            ),
           ),
           const SizedBox(height: 8),
           Text(
