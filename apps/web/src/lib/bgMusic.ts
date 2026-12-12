@@ -7,7 +7,7 @@ import { settings } from './settings';
  * - Automatically pauses during video playback (/play), Live TV (/live), in-app trailers,
  *   or when the app/tab goes to the background, and smoothly fades back in when browsing.
  */
-const TARGET_VOLUME = 0.18;
+const TARGET_VOLUME = 0.18; 
 const FADE_MS = 650;
 
 let audio: HTMLAudioElement | null = null;
