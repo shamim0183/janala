@@ -5,6 +5,7 @@
  *   3. scan working servers in the background, newest first
  *   4. merge everything into one catalog and fetch posters/info for what's on screen
  */
+
 import {
   buildCatalog,
   buildRows,
