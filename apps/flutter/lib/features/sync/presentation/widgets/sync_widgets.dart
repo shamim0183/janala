@@ -2165,7 +2165,7 @@ class _DualSupportQrCardState extends State<_DualSupportQrCard> {
               height: widget.qrSize,
               fit: BoxFit.contain,
               errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-            ),
+            ), 
           ),
           const SizedBox(height: 8),
           Text(
