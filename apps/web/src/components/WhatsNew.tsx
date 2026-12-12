@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-11b';
+const NEWS_ID = '2026-12-12';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,10 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Live TV ♥ Favourites tab: tap the ♥ icon on any channel (or Favourite in the TV overlay) to save it — open the new ♥ Favourites tab to watch only your chosen channels', 'লাইভ টিভিতে ♥ পছন্দের (Favourites) ট্যাব: যেকোনো চ্যানেলে ♥ ট্যাপ করে (বা TV ওভারলে থেকে) সেভ করুন — নতুন ♥ পছন্দের ট্যাব থেকে শুধু আপনার বাছাই করা চ্যানেলগুলোই দেখুন'],
+  ['Remove from Continue Watching (×) + Watch Trailer button: clear finished or unwanted titles in 1 tap (synced across devices) and watch official trailers right inside any movie or series page', 'Continue Watching থেকে রিমুভ (×) ও Watch Trailer বাটন: ১ ট্যাপেই Continue Watching থেকে যেকোনো মুভি সরান (সব ডিভাইসে সিংক হবে) এবং মুভি/সিরিজ পেজেই অফিসিয়াল ট্রেইলার দেখুন'],
+  ['Smart TV Library Size selector (Fast / More / Full): TV users can now pick Fast (800), More (2,500), or Full (All movies) in Settings with estimated load time', 'স্মার্ট টিভিতে লাইব্রেরি সাইজ অপশন (Fast / More / Full): টিভি ইউজাররা এখন Settings থেকে ফাস্ট (৮০০), মিডিয়াম (২,৫০০) বা ফুল (সব মুভি) পছন্দমতো বেছে নিতে পারবেন'],
+  ['Smoother movie & series scrolling: optimized poster grid rendering for faster scrolling across phones, PCs and TVs', 'আরও স্মুথ মুভি ও সিরিজ স্ক্রলিং: ফোন, পিসি ও টিভিতে দ্রুত ও ল্যাগ-ফ্রি স্ক্রলিংয়ের জন্য পোস্টার গ্রিড অপ্টিমাইজ করা হয়েছে'],
   ['Cleaner Live TV & verified Sports channels: duplicate channels (like "18.Independent TV" / "Independent") now merge into one card, dead/off-air channels hide automatically for your ISP, and Sports "See all" highlights active working channels in green', 'আরও পরিষ্কার লাইভ টিভি ও চালু স্পোর্টস চ্যানেল: ডুপ্লিকেট চ্যানেল (যেমন "18.Independent TV" / "Independent") এখন একটি কার্ডে দেখাবে, আপনার ISP-তে বন্ধ থাকা চ্যানেল অটো হাইড হবে, আর স্পোর্টস "সব দেখুন"-এ চালু চ্যানেল সবুজ রঙে দেখাবে'],
   ['Live TV soundbar & controls now auto-hide: move your mouse or tap the video to show volume & fullscreen controls — they disappear cleanly after 3 seconds so scores and video are never blocked', 'লাইভ টিভির সাউন্ডবার ও কন্ট্রোল এখন অটো-হাইড হবে: ভিডিওতে মাউস নিলে বা টাচ করলে ভলিউম ও ফুলস্ক্রিন আইকন দেখাবে এবং ৩ সেকেন্ড পর নিজেই হাইড হয়ে যাবে — স্কোরবোর্ড আর ঢাকা পড়বে না'],
   ['Cross-Device QR Sync (No Login, 100% Free): open Settings → Link Devices to pair Web, Android, LG/Samsung TV & Janala Next (PC/Tablet) — Continue Watching, exact resume time & Watchlist stay synced automatically', 'ক্রস-ডিভাইস QR সিংক (লগইন ছাড়াই, ১০০% ফ্রি): Settings → ডিভাইস লিংক থেকে Web, Android, LG/Samsung TV আর Janala Next (PC/ট্যাবলেট) পেয়ার করুন — Continue Watching, ঠিক যেখানে থেমেছিলেন আর Watchlist অটোমেটিক সিংক থাকবে'],
