@@ -489,7 +489,7 @@ class Engine {
   // ── scanning ──────────────────────────────────────────────────────────────
 
   static bool _cancel = false;
-  static const _tvMaxPerServer = 15000;
+  static const _tvMaxPerServer = 2500;
 
   /// Live ISP probe for "Add a server" — reports exact HTTP status, latency, M3U channel count & sample channels,
   /// and warns if the link is only a single HLS stream (.m3u8) instead of a multi-channel playlist.
@@ -664,7 +664,7 @@ class Engine {
           titles++;
           if (titles % (tv ? 500 : 50) == 0) status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
           // a big server (70 000+ titles): keep what was found so far, in case the app is closed
-          if (got.length - saved >= (tv ? 7500 : 5000) && got.length > old.length) {
+          if (got.length - saved >= (tv ? 1000 : 5000) && got.length > old.length) {
             saved = got.length;
             _items[sv.id] = List.of(got);
             await Store.write('items-${sv.id}', got.map((e) => e.toJson()).toList());
@@ -764,7 +764,7 @@ class Engine {
   }
 
   static void _pumpMeta() {
-    final maxConc = tv ? 4 : 8;
+    final maxConc = tv ? (_running ? 2 : 3) : 8;
     while (_metaRunning < maxConc && _metaQueue.isNotEmpty) {
       final t = _metaQueue.removeLast();
       if (_metas.containsKey(t.key)) continue;
