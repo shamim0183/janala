@@ -130,7 +130,13 @@ class _PosterState extends State<Poster> {
   String? _lastPoster;
   bool _listening = false;
 
-  List<String> get urls => [if (widget.title.poster != null) widget.title.poster!, ...widget.title.posterCandidates];
+  static final _tmdbPosterRe = RegExp(r'/t/p/(w342|w500|w780|original)/');
+  List<String> get urls {
+    final tv = Engine.tv || AppState.tv;
+    final raw = [if (widget.title.poster != null) widget.title.poster!, ...widget.title.posterCandidates];
+    if (!tv) return raw;
+    return [for (final u in raw) u.contains('image.tmdb.org/t/p/') ? u.replaceFirst(_tmdbPosterRe, '/t/p/w185/') : u];
+  }
 
   void _syncListener() {
     final need = widget.title.poster == null;
@@ -186,7 +192,7 @@ class _PosterState extends State<Poster> {
       filterQuality: FilterQuality.low,
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
-      memCacheWidth: AppState.tv ? 220 : 260,
+      memCacheWidth: (Engine.tv || AppState.tv) ? 185 : 260,
       placeholder: (_, __) => _Placeholder(widget.title),
       errorWidget: (_, __, ___) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
