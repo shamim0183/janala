@@ -22,6 +22,8 @@ export interface Settings {
   tvLimit: 'fast' | 'more' | 'full';
   /** play soft background theme music while browsing */
   bgMusic: boolean;
+  /** background theme music volume level: low / med / high */
+  bgMusicVol: 'low' | 'med' | 'high';
 }
 
 const DEFAULTS: Settings = {
@@ -38,6 +40,7 @@ const DEFAULTS: Settings = {
   bgTrailer: true,
   tvLimit: 'fast',
   bgMusic: true,
+  bgMusicVol: 'med',
   directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.janala-bd.workers.dev',
 };
 
