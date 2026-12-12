@@ -323,3 +323,49 @@ html.tv .shadow-lg {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45) !important;
 }
 
+/* ── Sleek Theme-Aware Dark Scrollbar (matches Janala dark UI & all supporter themes) ── */
+:root {
+  color-scheme: dark;
+  --jl-sb-thumb: rgba(255, 255, 255, 0.16);
+  --jl-sb-hover: rgba(229, 9, 20, 0.72);
+}
+html.theme-oled { --jl-sb-hover: rgba(255, 255, 255, 0.42); }
+html.theme-emerald { --jl-sb-hover: rgba(16, 185, 129, 0.75); }
+html.theme-gold { --jl-sb-hover: rgba(245, 158, 11, 0.75); }
+html.theme-blue { --jl-sb-hover: rgba(59, 130, 246, 0.75); }
+html.theme-violet { --jl-sb-hover: rgba(168, 85, 247, 0.75); }
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--jl-sb-thumb) transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--jl-sb-thumb);
+  border-radius: 9999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--jl-sb-hover);
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+}
+.no-scrollbar {
+  scrollbar-width: none !important;
+}
+/* Smart TVs use D-pad remote focus — keep scrollbars completely hidden like native TV apps */
+html.tv *::-webkit-scrollbar {
+  display: none;
+}
+html.tv * {
+  scrollbar-width: none;
+}
