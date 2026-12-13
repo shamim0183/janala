@@ -68,6 +68,7 @@ class SyncEngine {
   static final lastSyncAt = ValueNotifier<int>(0);
   static final supportInfo = ValueNotifier<SupportPublicInfo?>(null);
   static final supportDecision = ValueNotifier<(int, String, int, String)?>(null);
+  static final feedbackReply = ValueNotifier<(int, String, String, int)?>(null);
   static final deviceBanned = ValueNotifier<String?>(null);
   static final pairPin = ValueNotifier<String>('');
   static final pairPinExpiresAt = ValueNotifier<int>(0);
@@ -540,6 +541,17 @@ class SyncEngine {
           .timeout(const Duration(seconds: 8));
       if (res.statusCode != 200) return deviceBanned.value != null;
       final j = jsonDecode(res.body) as Map<String, dynamic>;
+      final fr = j['feedbackReply'];
+      if (fr is Map) {
+        final id = (fr['id'] as num?)?.toInt() ?? 0;
+        final orig = '${fr['originalMessage'] ?? ''}';
+        final rep = '${fr['reply'] ?? ''}'.trim();
+        final at = (fr['repliedAt'] as num?)?.toInt() ?? 0;
+        final seenKey = '$id:$at';
+        if (id > 0 && rep.isNotEmpty && Engine.prefs.getString('sync:fb-reply-seen') != seenKey) {
+          feedbackReply.value = (id, orig, rep, at);
+        }
+      }
       if (j['banned'] == true) {
         final reason = '${j['reason'] ?? 'banned'}';
         await Engine.prefs.setString('sync:dev-banned', reason);
@@ -552,6 +564,22 @@ class SyncEngine {
     } catch (_) {
       return deviceBanned.value != null;
     }
+  }
+
+  static void dismissFeedbackReply() {
+    final fr = feedbackReply.value;
+    if (fr != null) {
+      Engine.prefs.setString('sync:fb-reply-seen', '${fr.$1}:${fr.$4}');
+      http
+          .post(
+            dirUri('/v1/feedback/reply-seen'),
+            headers: const {'content-type': 'application/json'},
+            body: jsonEncode({'id': fr.$1, 'dev': deviceId}),
+          )
+          .timeout(const Duration(seconds: 8))
+          .catchError((_) => http.Response('', 500));
+    }
+    feedbackReply.value = null;
   }
 
   static Future<(bool, String)> submitUserFeedback({required String mood, required String message}) async {

@@ -976,11 +976,16 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                         const _QuickFeedbackBox(),
                       ],
                       const SizedBox(height: 14),
-                      if (info != null && (info.hasBankQr || info.hasQr)) ...[
-                        _DualSupportQrCard(hasBankQr: info.hasBankQr, hasBkashQr: info.hasQr, qrSize: AppState.tv ? 195 : 175),
+                      if (info != null && (info.hasBankQr || info.hasQr || info.bkash.isNotEmpty)) ...[
+                        _DualSupportQrCard(
+                          hasBankQr: info.hasBankQr,
+                          hasBkashQr: info.hasQr,
+                          bkashNumber: info.bkash,
+                          compact: true,
+                          qrSize: AppState.tv ? 195 : 175,
+                        ),
                         const SizedBox(height: 12),
                       ],
-                      if (info != null && info.bkash.isNotEmpty) _BkashPayCard(number: info.bkash, compact: true),
                       const SizedBox(height: 6),
                       if (pending || _showSubmit)
                         _SupportSubmitCard(compact: true, onSubmitted: () => setState(() => _showSubmit = false))
@@ -1748,24 +1753,12 @@ class _SupportPageState extends State<SupportPage> {
                   const SizedBox(height: 6),
                   _supportPitchText(),
                   const SizedBox(height: 12),
-                  if (wide && (info.hasBankQr || info.hasQr))
-                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      SizedBox(
-                        width: 260,
-                        child: _DualSupportQrCard(hasBankQr: info.hasBankQr, hasBkashQr: info.hasQr, qrSize: 168),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: info.bkash.isNotEmpty ? _BkashPayCard(number: info.bkash) : const SizedBox.shrink(),
-                      ),
-                    ])
-                  else ...[
-                    if (info.hasBankQr || info.hasQr) ...[
-                      _DualSupportQrCard(hasBankQr: info.hasBankQr, hasBkashQr: info.hasQr, qrSize: 180),
-                      const SizedBox(height: 10),
-                    ],
-                    if (info.bkash.isNotEmpty) _BkashPayCard(number: info.bkash),
-                  ],
+                  _DualSupportQrCard(
+                    hasBankQr: info.hasBankQr,
+                    hasBkashQr: info.hasQr,
+                    bkashNumber: info.bkash,
+                    qrSize: wide ? 172 : 180,
+                  ),
                   const SizedBox(height: 14),
                 ],
 
@@ -2038,9 +2031,17 @@ class _BkashPayCardState extends State<_BkashPayCard> {
 }
 
 class _DualSupportQrCard extends StatefulWidget {
-  const _DualSupportQrCard({required this.hasBankQr, required this.hasBkashQr, this.qrSize = 175});
+  const _DualSupportQrCard({
+    required this.hasBankQr,
+    required this.hasBkashQr,
+    this.bkashNumber = '',
+    this.compact = false,
+    this.qrSize = 175,
+  });
   final bool hasBankQr;
   final bool hasBkashQr;
+  final String bkashNumber;
+  final bool compact;
   final double qrSize;
 
   @override
@@ -2052,7 +2053,9 @@ class _DualSupportQrCardState extends State<_DualSupportQrCard> {
 
   @override
   Widget build(BuildContext context) {
-    final isBank = _bankSelected && widget.hasBankQr ? true : !widget.hasBkashQr;
+    final hasBkashTab = widget.hasBkashQr || widget.bkashNumber.isNotEmpty;
+    final isBank = _bankSelected && widget.hasBankQr ? true : !hasBkashTab;
+    final showQrImg = isBank ? widget.hasBankQr : widget.hasBkashQr;
     final url = isBank ? SyncEngine.supportBankQrUrl : SyncEngine.supportQrUrl;
     final accentColor = isBank ? const Color(0xFF10B981) : const Color(0xFFE2136E);
 
@@ -2066,7 +2069,7 @@ class _DualSupportQrCardState extends State<_DualSupportQrCard> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (widget.hasBankQr && widget.hasBkashQr) ...[
+          if (widget.hasBankQr && hasBkashTab) ...[
             Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
@@ -2114,7 +2117,7 @@ class _DualSupportQrCardState extends State<_DualSupportQrCard> {
                       ),
                       alignment: Alignment.center,
                       child: Text(
-                        '📱 ${t('bKash QR', 'বিকাশ QR')}',
+                        '📱 ${t('bKash', 'বিকাশ')}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -2148,29 +2151,155 @@ class _DualSupportQrCardState extends State<_DualSupportQrCard> {
               ),
             ),
           ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-            child: Image.network(
-              url,
-              key: ValueKey(url),
-              width: widget.qrSize,
-              height: widget.qrSize,
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          if (showQrImg) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+              child: Image.network(
+                url,
+                key: ValueKey(url),
+                width: widget.qrSize,
+                height: widget.qrSize,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            isBank
-                ? t('Scan with any Bank app', 'যেকোনো ব্যাংক অ্যাপ দিয়ে স্ক্যান করুন')
-                : t('Scan with bKash app', 'bKash অ্যাপ দিয়ে স্ক্যান করুন'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white60, fontSize: 11.5),
-          ),
+            const SizedBox(height: 8),
+            Text(
+              isBank
+                  ? t('Scan with any Bank app', 'যেকোনো ব্যাংক অ্যাপ দিয়ে স্ক্যান করুন')
+                  : t('Scan with bKash app', 'bKash অ্যাপ দিয়ে স্ক্যান করুন'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white60, fontSize: 11.5),
+            ),
+          ],
+          if (!isBank && widget.bkashNumber.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _BkashPayCard(number: widget.bkashNumber, compact: widget.compact),
+          ],
         ],
       ),
     );
   }
+}
+
+/// Targeted one-time dialog shown ONLY to the user whose feedback received a personal reply from the Janala Admin.
+Future<void> showFeedbackReplyDialog(
+  BuildContext context, {
+  required String originalMessage,
+  required String reply,
+}) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF12121A),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: const Color(0xFF34D399).withValues(alpha: 0.45)),
+      ),
+      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+      contentPadding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      title: Row(children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: const Color(0xFF10B981).withValues(alpha: 0.18),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFF34D399).withValues(alpha: 0.35)),
+          ),
+          alignment: Alignment.center,
+          child: const Text('💬', style: TextStyle(fontSize: 18)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                t('REPLY FROM JANALA TEAM', 'জানালা টিমের উত্তর'),
+                style: const TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.7),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                t('We replied to your feedback!', 'আপনার ফিডব্যাকের জবাব এসেছে!'),
+                style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+        ),
+      ]),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (originalMessage.trim().isNotEmpty) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.04),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.white12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        t('YOUR FEEDBACK', 'আপনার পাঠানো মেসেজ'),
+                        style: const TextStyle(color: Colors.white54, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 0.5),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '“$originalMessage”',
+                        style: const TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.45),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFF34D399).withValues(alpha: 0.3)),
+                ),
+                child: Text(
+                  reply,
+                  style: const TextStyle(color: Color(0xFFECFDF5), fontSize: 14, height: 1.5),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            autofocus: true,
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF10B981),
+              foregroundColor: const Color(0xFF04150A),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(
+              t('Got it, thanks ✓', 'ধন্যবাদ, বুঝেছি ✓'),
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
