@@ -141,5 +141,9 @@ export function baseName(url: string): string {
   return decodeName(p.slice(p.lastIndexOf('/') + 1));
 }
 
-export const VIDEO_EXT = /(?<!\.d)\.(mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mpg|mpeg|flv|3gp)$/i;
+// ES5-safe (no RegExp lookbehind `(?<!...)`, which throws SyntaxError on Samsung Tizen 4.0 / Chrome 56 & LG webOS 3-4)
+export const VIDEO_EXT = /\.(mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mpg|mpeg|flv|3gp)$/i;
+export function isVideoFile(name: string): boolean {
+  return !/\.d\.ts$/i.test(name) && VIDEO_EXT.test(name);
+}
 export const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;

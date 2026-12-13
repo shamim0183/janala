@@ -5,7 +5,7 @@
  */
 import type { Ctx } from '../http';
 import { pool } from '../http';
-import { baseName, decodeName, IMAGE_EXT, resolve as resolveUrl, VIDEO_EXT } from '../net';
+import { baseName, decodeName, IMAGE_EXT, isVideoFile, resolve as resolveUrl } from '../net';
 import { categorize, isGroupingFolder, isJunkFolder, looksLikeSeriesContainer, parseName } from '../parse';
 import type { DirEntry, Episode, MediaFile, RawItem, ScanOptions, ServerEntry } from '../types';
 import { fileFormat, type Resolved } from './base';
@@ -84,7 +84,7 @@ export async function* walkDirectory(
               tags: p.tags,
               posterCandidates: POSTER_NAMES.map((n) => resolveUrl(e.url, n)),
             });
-          } else if (VIDEO_EXT.test(e.name)) {
+          } else if (isVideoFile(e.name)) {
             const p = parseName(e.name);
             const file: MediaFile = { url: e.url, name: e.name, size: e.size, quality: p.quality, format: fileFormat(e.url) };
             if (p.episode !== undefined || seriesContext) {
@@ -172,7 +172,7 @@ export async function resolveDirectoryItem(ctx: Ctx, item: RawItem, list: Lister
   for (const e of entries) {
     if (e.isDir) {
       if (/season|^s\d{1,2}$|\bS\d{1,2}\b|part|volume/i.test(e.name) || item.type === 'series') seasonDirs.push(e);
-    } else if (VIDEO_EXT.test(e.name)) {
+    } else if (isVideoFile(e.name)) {
       files.push({ url: e.url, name: e.name, size: e.size, quality: parseName(e.name).quality, format: fileFormat(e.url) });
     } else if (IMAGE_EXT.test(e.name)) {
       const n = e.name.toLowerCase();
@@ -191,7 +191,7 @@ export async function resolveDirectoryItem(ctx: Ctx, item: RawItem, list: Lister
       const sNum = parseName(d.name).season ?? (Number(d.name.match(/\d+/)?.[0]) || 1);
       try {
         const sub = await list(ctx, d.url);
-        for (const e of sub) if (!e.isDir && VIDEO_EXT.test(e.name)) addEp({ url: e.url, name: e.name, size: e.size, format: fileFormat(e.url) }, sNum);
+        for (const e of sub) if (!e.isDir && isVideoFile(e.name)) addEp({ url: e.url, name: e.name, size: e.size, format: fileFormat(e.url) }, sNum);
         attachSubs(
           episodes.filter((x) => x.season === sNum).flatMap((x) => x.files),
           sub,
