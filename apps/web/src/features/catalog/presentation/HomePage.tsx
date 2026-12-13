@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Logo } from '../../../components/Nav';
 import { Row } from './Row';
-import { SupportCornerPill } from '../../sync/presentation/SyncPanels';
 import { ShareCornerButton } from '../../../components/ShareJanala';
 import { DownloadsCornerButton } from '../../downloads/presentation/DownloadButton';
 import { BackdropMotion } from './BackdropMotion';
@@ -329,24 +328,22 @@ export function Home() {
 
   return (
     <div className="relative pb-10">
-      {/* desktop top-right pulsing ❤️ Support corner pill (hidden on TV where Left Rail has a remote-focusable ❤️ Support button) */}
+      {/* desktop top-right Downloads & Share buttons (Support & Feedback lives in the global floating corner dock) */}
       {!isTV() && (
         <div className="fixed right-6 top-5 z-30 hidden items-center gap-2 md:flex">
           <DownloadsCornerButton lang={lang} />
           <ShareCornerButton />
-          <SupportCornerPill />
         </div>
       )}
-      {/* phones: logo + Share + Support + My List on top, cleanly spaced with uniform 36px height */}
+      {/* phones: clean logo + Share + My List on top (Support & Feedback lives in the floating corner dock) */}
       {!isTV() && (
         <>
           <div className="flex items-center justify-between gap-2 px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] md:hidden">
             <div className="shrink-0 origin-left scale-90">
               <Logo />
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-2">
               <ShareCornerButton />
-              <SupportCornerPill />
               <button
                 type="button"
                 onClick={() => nav('/mylist')}
