@@ -129,7 +129,7 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   final player = Player(
     configuration: PlayerConfiguration(
-      bufferSize: (Engine.tv ? 32 : (isDesktop ? 64 : 24)) * 1024 * 1024,
+      bufferSize: (Engine.constrained ? 32 : (isDesktop ? 64 : 32)) * 1024 * 1024,
       title: 'Janala',
     ),
   );
@@ -308,33 +308,42 @@ class _PlayerScreenState extends State<PlayerScreen> {
     } catch (_) {}
   }
 
-  /// Tune libmpv for silky-smooth, zero play-pause stutter playback on 32-bit armv7 Android TV boxes
-  /// (and resilient buffering on phones/PC). Every property is wrapped safely in try/catch.
+  /// Tune libmpv for silky-smooth, zero play-pause stutter playback on 2 GB RAM Android 13 projectors,
+  /// 32-bit armv7 Android TV boxes, and mobile/PC. Every property is wrapped safely in try/catch.
   Future<void> _tuneMpv({bool live = false}) async {
     if (kIsWeb) return;
+    final lite = Engine.constrained;
     await _setMpv('volume-max', '150');
     await _setMpv('cache', 'yes');
     await _setMpv('cache-pause', 'yes');
     await _setMpv('cache-pause-initial', live ? 'no' : 'yes');
-    // Critical fix for continuous play→pause→play micro-stutter on Wi-Fi / armv7 TV:
+    // Critical fix for continuous play→pause→play micro-stutter on Wi-Fi / armv7 TV & 2 GB projectors:
     // after any buffer dip, wait until 3 full seconds of video are buffered before resuming.
-    await _setMpv('cache-pause-wait', live ? '1' : (Engine.tv ? '3' : '2'));
-    await _setMpv('demuxer-readahead-secs', live ? '8' : (Engine.tv ? '25' : '30'));
-    await _setMpv('demuxer-max-back-bytes', Engine.tv ? '8388608' : '16777216');
+    await _setMpv('cache-pause-wait', live ? '1' : (lite ? '3' : '2'));
+    await _setMpv('demuxer-readahead-secs', live ? '8' : (lite ? '20' : '30'));
+    await _setMpv('demuxer-max-back-bytes', lite ? '6291456' : '16777216');
     await _setMpv('stream-lavf-o', 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=3');
     await _setMpv('framedrop', 'vo');
     await _setMpv('video-sync', 'audio');
     await _setMpv('correct-pts', 'yes');
-    if (Engine.tv) {
-      // Zero-copy MediaCodec first (huge win over CPU-copy on 32-bit armv7 TVs), with safe fallback
+    if (isAndroidApp) {
+      // Zero-copy MediaCodec first (huge win over CPU-copy on 2 GB projectors & 32-bit armv7 TVs), with safe fallback
       await _setMpv('hwdec', 'mediacodec,mediacodec-copy,auto-safe');
       await _setMpv('hwdec-codecs', 'all');
+    }
+    if (lite) {
       await _setMpv('audio-buffer', '0.3');
-      // Lightweight GPU scalers + fast SW fallback for weak Mali-450/G31 TV boxes
+      // Lightweight GPU scalers & zero expensive shaders for Mali-450/G31 projector & TV box GPUs
       await _setMpv('scale', 'bilinear');
       await _setMpv('cscale', 'bilinear');
       await _setMpv('dscale', 'bilinear');
       await _setMpv('deband', 'no');
+      await _setMpv('dither-depth', 'no');
+      await _setMpv('correct-downscaling', 'no');
+      await _setMpv('sigmoid-upscaling', 'no');
+      await _setMpv('interpolation', 'no');
+      await _setMpv('sws-fast', 'yes');
+      await _setMpv('hr-seek', 'no');
       await _setMpv('vd-lavc-fast', 'yes');
       await _setMpv('vd-lavc-skiploopfilter', 'nonref');
       await _setMpv('vd-lavc-threads', '4');

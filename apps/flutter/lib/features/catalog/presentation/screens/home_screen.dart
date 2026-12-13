@@ -200,7 +200,11 @@ class _Hero extends StatelessWidget {
               Row(children: [
                 FilledButton.icon(
                   autofocus: AppState.tv, // the remote starts on Play
-                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black, visualDensity: VisualDensity.compact),
+                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black, visualDensity: VisualDensity.compact).copyWith(
+                    side: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? BorderSide(color: AppTheme.accent, width: 3.5) : null),
+                    shadowColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? AppTheme.accent.withValues(alpha: 0.85) : Colors.transparent),
+                    elevation: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? 10 : 0),
+                  ),
                   onPressed: () => openTitle(context, title),
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: Text(t('Play', 'দেখুন'), style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -209,6 +213,7 @@ class _Hero extends StatelessWidget {
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(foregroundColor: Colors.white, visualDensity: VisualDensity.compact).copyWith(
                     side: WidgetStateProperty.resolveWith((s) => BorderSide(color: s.contains(WidgetState.focused) ? Colors.white : Colors.white38, width: s.contains(WidgetState.focused) ? 3 : 1)),
+                    backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? Colors.white.withValues(alpha: 0.24) : Colors.transparent),
                   ),
                   onPressed: () => MyLists.toggle('later', title.key),
                   icon: Icon(MyLists.has('later', title.key) ? Icons.bookmark_added_rounded : Icons.bookmark_add_outlined, size: 20),

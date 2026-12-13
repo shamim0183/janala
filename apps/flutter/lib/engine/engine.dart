@@ -43,8 +43,11 @@ class EngineStatus {
 }
 
 class Engine {
-  /// Android TV box (set by the app at start): gentler background work, titles re-read once a day
+  /// Android TV box or projector (set by the app at start): gentler background work, titles re-read once a day
   static bool tv = false;
+  /// Low-RAM Android device (<= 2.5 GB RAM, e.g. 2 GB Android 13 projectors / TV boxes / budget phones)
+  static bool lowRam = false;
+  static bool get constrained => tv || lowRam;
   static const _ctx = Ctx();
   static late SharedPreferences prefs;
 
@@ -198,12 +201,12 @@ class Engine {
   static bool _playbackActive = false;
 
   /// Pause background catalog scanning and metadata fetching while a video is actively playing
-  /// so low-RAM / 32-bit Android TV boxes dedicate 100% of CPU & Wi-Fi bandwidth to smooth playback.
+  /// so TVs, 2 GB RAM projectors, and phones dedicate 100% of CPU & Wi-Fi bandwidth to smooth playback.
   static void setPlaybackActive(bool active) {
     _playbackActive = active;
-    if (active && tv) {
+    if (active) {
       _cancel = true;
-    } else if (!active) {
+    } else {
       _pumpMeta();
     }
   }
@@ -260,7 +263,7 @@ class Engine {
           await _loadChannels(probeIfEmpty: channels.value.isEmpty);
         }
       }
-      if (!_playbackActive || !tv) {
+      if (!_playbackActive) {
         await _scanStale(force: force);
       }
     } finally {
@@ -702,22 +705,21 @@ class Engine {
     var done = 0;
     status.value = EngineStatus('scanning', total: due.length);
     _cancel = false;
-    // phones / PCs: two servers at a time; a TV box has a weak CPU — one, so the remote stays smooth
-    await pool<ServerEntry>(due, tv ? 1 : 2, (sv, _) async {
+    // phones / PCs: two servers at a time; TVs & 2 GB RAM projectors: one, so playback & remote stay smooth
+    await pool<ServerEntry>(due, constrained ? 1 : 2, (sv, _) async {
       sv.lastTry = DateTime.now().millisecondsSinceEpoch;
       await _saveServers();
       final old = _items[sv.id] ?? const <RawItem>[];
       final got = <RawItem>[];
       var saved = 0;
       try {
-        // a TV box has little memory: 70 000+ titles from one server got the app closed by Android
-        // (and then the read started over on every open). Keep the newest 15 000 per server there.
-        await for (final it in scanServer(_ctx, sv, cancelled: () => _cancel || (tv && got.length >= _tvMaxPerServer))) {
+        // TVs & 2 GB RAM projectors have tight RAM: cap per-server titles so Android never kills the app
+        await for (final it in scanServer(_ctx, sv, cancelled: () => _cancel || (constrained && got.length >= _tvMaxPerServer))) {
           got.add(it);
           titles++;
-          if (titles % (tv ? 500 : 50) == 0) status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
+          if (titles % (constrained ? 500 : 50) == 0) status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
           // a big server (70 000+ titles): keep what was found so far, in case the app is closed
-          if (got.length - saved >= (tv ? 600 : 5000) && got.length > old.length) {
+          if (got.length - saved >= (constrained ? 600 : 5000) && got.length > old.length) {
             saved = got.length;
             _items[sv.id] = List.of(got);
             await Store.write('items-${sv.id}', got.map((e) => e.toJson()).toList());
@@ -867,7 +869,7 @@ class Engine {
 
   static void _pumpMeta() {
     if (_playbackActive) return;
-    final maxConc = tv ? (_running ? 2 : 3) : 8;
+    final maxConc = constrained ? (_running ? 2 : 3) : 8;
     while (_metaRunning < maxConc && _metaQueue.isNotEmpty) {
       final t = _metaQueue.removeLast();
       if (_metas.containsKey(t.key)) continue;
