@@ -369,24 +369,34 @@
 
   /* reviews */
   .rv-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:20px}
-  .score{display:flex;align-items:center;gap:16px;padding:14px 20px;border-radius:20px;background:var(--card);border:1px solid var(--line)}
-  .score b{font:800 46px/1 'Baloo Da 2',Inter}
-  .score .st{color:#facc15;font-size:20px;letter-spacing:2px}
-  .score small{display:block;color:var(--muted);font-size:14px}
-  .marquee{position:relative;overflow:hidden;margin-top:30px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
-  .mrow{display:flex;gap:16px;width:max-content;animation:slide var(--dur,40s) linear infinite;padding:8px 0}
+  .score{display:flex;align-items:center;gap:16px;padding:15px 22px;border-radius:22px;background:linear-gradient(135deg,rgba(250,204,21,.1),rgba(34,197,94,.07) 55%,rgba(20,20,30,.92));border:1px solid rgba(250,204,21,.3);box-shadow:0 16px 40px -14px rgba(0,0,0,.7),0 0 28px -12px rgba(250,204,21,.35)}
+  .score b{font:800 46px/1 'Baloo Da 2',Inter;background:linear-gradient(135deg,#fff,#fde68a);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .score .st{color:#facc15;font-size:20px;letter-spacing:2px;text-shadow:0 0 14px rgba(250,204,21,.45)}
+  .score small{display:block;color:var(--muted);font-size:14px;margin-top:2px}
+  .marquee{position:relative;overflow:hidden;margin-top:34px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+  .mrow{display:flex;gap:20px;width:max-content;animation:slide var(--dur,44s) linear infinite;padding:14px 0}
   .mrow.rev{animation-direction:reverse}
   .marquee:hover .mrow{animation-play-state:paused}
   @keyframes slide{to{transform:translateX(-50%)}}
-  .rcard{width:330px;flex:none;padding:20px 22px;border-radius:20px;background:linear-gradient(180deg,#16161e,#111117);border:1px solid var(--line);transition:transform .3s,border-color .3s}
-  .rcard:hover{transform:translateY(-4px) rotate(-.4deg);border-color:#facc1566}
-  .rcard .st{color:#facc15;letter-spacing:2px}
-  .rcard p{color:#ffffffd9;font-size:15.5px;margin:10px 0 14px;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
-  .rcard .who{display:flex;align-items:center;gap:11px}
-  .av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:700 17px 'Hind Siliguri';color:#fff;flex:none}
-  .rcard .who b{display:block;font-size:15px;line-height:1.2}
-  .rcard .who small{color:var(--dim);font-size:13px}
-  .rgrid{display:flex;flex-wrap:wrap;justify-content:center;gap:16px;margin-top:30px}
+  .rgrid{display:flex;flex-wrap:wrap;justify-content:center;gap:22px;margin-top:34px}
+  .rcard{position:relative;overflow:hidden;width:min(440px,86vw);flex:none;display:flex;flex-direction:column;gap:16px;padding:24px 26px 20px;border-radius:24px;background:radial-gradient(280px 150px at 96% 0%,var(--rc-glow,rgba(34,197,94,.18)),transparent 70%),linear-gradient(165deg,#191926 0%,#12121b 60%,#0f0f17 100%);border:1px solid var(--rc-bd,rgba(255,255,255,.13));box-shadow:0 24px 54px -20px rgba(0,0,0,.85),0 0 0 1px rgba(255,255,255,.04) inset,0 0 38px -18px var(--rc-glow,rgba(34,197,94,.32));transition:transform .35s cubic-bezier(.22,1,.36,1),border-color .35s,box-shadow .35s}
+  .rgrid .rcard{width:100%;max-width:560px;flex:1 1 420px}
+  .rcard::before{content:"";position:absolute;top:0;left:0;right:0;height:3.5px;background:linear-gradient(90deg,var(--rc,#22c55e),#f59e0b,#ec4899);opacity:.9}
+  .rcard::after{content:"“";position:absolute;right:20px;bottom:34px;font:800 108px/1 Georgia,serif;color:var(--rc,#22c55e);opacity:.08;pointer-events:none;user-select:none}
+  .rcard:hover{transform:translateY(-6px);border-color:var(--rc,#22c55e);box-shadow:0 30px 64px -18px rgba(0,0,0,.92),0 0 42px -12px var(--rc-glow,rgba(34,197,94,.45))}
+  .rcard .rtop{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;position:relative;z-index:1}
+  .rcard .who{display:flex;align-items:center;gap:13px;min-width:0}
+  .av{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;font:800 19px 'Hind Siliguri',Inter;color:#fff;flex:none;box-shadow:0 8px 20px -6px var(--rc-glow,rgba(0,0,0,.6)),0 0 0 2px rgba(255,255,255,.14)}
+  .rcard .who .meta{min-width:0}
+  .rcard .who b{display:block;font-size:16.5px;font-weight:700;color:#fff;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rcard .isp-pill{display:inline-flex;align-items:center;gap:5px;margin-top:4px;padding:2px 9px;border-radius:99px;font-size:12px;color:#cbd5e1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rcard .st-pill{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:99px;background:rgba(250,204,21,.11);border:1px solid rgba(250,204,21,.3);color:#facc15;font-size:13.5px;letter-spacing:1.5px;white-space:nowrap;flex-shrink:0;box-shadow:0 0 18px -6px rgba(250,204,21,.45)}
+  .rcard p{position:relative;z-index:1;color:#f1f5f9;font-size:16px;line-height:1.72;margin:0;letter-spacing:.005em}
+  .marquee .rcard p{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+  .rcard .rfoot{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:13px;margin-top:auto;border-top:1px solid rgba(255,255,255,.08);font-size:12.5px}
+  .rcard .vbadge{display:inline-flex;align-items:center;gap:5px;color:#86efac;font-weight:600}
+  .rcard .rdate{color:var(--dim)}
+  @media(max-width:560px){.rgrid .rcard{flex:1 1 100%;padding:20px 18px 16px}.rcard .rtop{flex-direction:column;gap:10px}}
   .rempty{margin-top:30px;text-align:center;padding:40px 20px;border-radius:24px;border:1px dashed var(--line2);color:var(--muted)}
   .rempty .big{font-size:46px;animation:float 4s ease-in-out infinite;display:inline-block}
   /* review modal */
@@ -970,11 +980,34 @@
   // ── reviews: approved ones from the directory, shown as a moving carousel ──
   var REV_API='https://janala-directory.janala-bd.workers.dev/v1/reviews';
   var esc=function(t){return String(t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
-  var avCols=['#16a34a','#e11d48','#d97706','#7c3aed','#0891b2','#db2777','#2563eb'];
+  var avCols=[
+    {c:'#22c55e',g:'rgba(34,197,94,.24)',b:'rgba(34,197,94,.34)',bg:'linear-gradient(135deg,#22c55e,#15803d)'},
+    {c:'#f59e0b',g:'rgba(245,158,11,.24)',b:'rgba(245,158,11,.34)',bg:'linear-gradient(135deg,#f59e0b,#d97706)'},
+    {c:'#ec4899',g:'rgba(236,72,153,.24)',b:'rgba(236,72,153,.34)',bg:'linear-gradient(135deg,#ec4899,#be185d)'},
+    {c:'#8b5cf6',g:'rgba(139,92,246,.24)',b:'rgba(139,92,246,.34)',bg:'linear-gradient(135deg,#8b5cf6,#6d28d9)'},
+    {c:'#06b6d4',g:'rgba(6,182,212,.24)',b:'rgba(6,182,212,.34)',bg:'linear-gradient(135deg,#06b6d4,#0e7490)'},
+    {c:'#e11d48',g:'rgba(225,29,72,.24)',b:'rgba(225,29,72,.34)',bg:'linear-gradient(135deg,#f43f5e,#be123c)'}
+  ];
   function starStr(n){var r=Math.round(n);return '★★★★★'.slice(0,r)+'<span style="color:#ffffff33">'+'★★★★★'.slice(0,5-r)+'</span>';}
   function ago(ms){var d=Math.floor((Date.now()-ms)/86400000);return d<1?'আজ':d<30?toBn(d)+' দিন আগে':d<365?toBn(Math.floor(d/30))+' মাস আগে':toBn(Math.floor(d/365))+' বছর আগে';}
   function card(r,i){
-    return '<div class="rcard"><div class="st">'+starStr(r.rating)+'</div><p>'+esc(r.body)+'</p><div class="who"><span class="av" style="background:'+avCols[i%avCols.length]+'">'+esc([...r.name][0]||'?')+'</span><div><b>'+esc(r.name)+'</b><small>'+(r.isp?esc(r.isp)+' · ':'')+ago(r.created)+'</small></div></div></div>';
+    var p=avCols[i%avCols.length];
+    var initial=esc([...String(r.name||'?')][0]||'?').toUpperCase();
+    var ispHtml=r.isp?'<span class="isp-pill" title="'+esc(r.isp)+'">🌐 '+esc(r.isp)+'</span>':'';
+    return '<article class="rcard" style="--rc:'+p.c+';--rc-glow:'+p.g+';--rc-bd:'+p.b+'">'
+      +'<div class="rtop">'
+        +'<div class="who">'
+          +'<span class="av" style="background:'+p.bg+'">'+initial+'</span>'
+          +'<div class="meta"><b>'+esc(r.name)+'</b>'+ispHtml+'</div>'
+        +'</div>'
+        +'<div class="st-pill" aria-label="'+r.rating+' out of 5">'+starStr(r.rating)+'</div>'
+      +'</div>'
+      +'<p>'+esc(r.body)+'</p>'
+      +'<div class="rfoot">'
+        +'<span class="vbadge">✓ ভেরিফায়েড জানালা ব্যবহারকারী</span>'
+        +'<span class="rdate">'+ago(r.created)+'</span>'
+      +'</div>'
+    +'</article>';
   }
   function showReviews(d){
     var box=document.getElementById('rlist'), list=(d&&d.reviews)||[];
