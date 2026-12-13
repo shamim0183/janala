@@ -95,6 +95,12 @@ async function hubUpdate(v: VersionInfo) {
 }
 
 export async function checkForUpdates() {
+  try {
+    const sf = JSON.parse(localStorage.getItem('janala:safety-flags') || '{}') as { pauseUpdates?: boolean; pauseNormalUpdates?: boolean };
+    if (sf.pauseUpdates || sf.pauseNormalUpdates) return;
+  } catch {
+    /* ignore */
+  }
   const v = await latest();
   if (!v) return;
   try {
