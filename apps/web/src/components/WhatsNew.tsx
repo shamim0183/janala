@@ -143,10 +143,10 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
   const fontStyle = { fontFamily: bn ? "'Hind Siliguri', 'Inter', system-ui, sans-serif" : "'Inter', system-ui, sans-serif" };
   return (
     <div className="jl-news-bg fixed inset-0 z-[95] grid place-items-center bg-black/80 p-3 sm:p-4" onClick={close}>
-      <Zone trap className="jl-news jl-modal relative flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-[#121218] shadow-2xl ring-1 ring-white/10">
+      <Zone trap className="jl-news jl-modal jl-modal-in relative flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-[#121218] shadow-2xl ring-1 ring-amber-400/25">
         <div className="flex min-h-0 flex-1 flex-col" style={fontStyle} onClick={(e) => e.stopPropagation()}>
-          {/* brand stripe + soft ambient glow */}
-          <div className="h-1 w-full shrink-0 bg-gradient-to-r from-brand via-amber-400 to-bd-green" />
+          {/* brand animated flowing gradient ribbon + soft ambient glow */}
+          <div className="jl-grad-ribbon shrink-0" />
           <div className="pointer-events-none absolute -top-24 left-1/2 h-44 w-[24rem] -translate-x-1/2 rounded-full bg-brand/15 blur-3xl" />
           {/* Pinned header: always visible at top, never scrolls away */}
           <div className="relative shrink-0 border-b border-white/[0.08] px-5 pb-3.5 pt-4 sm:px-7">
