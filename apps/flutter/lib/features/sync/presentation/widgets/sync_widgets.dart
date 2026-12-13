@@ -2303,3 +2303,51 @@ Future<void> showFeedbackReplyDialog(
     ),
   );
 }
+
+/// Sleek floating corner pill showing both ❤️ Support & 💬 Feedback across browsing screens
+/// (automatically hidden on Live TV, Movie/Series PlayerScreen, and Android TV).
+class FloatingSupportFeedbackDock extends StatelessWidget {
+  const FloatingSupportFeedbackDock({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => SupportPopup.show(context),
+        borderRadius: BorderRadius.circular(999),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: const Color(0xE812121A),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: const Color(0x66F472B6)),
+            boxShadow: const [
+              BoxShadow(color: Color(0xA6000000), blurRadius: 22, offset: Offset(0, 8)),
+            ],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Text('❤️', style: TextStyle(fontSize: 12.5)),
+            const SizedBox(width: 5),
+            Text(
+              t('Support', 'সাপোর্ট'),
+              style: const TextStyle(color: Color(0xFFF9A8D4), fontSize: 12, fontWeight: FontWeight.w800),
+            ),
+            Container(
+              width: 1,
+              height: 12,
+              margin: const EdgeInsets.symmetric(horizontal: 8),
+              color: Colors.white24,
+            ),
+            const Text('💬', style: TextStyle(fontSize: 12.5)),
+            const SizedBox(width: 5),
+            Text(
+              t('Feedback', 'ফিডব্যাক'),
+              style: const TextStyle(color: Color(0xFF7DD3FC), fontSize: 12, fontWeight: FontWeight.w800),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
