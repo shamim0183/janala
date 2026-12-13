@@ -427,7 +427,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (!mounted || fr == null || _fbReplyDialogOpen) return;
     _fbReplyDialogOpen = true;
     try {
-      await showFeedbackReplyDialog(context, originalMessage: fr.$2, reply: fr.$3);
+      await showFeedbackReplyDialog(context, originalMessage: fr.$2, reply: fr.$3, userName: fr.$5);
     } finally {
       _fbReplyDialogOpen = false;
       SyncEngine.dismissFeedbackReply();

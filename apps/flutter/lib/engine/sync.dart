@@ -68,7 +68,7 @@ class SyncEngine {
   static final lastSyncAt = ValueNotifier<int>(0);
   static final supportInfo = ValueNotifier<SupportPublicInfo?>(null);
   static final supportDecision = ValueNotifier<(int, String, int, String)?>(null);
-  static final feedbackReply = ValueNotifier<(int, String, String, int)?>(null);
+  static final feedbackReply = ValueNotifier<(int, String, String, int, String)?>(null);
   static final deviceBanned = ValueNotifier<String?>(null);
   static final pairPin = ValueNotifier<String>('');
   static final pairPinExpiresAt = ValueNotifier<int>(0);
@@ -547,9 +547,10 @@ class SyncEngine {
         final orig = '${fr['originalMessage'] ?? ''}';
         final rep = '${fr['reply'] ?? ''}'.trim();
         final at = (fr['repliedAt'] as num?)?.toInt() ?? 0;
+        final uName = '${fr['userName'] ?? ''}'.trim();
         final seenKey = '$id:$at';
         if (id > 0 && rep.isNotEmpty && Engine.prefs.getString('sync:fb-reply-seen') != seenKey) {
-          feedbackReply.value = (id, orig, rep, at);
+          feedbackReply.value = (id, orig, rep, at, uName);
         }
       }
       if (j['banned'] == true) {
@@ -582,11 +583,25 @@ class SyncEngine {
     feedbackReply.value = null;
   }
 
-  static Future<(bool, String)> submitUserFeedback({required String mood, required String message}) async {
+  static String get savedUserName {
+    final s = (Engine.prefs.getString('sync:user-name') ?? supporterName.value).trim();
+    return s;
+  }
+
+  static Future<(bool, String)> submitUserFeedback({
+    required String mood,
+    required String name,
+    required String message,
+  }) async {
+    final cleanName = name.trim();
     final msg = message.trim();
+    if (cleanName.length < 2) {
+      return (false, t('Please enter your name first', 'অনুগ্রহ করে আপনার নাম লিখুন'));
+    }
     if (msg.length < 2) {
       return (false, t('Please write a short message first', 'আপনার মতামত বা আইডিয়া একটু লিখে দিন'));
     }
+    await Engine.prefs.setString('sync:user-name', cleanName);
     try {
       final devModel = await _deviceName();
       final res = await http
@@ -595,6 +610,7 @@ class SyncEngine {
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
               'mood': mood,
+              'name': cleanName,
               'message': msg,
               'platform': AppState.tv ? 'next-tv' : (isDesktop ? 'next-pc' : 'next-mobile'),
               'dev': deviceId,

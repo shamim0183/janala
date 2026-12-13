@@ -794,19 +794,25 @@ class _QuickFeedbackBox extends StatefulWidget {
 
 class _QuickFeedbackBoxState extends State<_QuickFeedbackBox> {
   String _mood = 'love';
+  late final TextEditingController _nameCtrl = TextEditingController(text: SyncEngine.savedUserName);
   final _ctrl = TextEditingController();
   bool _busy = false;
   bool _sent = false;
 
   @override
   void dispose() {
+    _nameCtrl.dispose();
     _ctrl.dispose();
     super.dispose();
   }
 
   Future<void> _send() async {
     setState(() => _busy = true);
-    final (ok, msg) = await SyncEngine.submitUserFeedback(mood: _mood, message: _ctrl.text);
+    final (ok, msg) = await SyncEngine.submitUserFeedback(
+      mood: _mood,
+      message: _ctrl.text,
+      name: _nameCtrl.text,
+    );
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -867,6 +873,22 @@ class _QuickFeedbackBoxState extends State<_QuickFeedbackBox> {
             ],
           ),
           const SizedBox(height: 6),
+          TextField(
+            controller: _nameCtrl,
+            textInputAction: TextInputAction.next,
+            style: const TextStyle(fontSize: 12.5),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.person_outline_rounded, size: 16, color: amber),
+              prefixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              hintText: bn ? 'আপনার নাম * (বাধ্যতামূলক)' : 'Your name * (required)',
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              filled: true,
+              fillColor: AppTheme.surface800,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Colors.white12)),
+            ),
+          ),
+          const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
@@ -891,6 +913,56 @@ class _QuickFeedbackBoxState extends State<_QuickFeedbackBox> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Calm, relaxing bottom-to-top staggered entrance for popup elements (instant on low-RAM TVs).
+class _StaggerReveal extends StatefulWidget {
+  final int index;
+  final Widget child;
+  const _StaggerReveal({required this.index, required this.child});
+
+  @override
+  State<_StaggerReveal> createState() => _StaggerRevealState();
+}
+
+class _StaggerRevealState extends State<_StaggerReveal> with SingleTickerProviderStateMixin {
+  AnimationController? _ctrl;
+  Animation<double>? _anim;
+
+  @override
+  void initState() {
+    super.initState();
+    if (AppState.tv) return;
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+    _anim = CurvedAnimation(parent: _ctrl!, curve: Curves.easeOutCubic);
+    final delay = Duration(milliseconds: 55 + widget.index * 65);
+    Future.delayed(delay, () {
+      if (mounted) _ctrl?.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _ctrl?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final anim = _anim;
+    if (anim == null) return widget.child;
+    return AnimatedBuilder(
+      animation: anim,
+      child: widget.child,
+      builder: (_, child) => Opacity(
+        opacity: anim.value,
+        child: Transform.translate(
+          offset: Offset(0, 14 * (1 - anim.value)),
+          child: child,
+        ),
       ),
     );
   }
@@ -931,90 +1003,107 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(color: amber.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
-                          child: const Icon(Icons.favorite_rounded, color: amber, size: 22),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(
-                              customTitle.isNotEmpty ? customTitle : t('Keep Janala 100% Free & Ad-Free', 'জানালা ১০০% ফ্রি ও বিজ্ঞাপনমুক্ত রাখুন'),
-                              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5),
-                            ),
-                            Text(t('Voluntary support · unlocks 5 extra themes & Supporter badge', 'স্বেচ্ছায় সাপোর্ট · ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ আনলক'),
-                                style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                          ]),
-                        ),
-                        const PopupLangToggle(),
-                        IconButton(
-                          icon: const Icon(Icons.close_rounded, color: Colors.white54, size: 20),
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                      ]),
+                      _StaggerReveal(
+                        index: 0,
+                        child: Row(children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(color: amber.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
+                            child: const Icon(Icons.favorite_rounded, color: amber, size: 22),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(
+                                customTitle.isNotEmpty ? customTitle : t('Keep Janala 100% Free & Ad-Free', 'জানালা ১০০% ফ্রি ও বিজ্ঞাপনমুক্ত রাখুন'),
+                                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5),
+                              ),
+                              Text(t('Voluntary support · unlocks 5 extra themes & Supporter badge', 'স্বেচ্ছায় সাপোর্ট · ৫টি প্রিমিয়াম থিম ও Supporter ব্যাজ আনলক'),
+                                  style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                            ]),
+                          ),
+                          const PopupLangToggle(),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded, color: Colors.white54, size: 20),
+                            onPressed: () => Navigator.of(context).pop(),
+                          ),
+                        ]),
+                      ),
                       if (customBody.isNotEmpty) ...[
                         const SizedBox(height: 10),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: amber.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: amber.withValues(alpha: 0.25)),
+                        _StaggerReveal(
+                          index: 1,
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: amber.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: amber.withValues(alpha: 0.25)),
+                            ),
+                            child: Text(customBody, style: const TextStyle(fontSize: 12.5, height: 1.5, color: Color(0xFFFEF3C7))),
                           ),
-                          child: Text(customBody, style: const TextStyle(fontSize: 12.5, height: 1.5, color: Color(0xFFFEF3C7))),
                         ),
                       ],
                       const SizedBox(height: 12),
-                      _supportPitchText(),
+                      _StaggerReveal(index: 2, child: _supportPitchText()),
                       if (!AppState.tv) ...[
                         const SizedBox(height: 12),
-                        const _QuickFeedbackBox(),
+                        const _StaggerReveal(index: 3, child: _QuickFeedbackBox()),
                       ],
                       const SizedBox(height: 14),
                       if (info != null && (info.hasBankQr || info.hasQr || info.bkash.isNotEmpty)) ...[
-                        _DualSupportQrCard(
-                          hasBankQr: info.hasBankQr,
-                          hasBkashQr: info.hasQr,
-                          bkashNumber: info.bkash,
-                          compact: true,
-                          qrSize: AppState.tv ? 195 : 175,
+                        _StaggerReveal(
+                          index: 4,
+                          child: _DualSupportQrCard(
+                            hasBankQr: info.hasBankQr,
+                            hasBkashQr: info.hasQr,
+                            bkashNumber: info.bkash,
+                            compact: true,
+                            qrSize: AppState.tv ? 195 : 175,
+                          ),
                         ),
                         const SizedBox(height: 12),
                       ],
                       const SizedBox(height: 6),
-                      if (pending || _showSubmit)
-                        _SupportSubmitCard(compact: true, onSubmitted: () => setState(() => _showSubmit = false))
-                      else
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
-                            onPressed: () => setState(() => _showSubmit = true),
-                            icon: const Icon(Icons.verified_rounded, size: 18),
-                            label: Text(t('I Supported — Submit TrxID to Verify', 'সাপোর্ট করেছি — TrxID দিয়ে ভেরিফাই করুন'), style: const TextStyle(fontWeight: FontWeight.w800)),
-                          ),
+                      _StaggerReveal(
+                        index: 5,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (pending || _showSubmit)
+                              _SupportSubmitCard(compact: true, onSubmitted: () => setState(() => _showSubmit = false))
+                            else
+                              SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
+                                  onPressed: () => setState(() => _showSubmit = true),
+                                  icon: const Icon(Icons.verified_rounded, size: 18),
+                                  label: Text(t('I Supported — Submit TrxID to Verify', 'সাপোর্ট করেছি — TrxID দিয়ে ভেরিফাই করুন'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                                ),
+                              ),
+                            const SizedBox(height: 10),
+                            Row(children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: () {
+                                    Navigator.of(context).pop();
+                                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage()));
+                                  },
+                                  icon: const Icon(Icons.palette_outlined, size: 16),
+                                  label: Text(t('Preview Themes', 'থিম প্রিভিউ দেখুন'), style: const TextStyle(fontSize: 12.5)),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              TextButton(
+                                onPressed: () => Navigator.of(context).pop(),
+                                child: Text(t('Later', 'পরে'), style: const TextStyle(color: Colors.white60)),
+                              ),
+                            ]),
+                          ],
                         ),
-                      const SizedBox(height: 10),
-                      Row(children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage()));
-                            },
-                            icon: const Icon(Icons.palette_outlined, size: 16),
-                            label: Text(t('Preview Themes', 'থিম প্রিভিউ দেখুন'), style: const TextStyle(fontSize: 12.5)),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          child: Text(t('Later', 'পরে'), style: const TextStyle(color: Colors.white60)),
-                        ),
-                      ]),
+                      ),
                     ]),
                   ),
                 ),
@@ -2188,117 +2277,219 @@ Future<void> showFeedbackReplyDialog(
   BuildContext context, {
   required String originalMessage,
   required String reply,
+  String? userName,
 }) {
   return showDialog<void>(
     context: context,
     barrierDismissible: true,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: const Color(0xFF12121A),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: const Color(0xFF34D399).withValues(alpha: 0.45)),
-      ),
-      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-      contentPadding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
-      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-      title: Row(children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: const Color(0xFF10B981).withValues(alpha: 0.18),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFF34D399).withValues(alpha: 0.35)),
+    builder: (ctx) => ListenableBuilder(
+      listenable: Listenable.merge([AppState.lang, AppTheme.current]),
+      builder: (_, __) {
+        final bn = AppState.lang.value == 'bn';
+        final accent = AppTheme.accent;
+        final cleanName = (userName ?? '').trim();
+        final heading = cleanName.isNotEmpty
+            ? (bn ? 'হ্যালো $cleanName, আপনার মেসেজের জবাব এসেছে!' : 'Hi $cleanName, we replied to you!')
+            : (bn ? 'আপনার ফিডব্যাকের জবাব এসেছে!' : 'We replied to your feedback!');
+        return Dialog(
+          backgroundColor: AppTheme.surface900,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: BorderSide(color: amber.withValues(alpha: 0.42)),
           ),
-          alignment: Alignment.center,
-          child: const Text('💬', style: TextStyle(fontSize: 18)),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                t('REPLY FROM JANALA TEAM', 'জানালা টিমের উত্তর'),
-                style: const TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.7),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                t('We replied to your feedback!', 'আপনার ফিডব্যাকের জবাব এসেছে!'),
-                style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w800),
-              ),
-            ],
-          ),
-        ),
-      ]),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (originalMessage.trim().isNotEmpty) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.04),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.white12),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        t('YOUR FEEDBACK', 'আপনার পাঠানো মেসেজ'),
-                        style: const TextStyle(color: Colors.white54, fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 0.5),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 440, maxHeight: MediaQuery.sizeOf(ctx).height * 0.85),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _AnimatedGradientRibbon(height: 9),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _StaggerReveal(
+                            index: 0,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      colors: [Color(0xFFF59E0B), Color(0xFFEC4899), Color(0xFFE50914)],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    ),
+                                    borderRadius: BorderRadius.circular(14),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(0xFFEC4899).withValues(alpha: 0.28),
+                                        blurRadius: 14,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const Icon(Icons.mark_chat_read_rounded, color: Colors.white, size: 22),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        t('PERSONAL REPLY · JANALA TEAM', 'জানালা টিমের ব্যক্তিগত উত্তর'),
+                                        style: const TextStyle(
+                                          color: amber,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.7,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        heading,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w900,
+                                          height: 1.25,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const PopupLangToggle(),
+                              ],
+                            ),
+                          ),
+                          if (originalMessage.trim().isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            _StaggerReveal(
+                              index: 1,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.045),
+                                    border: Border(
+                                      left: BorderSide(color: amber.withValues(alpha: 0.85), width: 3.5),
+                                    ),
+                                  ),
+                                  padding: const EdgeInsets.fromLTRB(13, 10, 13, 10),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        t('YOUR FEEDBACK', 'আপনার পাঠানো মেসেজ'),
+                                        style: const TextStyle(
+                                          color: Colors.white54,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.6,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        '“$originalMessage”',
+                                        style: const TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 13,
+                                          height: 1.45,
+                                          fontStyle: FontStyle.italic,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          _StaggerReveal(
+                            index: 2,
+                            child: Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    amber.withValues(alpha: 0.14),
+                                    const Color(0xFFEC4899).withValues(alpha: 0.09),
+                                  ],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                ),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: amber.withValues(alpha: 0.34)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    reply,
+                                    style: const TextStyle(
+                                      color: Color(0xFFFFFBEB),
+                                      fontSize: 14.5,
+                                      height: 1.55,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Text(
+                                      t('— Janala Team ❤️', '— জানালা টিম ❤️'),
+                                      style: TextStyle(
+                                        color: amber.withValues(alpha: 0.9),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          _StaggerReveal(
+                            index: 3,
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: FilledButton(
+                                autofocus: true,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: accent,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(vertical: 13),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                ),
+                                onPressed: () => Navigator.of(ctx).pop(),
+                                child: Text(
+                                  t('Got it, thanks ✓', 'ধন্যবাদ, বুঝেছি ✓'),
+                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '“$originalMessage”',
-                        style: const TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.45),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-              ],
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFF34D399).withValues(alpha: 0.3)),
-                ),
-                child: Text(
-                  reply,
-                  style: const TextStyle(color: Color(0xFFECFDF5), fontSize: 14, height: 1.5),
-                ),
+                ],
               ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            autofocus: true,
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF10B981),
-              foregroundColor: const Color(0xFF04150A),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            ),
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(
-              t('Got it, thanks ✓', 'ধন্যবাদ, বুঝেছি ✓'),
-              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
           ),
-        ),
-      ],
+        );
+      },
     ),
   );
 }
