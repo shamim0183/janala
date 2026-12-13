@@ -64,6 +64,7 @@ export const JANALA_THEMES: JanalaThemeDef[] = [
 
 export interface FeedbackReplyInfo {
   id: number;
+  userName?: string;
   originalMessage: string;
   reply: string;
   repliedAt: number;
@@ -748,20 +749,30 @@ function deviceModelLabel(): string {
   return p || 'Device';
 }
 
+export function getSavedUserName(): string {
+  return (lsGet('janala:user-name') || snapshot.supporterName || '').trim();
+}
+
 export async function submitUserFeedback(opts: {
   mood: 'love' | 'good' | 'idea';
+  name: string;
   message: string;
 }): Promise<{ ok: boolean; msg: string }> {
   const bn = settings.get().lang === 'bn';
+  const name = (opts.name || '').trim();
   const message = (opts.message || '').trim();
+  if (name.length < 2) {
+    return { ok: false, msg: bn ? 'অনুগ্রহ করে আপনার নাম লিখুন' : 'Please enter your name first' };
+  }
   if (message.length < 2) {
     return { ok: false, msg: bn ? 'আপনার মতামত বা আইডিয়া একটু লিখে দিন' : 'Please write a short message first' };
   }
+  lsSet('janala:user-name', name);
   try {
     const r = await fetch(`${dirBase()}/v1/feedback`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...appKeyHeaders() },
-      body: JSON.stringify({ mood: opts.mood, message, platform: platform(), dev: devId(), deviceModel: deviceModelLabel() }),
+      body: JSON.stringify({ mood: opts.mood, name, message, platform: platform(), dev: devId(), deviceModel: deviceModelLabel() }),
     });
     const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
     if (r.ok && j.ok) {

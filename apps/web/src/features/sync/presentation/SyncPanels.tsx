@@ -14,6 +14,7 @@ import {
   dismissSupportDecision,
   ensureSyncRoom,
   fetchSupportInfo,
+  getSavedUserName,
   getSyncKey,
   JANALA_THEMES,
   markSupportPopupShown,
@@ -595,6 +596,7 @@ export function triggerSupportPopupPreview() {
 
 function QuickFeedbackBox({ bn }: { bn: boolean }) {
   const [mood, setMood] = useState<'love' | 'good' | 'idea'>('love');
+  const [name, setName] = useState(() => getSavedUserName());
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -609,7 +611,7 @@ function QuickFeedbackBox({ bn }: { bn: boolean }) {
 
   const onSend = async () => {
     setBusy(true);
-    const res = await submitUserFeedback({ mood, message: msg });
+    const res = await submitUserFeedback({ mood, name, message: msg });
     setBusy(false);
     toast(res.msg, res.ok ? 'ok' : 'err');
     if (res.ok) {
@@ -641,6 +643,13 @@ function QuickFeedbackBox({ bn }: { bn: boolean }) {
           </button>
         ))}
       </div>
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        maxLength={50}
+        placeholder={bn ? 'আপনার নাম * (আবশ্যিক)' : 'Your name * (required)'}
+        className="w-full rounded-xl bg-ink-800 px-3 py-1.5 text-xs text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-amber-400"
+      />
       <div className="flex gap-2">
         <input
           value={msg}
@@ -704,10 +713,10 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
 
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" onClick={() => setOpen(false)}>
-      <Zone trap className="jl-modal flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-ink-900 shadow-2xl ring-1 ring-amber-400/35">
+      <Zone trap className="jl-modal jl-modal-in flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-ink-900 shadow-2xl ring-1 ring-amber-400/35">
         <div className="jl-grad-ribbon shrink-0" onClick={(e) => e.stopPropagation()} />
         <div className="flex-1 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-          <div className="space-y-3.5 p-5">
+          <div className="jl-stagger space-y-3.5 p-5">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-base font-extrabold text-white">
@@ -1534,38 +1543,58 @@ export function FeedbackReplyModal({ hidden = false }: { hidden?: boolean }) {
   }, [reply, hidden]);
 
   if (!reply || hidden) return null;
+  const sender = (reply.userName || '').trim();
 
   return (
-    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/80 p-4">
-      <Zone trap focusKey="FB_REPLY_MODAL">
-        <div className="w-full max-w-md overflow-hidden rounded-3xl border border-emerald-400/35 bg-[#12121a] shadow-[0_24px_80px_rgba(0,0,0,0.75)]">
-          <div className="h-1.5 w-full bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400" />
-          <div className="space-y-4 p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-emerald-500/15 text-lg text-emerald-300 ring-1 ring-emerald-400/30">
+    <div
+      className="fixed inset-0 z-[95] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      onClick={() => dismissFeedbackReply(reply)}
+    >
+      <Zone
+        trap
+        focusKey="FB_REPLY_MODAL"
+        className="jl-modal jl-modal-in flex max-h-[88vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-ink-900 shadow-2xl ring-1 ring-amber-400/35"
+      >
+        <div className="jl-grad-ribbon shrink-0" onClick={(e) => e.stopPropagation()} />
+        <div className="flex-1 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="jl-stagger space-y-4 p-5">
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-center gap-3">
+                <div
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-lg text-white shadow-lg"
+                  style={{ background: 'linear-gradient(135deg,#e50914,#f59e0b)' }}
+                >
                   💬
                 </div>
-                <div>
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-amber-400">
                     {bn ? 'জানালা টিমের উত্তর' : 'Reply from Janala Team'}
                   </p>
-                  <h3 className="text-base font-extrabold text-white">
-                    {bn ? 'আপনার ফিডব্যাকের জবাব এসেছে!' : 'We replied to your feedback!'}
+                  <h3 className="text-base font-extrabold leading-snug text-white">
+                    {sender
+                      ? bn
+                        ? `প্রিয় ${sender}, আপনার ফিডব্যাকের উত্তর এসেছে!`
+                        : `Hi ${sender}, we replied to your feedback!`
+                      : bn
+                        ? 'আপনার ফিডব্যাকের উত্তর এসেছে!'
+                        : 'We replied to your feedback!'}
                   </h3>
                 </div>
               </div>
-              <F
-                onPress={() => dismissFeedbackReply(reply)}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-white/75 hover:bg-white/20"
-              >
-                <X className="h-4 w-4" />
-              </F>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <PopupLangToggle />
+                <F
+                  onPress={() => dismissFeedbackReply(reply)}
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-white/70 hover:bg-white/20 hover:text-white [&.is-focused]:bg-white [&.is-focused]:text-black"
+                >
+                  <X className="h-4 w-4" />
+                </F>
+              </div>
             </div>
 
             {reply.originalMessage ? (
-              <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-white/45">
+              <div className="rounded-2xl border border-white/10 border-l-2 border-l-amber-400/70 bg-white/[0.04] px-4 py-3">
+                <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/45">
                   {bn ? 'আপনার পাঠানো মেসেজ' : 'Your feedback'}
                 </p>
                 <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-white/75">
@@ -1574,16 +1603,19 @@ export function FeedbackReplyModal({ hidden = false }: { hidden?: boolean }) {
               </div>
             ) : null}
 
-            <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 px-4 py-3">
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-emerald-50">
+            <div className="rounded-2xl border border-amber-400/25 bg-gradient-to-br from-amber-500/10 via-white/[0.04] to-emerald-500/10 px-4 py-3.5">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-white">
                 {reply.reply}
+              </p>
+              <p className="mt-2.5 text-right text-[11.5px] font-bold text-amber-300/90">
+                — {bn ? 'জানালা টিম ❤️' : 'Janala Team ❤️'}
               </p>
             </div>
 
             <Button
               variant="primary"
               autoFocus
-              className="w-full"
+              className="w-full !rounded-xl !py-2.5 font-extrabold shadow-lg"
               onPress={() => dismissFeedbackReply(reply)}
             >
               {bn ? 'ধন্যবাদ, বুঝেছি ✓' : 'Got it, thanks ✓'}
