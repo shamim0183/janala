@@ -626,11 +626,23 @@ class Engine {
           sampleChannels: names.take(5).toList(),
         );
       }
+      final sv = await detectServer(_ctx, targetUrl);
+      if (sv == null || !supportedKinds.contains(sv.kind)) {
+        return ServerCheckResult(
+          ok: false,
+          statusCode: code,
+          latencyMs: ms,
+          error: t(
+            'HTTP 200 ($ms ms), but this is a web portal — not a readable FTP server or .m3u playlist link.',
+            'HTTP 200 পাওয়া গেছে ($ms ms), কিন্তু এটি সাধারণ ওয়েবসাইট — সরাসরি পড়া যায় এমন FTP সার্ভার বা .m3u প্লেলিস্ট লিংক না।',
+          ),
+        );
+      }
       return ServerCheckResult(
         ok: true,
         statusCode: code,
         latencyMs: ms,
-        kind: 'server',
+        kind: sv.kind,
       );
     } catch (_) {
       sw.stop();

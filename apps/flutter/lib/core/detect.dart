@@ -28,7 +28,7 @@ Future<ServerEntry?> detectServer(Ctx ctx, String input, {String name = '', Stri
   if (!isAllowedServerUrl(url)) return null;
   final HttpRes res;
   try {
-    res = await ctx.http(HttpReq(url, timeout: const Duration(seconds: 6)));
+    res = await ctx.http(HttpReq(url, headers: const {'User-Agent': 'VLC/3.0.18'}, timeout: const Duration(seconds: 7)));
   } catch (_) {
     return null;
   }
@@ -41,7 +41,11 @@ Future<ServerEntry?> detectServer(Ctx ctx, String input, {String name = '', Stri
   final roots = path != '/' && path.endsWith('/') ? [Uri.decodeFull(path)] : <String>[];
   ServerEntry make(String kind, String u, {List<String>? r}) => ServerEntry(id: serverIdFor(u), url: u, kind: kind, name: nm, roots: [...?r], source: source);
 
-  if (text.trimLeft().startsWith('#EXTM3U')) return make('m3u', fin);
+  final head = (text.length > 4000 ? text.substring(0, 4000) : text).replaceFirst('\uFEFF', '').trimLeft();
+  if (head.startsWith('#EXTM3U') || (head.contains('#EXTM3U') && head.contains('#EXTINF'))) {
+    final isSingleHls = (head.contains('#EXT-X-TARGETDURATION') || head.contains('#EXT-X-STREAM-INF')) && !head.contains('tvg-') && !head.contains('#EXTINF:-1');
+    if (!isSingleHls) return make('m3u', fin);
+  }
   if (RegExp(r'channel_logo|/api/channels|LiveTV', caseSensitive: false).hasMatch(text)) {
     try {
       final r = await ctx.http(HttpReq('${base}api/channels', timeout: const Duration(seconds: 6)));
