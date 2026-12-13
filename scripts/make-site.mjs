@@ -49,6 +49,7 @@ mkdirSync(join(out, 'download'), { recursive: true });
 const apk = arg('--apk');
 const win = arg('--winzip');
 const mac = arg('--maczip');
+const linux = arg('--linuxzip');
 // Workers assets are capped at 25 MiB each, so big downloads are stored in 20 MiB parts
 // (download/parts/<name>.<i>) and site/src/worker.js streams them back as one file.
 const PART = 20 * 1024 * 1024;
@@ -63,6 +64,7 @@ function addDownload(src, name) {
 if (apk && existsSync(apk)) addDownload(apk, 'Janala-Android.apk');
 if (win && existsSync(win)) addDownload(win, 'Janala-Windows.zip');
 if (mac && existsSync(mac)) addDownload(mac, 'Janala-Mac.zip');
+if (linux && existsSync(linux)) addDownload(linux, 'Janala-Linux.zip');
 const wgt = arg('--wgt');
 const ipk = arg('--ipk');
 if (wgt && existsSync(wgt)) addDownload(wgt, 'Janala-Samsung.wgt');

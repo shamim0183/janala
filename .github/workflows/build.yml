@@ -125,8 +125,8 @@ jobs:
           cp apps/hub/release/*win*.exe out/Janala-Windows.exe
           cp apps/hub/release/*linux* out/Janala-Linux
           cp apps/hub/release/*macos* out/Janala-Mac
-          chmod +x out/Janala-Mac
-          (cd out && zip -9 -q Janala-Windows.zip Janala-Windows.exe && zip -9 -q Janala-Mac.zip Janala-Mac)
+          chmod +x out/Janala-Mac out/Janala-Linux
+          (cd out && zip -9 -q Janala-Windows.zip Janala-Windows.exe && zip -9 -q Janala-Mac.zip Janala-Mac && zip -9 -q Janala-Linux.zip Janala-Linux)
       - run: node scripts/package-tv.mjs && cp build/Janala-Samsung.wgt out/ && (cp build/Janala-LG.ipk out/ || echo '::warning::no LG ipk')
       - uses: actions/upload-artifact@v4
         with: { name: desktop-tv, path: out }
@@ -192,7 +192,7 @@ jobs:
         with: { path: dl, merge-multiple: true }
       # the TV apps' copy for Samsung / LG self-update (same web build as the .wgt / .ipk)
       - run: node scripts/package-tv.mjs
-      - run: node scripts/make-site.mjs --apk dl/Janala-Android.apk --winzip dl/Janala-Windows.zip --maczip dl/Janala-Mac.zip --wgt dl/Janala-Samsung.wgt --ipk dl/Janala-LG.ipk
+      - run: node scripts/make-site.mjs --apk dl/Janala-Android.apk --winzip dl/Janala-Windows.zip --maczip dl/Janala-Mac.zip --linuxzip dl/Janala-Linux.zip --wgt dl/Janala-Samsung.wgt --ipk dl/Janala-LG.ipk
       - name: Deploy to Cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

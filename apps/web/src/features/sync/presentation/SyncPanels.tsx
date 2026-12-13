@@ -10,6 +10,7 @@ import { useLang } from '../../../lib/i18n';
 import { toast } from '../../../lib/store';
 import {
   createPairPin,
+  dismissFeedbackReply,
   dismissSupportDecision,
   ensureSyncRoom,
   fetchSupportInfo,
@@ -753,11 +754,16 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
 
             {!tv ? <QuickFeedbackBox bn={bn} /> : null}
 
-            {info && (info.hasBankQr || info.hasQr) ? (
-              <SupportQrCard hasBankQr={!!info.hasBankQr} hasBkashQr={!!info.hasQr} bn={bn} tv={tv} />
+            {info && (info.hasBankQr || info.hasQr || info.bkash) ? (
+              <SupportQrCard
+                hasBankQr={!!info.hasBankQr}
+                hasBkashQr={!!info.hasQr}
+                bkashNumber={info.bkash || ''}
+                bn={bn}
+                tv={tv}
+                compact
+              />
             ) : null}
-
-            {info?.bkash ? <BkashPayCard number={info.bkash} bn={bn} compact /> : null}
 
             {tv ? (
               <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[11px] leading-relaxed text-white/65">
@@ -1252,13 +1258,16 @@ export function SupportThemesCard() {
               </span>
             )}
           </p>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-            {info.hasBankQr || info.hasQr ? (
-              <SupportQrCard hasBankQr={!!info.hasBankQr} hasBkashQr={!!info.hasQr} bn={bn} tv={isTV()} />
+          <div className="flex flex-col gap-3">
+            {info.hasBankQr || info.hasQr || info.bkash ? (
+              <SupportQrCard
+                hasBankQr={!!info.hasBankQr}
+                hasBkashQr={!!info.hasQr}
+                bkashNumber={info.bkash || ''}
+                bn={bn}
+                tv={isTV()}
+              />
             ) : null}
-            <div className="flex-1">
-              {info.bkash ? <BkashPayCard number={info.bkash} bn={bn} /> : null}
-            </div>
           </div>
         </div>
       ) : null}
@@ -1284,17 +1293,23 @@ export function SupportThemesCard() {
 function SupportQrCard({
   hasBankQr,
   hasBkashQr,
+  bkashNumber = '',
   bn,
   tv,
+  compact = false,
 }: {
   hasBankQr: boolean;
   hasBkashQr: boolean;
+  bkashNumber?: string;
   bn: boolean;
   tv: boolean;
+  compact?: boolean;
 }) {
+  const hasBkashTab = hasBkashQr || !!bkashNumber;
   const [tab, setTab] = useState<'bank' | 'bkash'>(hasBankQr ? 'bank' : 'bkash');
-  const active: 'bank' | 'bkash' = tab === 'bank' && hasBankQr ? 'bank' : hasBkashQr ? 'bkash' : 'bank';
+  const active: 'bank' | 'bkash' = tab === 'bank' && hasBankQr ? 'bank' : hasBkashTab ? 'bkash' : 'bank';
   const isBank = active === 'bank';
+  const showQrImg = isBank ? hasBankQr : hasBkashQr;
   const qrSrc = isBank ? supportBankQrUrl() : supportQrUrl();
   const fileName = isBank ? 'Janala-Bank-BanglaQR.png' : 'Janala-bKash-QR.png';
 
@@ -1317,8 +1332,8 @@ function SupportQrCard({
   };
 
   return (
-    <div className="flex flex-col items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
-      {hasBankQr && hasBkashQr ? (
+    <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+      {hasBankQr && hasBkashTab ? (
         <div className="grid w-full grid-cols-2 gap-1.5 rounded-xl bg-white/[0.06] p-1 ring-1 ring-white/10">
           <button
             type="button"
@@ -1332,7 +1347,7 @@ function SupportQrCard({
             onClick={() => setTab('bkash')}
             className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${!isBank ? 'bg-pink-500/20 text-pink-300 ring-1 ring-pink-400/40' : 'text-white/65 hover:text-white'}`}
           >
-            📱 {bn ? 'বিকাশ QR' : 'bKash QR'}
+            📱 {bn ? 'বিকাশ' : 'bKash'}
           </button>
         </div>
       ) : null}
@@ -1349,28 +1364,38 @@ function SupportQrCard({
           : bn ? '📱 bKash পার্সোনাল · Send Money' : '📱 bKash Personal · Send Money'}
       </span>
 
-      <div className="overflow-hidden rounded-2xl bg-white p-1.5 shadow-lg">
-        <img
-          src={qrSrc}
-          alt={isBank ? 'Bank BanglaQR' : 'bKash QR'}
-          className={`${tv ? 'h-48 w-48' : 'h-52 w-52'} rounded-xl object-contain`}
-        />
-      </div>
+      {showQrImg ? (
+        <>
+          <div className="overflow-hidden rounded-2xl bg-white p-1.5 shadow-lg">
+            <img
+              src={qrSrc}
+              alt={isBank ? 'Bank BanglaQR' : 'bKash QR'}
+              className={`${tv ? 'h-48 w-48' : 'h-52 w-52'} rounded-xl object-contain`}
+            />
+          </div>
 
-      <span className="text-center text-[11px] text-white/60">
-        {isBank
-          ? bn ? 'যেকোনো ব্যাংক অ্যাপ দিয়ে স্ক্যান করুন (বা QR সেভ → গ্যালারি)' : 'Scan with any Bank app (or Save QR → Gallery)'
-          : bn ? 'ফোনের bKash অ্যাপ দিয়ে স্ক্যান করুন' : 'Scan with your phone bKash app'}
-      </span>
+          <span className="text-center text-[11px] text-white/60">
+            {isBank
+              ? bn ? 'যেকোনো ব্যাংক অ্যাপ দিয়ে স্ক্যান করুন (বা QR সেভ → গ্যালারি)' : 'Scan with any Bank app (or Save QR → Gallery)'
+              : bn ? 'ফোনের bKash অ্যাপ দিয়ে স্ক্যান করুন' : 'Scan with your phone bKash app'}
+          </span>
 
-      {!tv ? (
-        <button
-          type="button"
-          onClick={() => void saveQr()}
-          className="w-full rounded-xl bg-white/10 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/15 transition hover:bg-white/15 active:scale-95"
-        >
-          ⬇ {bn ? 'QR সেভ করুন' : 'Save QR'}
-        </button>
+          {!tv ? (
+            <button
+              type="button"
+              onClick={() => void saveQr()}
+              className="w-full rounded-xl bg-white/10 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/15 transition hover:bg-white/15 active:scale-95"
+            >
+              ⬇ {bn ? 'QR সেভ করুন' : 'Save QR'}
+            </button>
+          ) : null}
+        </>
+      ) : null}
+
+      {!isBank && bkashNumber ? (
+        <div className="w-full pt-0.5">
+          <BkashPayCard number={bkashNumber} bn={bn} compact={compact} />
+        </div>
       ) : null}
     </div>
   );
@@ -1461,3 +1486,84 @@ export function SupporterBadgeInline() {
     </span>
   );
 }
+
+/** Targeted one-time popup shown ONLY to the user whose feedback received a personal reply from the Janala Admin. */
+export function FeedbackReplyModal({ hidden = false }: { hidden?: boolean }) {
+  const st = useSyncState();
+  const bn = useLang() === 'bn';
+  const reply = st.feedbackReply;
+
+  useEffect(() => {
+    if (!reply || hidden) return;
+    const prev = backGuard.fn;
+    backGuard.fn = () => {
+      dismissFeedbackReply(reply);
+      return true;
+    };
+    return () => {
+      backGuard.fn = prev;
+    };
+  }, [reply, hidden]);
+
+  if (!reply || hidden) return null;
+
+  return (
+    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/80 p-4">
+      <Zone trap focusKey="FB_REPLY_MODAL">
+        <div className="w-full max-w-md overflow-hidden rounded-3xl border border-emerald-400/35 bg-[#12121a] shadow-[0_24px_80px_rgba(0,0,0,0.75)]">
+          <div className="h-1.5 w-full bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400" />
+          <div className="space-y-4 p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-emerald-500/15 text-lg text-emerald-300 ring-1 ring-emerald-400/30">
+                  💬
+                </div>
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
+                    {bn ? 'জানালা টিমের উত্তর' : 'Reply from Janala Team'}
+                  </p>
+                  <h3 className="text-base font-extrabold text-white">
+                    {bn ? 'আপনার ফিডব্যাকের জবাব এসেছে!' : 'We replied to your feedback!'}
+                  </h3>
+                </div>
+              </div>
+              <F
+                onPress={() => dismissFeedbackReply(reply)}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-white/75 hover:bg-white/20"
+              >
+                <X className="h-4 w-4" />
+              </F>
+            </div>
+
+            {reply.originalMessage ? (
+              <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-white/45">
+                  {bn ? 'আপনার পাঠানো মেসেজ' : 'Your feedback'}
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-white/75">
+                  “{reply.originalMessage}”
+                </p>
+              </div>
+            ) : null}
+
+            <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 px-4 py-3">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-emerald-50">
+                {reply.reply}
+              </p>
+            </div>
+
+            <Button
+              variant="primary"
+              autoFocus
+              className="w-full"
+              onPress={() => dismissFeedbackReply(reply)}
+            >
+              {bn ? 'ধন্যবাদ, বুঝেছি ✓' : 'Got it, thanks ✓'}
+            </Button>
+          </div>
+        </div>
+      </Zone>
+    </div>
+  );
+}
+
