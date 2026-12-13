@@ -138,8 +138,15 @@
   .links{display:flex;gap:4px;margin-left:auto}
   .links a{padding:8px 14px;border-radius:10px;color:var(--muted);font-weight:500;transition:.2s}
   .links a:hover{color:#fff;background:#ffffff0f}
-  .gh{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:12px;border:1px solid var(--line2);font-weight:600;transition:.2s}
+  .nav-acts{display:flex;align-items:center;gap:10px;flex-shrink:0}
+  .lang-sw{display:inline-flex;align-items:center;gap:3px;padding:4px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);box-shadow:0 6px 20px -10px rgba(0,0,0,.8),0 0 18px -8px rgba(34,197,94,.45);cursor:pointer;font-family:inherit;color:#fff;transition:border-color .25s,box-shadow .25s,transform .2s}
+  .lang-sw:hover{border-color:rgba(74,222,128,.65);box-shadow:0 8px 24px -8px rgba(34,197,94,.45);transform:translateY(-1px)}
+  .lang-sw svg.i{font-size:15px;color:#4ade80;margin:0 3px 0 6px}
+  .lang-sw .opt{padding:5px 11px;border-radius:99px;font-size:13px;font-weight:700;line-height:1.1;color:var(--muted);transition:background .25s,color .25s,box-shadow .25s}
+  .lang-sw .opt.on{background:linear-gradient(135deg,#22c55e,#16a34a);color:#04150a;font-weight:800;box-shadow:0 4px 14px -3px rgba(34,197,94,.65)}
+  .gh{display:inline-flex;align-items:center;gap:8px;padding:9px 15px;border-radius:12px;border:1px solid var(--line2);font-weight:600;transition:.2s}
   .gh:hover{background:#fff;color:#000}
+  @media (max-width:700px){.nav-acts{margin-left:auto;gap:8px}.gh span{display:none}.gh{padding:9px 11px}.lang-sw .opt{padding:5px 9px;font-size:12px}}
 
   /* Telegram community: bar on top of every visit + a section with the QR code */
   .tgbar{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;padding:9px 16px;background:linear-gradient(90deg,#1b86c9,#229ed9 50%,#1b86c9);color:#fff;font-weight:600;font-size:15px;line-height:1.35;text-align:center;overflow:hidden;z-index:51}
@@ -268,8 +275,8 @@
   .next p{color:var(--muted);font-size:16px;line-height:1.7}
   .next ul{margin:14px 0 0;padding-left:20px;color:var(--muted);font-size:15.5px;line-height:1.9}
   .next-r{display:flex;flex-direction:column;justify-content:center;gap:12px}
-  .next-r .btn{justify-content:flex-start;text-align:left;padding:15px 18px;width:100%}
-  .next-r .btn>span{display:flex;flex-direction:column;gap:3px;line-height:1.3;flex:1;min-width:0}
+  .next-r .btn{justify-content:flex-start;text-align:left;padding:13px 16px;width:100%;gap:13px}
+  .next-r .btn>span{display:flex;flex-direction:column;align-items:flex-start;gap:3px;line-height:1.3;flex:1;min-width:0}
   .next-r .btn small{font-weight:500;opacity:.78;font-size:13px}
   /* which app: Janala Next vs Janala */
   .pick{margin-top:34px;padding:32px;border-radius:28px;border:1px solid var(--line2);background:linear-gradient(180deg,#14141d,#0f0f15)}
@@ -293,7 +300,15 @@
   .pick-c li.n::before{content:"–";background:#ffffff14;color:var(--dim)}
   .pick-for{margin-top:auto;padding:13px 15px;border-radius:14px;background:#ffffff0a;border:1px dashed var(--line2);font-size:14.5px;line-height:1.55}
   .pick-for b{color:#fff}
-  .pick-c .btn{justify-content:center;flex-wrap:wrap}
+  .pick-c .btn,.dl .card .btn{justify-content:flex-start;align-items:center;width:100%;padding:12px 15px;font-size:15.5px;gap:12px;text-align:left;border-radius:16px}
+  .dl .card .btn{margin-top:auto}
+  .dl .card .btn+.btn{margin-top:0}
+  .pick-c .btn>svg.i,.dl .card .btn>svg.i,.next-r .btn>svg.i{width:20px;height:20px;padding:9px;border-radius:11px;box-sizing:content-box;flex:none;background:rgba(255,255,255,.08);transition:transform .25s,background .25s}
+  .pick-c .btn.primary>svg.i,.dl .card .btn.primary>svg.i,.next-r .btn.primary>svg.i{background:rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+  .pick-c .btn:hover>svg.i,.dl .card .btn:hover>svg.i,.next-r .btn:hover>svg.i{transform:translateY(1px)}
+  .pick-c .btn .btn-lbl,.dl .card .btn .btn-lbl{display:flex;flex-direction:column;align-items:flex-start;gap:4px;flex:1;min-width:0;line-height:1.25;letter-spacing:-.005em}
+  .pick-c .btn::before,.dl .card .btn::before,.next-r .btn::before{content:"→";order:99;margin-left:auto;font-size:17px;font-weight:700;opacity:.62;flex:none;transition:transform .25s cubic-bezier(.22,1,.36,1),opacity .25s}
+  .pick-c .btn:hover::before,.dl .card .btn:hover::before,.next-r .btn:hover::before{transform:translateX(4px);opacity:1}
   .pick-q{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:20px}
   .pick-q a{display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:15px 16px;border-radius:16px;border:1px solid var(--line);background:#ffffff07;color:#fff;text-decoration:none;font-size:14px;line-height:1.4;transition:border-color .2s,background .2s,transform .2s}
   .pick-q a:hover{border-color:#22c55e88;background:#22c55e14;transform:translateY(-2px)}
@@ -304,9 +319,6 @@
   @media (max-width:700px){.pick{padding:20px}.pick-grid{grid-template-columns:1fr}.pick>h3{font-size:22px}}
   .dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:36px}
   .dl .card{display:flex;flex-direction:column;gap:15px;padding:26px;border-radius:24px;background:linear-gradient(180deg,#14141c,#101016)}
-  .dl .card .btn{justify-content:center;align-items:center;margin-top:auto;width:100%;padding:14px 18px;font-size:15.5px;gap:9px;flex-wrap:wrap;text-align:center}
-  .dl .card .btn .btn-lbl{white-space:nowrap}
-  .dl .card .btn+.btn{margin-top:0}
   .dl .head{display:flex;align-items:flex-start;gap:14px}
   .dl .head>div:last-child{min-width:0;flex:1}
   .dl .head h3{margin:0;font-size:21px;line-height:1.25}
@@ -315,11 +327,11 @@
   .rec-tag{display:none;align-self:flex-start;margin-bottom:-4px;font:800 11.5px/1 'Hind Siliguri',Inter;letter-spacing:.05em;padding:5px 11px;border-radius:99px;background:linear-gradient(135deg,#22c55e,#16a34a);color:#04150a;box-shadow:0 6px 18px -4px #22c55e88}
   .card.rec .rec-tag{display:inline-flex;align-items:center;gap:5px}
   .card.rec .rec-tag::before{content:"★";font-size:11px}
-  .vtag{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font:700 11.5px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;background:linear-gradient(135deg,rgba(34,197,94,.2),rgba(16,185,129,.12));color:#86efac;border:1px solid rgba(74,222,128,.45);box-shadow:0 0 14px -4px rgba(34,197,94,.45);white-space:nowrap;flex-shrink:0}
-  .vtag::before{content:"";width:6px;height:6px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80}
-  .btn.primary .vtag{background:rgba(4,21,10,.34);color:#dcfce7;border-color:rgba(255,255,255,.35);box-shadow:none}
+  .vtag{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:99px;font:700 11px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(34,197,94,.13);color:#86efac;border:1px solid rgba(74,222,128,.34);white-space:nowrap;flex-shrink:0}
+  .vtag::before{content:"";width:5.5px;height:5.5px;border-radius:50%;background:#4ade80;box-shadow:0 0 7px #4ade80}
+  .btn.primary .vtag{background:rgba(4,21,10,.26);color:#dcfce7;border-color:rgba(255,255,255,.24);box-shadow:none}
   .btn.primary .vtag::before{background:#bbf7d0;box-shadow:0 0 6px #bbf7d0}
-  .next-r .btn .vtag{margin-top:4px;align-self:flex-start}
+  .next-r .btn .vtag{margin-top:2px;align-self:flex-start}
   .pick-q a .vtag{align-self:flex-start;margin-top:2px;font-size:11px}
   .g7{background:linear-gradient(135deg,#10b981,#0f766e)}
   ol{padding-left:22px;color:var(--muted);font-size:15.5px}
@@ -505,7 +517,14 @@
     <div class="links">
       <a href="#features">ফিচার</a><a href="#how">কীভাবে চলে</a><a href="#download">ডাউনলোড</a><a href="#reviews">রিভিউ</a><a href="#faq">প্রশ্ন</a>
     </div>
-    <a class="gh" href="https://github.com/shamim0183/janala" target="_blank" rel="noopener"><svg class="i"><use href="#i-git"/></svg><span>GitHub</span></a>
+    <div class="nav-acts">
+      <button class="lang-sw" type="button" id="langToggle" aria-label="Switch language (Bangla / English)" title="ভাষা বদলান / Switch Language">
+        <svg class="i"><use href="#i-lang"/></svg>
+        <span class="opt on" data-l="bn">বাংলা</span>
+        <span class="opt" data-l="en">EN</span>
+      </button>
+      <a class="gh" href="https://github.com/shamim0183/janala" target="_blank" rel="noopener"><svg class="i"><use href="#i-git"/></svg><span>GitHub</span></a>
+    </div>
   </div>
 </nav>
 
@@ -601,7 +620,7 @@
             <li class="n">Samsung ও LG Smart TV-তে চলে না</li>
           </ul>
           <div class="pick-for"><b>এটা নিন যদি:</b> আপনার ফোন/TV-তে Android 11 বা নতুন ভার্সন থাকে, বা Windows PC-তে দেখবেন।</div>
-          <a class="btn primary" href="/download/next/Janala-Next-armv7.apk"><svg class="i"><use href="#i-down"/></svg>Janala Next নামান (armv7)</a>
+          <a class="btn primary" href="/download/next/Janala-Next-armv7.apk"><svg class="i"><use href="#i-down"/></svg><span class="btn-lbl">Janala Next নামান (armv7)</span></a>
         </div>
         <div class="pick-c cl">
           <span class="tg">পুরোনো ডিভাইস ও Smart TV</span>
@@ -612,7 +631,7 @@
             <li class="y">Windows/Mac-এ <b>Janala Hub</b>: PC চালু রাখলে বাসার TV, iPhone আর ব্রাউজারেও দেখা যায়</li>
           </ul>
           <div class="pick-for"><b>এটা নিন যদি:</b> Samsung/LG TV আছে, পুরোনো Android (10 বা নিচে), অথবা iPhone-এ PC Hub দিয়ে দেখবেন।</div>
-          <a class="btn outline" href="#android"><svg class="i"><use href="#i-down"/></svg>Normal Janala দেখুন</a>
+          <a class="btn outline" href="#android"><svg class="i"><use href="#i-down"/></svg><span class="btn-lbl">Normal Janala দেখুন</span></a>
         </div>
       </div>
       <div class="pick-q">
@@ -1069,7 +1088,7 @@
         var span=document.createElement('span');
         span.className='vtag';
         span.textContent=label;
-        var wrapSpan=a.querySelector(':scope > span:not(.btn-lbl)');
+        var wrapSpan=a.querySelector(':scope > span');
         if(wrapSpan){ wrapSpan.appendChild(span); }
         else { a.appendChild(span); }
       });
@@ -1083,6 +1102,177 @@
     try{
       fetch('https://janala-directory.janala-bd.workers.dev/v1/visit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({page:location.pathname||'/',ref:document.referrer||''}),keepalive:true}).catch(function(){});
     }catch(e){}
+  })();
+
+  // ── Sticky Header Bangla / English Toggle (synced with Janala apps) ──
+  (function(){
+    var btn=document.getElementById('langToggle');
+    if(!btn) return;
+    var EN_MAP=[
+      ['.tgbar .long','Join the Janala Telegram group — report issues, suggest new features, and chat with the community'],
+      ['.tgbar .short','Issues or ideas? Join our Telegram group'],
+      ['.tgbar b','Join →'],
+      ['nav.top .brand b','Janala'],
+      ['.links a[href="#features"]','Features'],
+      ['.links a[href="#how"]','How it Works'],
+      ['.links a[href="#download"]','Download'],
+      ['.links a[href="#reviews"]','Reviews'],
+      ['.links a[href="#faq"]','FAQ'],
+      ['.hero .pill','<b>FREE</b><i class="dot"></i>Ad-free · Safe · Bangla &amp; English'],
+      ['.hero .lead','Janala automatically discovers your Bangladesh BDIX FTP &amp; Live TV servers and organizes everything Netflix-style — on Phone, TV, and PC.'],
+      ['.hero .btns .btn.primary > span','Download Janala Next (Android 11+)<small>Phone · Android TV · TV Box (armv7 — universal)</small>'],
+      ['.hero .btns .btn.outline','<svg class="i"><use href="#i-pc"/></svg>PC / TV / Other Devices'],
+      ['.hero .next-pill','<span>⭐ Recommended</span>Janala Next — Faster, offline downloads, built-in player · Phone, TV &amp; Windows →'],
+      ['.hero .trust span:nth-child(1)','<svg class="i"><use href="#i-check"/></svg>No login required'],
+      ['.hero .trust span:nth-child(2)','<svg class="i"><use href="#i-check"/></svg>Zero ads'],
+      ['.hero .trust span:nth-child(3)','<svg class="i"><use href="#i-check"/></svg>Auto updates'],
+      ['.stage .live','<i></i>Live TV included'],
+      ['.stats .stat:nth-child(1) span','BDIX servers known'],
+      ['.stats .stat:nth-child(2) span','Device platforms'],
+      ['.stats .stat:nth-child(3) b','0'],
+      ['.stats .stat:nth-child(3) span','Ads'],
+      ['.stats .stat:nth-child(4) span','Free &amp; Open'],
+      ['#features .eyebrow','FEATURES'],
+      ['#features h2','Effortless streaming, built for everyone'],
+      ['#features .sub','No more hunting FTP links or memorizing URLs. Even parents can browse effortlessly with a TV remote.'],
+      ['#features .card:nth-child(1) h3','Auto Server Discovery'],
+      ['#features .card:nth-child(1) p','Tests 1,000+ BDIX servers and shows only the ones working on your ISP.'],
+      ['#features .card:nth-child(2) h3','Live TV'],
+      ['#features .card:nth-child(2) p','Full-screen ISP Live TV channels. Switch with ← → or CH+/CH− on your TV remote.'],
+      ['#features .card:nth-child(3) h3','Posters, Ratings &amp; Subtitles'],
+      ['#features .card:nth-child(3) p','Automatic movie posters, IMDb ratings, synopsis, and Bangla/English subtitles.'],
+      ['#features .card:nth-child(4) h3','Voice Search'],
+      ['#features .card:nth-child(4) p','Say "Debi", "Avengers", or "Pathaan" in Bangla, English, or Hindi — searches all servers at once.'],
+      ['#features .card:nth-child(5) h3','Community Powered'],
+      ['#features .card:nth-child(5) p','When someone adds a working server, everyone on the same ISP gets it automatically.'],
+      ['#features .card:nth-child(6) h3','Auto Updates'],
+      ['#features .card:nth-child(6) p','New features arrive inside the app automatically — no need to reinstall manually.'],
+      ['#how .eyebrow','HOW IT WORKS'],
+      ['#how h2','Just three steps'],
+      ['#how .step:nth-child(1) h3','Download the App'],
+      ['#how .step:nth-child(1) p','Pick your Phone, TV, or PC below and install in seconds.'],
+      ['#how .step:nth-child(2) h3','Tap "Get Started"'],
+      ['#how .step:nth-child(2) p','Janala automatically scans and finds which servers work on your internet.'],
+      ['#how .step:nth-child(3) h3','Pick &amp; Play'],
+      ['#how .step:nth-child(3) p','Movies, series, cartoons, and Live TV — all neatly organized with posters.'],
+      ['#how > div:last-child p','▶ 2.5-minute walkthrough — every button explained for both Phone and TV'],
+      ['#download .eyebrow','DOWNLOAD'],
+      ['#download h2','Choose your device'],
+      ['#download > .sub','The green highlighted card is recommended for this device.'],
+      ['#which > h3','Which app should I pick?'],
+      ['#which > p','Janala has two apps. Both are 100% free and stream from the same BDIX servers — just pick what fits your device.'],
+      ['#which .pick-c.nx .tg','⭐ Recommended · Android 11+'],
+      ['#which .pick-c.nx h4','Janala Next<small>For Android Phone, Android TV, TV Box &amp; Windows PC</small>'],
+      ['#which .pick-c.nx .pick-for','<b>Pick this if:</b> Your phone/TV runs Android 11+, or you watch on a Windows PC.'],
+      ['#which .pick-c.nx .btn .btn-lbl','Download Janala Next (armv7)'],
+      ['#which .pick-c.cl .tg','Older Devices &amp; Smart TV'],
+      ['#which .pick-c.cl h4','Janala (Normal)<small>For Samsung/LG TV, older Android &amp; Wi-Fi Hub</small>'],
+      ['#which .pick-c.cl .pick-for','<b>Pick this if:</b> You have a Samsung/LG Smart TV, Android 10 or older, or stream to iPhone via PC Hub.'],
+      ['#which .pick-c.cl .btn .btn-lbl','View Normal Janala'],
+      ['#which .pick-note','Both are separate apps — you can keep both installed side by side.'],
+      ['#next .next-tag','⭐ Recommended · Flagship App'],
+      ['#next .next-l p','Janala\'s fastest, most modern app: built-in mpv player for MKV/HEVC, subtitles, remote control, offline downloads, and on-screen Quality/Volume controls. The <b>armv7 APK</b> runs smoothly on almost every Android 11+ phone and Android TV.'],
+      ['#next .next-r a:nth-child(1) > span','Janala Next — Android 11+ (armv7)<small>Phone · Android TV · TV Box (best for most devices)</small>'],
+      ['#next .next-r a:nth-child(2) > span','Android 64-bit (arm64)<small>Alternative build for modern 64-bit phones</small>'],
+      ['#next .next-r a:nth-child(3) > span','Windows PC — Native App<small>Windows 10 / 11 · Unzip and run Janala Next</small>'],
+      ['#next .next-r a:nth-child(4) > span','iPhone / iPad (.ipa)<small>Sideload natively (easy guide below)</small>'],
+      ['#androidtv > h3','Android TV / Google TV: Which one?'],
+      ['#androidtv .pick-c.nx .tg','⭐ Recommended · Smoother'],
+      ['#androidtv .pick-c.nx h4','Android TV / Google TV 11+<small>Janala Next (armv7) · TCL, Mi, Walton, Sony &amp; Google TV</small>'],
+      ['#androidtv .pick-c.nx .btn .btn-lbl','Download Janala Next TV (armv7)'],
+      ['#androidtv .pick-c.cl .tg','For Older TVs'],
+      ['#androidtv .pick-c.cl h4','Android TV 10 or older, low-RAM box<small>Normal Janala · Older or 1–2 GB RAM TV boxes</small>'],
+      ['#androidtv .pick-c.cl .btn .btn-lbl','Download Normal Janala'],
+      ['#android .head h3','Android Phone / TV (Janala Next)'],
+      ['#android .head small','Android 11+ phone, Android TV, Mi Box, TV box'],
+      ['#android .btn.outline .btn-lbl','Older Android 10: Normal Janala'],
+      ['#windows .head h3','Windows PC — Janala Hub'],
+      ['#windows .head small','Windows 10 / 11 · Share to TV &amp; iPhone over Wi-Fi'],
+      ['#mac .head small','macOS · Intel &amp; Apple Silicon'],
+      ['#linux .head small','Ubuntu, Mint, Fedora, Arch &amp; any x64 Linux'],
+      ['#tv .head small','2018 &amp; newer models (Tizen)'],
+      ['#tv .btn.outline .btn-lbl','Step-by-step Photo Guide'],
+      ['#iphone .head small','Native app (.ipa) or Wi-Fi Hub Share'],
+      ['#reviews .eyebrow','REVIEWS'],
+      ['#reviews h2','What users are saying'],
+      ['#reviews .sub','Enjoying Janala? Your feedback helps others discover it.'],
+      ['#openReview','<svg class="i"><use href="#i-star"/></svg>Write a Review'],
+      ['#community .eyebrow','COMMUNITY'],
+      ['#community h2','Join the Janala Telegram Group'],
+      ['#community .sub','Janala is built for everyone, shaped by your feedback. Talk directly with us.'],
+      ['#community .btn.tg > span','Join Telegram Group<small>Free · Open to everyone</small>'],
+      ['#faq .eyebrow','FAQ'],
+      ['#faq h2','Frequently Asked Questions'],
+      ['#faq details:nth-child(1) summary','Is it really 100% free?<svg class="i"><use href="#i-plus"/></svg>'],
+      ['#faq details:nth-child(1) p','Yes! No fees, no ads, and no login required. Janala is open-source on GitHub so everything is transparent.'],
+      ['#faq details:nth-child(2) summary','Will it work on my ISP?<svg class="i"><use href="#i-plus"/></svg>'],
+      ['#faq details:nth-child(2) p','Try it on any Bangladesh broadband ISP. The app automatically tests which servers work on your line, and you can also add custom servers in Settings.'],
+      ['#faq details:nth-child(3) summary','Why does Android warn during install?<svg class="i"><use href="#i-plus"/></svg>'],
+      ['#faq details:nth-child(3) p','For apps outside Play Store, Google shows "Scan app". Tap Scan app, then Install — the app is completely safe.'],
+      ['#faq details:nth-child(4) summary','Does it work on mobile data?<svg class="i"><use href="#i-plus"/></svg>'],
+      ['#faq details:nth-child(4) p','No. BDIX servers are only accessible inside your home broadband / Wi-Fi ISP network.'],
+      ['#faq details:nth-child(5) summary','Does Janala host any movies itself?<svg class="i"><use href="#i-plus"/></svg>'],
+      ['#faq details:nth-child(5) p','No. Janala never hosts or uploads any media — it only organizes the FTP/Live servers your ISP already provides.'],
+      ['.cta h2','Open Janala Today'],
+      ['.cta .sub','Love it? Share with friends! Report bugs or feature ideas on GitHub or Telegram.'],
+      ['.cta .btn.primary','<svg class="i"><use href="#i-down"/></svg>Download Now'],
+      ['.cta .btn.outline','<svg class="i"><use href="#i-git"/></svg>Give Feedback'],
+      ['.note > span','Janala does not host or upload any movies — it simply organizes the servers provided by your ISP. BDIX servers work exclusively inside Bangladesh ISP networks.'],
+      ['#rtitle','Write Your Review'],
+      ['#rsend','Submit Review'],
+      ['#rok','Got it']
+    ];
+    var curLang=(/[?&]lang=en\b/i.test(location.search)?'en':/[?&]lang=bn\b/i.test(location.search)?'bn':localStorage.getItem('janala:site-lang')||'bn');
+    function setHtmlKeepVtag(el, html){
+      var vtag=el.querySelector(':scope > .vtag');
+      el.innerHTML=html;
+      if(vtag) el.appendChild(vtag);
+    }
+    function applyLang(lang){
+      curLang=lang==='en'?'en':'bn';
+      document.documentElement.lang=curLang;
+      try{localStorage.setItem('janala:site-lang',curLang);}catch(e){}
+      btn.querySelectorAll('.opt').forEach(function(o){o.classList.toggle('on',o.dataset.l===curLang);});
+      EN_MAP.forEach(function(pair){
+        var el=document.querySelector(pair[0]);
+        if(!el) return;
+        if(el.dataset.bnHtml===undefined){
+          var clone=el.cloneNode(true);
+          var vt=clone.querySelector(':scope > .vtag');
+          if(vt) vt.remove();
+          el.dataset.bnHtml=clone.innerHTML;
+        }
+        setHtmlKeepVtag(el, curLang==='en'?pair[1]:el.dataset.bnHtml);
+      });
+      document.querySelectorAll('.rec-tag').forEach(function(el){
+        if(!el.dataset.bn) el.dataset.bn=el.textContent;
+        el.textContent=curLang==='en'?'For You':el.dataset.bn;
+      });
+      document.querySelectorAll('.rcard .vbadge').forEach(function(el){
+        el.textContent=curLang==='en'?'✓ Verified Janala User':'✓ ভেরিফায়েড জানালা ব্যবহারকারী';
+      });
+      var h1=document.querySelector('.hero h1');
+      if(h1){
+        var t=document.getElementById('typed');
+        if(!h1.dataset.bnPre){ h1.dataset.bnPre='আপনার ISP-র সব'; h1.dataset.bnPost='এক <span class="grad">জানালায়</span>'; }
+        var nodes=h1.childNodes;
+        if(nodes.length && nodes[0].nodeType===3) nodes[0].nodeValue=curLang==='en'?'All your ISP ':'আপনার ISP-র সব';
+        var lastGrad=h1.querySelectorAll(':scope > .grad');
+        if(lastGrad.length){
+          var prev=lastGrad[0].previousSibling;
+          if(prev && prev.nodeType===3) prev.nodeValue=curLang==='en'?'in one ':'এক ';
+          lastGrad[0].textContent=curLang==='en'?'Janala':'জানালায়';
+        }
+        words=curLang==='en'?['Movies','Series','Live TV','Cartoons','Documentaries','Dramas']:['মুভি','সিরিজ','লাইভ টিভি','কার্টুন','ডকুমেন্টারি','নাটক'];
+        if(t) t.textContent=words[0];
+      }
+    }
+    btn.addEventListener('click',function(e){
+      var opt=e.target.closest('.opt');
+      var next=opt?opt.dataset.l:(curLang==='bn'?'en':'bn');
+      if(next!==curLang) applyLang(next);
+    });
+    if(curLang==='en') applyLang('en');
   })();
 
 })();
