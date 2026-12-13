@@ -921,18 +921,16 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: amber.withValues(alpha: 0.35))),
           insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: BoxConstraints(maxWidth: 440, maxHeight: MediaQuery.sizeOf(context).height * 0.88),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(22),
-              child: SingleChildScrollView(
-                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Container(
-                    height: 5,
-                    decoration: const BoxDecoration(gradient: LinearGradient(colors: [brand, amber, bdGreen])),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const _AnimatedGradientRibbon(height: 9),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
                         Container(
                           padding: const EdgeInsets.all(8),
@@ -1019,8 +1017,9 @@ class _SupportPopupDialogState extends State<_SupportPopupDialog> {
                       ]),
                     ]),
                   ),
-                ]),
-              ),
+                ),
+                ),
+              ]),
             ),
           ),
         );
@@ -2347,6 +2346,69 @@ class FloatingSupportFeedbackDock extends StatelessWidget {
             ),
           ]),
         ),
+      ),
+    );
+  }
+}
+
+/// Smooth flowing multi-color gradient ribbon pinned at the top of popups.
+/// Automatically stays static on low-RAM Android TVs to keep 0% idle GPU overhead.
+class _AnimatedGradientRibbon extends StatefulWidget {
+  const _AnimatedGradientRibbon({this.height = 9});
+  final double height;
+
+  @override
+  State<_AnimatedGradientRibbon> createState() => _AnimatedGradientRibbonState();
+}
+
+class _AnimatedGradientRibbonState extends State<_AnimatedGradientRibbon> with SingleTickerProviderStateMixin {
+  AnimationController? _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!AppState.tv) {
+      _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 4200))..repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _ctrl;
+    if (c == null) {
+      return Container(
+        height: widget.height,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(colors: [brand, amber, bdGreen, Color(0xFF38BDF8)]),
+        ),
+      );
+    }
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: c,
+        builder: (_, __) {
+          final shift = c.value * 2.0 - 1.0;
+          return Container(
+            height: widget.height,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment(-1.5 + shift * 1.5, 0),
+                end: Alignment(1.5 + shift * 1.5, 0),
+                tileMode: TileMode.mirror,
+                colors: const [brand, amber, bdGreen, Color(0xFF38BDF8), brand],
+              ),
+              boxShadow: const [
+                BoxShadow(color: Color(0x40F59E0B), blurRadius: 12, offset: Offset(0, 2)),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
