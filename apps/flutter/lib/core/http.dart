@@ -12,7 +12,15 @@ class HttpReq {
   final Map<String, String>? headers;
   final String? body;
   final Duration timeout;
-  const HttpReq(this.url, {this.method = 'GET', this.headers, this.body, this.timeout = const Duration(seconds: 15)});
+  final int maxBytes;
+  const HttpReq(
+    this.url, {
+    this.method = 'GET',
+    this.headers,
+    this.body,
+    this.timeout = const Duration(seconds: 15),
+    this.maxBytes = maxBody,
+  });
 }
 
 class HttpRes {
@@ -38,7 +46,8 @@ const maxBody = 8 * 1024 * 1024;
 typedef HttpFn = Future<HttpRes> Function(HttpReq req);
 
 /// One shared connection pool for the whole app (keep-alive makes folder walking much faster).
-final http.Client _client = http.Client();
+http.Client? _sharedClient;
+http.Client get _client => _sharedClient ??= http.Client();
 
 /// Overridable in tests and in the web preview (which goes through a proxy).
 String Function(String url) rewriteUrl = (u) => u;
@@ -49,14 +58,15 @@ Future<HttpRes> defaultHttp(HttpReq req) async {
   if (req.body != null) r.body = req.body!;
   r.followRedirects = true;
   final res = await _client.send(r).timeout(req.timeout);
-  // read at most maxBody bytes, then stop (and drop the connection)
+  // read at most req.maxBytes bytes, then stop (and drop the connection)
+  final limit = req.maxBytes > 0 ? req.maxBytes : maxBody;
   final bytes = <int>[];
   final done = Completer<void>();
   late StreamSubscription<List<int>> sub;
   sub = res.stream.listen(
     (chunk) {
       bytes.addAll(chunk);
-      if (bytes.length >= maxBody) {
+      if (bytes.length >= limit) {
         sub.cancel();
         if (!done.isCompleted) done.complete();
       }
@@ -66,7 +76,7 @@ Future<HttpRes> defaultHttp(HttpReq req) async {
     cancelOnError: true,
   );
   await done.future.timeout(req.timeout);
-  final text = utf8.decode(bytes.length > maxBody ? bytes.sublist(0, maxBody) : bytes, allowMalformed: true);
+  final text = utf8.decode(bytes.length > limit ? bytes.sublist(0, limit) : bytes, allowMalformed: true);
   return HttpRes(res.statusCode, res.request?.url.toString() ?? req.url, text);
 }
 
@@ -112,10 +122,18 @@ Future<void> pool<T>(List<T> items, int limit, Future<void> Function(T item, int
 }
 
 /// How fast / reachable is a server from this network?
+/// Reads at most 4 KB so multi-megabyte M3U playlists & index pages answer in ~200 ms instead of timing out.
 Future<({bool ok, int ms})> probe(Ctx ctx, String url, {Duration timeout = const Duration(seconds: 3)}) async {
   final sw = Stopwatch()..start();
   try {
-    final r = await ctx.http(HttpReq(url, timeout: timeout));
+    final r = await ctx.http(
+      HttpReq(
+        url,
+        headers: const {'User-Agent': 'VLC/3.0.18'},
+        timeout: timeout,
+        maxBytes: 4096,
+      ),
+    );
     // 401 = alive but wants a login (Emby/Jellyfin); proxies & firewalls answer 403/407 for unreachable hosts
     return (ok: (r.status >= 200 && r.status < 400) || r.status == 401, ms: sw.elapsedMilliseconds);
   } catch (_) {

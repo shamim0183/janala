@@ -129,7 +129,7 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   final player = Player(
     configuration: PlayerConfiguration(
-      bufferSize: (Engine.tv ? 16 : (isDesktop ? 64 : 24)) * 1024 * 1024,
+      bufferSize: (Engine.tv ? 32 : (isDesktop ? 64 : 24)) * 1024 * 1024,
       title: 'Janala',
     ),
   );
@@ -144,6 +144,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final subs = <StreamSubscription>[];
   Duration pos = Duration.zero, dur = Duration.zero;
   bool playing = false, buffering = true, ui = true, full = false;
+  final _bufferingVN = ValueNotifier<bool>(true);
   // fill the whole screen (no black sides on a long phone; a sliver of top / bottom goes) or show the
   // whole picture. Live TV fills by default (TV channels are 16:9, phones much longer); films show the
   // whole picture by default (a wide film would lose its sides). Each choice is remembered.
@@ -168,7 +169,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Widget _video() {
-    final v = Video(controller: vc, controls: NoVideoControls, fit: mode == 0 ? BoxFit.contain : mode == 1 ? BoxFit.cover : BoxFit.fill);
+    final v = RepaintBoundary(
+      child: Video(controller: vc, controls: NoVideoControls, fit: mode == 0 ? BoxFit.contain : mode == 1 ? BoxFit.cover : BoxFit.fill),
+    );
     final ratio = mode == 3 ? 16 / 9 : mode == 4 ? 4 / 3 : null;
     return ratio == null ? v : Center(child: AspectRatio(aspectRatio: ratio, child: v));
   }
@@ -285,19 +288,66 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // ↑ goes up to the top buttons, and in live TV ↓ goes down to the channels
   final _me = FocusNode(debugLabel: 'player');
   final _top = FocusNode(debugLabel: 'player-top');
+  final _topVol = FocusNode(debugLabel: 'player-vol');
+  final _topQual = FocusNode(debugLabel: 'player-qual');
+  final _topSubs = FocusNode(debugLabel: 'player-subs');
+  final _topFit = FocusNode(debugLabel: 'player-fit');
   final _guide = FocusNode(debugLabel: 'player-guide');
+
+  List<FocusNode> get _topNodes => [
+        _top,
+        if (!isDesktop) _topVol,
+        if (!item.live && !isDesktop) _topQual,
+        if (!isDesktop) _topSubs,
+        if (!isDesktop) _topFit,
+      ].where((n) => n.context != null && n.canRequestFocus).toList();
+
+  Future<void> _setMpv(String k, String v) async {
+    try {
+      await (player.platform as dynamic).setProperty(k, v);
+    } catch (_) {}
+  }
+
+  /// Tune libmpv for silky-smooth, zero play-pause stutter playback on 32-bit armv7 Android TV boxes
+  /// (and resilient buffering on phones/PC). Every property is wrapped safely in try/catch.
+  Future<void> _tuneMpv({bool live = false}) async {
+    if (kIsWeb) return;
+    await _setMpv('volume-max', '150');
+    await _setMpv('cache', 'yes');
+    await _setMpv('cache-pause', 'yes');
+    await _setMpv('cache-pause-initial', live ? 'no' : 'yes');
+    // Critical fix for continuous play→pause→play micro-stutter on Wi-Fi / armv7 TV:
+    // after any buffer dip, wait until 3 full seconds of video are buffered before resuming.
+    await _setMpv('cache-pause-wait', live ? '1' : (Engine.tv ? '3' : '2'));
+    await _setMpv('demuxer-readahead-secs', live ? '8' : (Engine.tv ? '25' : '30'));
+    await _setMpv('demuxer-max-back-bytes', Engine.tv ? '8388608' : '16777216');
+    await _setMpv('stream-lavf-o', 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=3');
+    await _setMpv('framedrop', 'vo');
+    await _setMpv('video-sync', 'audio');
+    await _setMpv('correct-pts', 'yes');
+    if (Engine.tv) {
+      // Zero-copy MediaCodec first (huge win over CPU-copy on 32-bit armv7 TVs), with safe fallback
+      await _setMpv('hwdec', 'mediacodec,mediacodec-copy,auto-safe');
+      await _setMpv('hwdec-codecs', 'all');
+      await _setMpv('audio-buffer', '0.3');
+      // Lightweight GPU scalers + fast SW fallback for weak Mali-450/G31 TV boxes
+      await _setMpv('scale', 'bilinear');
+      await _setMpv('cscale', 'bilinear');
+      await _setMpv('dscale', 'bilinear');
+      await _setMpv('deband', 'no');
+      await _setMpv('vd-lavc-fast', 'yes');
+      await _setMpv('vd-lavc-skiploopfilter', 'nonref');
+      await _setMpv('vd-lavc-threads', '4');
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     BgMusic.setVideoActive(true);
+    Engine.setPlaybackActive(true);
     if (_vol > 0) _lastNonZeroVol = _vol;
-    if (!kIsWeb) {
-      // Allow up to 150% software audio boost in mpv (helpful for quiet movies & TV channels)
-      try {
-        (player.platform as dynamic).setProperty('volume-max', '150');
-      } catch (_) {}
-    }
+    unawaited(_tuneMpv(live: widget.item.live));
     player.setVolume(_vol);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     // films: landscape; live TV: turn the phone either way (portrait shows the channels under the picture)
@@ -319,7 +369,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (mounted) setState(() => playing = v);
       }),
       player.stream.buffering.listen((v) {
-        if (mounted) setState(() => buffering = v);
+        buffering = v;
+        if (mounted) _bufferingVN.value = v;
       }),
       player.stream.volume.listen((v) {
         final nv = v.clamp(0.0, _maxVol);
@@ -381,6 +432,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     BgMusic.setVideoActive(false);
+    Engine.setPlaybackActive(false);
     _save(flush: true);
     if (full) windowManager.setFullScreen(false);
     for (final s in subs) {
@@ -397,8 +449,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     saveT?.cancel();
     _orientT?.cancel();
     player.dispose();
+    _bufferingVN.dispose();
     _me.dispose();
     _top.dispose();
+    _topVol.dispose();
+    _topQual.dispose();
+    _topSubs.dispose();
+    _topFit.dispose();
     _guide.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations([]);
@@ -406,13 +463,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _open(PlayItem it, {Duration? at}) async {
+    buffering = true;
+    _bufferingVN.value = true;
     setState(() {
       item = it;
       pos = Duration.zero;
       dur = Duration.zero;
-      buffering = true;
     });
     it.onStart?.call();
+    await _tuneMpv(live: it.live);
     await player.open(Media(it.file.url));
     // subtitles sitting next to the file
     if (it.file.subs.isNotEmpty) {
@@ -956,17 +1015,40 @@ class _PlayerScreenState extends State<PlayerScreen> {
           final wasUp = ui;
           if (arrow || ok) _poke();
           // the remote is on a button / channel: let it move and press there
-          if (FocusManager.instance.primaryFocus != _me) {
+          final primary = FocusManager.instance.primaryFocus;
+          if (primary != _me) {
             if (!wasUp) {
               _me.requestFocus(); // controls had faded: start again from the picture
               return KeyEventResult.handled;
+            }
+            // Deterministic TV D-pad Left/Right across the top player buttons
+            // (bypasses flaky geometric traversal across the wide title gap!)
+            final topNodes = _topNodes;
+            final topIdx = primary == null ? -1 : topNodes.indexOf(primary);
+            if (topIdx >= 0) {
+              if (k == LogicalKeyboardKey.arrowRight) {
+                topNodes[(topIdx + 1) % topNodes.length].requestFocus();
+                return KeyEventResult.handled;
+              }
+              if (k == LogicalKeyboardKey.arrowLeft) {
+                topNodes[(topIdx - 1 + topNodes.length) % topNodes.length].requestFocus();
+                return KeyEventResult.handled;
+              }
+              if (k == LogicalKeyboardKey.arrowDown) {
+                if (item.live) {
+                  _focusLater(_guide);
+                } else {
+                  _me.requestFocus();
+                }
+                return KeyEventResult.handled;
+              }
             }
             // Esc / Backspace on a channel or button: back to the picture (not out of the player)
             if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.goBack) {
               _me.requestFocus();
               return KeyEventResult.handled;
             }
-            // films: ↓ from the top buttons goes back to the picture (not onto the seek bar)
+            // films: ↓ from any top button goes back to the picture (not onto the seek bar)
             if (k == LogicalKeyboardKey.arrowDown && !item.live) {
               _me.requestFocus();
               return KeyEventResult.handled;
@@ -985,7 +1067,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             // PC keyboard works like the TV remote here
             // live TV has nothing to skip: the arrows go to the channels (↑ to the top buttons)
             if (k == LogicalKeyboardKey.arrowUp) {
-              _focusLater(_top);
+              _focusLater(isDesktop ? _top : _topVol);
             } else {
               _focusLater(_guide);
             }
@@ -996,7 +1078,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           } else if ((k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) && isDesktop) {
             _stepVol(k == LogicalKeyboardKey.arrowUp ? 10 : -10);
           } else if (k == LogicalKeyboardKey.arrowUp) {
-            _focusLater(_top);
+            // Land directly on Quality / Audio-Subs area on TV (← reaches Volume & Back, → reaches Audio/Subs & Fit)
+            _focusLater(isDesktop ? _top : (item.live ? _topVol : _topQual));
           } else if (k == LogicalKeyboardKey.arrowDown) {
             // just shows the controls (done above)
           } else if (k == LogicalKeyboardKey.keyF && isDesktop) {
@@ -1121,7 +1204,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 );
             return Row(children: [Expanded(child: side(true)), Expanded(child: side(false))]);
           }),
-        if (buffering) const Center(child: IgnorePointer(child: LoaderRing(size: 72))),
+        ValueListenableBuilder<bool>(
+          valueListenable: _bufferingVN,
+          builder: (_, isBuf, __) => isBuf ? const Center(child: IgnorePointer(child: LoaderRing(size: 72))) : const SizedBox.shrink(),
+        ),
         if (flash != null)
           Align(
             alignment: const Alignment(0, -0.45),
@@ -1185,6 +1271,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             FocusTraversalOrder(
                               order: const NumericFocusOrder(2),
                               child: _TvTopButton(
+                                focusNode: _topVol,
                                 icon: _volIcon,
                                 label: '${_vol.round()}%',
                                 color: _vol <= 0 ? Colors.white54 : (_vol > 100 ? amber : Colors.white),
@@ -1196,6 +1283,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             FocusTraversalOrder(
                               order: const NumericFocusOrder(3),
                               child: _TvTopButton(
+                                focusNode: _topQual,
                                 icon: Icons.hd_outlined,
                                 label: qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'),
                                 tooltip: t('Quality', 'কোয়ালিটি'),
@@ -1224,8 +1312,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             FocusTraversalOrder(
                               order: const NumericFocusOrder(6),
                               child: _TvTopButton(
+                                focusNode: _topSubs,
                                 icon: Icons.subtitles_outlined,
-                                label: Engine.tv ? t('Subtitles', 'সাবটাইটেল') : null,
+                                label: Engine.tv ? t('Audio / Subs', 'অডিও / সাব') : null,
                                 tooltip: t('Audio & subtitles', 'অডিও ও সাবটাইটেল'),
                                 onTap: _tracks,
                               ),
@@ -1234,6 +1323,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             FocusTraversalOrder(
                               order: const NumericFocusOrder(7),
                               child: _TvTopButton(
+                                focusNode: _topFit,
                                 icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded,
                                 label: _modeNames[mode],
                                 tooltip: t('Picture size', 'ছবির মাপ'),
@@ -1257,7 +1347,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           child: Align(
                             alignment: Alignment.centerRight,
                             child: Text(
-                              t('↑ Options (Subtitles · Fit · Volume)  ·  ← → Seek 10s  ·  OK Play/Pause', '↑ অপশন (সাবটাইটেল · ফিট · ভলিউম)  ·  ← → ১০ সে.  ·  OK প্লে/পজ'),
+                              t('↑ Options (Quality · Audio/Subs · Fit · Volume)  ·  ← → Switch / Seek 10s  ·  OK Play/Pause', '↑ অপশন (কোয়ালিটি · অডিও/সাব · ফিট · ভলিউম)  ·  ← → পরিবর্তন / ১০ সে.  ·  OK প্লে/পজ'),
                               style: const TextStyle(fontSize: 11.5, color: Colors.white60, fontWeight: FontWeight.w600),
                             ),
                           ),
@@ -1298,17 +1388,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       Row(children: [
                         Text(fmtTime(drag != null ? (drag! * dur.inSeconds).round() : pos.inSeconds), style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                         Expanded(
-                          child: SliderTheme(
-                            data: SliderTheme.of(context).copyWith(trackHeight: 3.5, activeTrackColor: AppTheme.accent, thumbColor: AppTheme.accent, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay),
-                            child: Slider(
-                              value: p.clamp(0.0, 1.0),
-                              onChangeStart: (_) => hideT?.cancel(),
-                              onChanged: (v) => setState(() => drag = v),
-                              onChangeEnd: (v) {
-                                player.seek(Duration(milliseconds: (v * dur.inMilliseconds).round()));
-                                setState(() => drag = null);
-                                _poke();
-                              },
+                          child: ExcludeFocus(
+                            excluding: Engine.tv,
+                            child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(trackHeight: 3.5, activeTrackColor: AppTheme.accent, thumbColor: AppTheme.accent, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay),
+                              child: Slider(
+                                value: p.clamp(0.0, 1.0),
+                                onChangeStart: (_) => hideT?.cancel(),
+                                onChanged: (v) => setState(() => drag = v),
+                                onChangeEnd: (v) {
+                                  player.seek(Duration(milliseconds: (v * dur.inMilliseconds).round()));
+                                  setState(() => drag = null);
+                                  _poke();
+                                },
+                              ),
                             ),
                           ),
                         ),

@@ -114,8 +114,23 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     super.initState();
     _favKeys = (Engine.prefs.getStringList('live:favs') ?? const []).toSet();
     Engine.channels.addListener(_onChannelsReady);
+    if (Engine.channels.value.isEmpty) {
+      unawaited(_refreshLiveNow());
+    }
     _loadFootball();
     _fbT = Timer.periodic(const Duration(minutes: 2), (_) => _loadFootball());
+  }
+
+  bool _refreshingLive = false;
+
+  Future<void> _refreshLiveNow() async {
+    if (_refreshingLive) return;
+    if (mounted) setState(() => _refreshingLive = true);
+    try {
+      await Engine.refreshChannels();
+    } finally {
+      if (mounted) setState(() => _refreshingLive = false);
+    }
   }
 
   @override
@@ -228,8 +243,29 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                   child: Center(
                     child: Padding(
                       padding: const EdgeInsets.all(32),
-                      child: Text(t('No live TV server answered on this internet yet.', 'এই ইন্টারনেটে এখনো কোনো লাইভ টিভি সার্ভার পাওয়া যায়নি।'),
-                          textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60)),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_refreshingLive) ...[
+                            const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5, color: brand)),
+                            const SizedBox(height: 14),
+                          ],
+                          Text(
+                            _refreshingLive
+                                ? t('Checking Live TV servers on your internet…', 'আপনার ইন্টারনেটে লাইভ টিভি সার্ভার খোঁজা হচ্ছে…')
+                                : t('No live TV server answered on this internet yet.', 'এই ইন্টারনেটে এখনো কোনো লাইভ টিভি সার্ভার পাওয়া যায়নি।'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.white60),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: _refreshingLive ? null : _refreshLiveNow,
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: Text(t('Refresh Live TV', 'লাইভ টিভি রিফ্রেশ করুন')),
+                            style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 )

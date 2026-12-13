@@ -7,6 +7,7 @@ import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'core/tls.dart';
 import 'engine/bg_music.dart';
 import 'engine/engine.dart';
 import 'engine/hello.dart';
@@ -23,6 +24,7 @@ import 'ui/whats_new.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  installJanalaTlsOverrides();
   MediaKit.ensureInitialized();
   if (isDesktop) await windowManager.ensureInitialized(); // real full screen in the player
   await AppState.detectTv();
