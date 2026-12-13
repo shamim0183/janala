@@ -704,9 +704,9 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
 
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" onClick={() => setOpen(false)}>
-      <Zone trap className="jl-modal max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-ink-900 shadow-2xl ring-1 ring-amber-400/35">
-        <div onClick={(e) => e.stopPropagation()}>
-          <div className="h-1.5 w-full" style={{ background: 'linear-gradient(90deg,#e50914,#f59e0b,#22c55e)' }} />
+      <Zone trap className="jl-modal flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-ink-900 shadow-2xl ring-1 ring-amber-400/35">
+        <div className="jl-grad-ribbon shrink-0" onClick={(e) => e.stopPropagation()} />
+        <div className="flex-1 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
           <div className="space-y-3.5 p-5">
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -1472,6 +1472,34 @@ export function SupportCornerPill() {
     >
       <span>❤️</span>
       <span>{bn ? 'সাপোর্ট' : 'Support'}</span>
+    </button>
+  );
+}
+
+/**
+ * Sleek floating corner pill showing both ❤️ Support & 💬 Feedback across all browsing screens
+ * (automatically hidden during Movie/Series playback, Live TV, fullscreen, and Smart TVs).
+ */
+export function FloatingSupportFeedbackDock({ hidden = false }: { hidden?: boolean }) {
+  const bn = useLang() === 'bn';
+  if (hidden) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => triggerSupportPopupPreview()}
+      aria-label={bn ? 'সাপোর্ট ও ফিডব্যাক' : 'Support & Feedback'}
+      title={bn ? 'সাপোর্ট ও ফিডব্যাক' : 'Support & Feedback'}
+      className="fixed bottom-[4.75rem] right-3 z-40 inline-flex items-center gap-2 rounded-full border border-pink-400/35 bg-[#12121a]/90 px-3.5 py-2 text-xs font-bold text-white shadow-[0_10px_30px_rgba(0,0,0,0.65)] backdrop-blur-xl transition hover:scale-[1.03] hover:border-pink-400/65 hover:bg-[#191624] active:scale-95 md:bottom-5 md:right-6"
+    >
+      <span className="inline-flex items-center gap-1 text-pink-300">
+        <span>❤️</span>
+        <span>{bn ? 'সাপোর্ট' : 'Support'}</span>
+      </span>
+      <span className="h-3 w-px bg-white/20" aria-hidden="true" />
+      <span className="inline-flex items-center gap-1 text-sky-300">
+        <span>💬</span>
+        <span>{bn ? 'ফিডব্যাক' : 'Feedback'}</span>
+      </span>
     </button>
   );
 }
