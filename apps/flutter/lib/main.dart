@@ -560,6 +560,12 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             ThemePreviewBanner(
               onUnlock: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage())),
             ),
+            if (!AppState.tv && tab != 3)
+              const Positioned(
+                right: 14,
+                bottom: 14,
+                child: FloatingSupportFeedbackDock(),
+              ),
           ]);
           // a wide window (PC, TV, tablet): clean left menu with live bilingual labels
           if (box.maxWidth >= 900) {
@@ -591,52 +597,26 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                   ],
                   trailing: Padding(
                     padding: const EdgeInsets.only(top: 10, bottom: 14),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      ValueListenableBuilder<bool>(
-                        valueListenable: BgMusic.enabled,
-                        builder: (_, on, __) => SizedBox(
-                          width: 68,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: BgMusic.toggle,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                                Icon(on ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: on ? amber : Colors.white54, size: 24),
-                                const SizedBox(height: 3),
-                                Text(
-                                  on ? t('Music', 'মিউজিক') : t('Muted', 'মিউট'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: on ? Colors.white : Colors.white60, fontSize: 12, fontWeight: on ? FontWeight.w700 : FontWeight.w500),
-                                ),
-                              ]),
+                    child: SizedBox(
+                      width: 68,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => SupportPopup.show(context),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.favorite_rounded, color: Color(0xFFFF4D94), size: 24),
+                            const SizedBox(height: 3),
+                            Text(
+                              t('Support', 'সাপোর্ট'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
                             ),
-                          ),
+                          ]),
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      SizedBox(
-                        width: 68,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => SupportPopup.show(context),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Column(mainAxisSize: MainAxisSize.min, children: [
-                              const Icon(Icons.favorite_rounded, color: Color(0xFFFF4D94), size: 24),
-                              const SizedBox(height: 3),
-                              Text(
-                                t('Support', 'সাপোর্ট'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
-                              ),
-                            ]),
-                          ),
-                        ),
-                      ),
-                    ]),
+                    ),
                   ),
                 ),
                 const VerticalDivider(width: 1, thickness: 1, color: Colors.white10),
