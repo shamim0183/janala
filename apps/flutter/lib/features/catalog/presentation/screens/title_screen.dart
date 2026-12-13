@@ -25,11 +25,47 @@ class _TitlePageState extends State<TitlePage> {
   late Title? show = Engine.byKey(widget.titleKey) ?? widget.initial;
   List<(ServerEntry, Resolved)>? copies;
   int season = 1;
+  final _playFocus = FocusNode(debugLabel: 'title-play');
+  bool _pendingAutoPlay = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+    // Always land directly on the Play button (not top-left Back arrow!) so 1 press of OK plays immediately.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focusPlay());
+  }
+
+  @override
+  void dispose() {
+    _playFocus.dispose();
+    super.dispose();
+  }
+
+  void _focusPlay({bool force = false}) {
+    if (!mounted || !_playFocus.canRequestFocus || _playFocus.context == null) return;
+    final cur = FocusManager.instance.primaryFocus;
+    if (force || cur == null || cur == _playFocus || cur.debugLabel == null) {
+      _playFocus.requestFocus();
+    }
+  }
+
+  void _triggerPrimaryPlay() {
+    final s = show;
+    if (s == null) return;
+    if (copies == null) {
+      if (!_pendingAutoPlay) setState(() => _pendingAutoPlay = true);
+      return;
+    }
+    final eps = _episodes();
+    final files = _files();
+    if (eps.isNotEmpty) {
+      final last = Progress.lastEpisode(s.key);
+      final e = eps.firstWhere((x) => '${x.season}:${x.episode}' == last, orElse: () => eps.first);
+      _play(e.files.first, label: '${s.name} · S${e.season} E${e.episode}', ep: e, eps: eps);
+    } else if (files.isNotEmpty) {
+      _play(files.first.$2);
+    }
   }
 
   Future<void> _load() async {
@@ -38,8 +74,10 @@ class _TitlePageState extends State<TitlePage> {
     Engine.wantMeta(s);
     final r = await Engine.resolve(s);
     if (!mounted) return;
+    final shouldAutoPlay = _pendingAutoPlay;
     setState(() {
       copies = r;
+      _pendingAutoPlay = false;
       final eps = _episodes();
       if (eps.isNotEmpty) {
         final last = Progress.lastEpisode(s.key);
@@ -47,6 +85,11 @@ class _TitlePageState extends State<TitlePage> {
         if (!eps.any((e) => e.season == season)) season = eps.first.season;
       }
     });
+    if (shouldAutoPlay) {
+      _triggerPrimaryPlay();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _focusPlay());
+    }
   }
 
   static final _camRe = RegExp(r'\b(hd-?cam|cam-?rip|camrip|hdts|hdtc|telesync|predvd|dvdscr)\b', caseSensitive: false);
@@ -55,13 +98,13 @@ class _TitlePageState extends State<TitlePage> {
   static const _qualScoreTv1080 = {'1080p': 65, '720p': 50, '2160p': 45, '4k': 45, 'uhd': 45, '576p': 30, '480p': 20, '360p': 10};
   static const _qualScoreTv720 = {'720p': 65, '1080p': 50, '576p': 35, '480p': 25, '2160p': 20, '4k': 20, 'uhd': 20, '360p': 15};
 
-  /// Android TV defaults to 1080p (smooth on 2 GB RAM TVs) unless user picks 4K/720p in Settings;
-  /// Phone/PC/iOS pick 4K → 1080p → 720p → SD → Unknown → CAM.
+  /// Android TV & 2 GB RAM projectors default to 1080p (butter-smooth on 1080p native panels & 2 GB RAM)
+  /// unless user picks 4K/720p in Settings; higher-RAM phones/PC/iOS pick 4K → 1080p → 720p → SD → CAM.
   static int _fileRank(MediaFile f) {
     final text = '${f.name} ${f.url}';
     if (_camRe.hasMatch(text)) return -100;
     final q = (f.quality ?? _qualRe.firstMatch(text)?.group(1))?.toLowerCase();
-    final table = Engine.tv
+    final table = Engine.constrained
         ? switch (AppState.tvQuality.value) {
             '4k' => _qualScoreBest,
             '720p' => _qualScoreTv720,
@@ -108,7 +151,7 @@ class _TitlePageState extends State<TitlePage> {
     return l;
   }
 
-  void _play(MediaFile f, {String? label, Episode? ep, List<Episode>? eps}) {
+  Future<void> _play(MediaFile f, {String? label, Episode? ep, List<Episode>? eps}) async {
     final s = show!;
     if (ep != null) Progress.setLastEpisode(s.key, ep.season, ep.episode);
     PlayItem? nextOf(Episode e) {
@@ -128,7 +171,7 @@ class _TitlePageState extends State<TitlePage> {
       );
     }
 
-    playFile(
+    await playFile(
       context,
       PlayItem(
         title: label ?? s.name,
@@ -141,6 +184,9 @@ class _TitlePageState extends State<TitlePage> {
         next: ep == null ? null : () => nextOf(ep),
       ),
     );
+    if (mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _focusPlay(force: true));
+    }
   }
 
   @override
@@ -201,18 +247,12 @@ class _TitlePageState extends State<TitlePage> {
                   ]),
                   const SizedBox(height: 16),
                   _PlayButton(
+                    focusNode: _playFocus,
                     loading: copies == null,
+                    starting: _pendingAutoPlay,
                     none: copies != null && files.isEmpty && eps.isEmpty,
                     label: _resumeLabel(s, eps),
-                    onPressed: () {
-                      if (eps.isNotEmpty) {
-                        final last = Progress.lastEpisode(s.key);
-                        final e = eps.firstWhere((x) => '${x.season}:${x.episode}' == last, orElse: () => eps.first);
-                        _play(e.files.first, label: '${s.name} · S${e.season} E${e.episode}', ep: e, eps: eps);
-                      } else if (files.isNotEmpty) {
-                        _play(files.first.$2);
-                      }
-                    },
+                    onPressed: _triggerPrimaryPlay,
                   ),
                   const SizedBox(height: 10),
                   Row(children: [
@@ -242,8 +282,10 @@ class _TitlePageState extends State<TitlePage> {
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white24),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ).copyWith(
+                          side: WidgetStateProperty.resolveWith((st) => BorderSide(color: st.contains(WidgetState.focused) ? Colors.white : Colors.white24, width: st.contains(WidgetState.focused) ? 3 : 1)),
+                          backgroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.focused) ? Colors.white.withValues(alpha: 0.22) : Colors.transparent),
                         ),
                         onPressed: () => openUrl('https://www.youtube.com/watch?v=${Uri.encodeComponent(m.trailer!)}'),
                         icon: const Icon(Icons.ondemand_video_rounded, size: 19),
@@ -297,8 +339,8 @@ class _TitlePageState extends State<TitlePage> {
                   final pkey = Progress.keyFor(s.key, season: e.season, episode: e.episode);
                   final done = Progress.pos(pkey, legacyUrl: e.files.first.url);
                   final last = Progress.lastEpisode(s.key) == '${e.season}:${e.episode}';
-                  return ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                  return _FocusableTile(
+                    onTap: () => _play(e.files.first, label: '${s.name} · S${e.season} E${e.episode}', ep: e, eps: eps),
                     leading: CircleAvatar(backgroundColor: last ? AppTheme.accent : AppTheme.surface700, child: Text(bnNum(e.episode), style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white))),
                     title: Text(t('Episode ${e.episode}', 'পর্ব ${bnNum(e.episode)}'), style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(
@@ -308,7 +350,6 @@ class _TitlePageState extends State<TitlePage> {
                       style: const TextStyle(color: Colors.white54),
                     ),
                     trailing: const Icon(Icons.play_circle_fill_rounded, color: Colors.white70, size: 32),
-                    onTap: () => _play(e.files.first, label: '${s.name} · S${e.season} E${e.episode}', ep: e, eps: eps),
                   );
                 },
               ),
@@ -324,8 +365,8 @@ class _TitlePageState extends State<TitlePage> {
                 itemBuilder: (_, i) {
                   final (sv, f) = files[i];
                   final tags = fileTags(f.name);
-                  return ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  return _FocusableTile(
+                    onTap: () => _play(f),
                     leading: const Icon(Icons.movie_outlined, color: Colors.white54),
                     title: Text(
                       [if (f.quality != null) f.quality!, if (f.size != null) fmtSize(f.size), ...tags].join(' · '),
@@ -333,7 +374,6 @@ class _TitlePageState extends State<TitlePage> {
                     ),
                     subtitle: Text(sv.name, style: const TextStyle(color: Colors.white54)),
                     trailing: const Icon(Icons.play_arrow_rounded),
-                    onTap: () => _play(f),
                   );
                 },
               ),
@@ -365,50 +405,186 @@ List<String> fileTags(String name) => [
       if (RegExp(r'\b(esub|msub|subs?)\b', caseSensitive: false).hasMatch(name)) 'Sub',
     ];
 
-class _PlayButton extends StatelessWidget {
-  const _PlayButton({required this.loading, required this.none, required this.label, required this.onPressed});
-  final bool loading, none;
+/// Unmistakable TV/Projector-grade Play button:
+/// - Auto-focused on movie open (even while finding copies, so 1 OK press plays right away).
+/// - Flips from Janala Red -> Luminous Pure White with dark text, red play icon, outer glow & lift when focused!
+class _PlayButton extends StatefulWidget {
+  const _PlayButton({
+    required this.focusNode,
+    required this.loading,
+    required this.starting,
+    required this.none,
+    required this.label,
+    required this.onPressed,
+  });
+  final FocusNode focusNode;
+  final bool loading, starting, none;
   final String label;
   final VoidCallback onPressed;
+
+  @override
+  State<_PlayButton> createState() => _PlayButtonState();
+}
+
+class _PlayButtonState extends State<_PlayButton> {
+  bool _focused = false;
+
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 50,
-      child: FilledButton.icon(
-        style: FilledButton.styleFrom(backgroundColor: AppTheme.accent, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-        onPressed: loading || none ? null : onPressed,
-        icon: loading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white)) : const Icon(Icons.play_arrow_rounded, size: 28),
-        label: Text(
-          loading ? t('Finding copies…', 'কপি খোঁজা হচ্ছে…') : (none ? t('Not reachable on this internet', 'এই ইন্টারনেটে চলছে না') : label),
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+    final accent = AppTheme.accent;
+    final disabled = widget.none;
+    final bg = disabled
+        ? Colors.white12
+        : (_focused ? Colors.white : accent);
+    final fg = disabled
+        ? Colors.white38
+        : (_focused ? const Color(0xFF0B0D12) : Colors.white);
+    final iconColor = disabled
+        ? Colors.white38
+        : (_focused ? accent : Colors.white);
+    final text = widget.starting
+        ? t('Starting playback…', 'ভিডিও চালু হচ্ছে…')
+        : (widget.loading
+            ? t('Finding copies…', 'কপি খোঁজা হচ্ছে…')
+            : (widget.none ? t('Not reachable on this internet', 'এই ইন্টারনেটে চলছে না') : widget.label));
+
+    return AnimatedScale(
+      scale: _focused && !disabled ? 1.022 : 1.0,
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOut,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        width: double.infinity,
+        height: 52,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: _focused && !disabled
+              ? [
+                  BoxShadow(color: Colors.white.withValues(alpha: 0.45), blurRadius: 20, spreadRadius: 1),
+                  BoxShadow(color: accent.withValues(alpha: 0.35), blurRadius: 24, spreadRadius: 0),
+                ]
+              : null,
+        ),
+        child: FilledButton.icon(
+          focusNode: widget.focusNode,
+          autofocus: true,
+          onFocusChange: (f) {
+            if (mounted && _focused != f) setState(() => _focused = f);
+          },
+          style: ButtonStyle(
+            backgroundColor: WidgetStatePropertyAll(bg),
+            foregroundColor: WidgetStatePropertyAll(fg),
+            overlayColor: WidgetStatePropertyAll((_focused ? Colors.black : Colors.white).withValues(alpha: 0.14)),
+            side: WidgetStatePropertyAll(
+              _focused && !disabled
+                  ? BorderSide(color: accent, width: 3)
+                  : BorderSide.none,
+            ),
+            shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+            elevation: const WidgetStatePropertyAll(0),
+          ),
+          onPressed: disabled ? null : widget.onPressed,
+          icon: (widget.loading || widget.starting)
+              ? SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2.5, color: iconColor))
+              : Icon(Icons.play_arrow_rounded, size: 30, color: iconColor),
+          label: Text(text, style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: fg)),
         ),
       ),
     );
   }
 }
 
-class _ListButton extends StatelessWidget {
+class _ListButton extends StatefulWidget {
   const _ListButton({required this.list, required this.titleKey, required this.on, required this.off, required this.label});
   final String list, titleKey, label;
   final IconData on, off;
+
+  @override
+  State<_ListButton> createState() => _ListButtonState();
+}
+
+class _ListButtonState extends State<_ListButton> {
+  bool _focused = false;
+
   @override
   Widget build(BuildContext context) {
-    final has = MyLists.has(list, titleKey);
+    final has = MyLists.has(widget.list, widget.titleKey);
     final accent = AppTheme.accent;
     return Expanded(
-      child: SizedBox(
-        height: 44,
-        child: OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: has ? accent : Colors.white,
-            side: BorderSide(color: has ? accent : Colors.white24),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: AnimatedScale(
+        scale: _focused ? 1.025 : 1.0,
+        duration: const Duration(milliseconds: 130),
+        curve: Curves.easeOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 130),
+          height: 46,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: _focused
+                ? [BoxShadow(color: Colors.white.withValues(alpha: 0.32), blurRadius: 14, spreadRadius: 0)]
+                : null,
           ),
-          onPressed: () => MyLists.toggle(list, titleKey),
-          icon: Icon(has ? on : off, size: 18),
-          label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          child: OutlinedButton.icon(
+            onFocusChange: (f) {
+              if (mounted && _focused != f) setState(() => _focused = f);
+            },
+            style: ButtonStyle(
+              backgroundColor: WidgetStatePropertyAll(_focused ? Colors.white.withValues(alpha: 0.24) : Colors.transparent),
+              foregroundColor: WidgetStatePropertyAll(_focused ? Colors.white : (has ? accent : Colors.white)),
+              side: WidgetStatePropertyAll(
+                BorderSide(
+                  color: _focused ? Colors.white : (has ? accent : Colors.white24),
+                  width: _focused ? 3 : 1,
+                ),
+              ),
+              padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+              shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+            ),
+            onPressed: () => MyLists.toggle(widget.list, widget.titleKey),
+            icon: Icon(has ? widget.on : widget.off, size: 18),
+            label: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: _focused ? FontWeight.w800 : FontWeight.w600)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FocusableTile extends StatefulWidget {
+  const _FocusableTile({required this.onTap, this.leading, required this.title, this.subtitle, this.trailing});
+  final VoidCallback onTap;
+  final Widget? leading, subtitle, trailing;
+  final Widget title;
+
+  @override
+  State<_FocusableTile> createState() => _FocusableTileState();
+}
+
+class _FocusableTileState extends State<_FocusableTile> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        decoration: BoxDecoration(
+          color: _focused ? Colors.white.withValues(alpha: 0.16) : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: _focused ? Colors.white : Colors.transparent, width: 2.2),
+        ),
+        child: ListTile(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+          leading: widget.leading,
+          title: widget.title,
+          subtitle: widget.subtitle,
+          trailing: widget.trailing,
+          onFocusChange: (f) {
+            if (mounted && _focused != f) setState(() => _focused = f);
+          },
+          onTap: widget.onTap,
         ),
       ),
     );

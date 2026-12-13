@@ -43,8 +43,11 @@ class EngineStatus {
 }
 
 class Engine {
-  /// Android TV box (set by the app at start): gentler background work, titles re-read once a day
+  /// Android TV box or projector (set by the app at start): gentler background work, titles re-read once a day
   static bool tv = false;
+  /// Low-RAM Android device (<= 2.5 GB RAM, e.g. 2 GB Android 13 projectors / TV boxes / budget phones)
+  static bool lowRam = false;
+  static bool get constrained => tv || lowRam;
   static const _ctx = Ctx();
   static late SharedPreferences prefs;
 
@@ -195,6 +198,18 @@ class Engine {
   // ── start-up ──────────────────────────────────────────────────────────────
 
   static bool _running = false;
+  static bool _playbackActive = false;
+
+  /// Pause background catalog scanning and metadata fetching while a video is actively playing
+  /// so TVs, 2 GB RAM projectors, and phones dedicate 100% of CPU & Wi-Fi bandwidth to smooth playback.
+  static void setPlaybackActive(bool active) {
+    _playbackActive = active;
+    if (active) {
+      _cancel = true;
+    } else {
+      _pumpMeta();
+    }
+  }
 
   /// true while an automatic re-check runs (6-hourly / resumed) — the status strip explains it
   static final autoRecheck = ValueNotifier<bool>(false);
@@ -229,18 +244,28 @@ class Engine {
         // ISP (one tiny request, no database) and switch to the right list if it changed
         if (await _confirmIsp()) return;
       }
+      // Load Live TV immediately so channels appear right away instead of waiting minutes
+      // behind ~1000 BDIX probes and full movie server scans.
+      final needLiveNow = force ||
+          channels.value.isEmpty ||
+          servers.value.any((x) => x.isLive && x.enabled && x.reachable == true && (x.lastScan ?? 0) == 0);
+      if (needLiveNow) {
+        await _loadChannels(probeIfEmpty: force || channels.value.isEmpty);
+      }
       // the ~1000 known BDIX servers built into the app: on a first install (and on any network
       // where nothing answers yet) the phone tries them all once and keeps what works
       final key = 'known-done:$_asn';
       if (!(prefs.getBool(key) ?? false) || (force && !servers.value.any((x) => x.reachable == true))) {
         await _discoverKnown();
         await prefs.setBool(key, true);
+        if (channels.value.isEmpty ||
+            servers.value.any((x) => x.isLive && x.enabled && x.reachable == true && (x.lastScan ?? 0) == 0)) {
+          await _loadChannels(probeIfEmpty: channels.value.isEmpty);
+        }
       }
-      await _scanStale(force: force);
-      final needLive = force ||
-          channels.value.isEmpty ||
-          servers.value.any((x) => x.isLive && x.enabled && x.reachable == true && (x.lastScan ?? 0) == 0);
-      if (needLive) await _loadChannels();
+      if (!_playbackActive) {
+        await _scanStale(force: force);
+      }
     } finally {
       _running = false;
       autoRecheck.value = false;
@@ -406,7 +431,7 @@ class Engine {
     var done = 0;
     status.value = EngineStatus('checking', total: list.length);
     await pool<ServerEntry>(list, 6, (sv, _) async {
-      final r = await probe(_ctx, _probeUrl(sv), timeout: const Duration(seconds: 4));
+      final r = await probe(_ctx, _probeUrl(sv), timeout: Duration(seconds: sv.isLive ? 7 : 4));
       sv.reachable = r.ok;
       sv.latencyMs = r.ok ? r.ms : null;
       done++;
@@ -680,22 +705,21 @@ class Engine {
     var done = 0;
     status.value = EngineStatus('scanning', total: due.length);
     _cancel = false;
-    // phones / PCs: two servers at a time; a TV box has a weak CPU — one, so the remote stays smooth
-    await pool<ServerEntry>(due, tv ? 1 : 2, (sv, _) async {
+    // phones / PCs: two servers at a time; TVs & 2 GB RAM projectors: one, so playback & remote stay smooth
+    await pool<ServerEntry>(due, constrained ? 1 : 2, (sv, _) async {
       sv.lastTry = DateTime.now().millisecondsSinceEpoch;
       await _saveServers();
       final old = _items[sv.id] ?? const <RawItem>[];
       final got = <RawItem>[];
       var saved = 0;
       try {
-        // a TV box has little memory: 70 000+ titles from one server got the app closed by Android
-        // (and then the read started over on every open). Keep the newest 15 000 per server there.
-        await for (final it in scanServer(_ctx, sv, cancelled: () => _cancel || (tv && got.length >= _tvMaxPerServer))) {
+        // TVs & 2 GB RAM projectors have tight RAM: cap per-server titles so Android never kills the app
+        await for (final it in scanServer(_ctx, sv, cancelled: () => _cancel || (constrained && got.length >= _tvMaxPerServer))) {
           got.add(it);
           titles++;
-          if (titles % (tv ? 500 : 50) == 0) status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
+          if (titles % (constrained ? 500 : 50) == 0) status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
           // a big server (70 000+ titles): keep what was found so far, in case the app is closed
-          if (got.length - saved >= (tv ? 600 : 5000) && got.length > old.length) {
+          if (got.length - saved >= (constrained ? 600 : 5000) && got.length > old.length) {
             saved = got.length;
             _items[sv.id] = List.of(got);
             await Store.write('items-${sv.id}', got.map((e) => e.toJson()).toList());
@@ -721,21 +745,70 @@ class Engine {
     if (titles > 0) scanDone.value++;
   }
 
-  static Future<void> _loadChannels() async {
-    final live = servers.value.where((x) => x.enabled && x.reachable == true && x.isLive).toList();
-    if (live.isEmpty) return;
-    final all = <Channel>[];
-    await pool<ServerEntry>(live, 4, (sv, _) async {
-      all.addAll(await channelsOf(_ctx, sv));
-    });
+  static bool _loadingChannels = false;
+
+  static void _publishChannels(List<Channel> all, List<ServerEntry> live) {
     if (all.isEmpty) return;
     // one entry per channel name (the fastest server's copy first)
     final seen = <String>{};
     final order = {for (final (i, sv) in live.indexed) sv.id: sv.latencyMs ?? 9999 + i};
-    all.sort((a, b) => (order[a.serverId] ?? 9999).compareTo(order[b.serverId] ?? 9999));
-    channels.value = [for (final c in all) if (seen.add(c.name.toLowerCase().replaceAll(RegExp(r'\s+|hd$'), ''))) c];
-    await Store.write('channels', channels.value.map((c) => c.toJson()).toList());
+    final sorted = List<Channel>.of(all)
+      ..sort((a, b) => (order[a.serverId] ?? 9999).compareTo(order[b.serverId] ?? 9999));
+    channels.value = [
+      for (final c in sorted)
+        if (seen.add(c.name.toLowerCase().replaceAll(RegExp(r'\s+|hd$'), ''))) c,
+    ];
   }
+
+  static Future<void> _loadChannels({bool probeIfEmpty = false}) async {
+    if (_loadingChannels) return;
+    _loadingChannels = true;
+    try {
+      var allLiveServers = servers.value.where((x) => x.enabled && x.isLive).toList();
+      if (allLiveServers.isEmpty) {
+        await _fetchServerList(force: true);
+        allLiveServers = servers.value.where((x) => x.enabled && x.isLive).toList();
+      }
+      var live = allLiveServers.where((x) => x.reachable == true).toList();
+      // Self-heal: if previously cached as unreachable (e.g. old M3U probe timeout or Android 7 TLS),
+      // re-probe every enabled Live TV server directly with the fast 4 KB header probe.
+      if (live.isEmpty || (probeIfEmpty && channels.value.isEmpty)) {
+        if (allLiveServers.isNotEmpty) {
+          await pool<ServerEntry>(allLiveServers, 6, (sv, _) async {
+            final r = await probe(_ctx, _probeUrl(sv), timeout: const Duration(seconds: 7));
+            sv.reachable = r.ok;
+            sv.latencyMs = r.ok ? r.ms : null;
+          });
+          servers.value = [...servers.value];
+          await _saveServers();
+          _rememberIsp();
+          live = allLiveServers.where((x) => x.reachable == true).toList();
+        }
+      }
+      if (live.isEmpty) return;
+      final all = <Channel>[];
+      await pool<ServerEntry>(live, 4, (sv, _) async {
+        try {
+          final got = await channelsOf(_ctx, sv);
+          if (got.isNotEmpty) {
+            sv.lastScan = DateTime.now().millisecondsSinceEpoch;
+            all.addAll(got);
+            // Publish incrementally so Live TV appears within 1-2 seconds instead of waiting for the slowest server
+            _publishChannels(all, live);
+          }
+        } catch (_) {}
+      });
+      if (all.isEmpty) return;
+      _publishChannels(all, live);
+      await Store.write('channels', channels.value.map((c) => c.toJson()).toList());
+      await _saveServers();
+    } finally {
+      _loadingChannels = false;
+    }
+  }
+
+  /// On-demand Live TV refresh (used by LiveScreen auto-heal & Refresh button).
+  static Future<void> refreshChannels() => _loadChannels(probeIfEmpty: true);
 
   static Future<String> channelUrl(Channel c) async {
     final sv = server(c.serverId);
@@ -795,7 +868,8 @@ class Engine {
   }
 
   static void _pumpMeta() {
-    final maxConc = tv ? (_running ? 2 : 3) : 8;
+    if (_playbackActive) return;
+    final maxConc = constrained ? (_running ? 2 : 3) : 8;
     while (_metaRunning < maxConc && _metaQueue.isNotEmpty) {
       final t = _metaQueue.removeLast();
       if (_metas.containsKey(t.key)) continue;

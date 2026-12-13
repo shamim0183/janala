@@ -39,10 +39,12 @@ Future<Resolved> resolveItem(Ctx ctx, ServerEntry s, RawItem item) {
   }
 }
 
+const _iptvHeaders = {'User-Agent': 'VLC/3.0.18'};
+
 Future<List<Channel>> channelsOf(Ctx ctx, ServerEntry s) async {
   if (s.kind == 'livetv') return _panelChannels(ctx, s);
   if (s.kind == 'm3u') {
-    final res = await getText(ctx, s.url);
+    final res = await getText(ctx, s.url, headers: _iptvHeaders, timeout: const Duration(seconds: 25));
     return parseM3U(res.text, res.url.isNotEmpty ? res.url : s.url, s.id);
   }
   return const [];
@@ -62,7 +64,7 @@ Future<String> freshChannelUrl(Ctx ctx, ServerEntry s, Channel c) async {
 // ── Live TV ─────────────────────────────────────────────────────────────────
 
 Future<List<Channel>> _panelChannels(Ctx ctx, ServerEntry s) async {
-  final data = await getJson(ctx, resolveUrl(origin(s.url), 'api/channels'));
+  final data = await getJson(ctx, resolveUrl(origin(s.url), 'api/channels'), headers: _iptvHeaders, timeout: const Duration(seconds: 20));
   final arr = data is List ? data : (data is Map ? (data['channels'] ?? data['data'] ?? []) : []) as List;
   final out = <Channel>[];
   for (final c in arr.take(2000)) {

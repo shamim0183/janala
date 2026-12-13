@@ -151,8 +151,24 @@ class MainActivity : FlutterActivity() {{
 
     private fun isTv(): Boolean {{
         val uiMode = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
+        val hasTouch = packageManager.hasSystemFeature("android.hardware.touchscreen")
+        val hasPhone = packageManager.hasSystemFeature("android.hardware.telephony")
         return uiMode == Configuration.UI_MODE_TYPE_TELEVISION ||
-            packageManager.hasSystemFeature("android.software.leanback")
+            packageManager.hasSystemFeature("android.software.leanback") ||
+            packageManager.hasSystemFeature("android.hardware.type.television") ||
+            !hasTouch ||
+            (resources.configuration.navigation == Configuration.NAVIGATION_DPAD && !hasPhone)
+    }}
+
+    private fun isLowRam(): Boolean {{
+        return try {{
+            val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            am.isLowRamDevice || (mi.totalMem in 1L..(2650L * 1024L * 1024L))
+        }} catch (_: Exception) {{
+            false
+        }}
     }}
 
     private fun canPip(): Boolean =
@@ -225,7 +241,8 @@ class MainActivity : FlutterActivity() {{
                     result.success(k)
                 }}
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
-                "tv" -> result.success(packageManager.hasSystemFeature("android.software.leanback"))
+                "tv" -> result.success(isTv())
+                "lowRam" -> result.success(isLowRam())
                 "pipSupported" -> result.success(canPip())
                 "pipAllow" -> {{
                     pipAllowed = call.argument<Boolean>("on") == true

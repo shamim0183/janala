@@ -151,12 +151,18 @@ class AppState {
     Engine.prefs.setString('tv-quality', clean);
   }
 
-  /// an Android TV / Google TV box: remote-first (set once at start)
+  /// an Android TV / Google TV box or Android projector: remote-first (set once at start)
   static bool tv = false;
+  /// Android device with <= ~2.5 GB RAM (e.g. 2 GB Android 13 projectors, TV boxes, budget phones)
+  static bool lowRam = false;
   static Future<void> detectTv() async {
     if (!isAndroidApp) return;
+    const ch = MethodChannel('net.janala.next/update');
     try {
-      tv = await const MethodChannel('net.janala.next/update').invokeMethod<bool>('tv') ?? false;
+      tv = await ch.invokeMethod<bool>('tv') ?? false;
+    } catch (_) {}
+    try {
+      lowRam = await ch.invokeMethod<bool>('lowRam') ?? false;
     } catch (_) {}
   }
 

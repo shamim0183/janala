@@ -7,6 +7,7 @@ import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'core/tls.dart';
 import 'engine/bg_music.dart';
 import 'engine/engine.dart';
 import 'engine/hello.dart';
@@ -23,12 +24,14 @@ import 'ui/whats_new.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  installJanalaTlsOverrides();
   MediaKit.ensureInitialized();
   if (isDesktop) await windowManager.ensureInitialized(); // real full screen in the player
   await AppState.detectTv();
   Engine.tv = AppState.tv;
-  if (AppState.tv) {
-    PaintingBinding.instance.imageCache.maximumSizeBytes = 36 << 20; // 36 MB cap for 2 GB RAM TV boxes
+  Engine.lowRam = AppState.lowRam;
+  if (AppState.tv || AppState.lowRam) {
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 36 << 20; // 36 MB cap for 2 GB RAM TV boxes & projectors
     PaintingBinding.instance.imageCache.maximumSize = 120;
   } else {
     PaintingBinding.instance.imageCache.maximumSizeBytes = 220 << 20; // keep ~1500 decoded posters in RAM for instant up/down scroll
@@ -46,8 +49,8 @@ void _focusAndCenter(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPo
   if (c != null) Scrollable.ensureVisible(c, alignment: 0.5, duration: const Duration(milliseconds: 140), curve: Curves.easeOut);
 }
 
-WidgetStateProperty<BorderSide?> _ring(Color c) =>
-    WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? BorderSide(color: c, width: 3) : null);
+WidgetStateProperty<BorderSide?> _ring(Color c, {double width = 3}) =>
+    WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? BorderSide(color: c, width: width) : null);
 
 class JanalaApp extends StatefulWidget {
   const JanalaApp({super.key});
@@ -102,12 +105,37 @@ class _JanalaAppState extends State<JanalaApp> {
           fontFamilyFallback: const ['HindSiliguri'],
           scaffoldBackgroundColor: th.bg,
           colorScheme: ColorScheme.dark(primary: th.accent, secondary: amber, surface: th.ink900),
-          // the TV remote / keyboard: whatever is selected gets a clear white ring
-          focusColor: Colors.white.withValues(alpha: 0.18),
-          filledButtonTheme: FilledButtonThemeData(style: ButtonStyle(side: _ring(th.accent))),
-          outlinedButtonTheme: OutlinedButtonThemeData(style: ButtonStyle(side: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 3) : null))),
-          textButtonTheme: TextButtonThemeData(style: ButtonStyle(side: _ring(Colors.white))),
-          iconButtonTheme: IconButtonThemeData(style: ButtonStyle(side: _ring(Colors.white))),
+          // TV remote / projector / keyboard: unmistakable high-contrast white focus ring + luminous halo
+          focusColor: Colors.white.withValues(alpha: 0.24),
+          filledButtonTheme: FilledButtonThemeData(
+            style: ButtonStyle(
+              side: _ring(Colors.white, width: 3.5),
+              overlayColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? Colors.white.withValues(alpha: 0.28) : null),
+              elevation: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? 10 : 0),
+              shadowColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? Colors.white.withValues(alpha: 0.72) : Colors.transparent),
+            ),
+          ),
+          outlinedButtonTheme: OutlinedButtonThemeData(
+            style: ButtonStyle(
+              side: _ring(Colors.white, width: 3),
+              backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? Colors.white.withValues(alpha: 0.20) : null),
+              overlayColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? Colors.white.withValues(alpha: 0.22) : null),
+              elevation: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? 6 : 0),
+              shadowColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? Colors.white.withValues(alpha: 0.5) : Colors.transparent),
+            ),
+          ),
+          textButtonTheme: TextButtonThemeData(
+            style: ButtonStyle(
+              side: _ring(Colors.white, width: 2.5),
+              backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? Colors.white.withValues(alpha: 0.18) : null),
+            ),
+          ),
+          iconButtonTheme: IconButtonThemeData(
+            style: ButtonStyle(
+              side: _ring(Colors.white, width: 2.5),
+              backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? Colors.white.withValues(alpha: 0.24) : null),
+            ),
+          ),
           chipTheme: const ChipThemeData(side: BorderSide.none),
           snackBarTheme: SnackBarThemeData(
             behavior: SnackBarBehavior.floating,
