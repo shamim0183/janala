@@ -129,8 +129,67 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {{
     private var ch: MethodChannel? = null
+    private var audioFocusCh: MethodChannel? = null
+    private var audioFocusReq: android.media.AudioFocusRequest? = null
+    private var audioFocusListener: android.media.AudioManager.OnAudioFocusChangeListener? = null
     private var pipAllowed = false
     private var pendingPairKey: String? = null
+
+    private fun startAudioFocusWatch() {{
+        try {{
+            stopAudioFocusWatch()
+            val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+            val listener = android.media.AudioManager.OnAudioFocusChangeListener {{ focusChange ->
+                val interrupted = focusChange == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
+                    focusChange == android.media.AudioManager.AUDIOFOCUS_LOSS
+                val regained = focusChange == android.media.AudioManager.AUDIOFOCUS_GAIN
+                if (interrupted || regained) {{
+                    runOnUiThread {{
+                        audioFocusCh?.invokeMethod("callState", interrupted)
+                    }}
+                }}
+            }}
+            audioFocusListener = listener
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+                val attrs = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                val req = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener(listener)
+                    .build()
+                audioFocusReq = req
+                am.requestAudioFocus(req)
+            }} else {{
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(
+                    listener,
+                    android.media.AudioManager.STREAM_VOICE_CALL,
+                    android.media.AudioManager.AUDIOFOCUS_GAIN
+                )
+            }}
+        }} catch (_: Exception) {{}}
+    }}
+
+    private fun stopAudioFocusWatch() {{
+        try {{
+            val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+                audioFocusReq?.let {{ am.abandonAudioFocusRequest(it) }}
+                audioFocusReq = null
+            }} else {{
+                @Suppress("DEPRECATION")
+                audioFocusListener?.let {{ am.abandonAudioFocus(it) }}
+            }}
+            audioFocusListener = null
+        }} catch (_: Exception) {{}}
+    }}
+
+    override fun onDestroy() {{
+        stopAudioFocusWatch()
+        super.onDestroy()
+    }}
 
     private fun capturePairIntent(i: Intent?) {{
         val d = i?.data ?: return
@@ -333,6 +392,31 @@ class MainActivity : FlutterActivity() {{
                     startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
                     result.success("ok")
+                }}
+                else -> result.notImplemented()
+            }}
+        }}
+        audioFocusCh = MethodChannel(fe.dartExecutor.binaryMessenger, "net.janala.next/audio_focus")
+        audioFocusCh?.setMethodCallHandler {{ call, result ->
+            when (call.method) {{
+                "startWatch" -> {{
+                    startAudioFocusWatch()
+                    result.success(true)
+                }}
+                "stopWatch" -> {{
+                    stopAudioFocusWatch()
+                    result.success(true)
+                }}
+                "isInCall" -> {{
+                    val inCall = try {{
+                        val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                        am.mode == android.media.AudioManager.MODE_RINGTONE ||
+                            am.mode == android.media.AudioManager.MODE_IN_CALL ||
+                            am.mode == android.media.AudioManager.MODE_IN_COMMUNICATION
+                    }} catch (_: Exception) {{
+                        false
+                    }}
+                    result.success(inCall)
                 }}
                 else -> result.notImplemented()
             }}
