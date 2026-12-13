@@ -10,6 +10,7 @@ import { platform } from './platform';
 import { settings } from './settings';
 import { indexProgress, toast, useStore, type Progress } from './store';
 import { deviceModel } from './usage';
+import { APP_VERSION } from './version';
 
 export interface SyncDeviceInfo {
   id: string;
@@ -87,7 +88,43 @@ export interface SyncSnapshot {
   supportDecision: SupportDecision | null;
   deviceBanned: string | null;
   feedbackReply: FeedbackReplyInfo | null;
+  safetyNotice: SafetyNoticeInfo | null;
+  safetyFlags: SafetyFlagsInfo;
 }
+
+export interface SafetyNoticeInfo {
+  id: string;
+  severity: 'info' | 'warn' | 'critical';
+  title: string;
+  body: string;
+  titleBn?: string;
+  bodyBn?: string;
+  actionLabel?: string;
+  actionUrl?: string;
+  dismissible: boolean;
+}
+
+export interface SafetyFlagsInfo {
+  pauseUpdates: boolean;
+  pauseNormalUpdates: boolean;
+  pauseNextUpdates: boolean;
+  disableWatchParty: boolean;
+  disableLiveTv: boolean;
+  disableWifiHub: boolean;
+  disableSupporterFlow: boolean;
+  disableTelemetry: boolean;
+}
+
+const DEFAULT_SAFETY_FLAGS: SafetyFlagsInfo = {
+  pauseUpdates: false,
+  pauseNormalUpdates: false,
+  pauseNextUpdates: false,
+  disableWatchParty: false,
+  disableLiveTv: false,
+  disableWifiHub: false,
+  disableSupporterFlow: false,
+  disableTelemetry: false,
+};
 
 const KEY_SYNC = 'janala:sync:key';
 const KEY_AT = 'janala:sync:at';
@@ -158,6 +195,15 @@ let snapshot: SyncSnapshot = {
   supportDecision: null,
   deviceBanned: lsGet('janala:dev-banned') || null,
   feedbackReply: null,
+  safetyNotice: null,
+  safetyFlags: (() => {
+    try {
+      const f = JSON.parse(lsGet('janala:safety-flags') || '{}');
+      return { ...DEFAULT_SAFETY_FLAGS, ...(f && typeof f === 'object' ? f : {}) };
+    } catch {
+      return DEFAULT_SAFETY_FLAGS;
+    }
+  })(),
 };
 
 let savedBeforePreview: string | null = null;
@@ -909,9 +955,16 @@ async function handleIncomingPairUrl(url?: string | null) {
   toast(res.msg, res.ok ? 'ok' : 'err');
 }
 
+export function dismissSafetyNotice(id: string) {
+  if (id) lsSet('janala:sn-dismissed', id);
+  emit({ safetyNotice: null });
+}
+
 export async function checkDeviceBan(): Promise<boolean> {
   try {
-    const r = await fetch(`${dirBase()}/v1/device-status?dev=${encodeURIComponent(devId())}`, {
+    const plat = platform();
+    const qs = `dev=${encodeURIComponent(devId())}&app=normal&platform=${encodeURIComponent(plat)}&ver=${encodeURIComponent(APP_VERSION)}`;
+    const r = await fetch(`${dirBase()}/v1/device-status?${qs}`, {
       headers: appKeyHeaders(),
     });
     if (!r.ok) return !!snapshot.deviceBanned;
@@ -919,20 +972,29 @@ export async function checkDeviceBan(): Promise<boolean> {
       banned?: boolean;
       reason?: string;
       feedbackReply?: FeedbackReplyInfo | null;
+      safety?: { notice?: SafetyNoticeInfo | null; flags?: Partial<SafetyFlagsInfo> };
     };
     const fr = j.feedbackReply && j.feedbackReply.reply ? j.feedbackReply : null;
     const seenKey = fr ? `${fr.id}:${fr.repliedAt || 0}` : '';
     const nextReply = fr && lsGet('janala:fb-reply-seen') !== seenKey ? fr : null;
+
+    const nextFlags: SafetyFlagsInfo = j.safety?.flags
+      ? { ...DEFAULT_SAFETY_FLAGS, ...j.safety.flags }
+      : snapshot.safetyFlags;
+    if (j.safety?.flags) {
+      lsSet('janala:safety-flags', JSON.stringify(nextFlags));
+    }
+    const rawNotice = j.safety?.notice && j.safety.notice.id ? j.safety.notice : null;
+    const nextNotice = rawNotice && lsGet('janala:sn-dismissed') !== rawNotice.id ? rawNotice : null;
+
     if (j.banned) {
       const reason = j.reason || 'banned';
       lsSet('janala:dev-banned', reason);
-      emit({ deviceBanned: reason, feedbackReply: nextReply });
+      emit({ deviceBanned: reason, feedbackReply: nextReply, safetyNotice: nextNotice, safetyFlags: nextFlags });
       return true;
     }
     lsDel('janala:dev-banned');
-    if (snapshot.deviceBanned !== null || nextReply !== snapshot.feedbackReply) {
-      emit({ deviceBanned: null, feedbackReply: nextReply });
-    }
+    emit({ deviceBanned: null, feedbackReply: nextReply, safetyNotice: nextNotice, safetyFlags: nextFlags });
     return false;
   } catch {
     return !!snapshot.deviceBanned;

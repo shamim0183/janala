@@ -9,7 +9,7 @@ import { PostPopup } from './components/PostPopup';
 import { FeedbackReplyModal, FloatingSupportFeedbackDock, SupportDecisionModal, SupporterThankYouModal, SupportPopupModal, ThemePreviewBar } from './features/sync/presentation/SyncPanels';
 import { Button, PageLoader, Zone } from './components/ui';
 import { confirmIspRefresh, dismissIspPrompt, init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
-import { checkDeviceBan, getDeviceId, initSync, pushSyncNow, registerSyncRebuild, useSyncState } from './lib/sync';
+import { checkDeviceBan, dismissSafetyNotice, getDeviceId, initSync, pushSyncNow, registerSyncRebuild, useSyncState } from './lib/sync';
 import { applyUpdateNow, initUpdater } from './lib/updater';
 import { initBgMusic, setBgMusicRoute } from './lib/bgMusic';
 import { t, useLang } from './lib/i18n';
@@ -137,15 +137,66 @@ function Shell() {
       <WhatsNew hidden={fullscreen} />
       <PostPopup hidden={fullscreen} />
       <IspChangeModal hidden={fullscreen} />
-      <SupportPopupModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
+      <SupportPopupModal hidden={fullscreen || loc.pathname.startsWith('/live') || syncState.safetyFlags.disableSupporterFlow} />
       <SupporterThankYouModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
       <SupportDecisionModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
       <FeedbackReplyModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
       <FloatingSupportFeedbackDock
-        hidden={fullscreen || isTV() || loc.pathname.startsWith('/watch') || loc.pathname.startsWith('/live')}
+        hidden={fullscreen || isTV() || loc.pathname.startsWith('/watch') || loc.pathname.startsWith('/live') || syncState.safetyFlags.disableSupporterFlow}
       />
       <ThemePreviewBar />
       <main className={fullscreen ? '' : 'pb-20 md:pb-0 md:pl-[4.75rem]'}>
+        {!fullscreen && syncState.safetyNotice && (
+          <div className="px-3 pt-3 md:px-6">
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs shadow-lg backdrop-blur-md ${
+                syncState.safetyNotice.severity === 'critical'
+                  ? 'border-red-400/40 bg-red-950/85 text-red-100'
+                  : syncState.safetyNotice.severity === 'warn'
+                    ? 'border-amber-400/40 bg-amber-950/85 text-amber-100'
+                    : 'border-sky-400/35 bg-sky-950/80 text-sky-100'
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                {((settings.get().lang === 'bn' && syncState.safetyNotice.titleBn) || syncState.safetyNotice.title) && (
+                  <div className="font-bold">
+                    {settings.get().lang === 'bn' && syncState.safetyNotice.titleBn
+                      ? syncState.safetyNotice.titleBn
+                      : syncState.safetyNotice.title}
+                  </div>
+                )}
+                {((settings.get().lang === 'bn' && syncState.safetyNotice.bodyBn) || syncState.safetyNotice.body) && (
+                  <div className="mt-0.5 opacity-90">
+                    {settings.get().lang === 'bn' && syncState.safetyNotice.bodyBn
+                      ? syncState.safetyNotice.bodyBn
+                      : syncState.safetyNotice.body}
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {syncState.safetyNotice.actionUrl && (
+                  <button
+                    type="button"
+                    onClick={() => openUrl(syncState.safetyNotice!.actionUrl!)}
+                    className="rounded-xl bg-white/15 px-3 py-1.5 font-semibold text-white hover:bg-white/25"
+                  >
+                    {syncState.safetyNotice.actionLabel || 'Open'}
+                  </button>
+                )}
+                {syncState.safetyNotice.dismissible && (
+                  <button
+                    type="button"
+                    aria-label="Close notice"
+                    onClick={() => dismissSafetyNotice(syncState.safetyNotice!.id)}
+                    className="rounded-lg bg-white/10 px-2 py-1 text-white/80 hover:bg-white/20"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
         <Suspense
           fallback={<PageLoader />}
         >
