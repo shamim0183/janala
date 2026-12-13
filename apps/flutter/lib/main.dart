@@ -355,12 +355,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     Engine.ispChangePrompt.addListener(_onIspChangePrompt);
     SyncEngine.pairNotice.addListener(_onPairNotice);
     SyncEngine.supportDecision.addListener(_onSupportDecision);
+    SyncEngine.feedbackReply.addListener(_onFeedbackReply);
     // what's new in this update (once), then a quiet check for a newer version
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         if (SyncEngine.pairNotice.value != null) _onPairNotice();
         if (Engine.ispChangePrompt.value != null) _onIspChangePrompt();
         if (SyncEngine.supportDecision.value != null) _onSupportDecision();
+        if (SyncEngine.feedbackReply.value != null) _onFeedbackReply();
         WhatsNew.run(context).then((_) {
           if (!mounted) return;
           Posts.start(context);
@@ -402,6 +404,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     Engine.ispChangePrompt.removeListener(_onIspChangePrompt);
     SyncEngine.pairNotice.removeListener(_onPairNotice);
     SyncEngine.supportDecision.removeListener(_onSupportDecision);
+    SyncEngine.feedbackReply.removeListener(_onFeedbackReply);
     super.dispose();
   }
 
@@ -415,6 +418,19 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     } finally {
       _decDialogOpen = false;
       SyncEngine.dismissSupportDecision();
+    }
+  }
+
+  bool _fbReplyDialogOpen = false;
+  Future<void> _onFeedbackReply() async {
+    final fr = SyncEngine.feedbackReply.value;
+    if (!mounted || fr == null || _fbReplyDialogOpen) return;
+    _fbReplyDialogOpen = true;
+    try {
+      await showFeedbackReplyDialog(context, originalMessage: fr.$2, reply: fr.$3);
+    } finally {
+      _fbReplyDialogOpen = false;
+      SyncEngine.dismissFeedbackReply();
     }
   }
 
