@@ -62,6 +62,13 @@ export const JANALA_THEMES: JanalaThemeDef[] = [
   { id: 'violet', en: 'AMOLED Violet', bn: 'ভায়োলেট', accent: '#a855f7', bg: '#040308' },
 ];
 
+export interface FeedbackReplyInfo {
+  id: number;
+  originalMessage: string;
+  reply: string;
+  repliedAt: number;
+}
+
 export interface SyncSnapshot {
   paired: boolean;
   syncing: boolean;
@@ -78,6 +85,7 @@ export interface SyncSnapshot {
   supportInfo: SupportPublicInfo | null;
   supportDecision: SupportDecision | null;
   deviceBanned: string | null;
+  feedbackReply: FeedbackReplyInfo | null;
 }
 
 const KEY_SYNC = 'janala:sync:key';
@@ -148,6 +156,7 @@ let snapshot: SyncSnapshot = {
   supportInfo: null,
   supportDecision: null,
   deviceBanned: lsGet('janala:dev-banned') || null,
+  feedbackReply: null,
 };
 
 let savedBeforePreview: string | null = null;
@@ -895,20 +904,39 @@ export async function checkDeviceBan(): Promise<boolean> {
       headers: appKeyHeaders(),
     });
     if (!r.ok) return !!snapshot.deviceBanned;
-    const j = (await r.json()) as { banned?: boolean; reason?: string };
+    const j = (await r.json()) as {
+      banned?: boolean;
+      reason?: string;
+      feedbackReply?: FeedbackReplyInfo | null;
+    };
+    const fr = j.feedbackReply && j.feedbackReply.reply ? j.feedbackReply : null;
+    const seenKey = fr ? `${fr.id}:${fr.repliedAt || 0}` : '';
+    const nextReply = fr && lsGet('janala:fb-reply-seen') !== seenKey ? fr : null;
     if (j.banned) {
       const reason = j.reason || 'banned';
       lsSet('janala:dev-banned', reason);
-      emit({ deviceBanned: reason });
+      emit({ deviceBanned: reason, feedbackReply: nextReply });
       return true;
     }
     lsDel('janala:dev-banned');
-    if (snapshot.deviceBanned !== null) emit({ deviceBanned: null });
+    if (snapshot.deviceBanned !== null || nextReply !== snapshot.feedbackReply) {
+      emit({ deviceBanned: null, feedbackReply: nextReply });
+    }
     return false;
   } catch {
     return !!snapshot.deviceBanned;
   }
-} 
+}
+
+export function dismissFeedbackReply(reply: FeedbackReplyInfo) {
+  lsSet('janala:fb-reply-seen', `${reply.id}:${reply.repliedAt || 0}`);
+  emit({ feedbackReply: null });
+  fetch(`${dirBase()}/v1/feedback/reply-seen`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...appKeyHeaders() },
+    body: JSON.stringify({ id: reply.id, dev: devId() }),
+  }).catch(() => {});
+}
 
 export function initSync() {
   if (!lsGet(KEY_FIRST)) lsSet(KEY_FIRST, String(Date.now()));
