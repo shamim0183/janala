@@ -704,9 +704,9 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
 
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" onClick={() => setOpen(false)}>
-      <Zone trap className="jl-modal max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-ink-900 shadow-2xl ring-1 ring-amber-400/35">
-        <div onClick={(e) => e.stopPropagation()}>
-          <div className="h-1.5 w-full" style={{ background: 'linear-gradient(90deg,#e50914,#f59e0b,#22c55e)' }} />
+      <Zone trap className="jl-modal flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-ink-900 shadow-2xl ring-1 ring-amber-400/35">
+        <div className="jl-grad-ribbon shrink-0" onClick={(e) => e.stopPropagation()} />
+        <div className="flex-1 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
           <div className="space-y-3.5 p-5">
             <div className="flex items-start justify-between gap-2">
               <div>
