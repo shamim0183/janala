@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../ui/app.dart';
+import '../ui/whats_new.dart' show kVersion;
 import 'engine.dart';
 
 class SyncDeviceInfo {
@@ -54,6 +55,67 @@ class SupportPublicInfo {
   });
 }
 
+class SafetyNotice {
+  final String id, severity, title, body, titleBn, bodyBn, actionLabel, actionUrl;
+  final bool dismissible;
+  const SafetyNotice({
+    required this.id,
+    required this.severity,
+    required this.title,
+    required this.body,
+    this.titleBn = '',
+    this.bodyBn = '',
+    this.actionLabel = '',
+    this.actionUrl = '',
+    this.dismissible = true,
+  });
+
+  factory SafetyNotice.fromJson(Map<String, dynamic> j) => SafetyNotice(
+        id: '${j['id'] ?? ''}',
+        severity: '${j['severity'] ?? 'info'}',
+        title: '${j['title'] ?? ''}',
+        body: '${j['body'] ?? ''}',
+        titleBn: '${j['titleBn'] ?? ''}',
+        bodyBn: '${j['bodyBn'] ?? ''}',
+        actionLabel: '${j['actionLabel'] ?? ''}',
+        actionUrl: '${j['actionUrl'] ?? ''}',
+        dismissible: j['dismissible'] != false,
+      );
+}
+
+class SafetyFlags {
+  final bool pauseUpdates;
+  final bool pauseNormalUpdates;
+  final bool pauseNextUpdates;
+  final bool disableWatchParty;
+  final bool disableLiveTv;
+  final bool disableWifiHub;
+  final bool disableSupporterFlow;
+  final bool disableTelemetry;
+
+  const SafetyFlags({
+    this.pauseUpdates = false,
+    this.pauseNormalUpdates = false,
+    this.pauseNextUpdates = false,
+    this.disableWatchParty = false,
+    this.disableLiveTv = false,
+    this.disableWifiHub = false,
+    this.disableSupporterFlow = false,
+    this.disableTelemetry = false,
+  });
+
+  factory SafetyFlags.fromJson(Map<String, dynamic> j) => SafetyFlags(
+        pauseUpdates: j['pauseUpdates'] == true,
+        pauseNormalUpdates: j['pauseNormalUpdates'] == true,
+        pauseNextUpdates: j['pauseNextUpdates'] == true,
+        disableWatchParty: j['disableWatchParty'] == true,
+        disableLiveTv: j['disableLiveTv'] == true,
+        disableWifiHub: j['disableWifiHub'] == true,
+        disableSupporterFlow: j['disableSupporterFlow'] == true,
+        disableTelemetry: j['disableTelemetry'] == true,
+      );
+}
+
 class SyncEngine {
   static const _ch = MethodChannel('net.janala.next/update');
   static const _alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
@@ -70,6 +132,8 @@ class SyncEngine {
   static final supportDecision = ValueNotifier<(int, String, int, String)?>(null);
   static final feedbackReply = ValueNotifier<(int, String, String, int, String)?>(null);
   static final deviceBanned = ValueNotifier<String?>(null);
+  static final safetyNotice = ValueNotifier<SafetyNotice?>(null);
+  static final safetyFlags = ValueNotifier<SafetyFlags>(const SafetyFlags());
   static final pairPin = ValueNotifier<String>('');
   static final pairPinExpiresAt = ValueNotifier<int>(0);
   static final pairNotice = ValueNotifier<(bool, String)?>(null);
@@ -534,13 +598,55 @@ class SyncEngine {
     return supportInfo.value ?? const SupportPublicInfo();
   }
 
+  static String _safetyPlatform() {
+    if (AppState.tv) return 'tv';
+    if (kIsWeb) return 'web';
+    if (Platform.isAndroid) return 'android';
+    if (Platform.isWindows) return 'windows';
+    if (Platform.isIOS) return 'ios';
+    return Platform.operatingSystem;
+  }
+
+  static void dismissSafetyNotice(String id) {
+    if (id.isNotEmpty) Engine.prefs.setString('sync:sn-dismissed', id);
+    safetyNotice.value = null;
+  }
+
   static Future<bool> checkDeviceBan() async {
     try {
+      // Load cached safety flags once before network returns
+      final cachedSf = Engine.prefs.getString('sync:safety-flags');
+      if (cachedSf != null && cachedSf.isNotEmpty) {
+        try {
+          final m = jsonDecode(cachedSf);
+          if (m is Map<String, dynamic>) safetyFlags.value = SafetyFlags.fromJson(m);
+        } catch (_) {}
+      }
+      final plat = _safetyPlatform();
       final res = await http
-          .get(dirUri('/v1/device-status?dev=${Uri.encodeComponent(deviceId)}'))
+          .get(dirUri('/v1/device-status?dev=${Uri.encodeComponent(deviceId)}&app=next&platform=${Uri.encodeComponent(plat)}&ver=${Uri.encodeComponent(kVersion)}'))
           .timeout(const Duration(seconds: 8));
       if (res.statusCode != 200) return deviceBanned.value != null;
       final j = jsonDecode(res.body) as Map<String, dynamic>;
+      final sfObj = j['safety'];
+      if (sfObj is Map<String, dynamic>) {
+        final rawFlags = sfObj['flags'];
+        if (rawFlags is Map<String, dynamic>) {
+          safetyFlags.value = SafetyFlags.fromJson(rawFlags);
+          Engine.prefs.setString('sync:safety-flags', jsonEncode(rawFlags));
+        }
+        final rawNotice = sfObj['notice'];
+        if (rawNotice is Map<String, dynamic>) {
+          final n = SafetyNotice.fromJson(rawNotice);
+          if (n.id.isNotEmpty && Engine.prefs.getString('sync:sn-dismissed') != n.id) {
+            safetyNotice.value = n;
+          } else {
+            safetyNotice.value = null;
+          }
+        } else {
+          safetyNotice.value = null;
+        }
+      }
       final fr = j['feedbackReply'];
       if (fr is Map) {
         final id = (fr['id'] as num?)?.toInt() ?? 0;

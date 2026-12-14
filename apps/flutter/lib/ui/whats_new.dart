@@ -15,6 +15,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../engine/engine.dart';
+import '../engine/sync.dart';
 import '../engine/win_update.dart';
 import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
@@ -158,6 +159,10 @@ class WhatsNew {
       if (asked && context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t(en, bn))));
     }
 
+    final sf = SyncEngine.safetyFlags.value;
+    if (sf.pauseUpdates || sf.pauseNextUpdates) {
+      return say('Updates are temporarily paused by Janala', 'আপডেট সাময়িকভাবে বন্ধ রাখা হয়েছে');
+    }
     if (kBuild <= 0 || kIsWeb) return say('Updates come with official builds only', 'আপডেট শুধু অফিসিয়াল বিল্ডে আসে');
     final now = DateTime.now().millisecondsSinceEpoch;
     if (!asked && now - (Engine.prefs.getInt('update-checked') ?? 0) < 10 * 60 * 1000) return;

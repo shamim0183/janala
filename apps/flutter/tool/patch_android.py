@@ -129,8 +129,243 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {{
     private var ch: MethodChannel? = null
+    private var audioFocusCh: MethodChannel? = null
+    private var callWatchActive = false
+    private var lastReportedOnCall = false
+    private var focusLostByCall = false
+    private var recordingSilenced = false
+    private var ringtonePlaying = false
+    private var audioFocusReq: Any? = null
+    private var audioFocusListener: android.media.AudioManager.OnAudioFocusChangeListener? = null
+    private var audioRecCb: Any? = null
+    private var audioPlayCb: Any? = null
+    private var audioModeListener: Any? = null
+    private val callHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var callPollRunnable: Runnable? = null
+    private var callReleaseRunnable: Runnable? = null
+    private var focusAttachRunnable: Runnable? = null
     private var pipAllowed = false
     private var pendingPairKey: String? = null
+
+    private fun isSystemCallActive(): Boolean {{
+        val am = getSystemService(AUDIO_SERVICE) as? android.media.AudioManager ?: return false
+        val mode = am.mode
+        if (mode == android.media.AudioManager.MODE_RINGTONE ||
+            mode == android.media.AudioManager.MODE_IN_CALL) {{
+            return true
+        }}
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {{
+            try {{
+                if (am.activeRecordingConfigurations.any {{ it.isClientSilenced }}) return true
+            }} catch (_: Exception) {{}}
+        }}
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+            try {{
+                if (am.activePlaybackConfigurations.any {{
+                        it.audioAttributes.usage == android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+                    }}) return true
+            }} catch (_: Exception) {{}}
+        }}
+        return false
+    }}
+
+    private fun evaluateCallState(immediate: Boolean = false) {{
+        if (!callWatchActive) return
+        val active = isSystemCallActive() || recordingSilenced || ringtonePlaying ||
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && focusLostByCall)
+        if (active) {{
+            callReleaseRunnable?.let {{ callHandler.removeCallbacks(it) }}
+            callReleaseRunnable = null
+            if (!lastReportedOnCall) {{
+                lastReportedOnCall = true
+                callHandler.post {{
+                    audioFocusCh?.invokeMethod("callState", true)
+                }}
+            }}
+        }} else if (lastReportedOnCall) {{
+            if (immediate) {{
+                callReleaseRunnable?.let {{ callHandler.removeCallbacks(it) }}
+                callReleaseRunnable = null
+                lastReportedOnCall = false
+                callHandler.post {{
+                    audioFocusCh?.invokeMethod("callState", false)
+                }}
+            }} else if (callReleaseRunnable == null) {{
+                val r = Runnable {{
+                    callReleaseRunnable = null
+                    if (!callWatchActive) return@Runnable
+                    val stillActive = isSystemCallActive() || recordingSilenced || ringtonePlaying ||
+                        (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && focusLostByCall)
+                    if (!stillActive && lastReportedOnCall) {{
+                        lastReportedOnCall = false
+                        audioFocusCh?.invokeMethod("callState", false)
+                    }}
+                }}
+                callReleaseRunnable = r
+                callHandler.postDelayed(r, 750L)
+            }}
+        }}
+    }}
+
+    private fun attachLegacyAudioFocus(am: android.media.AudioManager) {{
+        if (!callWatchActive || Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return
+        try {{
+            val listener = android.media.AudioManager.OnAudioFocusChangeListener {{ focusChange ->
+                if (!callWatchActive) return@OnAudioFocusChangeListener
+                when (focusChange) {{
+                    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+                    android.media.AudioManager.AUDIOFOCUS_LOSS -> {{
+                        focusLostByCall = true
+                        evaluateCallState()
+                    }}
+                    android.media.AudioManager.AUDIOFOCUS_GAIN -> {{
+                        focusLostByCall = false
+                        evaluateCallState()
+                    }}
+                }}
+            }}
+            audioFocusListener = listener
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+                val attrs = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                val req = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener(listener)
+                    .build()
+                audioFocusReq = req
+                am.requestAudioFocus(req)
+            }} else {{
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(
+                    listener,
+                    android.media.AudioManager.STREAM_VOICE_CALL,
+                    android.media.AudioManager.AUDIOFOCUS_GAIN
+                )
+            }}
+        }} catch (_: Exception) {{}}
+    }}
+
+    private fun startAudioFocusWatch() {{
+        try {{
+            stopAudioFocusWatch()
+            callWatchActive = true
+            lastReportedOnCall = false
+            focusLostByCall = false
+            recordingSilenced = false
+            ringtonePlaying = false
+            val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+
+            // 1) Android 10+ (API 29+): zero-conflict mic preemption detector (Direct, WhatsApp, Messenger, Telegram, Meet)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {{
+                val recCb = object : android.media.AudioManager.AudioRecordingCallback() {{
+                    override fun onRecordingConfigChanged(configs: List<android.media.AudioRecordingConfiguration>) {{
+                        recordingSilenced = configs.any {{ it.isClientSilenced }}
+                        evaluateCallState()
+                    }}
+                }}
+                audioRecCb = recCb
+                am.registerAudioRecordingCallback(recCb, callHandler)
+            }}
+
+            // 2) Android 8+ (API 26+): instant incoming ringtone detector (Direct & VoIP Telecom calls)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+                val playCb = object : android.media.AudioManager.AudioPlaybackCallback() {{
+                    override fun onPlaybackConfigChanged(configs: List<android.media.AudioPlaybackConfiguration>) {{
+                        ringtonePlaying = configs.any {{
+                            it.audioAttributes.usage == android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+                        }}
+                        evaluateCallState()
+                    }}
+                }}
+                audioPlayCb = playCb
+                am.registerAudioPlaybackCallback(playCb, callHandler)
+            }}
+
+            // 3) Android 12+ (API 31+): instant zero-polling GSM mode listener (MODE_RINGTONE / MODE_IN_CALL)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {{
+                val modeL = android.media.AudioManager.OnModeChangedListener {{ _ ->
+                    evaluateCallState()
+                }}
+                audioModeListener = modeL
+                am.addOnModeChangedListener(mainExecutor, modeL)
+            }} else {{
+                // Android 7-11 (API 24-30): light mode poll while Watch Party is active
+                val poll = object : Runnable {{
+                    override fun run() {{
+                        if (!callWatchActive) return
+                        evaluateCallState()
+                        callHandler.postDelayed(this, 1200L)
+                    }}
+                }}
+                callPollRunnable = poll
+                callHandler.postDelayed(poll, 1200L)
+            }}
+
+            // 4) Android 7-9 (API 24-28): delayed AudioFocus fallback (attaches after WebRTC mic starts)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {{
+                val attach = Runnable {{
+                    focusAttachRunnable = null
+                    attachLegacyAudioFocus(am)
+                }}
+                focusAttachRunnable = attach
+                callHandler.postDelayed(attach, 1500L)
+            }}
+
+            evaluateCallState()
+        }} catch (_: Exception) {{}}
+    }}
+
+    private fun stopAudioFocusWatch() {{
+        try {{
+            callWatchActive = false
+            lastReportedOnCall = false
+            focusLostByCall = false
+            recordingSilenced = false
+            ringtonePlaying = false
+            callPollRunnable?.let {{ callHandler.removeCallbacks(it) }}
+            callPollRunnable = null
+            callReleaseRunnable?.let {{ callHandler.removeCallbacks(it) }}
+            callReleaseRunnable = null
+            focusAttachRunnable?.let {{ callHandler.removeCallbacks(it) }}
+            focusAttachRunnable = null
+            val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {{
+                (audioRecCb as? android.media.AudioManager.AudioRecordingCallback)?.let {{
+                    am.unregisterAudioRecordingCallback(it)
+                }}
+                audioRecCb = null
+            }}
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+                (audioPlayCb as? android.media.AudioManager.AudioPlaybackCallback)?.let {{
+                    am.unregisterAudioPlaybackCallback(it)
+                }}
+                audioPlayCb = null
+            }}
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {{
+                (audioModeListener as? android.media.AudioManager.OnModeChangedListener)?.let {{
+                    am.removeOnModeChangedListener(it)
+                }}
+                audioModeListener = null
+            }}
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+                (audioFocusReq as? android.media.AudioFocusRequest)?.let {{
+                    am.abandonAudioFocusRequest(it)
+                }}
+                audioFocusReq = null
+            }} else {{
+                @Suppress("DEPRECATION")
+                audioFocusListener?.let {{ am.abandonAudioFocus(it) }}
+            }}
+            audioFocusListener = null
+        }} catch (_: Exception) {{}}
+    }}
+
+    override fun onDestroy() {{
+        stopAudioFocusWatch()
+        super.onDestroy()
+    }}
 
     private fun capturePairIntent(i: Intent?) {{
         val d = i?.data ?: return
@@ -333,6 +568,39 @@ class MainActivity : FlutterActivity() {{
                     startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
                     result.success("ok")
+                }}
+                else -> result.notImplemented()
+            }}
+        }}
+        audioFocusCh = MethodChannel(engine.dartExecutor.binaryMessenger, "net.janala.next/audio_focus")
+        audioFocusCh?.setMethodCallHandler {{ call, result ->
+            when (call.method) {{
+                "startWatch" -> {{
+                    startAudioFocusWatch()
+                    result.success(true)
+                }}
+                "stopWatch" -> {{
+                    stopAudioFocusWatch()
+                    result.success(true)
+                }}
+                "resetState" -> {{
+                    focusLostByCall = false
+                    lastReportedOnCall = false
+                    callReleaseRunnable?.let {{ callHandler.removeCallbacks(it) }}
+                    callReleaseRunnable = null
+                    result.success(true)
+                }}
+                "isInCall" -> {{
+                    val inCall = try {{
+                        isSystemCallActive()
+                    }} catch (_: Exception) {{
+                        false
+                    }}
+                    if (!inCall) {{
+                        focusLostByCall = false
+                        lastReportedOnCall = false
+                    }}
+                    result.success(inCall)
                 }}
                 else -> result.notImplemented()
             }}

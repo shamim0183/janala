@@ -395,7 +395,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           if (!mounted) return;
           Posts.start(context);
           Future<void>.delayed(const Duration(seconds: 2), () {
-            if (mounted) SupportPopup.maybeShow(context);
+            if (mounted && !SyncEngine.safetyFlags.value.disableSupporterFlow) SupportPopup.maybeShow(context);
           });
         });
       }
@@ -585,15 +585,20 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             IndexedStack(index: tab, children: [
               for (var i = 0; i < _pages.length; i++) ExcludeFocus(excluding: i != tab, child: _pages[i]),
             ]),
+            const _SafetyNoticeBanner(),
             ThemePreviewBanner(
               onUnlock: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage())),
             ),
-            if (!AppState.tv && tab != 3)
-              const Positioned(
-                right: 14,
-                bottom: 14,
-                child: FloatingSupportFeedbackDock(),
-              ),
+            ValueListenableBuilder<SafetyFlags>(
+              valueListenable: SyncEngine.safetyFlags,
+              builder: (_, sf, __) => (!AppState.tv && tab != 3 && !sf.disableSupporterFlow)
+                  ? const Positioned(
+                      right: 14,
+                      bottom: 14,
+                      child: FloatingSupportFeedbackDock(),
+                    )
+                  : const SizedBox.shrink(),
+            ),
           ]);
           // a wide window (PC, TV, tablet): clean left menu with live bilingual labels
           if (box.maxWidth >= 900) {
@@ -670,3 +675,108 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     );
   }
 }
+
+class _SafetyNoticeBanner extends StatelessWidget {
+  const _SafetyNoticeBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<SafetyNotice?>(
+      valueListenable: SyncEngine.safetyNotice,
+      builder: (context, notice, _) {
+        if (notice == null) return const SizedBox.shrink();
+        final isBn = AppState.lang.value == 'bn';
+        final title = (isBn && notice.titleBn.isNotEmpty) ? notice.titleBn : notice.title;
+        final body = (isBn && notice.bodyBn.isNotEmpty) ? notice.bodyBn : notice.body;
+        final (bg, border, icon, icColor) = switch (notice.severity) {
+          'critical' => (const Color(0xEB450A0A), const Color(0x88F87171), Icons.error_outline_rounded, const Color(0xFFFCA5A5)),
+          'warn' => (const Color(0xEB451A03), const Color(0x88FBBF24), Icons.warning_amber_rounded, const Color(0xFFFCD34D)),
+          _ => (const Color(0xEB082F49), const Color(0x8838BDF8), Icons.info_outline_rounded, const Color(0xFF7DD3FC)),
+        };
+        return Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: border),
+                    boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 14, offset: Offset(0, 6))],
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Icon(icon, color: icColor, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (title.isNotEmpty)
+                              Text(
+                                title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13),
+                              ),
+                            if (body.isNotEmpty)
+                              Padding(
+                                padding: EdgeInsets.only(top: title.isNotEmpty ? 2 : 0),
+                                child: Text(
+                                  body,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Color(0xE6FFFFFF), fontSize: 12, height: 1.3),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (notice.actionUrl.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: () => openUrl(notice.actionUrl),
+                          style: TextButton.styleFrom(
+                            backgroundColor: Colors.white.withValues(alpha: 0.16),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            notice.actionLabel.isNotEmpty ? notice.actionLabel : t('Open', 'খুলুন'),
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                          ),
+                        ),
+                      ],
+                      if (notice.dismissible) ...[
+                        const SizedBox(width: 4),
+                        IconButton(
+                          tooltip: t('Dismiss', 'বন্ধ করুন'),
+                          icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 18),
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          padding: EdgeInsets.zero,
+                          onPressed: () => SyncEngine.dismissSafetyNotice(notice.id),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
