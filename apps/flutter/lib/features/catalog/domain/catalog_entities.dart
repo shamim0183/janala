@@ -31,4 +31,16 @@ class CatalogViewState {
         scanning: scanning ?? this.scanning,
         status: status ?? this.status,
       );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CatalogViewState &&
+          identical(titles, other.titles) &&
+          identical(servers, other.servers) &&
+          scanning == other.scanning &&
+          status == other.status;
+
+  @override
+  int get hashCode => Object.hash(identityHashCode(titles), identityHashCode(servers), scanning, status);
 }

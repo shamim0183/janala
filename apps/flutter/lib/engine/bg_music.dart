@@ -162,9 +162,9 @@ class BgMusic {
         // Silently skip if the device audio driver rejects playback
       }
     } else {
-      // On 2 GB RAM Android TVs, release the audio player completely while video/Live TV is playing
-      // so the video decoder has maximum native memory.
-      if (Engine.tv && _videoActive && _player != null) {
+      // Release the ambient audio player completely while video/Live TV is playing on all devices
+      // so two libmpv instances never compete for native RAM or audio threads on phones or TVs.
+      if (_videoActive && _player != null) {
         try {
           await _player?.dispose();
         } catch (_) {}

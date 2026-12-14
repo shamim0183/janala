@@ -241,8 +241,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
   String get _fillKey => item.live ? 'player-fill-live' : 'player-fill';
   static const _volKey = 'player-volume';
+  static const _subScaleKey = 'player-sub-scale';
   double get _maxVol => kIsWeb ? 100.0 : 150.0;
   late double _vol = (Engine.prefs.getDouble(_volKey) ?? 100.0).clamp(0.0, _maxVol);
+  late double _subScale = (Engine.prefs.getDouble(_subScaleKey) ?? 1.0).clamp(0.6, 2.0);
   double _lastNonZeroVol = 100.0;
 
   IconData get _volIcon => _vol <= 0
@@ -314,6 +316,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (kIsWeb) return;
     final lite = Engine.constrained;
     await _setMpv('volume-max', '150');
+    await _setMpv('sub-scale', _subScale.toStringAsFixed(2));
     await _setMpv('cache', 'yes');
     await _setMpv('cache-pause', 'yes');
     await _setMpv('cache-pause-initial', live ? 'no' : 'yes');
@@ -648,6 +651,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _flash(qualityOf(pick) ?? t('Quality changed', 'কোয়ালিটি বদলেছে'));
   }
 
+  Future<void> _setSubScale(double v) async {
+    final next = v.clamp(0.6, 2.0);
+    _subScale = next;
+    Engine.prefs.setDouble(_subScaleKey, next);
+    await _setMpv('sub-scale', next.toStringAsFixed(2));
+  }
+
   Future<void> _tracks() async {
     final tr = player.state.tracks;
     final audio = tr.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
@@ -658,48 +668,75 @@ class _PlayerScreenState extends State<PlayerScreen> {
       context: context,
       backgroundColor: ink900,
       showDragHandle: true,
-      builder: (_) => SafeArea(
-        child: ListView(shrinkWrap: true, children: [
-          if (audio.length > 1) ...[
-            ListTile(title: Text(t('Audio', 'অডিও'), style: const TextStyle(fontWeight: FontWeight.w800, color: amber))),
-            for (final (i, a) in audio.indexed)
+      builder: (_) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: ListView(shrinkWrap: true, children: [
+            if (audio.length > 1) ...[
+              ListTile(title: Text(t('Audio', 'অডিও'), style: const TextStyle(fontWeight: FontWeight.w800, color: amber))),
+              for (final (i, a) in audio.indexed)
+                ListTile(
+                  title: Text(_trackName(a.title, a.language, t('Audio ${i + 1}', 'অডিও ${bnNum(i + 1)}'))),
+                  trailing: player.state.track.audio.id == a.id ? const Icon(Icons.check, color: brand) : null,
+                  onTap: () {
+                    player.setAudioTrack(a);
+                    Navigator.pop(context);
+                  },
+                ),
+            ],
+            ListTile(
+              title: Text(t('Subtitles', 'সাবটাইটেল'), style: const TextStyle(fontWeight: FontWeight.w800, color: amber)),
+              trailing: !kIsWeb
+                  ? Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(
+                        tooltip: t('Smaller subtitles', 'সাবটাইটেল ছোট করুন'),
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.text_decrease_rounded, size: 19, color: Colors.white70),
+                        onPressed: () {
+                          unawaited(_setSubScale(_subScale - 0.15));
+                          setSheet(() {});
+                        },
+                      ),
+                      Text('${(_subScale * 100).round()}%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white70)),
+                      IconButton(
+                        tooltip: t('Larger subtitles', 'সাবটাইটেল বড় করুন'),
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.text_increase_rounded, size: 19, color: Colors.white70),
+                        onPressed: () {
+                          unawaited(_setSubScale(_subScale + 0.15));
+                          setSheet(() {});
+                        },
+                      ),
+                    ])
+                  : null,
+            ),
+            ListTile(
+              title: Text(t('Off', 'বন্ধ')),
+              trailing: player.state.track.subtitle.id == 'no' ? const Icon(Icons.check, color: brand) : null,
+              onTap: () {
+                player.setSubtitleTrack(SubtitleTrack.no());
+                Navigator.pop(context);
+              },
+            ),
+            for (final (i, s) in text.where((s) => s.id != 'no').indexed)
               ListTile(
-                title: Text(_trackName(a.title, a.language, t('Audio ${i + 1}', 'অডিও ${bnNum(i + 1)}'))),
-                trailing: player.state.track.audio.id == a.id ? const Icon(Icons.check, color: brand) : null,
+                title: Text(_trackName(s.title, s.language, t('Subtitle ${i + 1}', 'সাবটাইটেল ${bnNum(i + 1)}'))),
+                trailing: player.state.track.subtitle.id == s.id ? const Icon(Icons.check, color: brand) : null,
                 onTap: () {
-              player.setAudioTrack(a);
-              Navigator.pop(context);
-            },
+                  player.setSubtitleTrack(s);
+                  Navigator.pop(context);
+                },
               ),
-          ],
-          ListTile(title: Text(t('Subtitles', 'সাবটাইটেল'), style: const TextStyle(fontWeight: FontWeight.w800, color: amber))),
-          ListTile(
-            title: Text(t('Off', 'বন্ধ')),
-            trailing: player.state.track.subtitle.id == 'no' ? const Icon(Icons.check, color: brand) : null,
-            onTap: () {
-              player.setSubtitleTrack(SubtitleTrack.no());
-              Navigator.pop(context);
-            },
-          ),
-          for (final (i, s) in text.where((s) => s.id != 'no').indexed)
-            ListTile(
-              title: Text(_trackName(s.title, s.language, t('Subtitle ${i + 1}', 'সাবটাইটেল ${bnNum(i + 1)}'))),
-              trailing: player.state.track.subtitle.id == s.id ? const Icon(Icons.check, color: brand) : null,
-              onTap: () {
-              player.setSubtitleTrack(s);
-              Navigator.pop(context);
-            },
-            ),
-          for (final s in extra)
-            ListTile(
-              title: Text(s.label),
-              subtitle: Text(t('file next to the video', 'ভিডিওর পাশের ফাইল'), style: const TextStyle(color: Colors.white38)),
-              onTap: () {
-              player.setSubtitleTrack(SubtitleTrack.uri(s.url, title: s.label));
-              Navigator.pop(context);
-            },
-            ),
-        ]),
+            for (final s in extra)
+              ListTile(
+                title: Text(s.label),
+                subtitle: Text(t('file next to the video', 'ভিডিওর পাশের ফাইল'), style: const TextStyle(color: Colors.white38)),
+                onTap: () {
+                  player.setSubtitleTrack(SubtitleTrack.uri(s.url, title: s.label));
+                  Navigator.pop(context);
+                },
+              ),
+          ]),
+        ),
       ),
     );
     _poke();

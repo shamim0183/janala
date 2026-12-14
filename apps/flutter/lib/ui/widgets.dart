@@ -131,11 +131,17 @@ class _PosterState extends State<Poster> {
   bool _listening = false;
 
   static final _tmdbPosterRe = RegExp(r'/t/p/(w342|w500|w780|original)/');
+  static final _tmdbMobileRe = RegExp(r'/t/p/(w500|w780|original)/');
   List<String> get urls {
-    final tv = Engine.tv || AppState.tv;
+    final constrained = Engine.constrained || AppState.tv || AppState.lowRam;
     final raw = [if (widget.title.poster != null) widget.title.poster!, ...widget.title.posterCandidates];
-    if (!tv) return raw;
-    return [for (final u in raw) u.contains('image.tmdb.org/t/p/') ? u.replaceFirst(_tmdbPosterRe, '/t/p/w185/') : u];
+    return [
+      for (final u in raw)
+        if (u.contains('image.tmdb.org/t/p/'))
+          u.replaceFirst(constrained ? _tmdbPosterRe : _tmdbMobileRe, constrained ? '/t/p/w185/' : '/t/p/w342/')
+        else
+          u,
+    ];
   }
 
   void _syncListener() {
@@ -454,7 +460,7 @@ class PosterGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return CustomScrollView(
       controller: controller,
-      cacheExtent: AppState.tv ? 400 : 1400,
+      cacheExtent: AppState.tv ? 350 : 550,
       slivers: [
         if (header != null) SliverToBoxAdapter(child: header),
         SliverPadding(

@@ -350,7 +350,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                                     ClipRRect(
                                       borderRadius: BorderRadius.circular(10),
                                       child: d.poster != null && d.poster!.isNotEmpty
-                                          ? CachedNetworkImage(imageUrl: d.poster!, width: 58, height: 82, fit: BoxFit.cover)
+                                          ? CachedNetworkImage(imageUrl: d.poster!, width: 58, height: 82, fit: BoxFit.cover, memCacheWidth: 180)
                                           : Container(
                                               width: 58,
                                               height: 82,

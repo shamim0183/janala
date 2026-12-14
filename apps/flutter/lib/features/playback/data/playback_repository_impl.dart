@@ -26,10 +26,10 @@ class PlaybackRepositoryImpl implements PlaybackRepository {
     ctrl = StreamController<PlaybackViewState>.broadcast(
       onListen: () {
         emit();
-        Engine.changed.addListener(emit);
+        Engine.listsChanged.addListener(emit);
       },
       onCancel: () {
-        Engine.changed.removeListener(emit);
+        Engine.listsChanged.removeListener(emit);
       },
     );
     return ctrl.stream;
