@@ -34,8 +34,8 @@ Future<void> main() async {
     PaintingBinding.instance.imageCache.maximumSizeBytes = 36 << 20; // 36 MB cap for 2 GB RAM TV boxes & projectors
     PaintingBinding.instance.imageCache.maximumSize = 120;
   } else {
-    PaintingBinding.instance.imageCache.maximumSizeBytes = 220 << 20; // keep ~1500 decoded posters in RAM for instant up/down scroll
-    PaintingBinding.instance.imageCache.maximumSize = 1500;
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 96 << 20; // 96 MB cap: instant scroll without Android GC/GPU thrash
+    PaintingBinding.instance.imageCache.maximumSize = 360;
   }
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, systemNavigationBarColor: bg));
   runApp(const ProviderScope(child: JanalaApp()));
@@ -372,7 +372,15 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
   int tab = 0;
+  final Set<int> _mountedTabs = {0};
   final _pages = const [HomeScreen(), BrowseScreen(type: 'movie'), BrowseScreen(type: 'series'), LiveScreen(), SearchScreen(), SettingsScreen()];
+
+  void _selectTab(int i) {
+    setState(() {
+      _mountedTabs.add(i);
+      tab = i;
+    });
+  }
 
   @override
   void initState() {
@@ -583,7 +591,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           ];
           final body = Stack(children: [
             IndexedStack(index: tab, children: [
-              for (var i = 0; i < _pages.length; i++) ExcludeFocus(excluding: i != tab, child: _pages[i]),
+              for (var i = 0; i < _pages.length; i++)
+                _mountedTabs.contains(i)
+                    ? ExcludeFocus(excluding: i != tab, child: _pages[i])
+                    : const SizedBox.shrink(),
             ]),
             ThemePreviewBanner(
               onUnlock: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage())),
@@ -602,7 +613,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                 NavigationRail(
                   backgroundColor: AppTheme.surface900,
                   selectedIndex: tab,
-                  onDestinationSelected: (i) => setState(() => tab = i),
+                  onDestinationSelected: _selectTab,
                   labelType: NavigationRailLabelType.all,
                   indicatorColor: AppTheme.accent,
                   minWidth: 88,
@@ -658,7 +669,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
               selectedIndex: tab,
               height: 66,
               labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-              onDestinationSelected: (i) => setState(() => tab = i),
+              onDestinationSelected: _selectTab,
               destinations: [
                 for (final (o, f, l) in items)
                   NavigationDestination(icon: Icon(o), selectedIcon: Icon(f), label: l),

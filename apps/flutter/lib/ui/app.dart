@@ -339,6 +339,7 @@ class Progress {
     Engine.prefs.setString('sync:continue', jsonEncode(contMeta));
     Engine.prefs.setStringList('continue', l.take(30).toList());
     Engine.changed.value++;
+    Engine.listsChanged.value++;
     if (notifySync) onChanged?.call();
   }
 
@@ -350,6 +351,7 @@ class Progress {
     Engine.prefs.setString('sync:continue', jsonEncode(contMeta));
     Engine.prefs.setStringList('continue', [...continueKeys()]..remove(titleKey));
     Engine.changed.value++;
+    Engine.listsChanged.value++;
     if (notifySync) onChanged?.call();
   }
 
@@ -452,7 +454,10 @@ class Progress {
         ..sort((a, b) => (((b.value as Map)['u'] as num?)?.toInt() ?? 0).compareTo((((a.value as Map)['u'] as num?)?.toInt() ?? 0)));
       Engine.prefs.setStringList('continue', active.map((e) => e.key).take(30).toList());
     }
-    if (dirty) Engine.changed.value++;
+    if (dirty) {
+      Engine.changed.value++;
+      Engine.listsChanged.value++;
+    }
   }
 }
 
@@ -473,6 +478,7 @@ class MyLists {
     m[key] = {'u': DateTime.now().millisecondsSinceEpoch, if (removing) 'del': 1};
     Engine.prefs.setString('sync:list:$list', jsonEncode(m));
     Engine.changed.value++;
+    Engine.listsChanged.value++;
     if (notifySync) onChanged?.call();
   }
 
@@ -517,6 +523,7 @@ class MyLists {
       ..sort((a, b) => (((b.value as Map)['u'] as num?)?.toInt() ?? 0).compareTo((((a.value as Map)['u'] as num?)?.toInt() ?? 0)));
     Engine.prefs.setStringList('list:$list', active.map((e) => e.key).toList());
     Engine.changed.value++;
+    Engine.listsChanged.value++;
   }
 }
 

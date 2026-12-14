@@ -215,7 +215,15 @@ class _TitlePageState extends State<TitlePage> {
               surfaceTintColor: Colors.transparent,
               flexibleSpace: FlexibleSpaceBar(
                 background: Stack(fit: StackFit.expand, children: [
-                  if (m?.backdrop != null) CachedNetworkImage(imageUrl: m!.backdrop!, fit: BoxFit.cover) else Poster(title: s),
+                  if (m?.backdrop != null)
+                    CachedNetworkImage(
+                      imageUrl: m!.backdrop!,
+                      fit: BoxFit.cover,
+                      memCacheWidth: AppState.tv ? 720 : 960,
+                      fadeInDuration: AppState.tv ? Duration.zero : const Duration(milliseconds: 140),
+                    )
+                  else
+                    Poster(title: s),
                   DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.black26, bgCol], stops: const [0.4, 1]))),
                 ]),
               ),

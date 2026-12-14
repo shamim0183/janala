@@ -273,7 +273,7 @@ class _Tile extends StatelessWidget {
   Widget build(BuildContext context) {
     final logo = c.logo == null
         ? const Icon(Icons.live_tv_rounded, size: 30, color: Colors.black38)
-        : CachedNetworkImage(imageUrl: c.logo!, fit: BoxFit.contain, errorWidget: (_, __, ___) => const Icon(Icons.live_tv_rounded, size: 30, color: Colors.black38));
+        : CachedNetworkImage(imageUrl: c.logo!, fit: BoxFit.contain, memCacheWidth: 128, errorWidget: (_, __, ___) => const Icon(Icons.live_tv_rounded, size: 30, color: Colors.black38));
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(

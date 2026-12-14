@@ -506,7 +506,7 @@ class _ChannelTile extends StatelessWidget {
               Expanded(
                 child: c.logo == null
                     ? const Icon(Icons.live_tv_rounded, size: 36, color: Colors.white38)
-                    : CachedNetworkImage(imageUrl: c.logo!, fit: BoxFit.contain, errorWidget: (_, __, ___) => const Icon(Icons.live_tv_rounded, size: 36, color: Colors.white38)),
+                    : CachedNetworkImage(imageUrl: c.logo!, fit: BoxFit.contain, memCacheWidth: 128, errorWidget: (_, __, ___) => const Icon(Icons.live_tv_rounded, size: 36, color: Colors.white38)),
               ),
               const SizedBox(height: 6),
               Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),

@@ -25,22 +25,47 @@ import '../../../settings/presentation/widgets/share_janala.dart';
 import '../../../downloads/presentation/widgets/download_button.dart';
 import '../../../../ui/widgets.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final catalogState = ref.watch(catalogControllerProvider);
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  List<Title>? _memoCat;
+  List<String>? _memoCont;
+  List<String>? _memoLater;
+  List<String>? _memoFav;
+  List<Shelf> _shelves = const [];
+  Title? _hero;
+
+  void _ensureMemo(List<Title> cat, List<String> cont, List<String> later, List<String> fav) {
+    final catSame = identical(cat, _memoCat);
+    final listsSame = identical(cont, _memoCont) && identical(later, _memoLater) && identical(fav, _memoFav);
+    if (catSame && listsSame) return;
+    _memoCat = cat;
+    _memoCont = cont;
+    _memoLater = later;
+    _memoFav = fav;
+    _shelves = buildRows(cat, continueKeys: cont, lists: [
+      ('later', 'Watch later', 'পরে দেখব', later),
+      ('fav', 'Favourites', 'পছন্দের', fav),
+    ]);
+    if (!catSame) _hero = _pickHero(cat);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Only watch titles (NOT status/scanning ticks) so background server checks never rebuild Home.
+    final cat = ref.watch(catalogControllerProvider.select((s) => s.titles));
     final playbackState = ref.watch(playbackControllerProvider);
+    _ensureMemo(cat, playbackState.continueKeys, playbackState.watchLaterKeys, playbackState.favouriteKeys);
+    final shelves = _shelves;
+    final hero = _hero;
     return ListenableBuilder(
       listenable: Listenable.merge([AppState.lang, AppTheme.current]),
       builder: (context, _) {
-        final cat = catalogState.titles;
-        final shelves = buildRows(cat, continueKeys: playbackState.continueKeys, lists: [
-          ('later', 'Watch later', 'পরে দেখব', playbackState.watchLaterKeys),
-          ('fav', 'Favourites', 'পছন্দের', playbackState.favouriteKeys),
-        ]);
-        final hero = _pickHero(cat);
         return RefreshIndicator(
           color: AppTheme.accent,
           onRefresh: () => ref.read(catalogControllerProvider.notifier).refresh(force: true),
@@ -122,12 +147,27 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  /// newest title that has a picture (changes as new things arrive)
+  /// newest title that has a picture (O(N) single pass, zero full-catalog sort)
   static Title? _pickHero(List<Title> cat) {
-    final l = cat.where((x) => x.meta?.backdrop != null && !x.tags.contains('CAM')).toList()..sort((a, b) => freshness(b).compareTo(freshness(a)));
-    if (l.isNotEmpty) return l.first;
-    final p = cat.where((x) => x.poster != null).toList()..sort((a, b) => freshness(b).compareTo(freshness(a)));
-    return p.isEmpty ? null : p.first;
+    Title? bestBackdrop;
+    var bestBackdropFresh = -1;
+    Title? bestPoster;
+    var bestPosterFresh = -1;
+    for (final x in cat) {
+      final f = freshness(x);
+      if (x.meta?.backdrop != null && !x.tags.contains('CAM')) {
+        if (bestBackdrop == null || f > bestBackdropFresh) {
+          bestBackdrop = x;
+          bestBackdropFresh = f;
+        }
+      } else if (bestBackdrop == null && x.poster != null) {
+        if (bestPoster == null || f > bestPosterFresh) {
+          bestPoster = x;
+          bestPosterFresh = f;
+        }
+      }
+    }
+    return bestBackdrop ?? bestPoster;
   }
 
   /// row id → (category, type) for "See all"
@@ -246,20 +286,22 @@ class _LiveGlowDotState extends State<_LiveGlowDot> with SingleTickerProviderSta
     super.dispose();
   }
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _c,
-        builder: (_, __) {
-          final v = Curves.easeInOut.transform(_c.value);
-          return Container(
-            width: widget.size,
-            height: widget.size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: widget.color.withValues(alpha: 0.45 + 0.55 * v),
-              boxShadow: [BoxShadow(color: widget.color.withValues(alpha: 0.3 + 0.65 * v), blurRadius: 4 + 10 * v, spreadRadius: 1.5 * v)],
-            ),
-          );
-        },
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, __) {
+            final v = Curves.easeInOut.transform(_c.value);
+            return Container(
+              width: widget.size,
+              height: widget.size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: widget.color.withValues(alpha: 0.45 + 0.55 * v),
+                boxShadow: [BoxShadow(color: widget.color.withValues(alpha: 0.3 + 0.65 * v), blurRadius: 4 + 10 * v, spreadRadius: 1.5 * v)],
+              ),
+            );
+          },
+        ),
       );
 }
 

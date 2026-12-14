@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.53';
+const kNewsId = 'next-0.5.55';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.54';
+const kVersion = '0.5.55';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Mobile & TV Butter-Smooth 60/120 FPS Upgrade: eliminated Home scroll rebuild storms, offloaded disk JSON cache to background Isolates, lazy-mounted tabs, optimized poster RAM/sizing, and added independent Subtitle Size (A-/A+) control inside Audio & Subtitles', 'মোবাইল ও টিভি বাটার-স্মুথ আপগ্রেড: হোম স্ক্রল রিবিল্ড ল্যাগ পুরোপুরি বন্ধ করা হয়েছে, ব্যাকগ্রাউন্ড Isolate-এ ফাইল ক্যাশ, লেজি ট্যাব লোডিং, হালকা পোস্টার ক্যাশ ও প্লেয়ারে আলাদা সাবটাইটেল সাইজ (A-/A+) কন্ট্রোল যোগ হয়েছে'),
       ('Android TV Max Smoothness: catalog building & search now run on background Dart Isolates with O(1) instant title lookups and lightweight w185 TV posters — zero lag or remote stutter even on 2 GB RAM TVs', 'Android TV সর্বোচ্চ স্মুথনেস আপডেট: ক্যাটালগ সাজানো ও সার্চ এখন ব্যাকগ্রাউন্ড Isolate থ্রেডে চলবে, সাথে ইনস্ট্যান্ট O(1) লুকআপ ও হালকা w185 টিভি পোস্টার — ২ জিবি র‍্যাম টিভিতেও কোনো ল্যাগ ছাড়াই চলবে'),
       ('Android TV default 1080p playback: movies & episodes now pick smooth 1080p first on Android TV (great for 2 GB RAM TVs) — switch to 4K / Best or 720p anytime in Settings or the player Quality menu', 'Android TV-তে ডিফল্ট 1080p প্লেব্যাক: ২ জিবি র‍্যাম টিভিতে স্মুথ চলার জন্য Android TV-তে এখন অটোমেটিক 1080p আগে চালু হবে — চাইলে Settings বা প্লেয়ারের Quality মেনু থেকে যেকোনো সময় 4K বা 720p বেছে নিতে পারবেন'),
       ('Android TV / Google TV crash & rescan fix: much lower memory usage during library scans and background music so 2 GB RAM TVs stay rock-solid and never re-scan after finishing once', 'Android TV / Google TV ক্র্যাশ ও বারবার স্ক্যান ফিক্স: ২ জিবি র‍্যামের টিভিতে স্ক্যান ও থিম মিউজিকের মেমোরি ব্যবহার অনেক কমানো হয়েছে, তাই আর অ্যাপ ক্লোজ হবে না এবং একবার স্ক্যান শেষ হলে বারবার স্ক্যান করবে না'),

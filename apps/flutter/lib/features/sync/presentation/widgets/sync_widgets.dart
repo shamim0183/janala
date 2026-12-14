@@ -1903,9 +1903,10 @@ class _SupportCornerPillState extends State<SupportCornerPill> with SingleTicker
     return ValueListenableBuilder<String>(
       valueListenable: AppState.lang,
       builder: (_, __, ___) {
-        return AnimatedBuilder(
-          animation: _pulse,
-          builder: (_, child) {
+        return RepaintBoundary(
+          child: AnimatedBuilder(
+            animation: _pulse,
+            builder: (_, child) {
             final v = _pulse.value;
             return Container(
               decoration: BoxDecoration(
@@ -1941,6 +1942,7 @@ class _SupportCornerPillState extends State<SupportCornerPill> with SingleTicker
               ),
             ),
           ),
+        ),
         );
       },
     );

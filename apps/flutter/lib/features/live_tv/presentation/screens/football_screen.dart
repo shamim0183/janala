@@ -111,7 +111,7 @@ Widget teamLogoBadge(String logo, String name, {double size = 16}) {
     );
   }
   if (logo.isEmpty) return fallback();
-  return CachedNetworkImage(imageUrl: logo, width: size, height: size, fit: BoxFit.contain, errorWidget: (_, __, ___) => fallback());
+  return CachedNetworkImage(imageUrl: logo, width: size, height: size, fit: BoxFit.contain, memCacheWidth: 128, errorWidget: (_, __, ___) => fallback());
 }
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

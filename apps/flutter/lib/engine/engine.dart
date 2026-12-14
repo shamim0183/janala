@@ -57,8 +57,11 @@ class Engine {
   static final status = ValueNotifier<EngineStatus>(const EngineStatus('idle'));
   static final isp = ValueNotifier<String?>(null);
 
-  /// bumped when a poster/story arrives or progress/lists change (rows re-read)
+  /// bumped when a poster/story arrives (only individual Poster widgets listen)
   static final changed = ValueNotifier<int>(0);
+
+  /// bumped only when Continue Watching / Watch later / Favourites actually change
+  static final listsChanged = ValueNotifier<int>(0);
 
   /// one-shot "scan finished" signal for the little done card
   static final scanDone = ValueNotifier<int>(0);
@@ -717,7 +720,7 @@ class Engine {
         await for (final it in scanServer(_ctx, sv, cancelled: () => _cancel || (constrained && got.length >= _tvMaxPerServer))) {
           got.add(it);
           titles++;
-          if (titles % (constrained ? 500 : 50) == 0) status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
+          if (titles % (constrained ? 500 : 250) == 0) status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
           // a big server (70 000+ titles): keep what was found so far, in case the app is closed
           if (got.length - saved >= (constrained ? 600 : 5000) && got.length > old.length) {
             saved = got.length;
@@ -869,7 +872,7 @@ class Engine {
 
   static void _pumpMeta() {
     if (_playbackActive) return;
-    final maxConc = constrained ? (_running ? 2 : 3) : 8;
+    final maxConc = constrained ? (_running ? 2 : 3) : 5;
     while (_metaRunning < maxConc && _metaQueue.isNotEmpty) {
       final t = _metaQueue.removeLast();
       if (_metas.containsKey(t.key)) continue;
@@ -884,7 +887,7 @@ class Engine {
       }).whenComplete(() {
         _metaRunning--;
         _metaSaveT?.cancel();
-        _metaSaveT = Timer(const Duration(seconds: 3), () => Store.write('metas', {for (final e in _metas.entries) if (e.value != null) e.key: e.value!.toJson()}));
+        _metaSaveT = Timer(const Duration(seconds: 10), () => Store.write('metas', {for (final e in _metas.entries) if (e.value != null) e.key: e.value!.toJson()}));
         _pumpMeta();
       });
     }

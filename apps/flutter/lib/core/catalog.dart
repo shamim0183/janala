@@ -22,6 +22,9 @@ class Title {
 
   Title({required this.key, required this.title, this.year, required this.type});
 
+  late final int _yearMs = year != null ? DateTime.utc(year!).millisecondsSinceEpoch : 0;
+  int get freshnessScore => addedAt ?? _yearMs;
+
   String get name => meta?.title?.isNotEmpty == true ? meta!.title! : title;
   String? get image => poster ?? (posterCandidates.isEmpty ? null : posterCandidates.first);
 }
@@ -80,8 +83,8 @@ void applyMeta(Title t, Meta m) {
   }
 }
 
-/// Recency score: real "added" time if known, else release year.
-int freshness(Title t) => t.addedAt ?? (t.year != null ? DateTime.utc(t.year!).millisecondsSinceEpoch : 0);
+/// Recency score: real "added" time if known, else release year (precomputed, zero DateTime allocations).
+int freshness(Title t) => t.freshnessScore;
 
 class Shelf {
   final String id, title, titleBn;
