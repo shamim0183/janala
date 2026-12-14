@@ -572,7 +572,7 @@ class MainActivity : FlutterActivity() {{
                 else -> result.notImplemented()
             }}
         }}
-        audioFocusCh = MethodChannel(fe.dartExecutor.binaryMessenger, "net.janala.next/audio_focus")
+        audioFocusCh = MethodChannel(engine.dartExecutor.binaryMessenger, "net.janala.next/audio_focus")
         audioFocusCh?.setMethodCallHandler {{ call, result ->
             when (call.method) {{
                 "startWatch" -> {{
