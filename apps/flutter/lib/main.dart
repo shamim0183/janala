@@ -30,6 +30,8 @@ Future<void> main() async {
   await AppState.detectTv();
   Engine.tv = AppState.tv;
   Engine.lowRam = AppState.lowRam;
+  // TV: always show where the remote is (some boxes start in "touch" mode and hide focus until a key is pressed)
+  if (AppState.tv) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
   if (AppState.tv || AppState.lowRam) {
     PaintingBinding.instance.imageCache.maximumSizeBytes = 36 << 20; // 36 MB cap for 2 GB RAM TV boxes & projectors
     PaintingBinding.instance.imageCache.maximumSize = 120;
@@ -599,53 +601,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           if (box.maxWidth >= 900) {
             return Scaffold(
               body: Row(children: [
-                NavigationRail(
-                  backgroundColor: AppTheme.surface900,
-                  selectedIndex: tab,
-                  onDestinationSelected: (i) => setState(() => tab = i),
-                  labelType: NavigationRailLabelType.all,
-                  indicatorColor: AppTheme.accent,
-                  minWidth: 88,
-                  groupAlignment: -0.85,
-                  leading: Padding(
-                    padding: const EdgeInsets.only(top: 18, bottom: 22),
-                    child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/icon.png', width: 44, height: 44)),
-                  ),
-                  selectedIconTheme: const IconThemeData(color: Colors.white, size: 26),
-                  unselectedIconTheme: const IconThemeData(color: Colors.white60, size: 24),
-                  selectedLabelTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5),
-                  unselectedLabelTextStyle: const TextStyle(color: Colors.white60, fontSize: 12.5),
-                  destinations: [
-                    for (final (o, f, l) in items)
-                      NavigationRailDestination(
-                        icon: Icon(o),
-                        selectedIcon: Icon(f),
-                        label: Text(l),
-                      ),
-                  ],
-                  trailing: Padding(
-                    padding: const EdgeInsets.only(top: 10, bottom: 14),
-                    child: SizedBox(
-                      width: 68,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => SupportPopup.show(context),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Column(mainAxisSize: MainAxisSize.min, children: [
-                            const Icon(Icons.favorite_rounded, color: Color(0xFFFF4D94), size: 24),
-                            const SizedBox(height: 3),
-                            Text(
-                              t('Support', 'সাপোর্ট'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
-                            ),
-                          ]),
-                        ),
-                      ),
-                    ),
-                  ),
+                _SideRail(
+                  selected: tab,
+                  items: items,
+                  onSelect: (i) => setState(() => tab = i),
+                  onSupport: () => SupportPopup.show(context),
                 ),
                 const VerticalDivider(width: 1, thickness: 1, color: Colors.white10),
                 Expanded(child: body),
@@ -666,6 +626,126 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             ),
           );
         }),
+      ),
+    );
+  }
+}
+
+
+/// PC / TV left menu. Built by hand (instead of NavigationRail) so the remote's position is
+/// unmistakable on a TV: the focused item gets a white ring + glass fill + small lift, the open
+/// tab keeps its accent pill, and a mouse only gets a faint glass hover with a hand cursor.
+class _SideRail extends StatelessWidget {
+  const _SideRail({required this.selected, required this.items, required this.onSelect, required this.onSupport});
+  final int selected;
+  final List<(IconData, IconData, String)> items;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onSupport;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: AppTheme.surface900,
+        child: SizedBox(
+          width: 88,
+          child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 18, bottom: 22),
+                child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/icon.png', width: 44, height: 44)),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(children: [
+                    for (var i = 0; i < items.length; i++)
+                      _RailItem(
+                        icon: i == selected ? items[i].$2 : items[i].$1,
+                        label: items[i].$3,
+                        selected: i == selected,
+                        onTap: () => onSelect(i),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10, bottom: 14),
+                      child: _RailItem(
+                        icon: Icons.favorite_rounded,
+                        iconColor: const Color(0xFFFF4D94),
+                        label: t('Support', 'সাপোর্ট'),
+                        selected: false,
+                        onTap: onSupport,
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ]),
+        ),
+      );
+}
+
+class _RailItem extends StatefulWidget {
+  const _RailItem({required this.icon, required this.label, required this.selected, required this.onTap, this.iconColor});
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Color? iconColor;
+  @override
+  State<_RailItem> createState() => _RailItemState();
+}
+
+class _RailItemState extends State<_RailItem> {
+  bool _focus = false, _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final sel = widget.selected;
+    final accent = AppTheme.accent;
+    final on = sel || _focus || _hover;
+    return FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      shortcuts: const {SingleActivator(LogicalKeyboardKey.select): ActivateIntent()},
+      actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap())},
+      onShowFocusHighlight: (v) {
+        if (mounted && v != _focus) setState(() => _focus = v);
+      },
+      onShowHoverHighlight: (v) {
+        if (mounted && v != _hover) setState(() => _hover = v);
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _focus ? 1.06 : 1.0,
+          duration: const Duration(milliseconds: 130),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 130),
+            width: 76,
+            margin: const EdgeInsets.symmetric(vertical: 3),
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            decoration: BoxDecoration(
+              color: _focus ? Colors.white.withValues(alpha: 0.14) : (_hover ? Colors.white.withValues(alpha: 0.07) : Colors.transparent),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: _focus ? Colors.white : Colors.transparent, width: 2.5),
+              boxShadow: _focus ? [BoxShadow(color: Colors.white.withValues(alpha: 0.22), blurRadius: 12)] : null,
+            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 130),
+                width: 52,
+                height: 30,
+                decoration: BoxDecoration(color: sel ? accent : Colors.transparent, borderRadius: BorderRadius.circular(15)),
+                alignment: Alignment.center,
+                child: Icon(widget.icon, size: sel ? 24 : 23, color: widget.iconColor ?? (on ? Colors.white : Colors.white60)),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: on ? Colors.white : Colors.white60, fontWeight: sel || _focus ? FontWeight.w800 : FontWeight.w600),
+              ),
+            ]),
+          ),
+        ),
       ),
     );
   }

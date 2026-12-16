@@ -517,7 +517,7 @@ class _ChannelTile extends StatelessWidget {
           Positioned(
             top: 4,
             right: 4,
-            child: GestureDetector(
+            child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: AppState.tv ? null : onToggleFav,
               child: Container(
@@ -534,7 +534,7 @@ class _ChannelTile extends StatelessWidget {
                   color: Colors.white,
                 ),
               ),
-            ),
+            )),
           ),
       ]),
     );

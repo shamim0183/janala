@@ -12,6 +12,7 @@ import '../../../../ui/app.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
 import '../../../downloads/presentation/widgets/download_button.dart';
 import '../../../../ui/widgets.dart';
+import '../../../../ui/focus_style.dart';
 
 class TitlePage extends StatefulWidget {
   const TitlePage({super.key, required this.titleKey, this.initial});
@@ -280,13 +281,7 @@ class _TitlePageState extends State<TitlePage> {
                       width: double.infinity,
                       height: 44,
                       child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ).copyWith(
-                          side: WidgetStateProperty.resolveWith((st) => BorderSide(color: st.contains(WidgetState.focused) ? Colors.white : Colors.white24, width: st.contains(WidgetState.focused) ? 3 : 1)),
-                          backgroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.focused) ? Colors.white.withValues(alpha: 0.22) : Colors.transparent),
-                        ),
+                        style: JFocus.secondary(),
                         onPressed: () => openUrl('https://www.youtube.com/watch?v=${Uri.encodeComponent(m.trailer!)}'),
                         icon: const Icon(Icons.ondemand_video_rounded, size: 19),
                         label: Text(t('Watch Trailer', 'ট্রেইলার দেখুন'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
@@ -405,9 +400,9 @@ List<String> fileTags(String name) => [
       if (RegExp(r'\b(esub|msub|subs?)\b', caseSensitive: false).hasMatch(name)) 'Sub',
     ];
 
-/// Unmistakable TV/Projector-grade Play button:
-/// - Auto-focused on movie open (even while finding copies, so 1 OK press plays right away).
-/// - Flips from Janala Red -> Luminous Pure White with dark text, red play icon, outer glow & lift when focused!
+/// Play / Continue: always Janala's accent colour (never flips to white). Remote / keyboard focus adds
+/// a white ring, a slightly brighter fill, a soft glow and a small lift; mouse hover only brightens it.
+/// Auto-focused on open, so on TV one OK press plays right away.
 class _PlayButton extends StatefulWidget {
   const _PlayButton({
     required this.focusNode,
@@ -427,66 +422,42 @@ class _PlayButton extends StatefulWidget {
 }
 
 class _PlayButtonState extends State<_PlayButton> {
-  bool _focused = false;
+  final _states = WidgetStatesController();
+
+  @override
+  void dispose() {
+    _states.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final accent = AppTheme.accent;
     final disabled = widget.none;
-    final bg = disabled
-        ? Colors.white12
-        : (_focused ? Colors.white : accent);
-    final fg = disabled
-        ? Colors.white38
-        : (_focused ? const Color(0xFF0B0D12) : Colors.white);
-    final iconColor = disabled
-        ? Colors.white38
-        : (_focused ? accent : Colors.white);
+    final fg = disabled ? Colors.white38 : Colors.white;
     final text = widget.starting
         ? t('Starting playback…', 'ভিডিও চালু হচ্ছে…')
         : (widget.loading
             ? t('Finding copies…', 'কপি খোঁজা হচ্ছে…')
             : (widget.none ? t('Not reachable on this internet', 'এই ইন্টারনেটে চলছে না') : widget.label));
 
-    return AnimatedScale(
-      scale: _focused && !disabled ? 1.022 : 1.0,
-      duration: const Duration(milliseconds: 140),
-      curve: Curves.easeOut,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+    return JFocusLift(
+      controller: _states,
+      glow: disabled ? null : accent,
+      radius: 14,
+      scale: 1.015,
+      child: SizedBox(
         width: double.infinity,
         height: 52,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: _focused && !disabled
-              ? [
-                  BoxShadow(color: Colors.white.withValues(alpha: 0.45), blurRadius: 20, spreadRadius: 1),
-                  BoxShadow(color: accent.withValues(alpha: 0.35), blurRadius: 24, spreadRadius: 0),
-                ]
-              : null,
-        ),
         child: FilledButton.icon(
           focusNode: widget.focusNode,
           autofocus: true,
-          onFocusChange: (f) {
-            if (mounted && _focused != f) setState(() => _focused = f);
-          },
-          style: ButtonStyle(
-            backgroundColor: WidgetStatePropertyAll(bg),
-            foregroundColor: WidgetStatePropertyAll(fg),
-            overlayColor: WidgetStatePropertyAll((_focused ? Colors.black : Colors.white).withValues(alpha: 0.14)),
-            side: WidgetStatePropertyAll(
-              _focused && !disabled
-                  ? BorderSide(color: accent, width: 3)
-                  : BorderSide.none,
-            ),
-            shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-            elevation: const WidgetStatePropertyAll(0),
-          ),
+          statesController: _states,
+          style: JFocus.primary(accent, disabled: disabled),
           onPressed: disabled ? null : widget.onPressed,
           icon: (widget.loading || widget.starting)
-              ? SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2.5, color: iconColor))
-              : Icon(Icons.play_arrow_rounded, size: 30, color: iconColor),
+              ? SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2.5, color: fg))
+              : Icon(Icons.play_arrow_rounded, size: 30, color: fg),
           label: Text(text, style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: fg)),
         ),
       ),
@@ -494,6 +465,7 @@ class _PlayButtonState extends State<_PlayButton> {
   }
 }
 
+/// Watch later / Favourite: clear glass buttons; remote focus = white ring + glass, hover = faint glass.
 class _ListButton extends StatefulWidget {
   const _ListButton({required this.list, required this.titleKey, required this.on, required this.off, required this.label});
   final String list, titleKey, label;
@@ -504,45 +476,29 @@ class _ListButton extends StatefulWidget {
 }
 
 class _ListButtonState extends State<_ListButton> {
-  bool _focused = false;
+  final _states = WidgetStatesController();
+
+  @override
+  void dispose() {
+    _states.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final has = MyLists.has(widget.list, widget.titleKey);
-    final accent = AppTheme.accent;
     return Expanded(
-      child: AnimatedScale(
-        scale: _focused ? 1.025 : 1.0,
-        duration: const Duration(milliseconds: 130),
-        curve: Curves.easeOut,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 130),
-          height: 46,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: _focused
-                ? [BoxShadow(color: Colors.white.withValues(alpha: 0.32), blurRadius: 14, spreadRadius: 0)]
-                : null,
-          ),
+      child: JFocusLift(
+        controller: _states,
+        glow: Colors.white,
+        child: SizedBox(
+          height: 44,
           child: OutlinedButton.icon(
-            onFocusChange: (f) {
-              if (mounted && _focused != f) setState(() => _focused = f);
-            },
-            style: ButtonStyle(
-              backgroundColor: WidgetStatePropertyAll(_focused ? Colors.white.withValues(alpha: 0.24) : Colors.transparent),
-              foregroundColor: WidgetStatePropertyAll(_focused ? Colors.white : (has ? accent : Colors.white)),
-              side: WidgetStatePropertyAll(
-                BorderSide(
-                  color: _focused ? Colors.white : (has ? accent : Colors.white24),
-                  width: _focused ? 3 : 1,
-                ),
-              ),
-              padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
-              shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-            ),
+            statesController: _states,
+            style: JFocus.secondary(active: has, accent: AppTheme.accent),
             onPressed: () => MyLists.toggle(widget.list, widget.titleKey),
             icon: Icon(has ? widget.on : widget.off, size: 18),
-            label: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: _focused ? FontWeight.w800 : FontWeight.w600)),
+            label: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
         ),
       ),

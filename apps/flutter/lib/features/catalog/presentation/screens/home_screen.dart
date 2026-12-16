@@ -159,7 +159,7 @@ class _Hero extends StatelessWidget {
     final m = title.meta;
     final img = m?.backdrop ?? title.image;
     final w = MediaQuery.of(context).size.width;
-    return GestureDetector(
+    return MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
       onTap: () => openTitle(context, title),
       child: Container(
         margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -224,7 +224,7 @@ class _Hero extends StatelessWidget {
           ),
         ]),
       ),
-    );
+    ));
   }
 }
 
