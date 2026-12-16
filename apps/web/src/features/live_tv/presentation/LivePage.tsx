@@ -8,7 +8,9 @@ import { Button, Chip, Empty, F, LoaderRing, Zone } from '../../../components/ui
 import { PopupLangToggle } from '../../sync/presentation/SyncPanels';
 import { Video } from '../../playback/presentation/Video';
 import { AvVideo, avplay } from '../../playback/presentation/AvVideo';
-import { freshChannelUrl } from '../../../lib/engine';
+import { freshChannelUrl, reportChannelFailed } from '../../../lib/engine';
+import { healthyChannels, useHealthProgress, useHealthVersion } from '../../../lib/channelHealth';
+import { useHomeHidden, useLiveHidden } from '../../../lib/viewPrefs';
 import { t, useLang } from '../../../lib/i18n';
 import { backGuard, cancelMatchNotify, immersive, playNative, scheduleMatchNotify } from '../../../lib/native';
 import { isAndroid, isTV } from '../../../lib/platform';
@@ -93,7 +95,17 @@ function fbDateHeader(iso: string, bn: boolean) {
 export function Live() {
   const bn = useLang() === 'bn';
   const nav = useNavigate();
-  const all = useStore((s) => s.channels);
+  const rawAll = useStore((s) => s.channels);
+  // only the channels that play on this internet, minus the categories the viewer hid
+  const healthV = useHealthVersion();
+  const hiddenCats = useLiveHidden();
+  const homeHidden = useHomeHidden();
+  const checkProgress = useHealthProgress();
+  const all = useMemo(() => {
+    const ok = healthyChannels(rawAll);
+    return hiddenCats.size ? ok.filter((c) => !hiddenCats.has(cleanLiveCategory(c.category))) : ok;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawAll, healthV, hiddenCats]);
   const servers = useStore((s) => s.servers);
   // opens where you left off: same category, same channel
   const [cat, setCatRaw] = useState(() => {
@@ -423,6 +435,16 @@ export function Live() {
   const [q, setQ] = useState('');
   const [heard, setHeard] = useState<string[]>([]);
   const [listening, setListening] = useState(false);
+  // results follow the typing after a short pause: thousands of channels are matched (and the hits
+  // checked on the ISP) per search, too much for every key press on a TV
+  const [dq, setDq] = useState('');
+  useEffect(() => {
+    if (!q.trim()) return setDq('');
+    if (!dq.trim()) return setDq(q); // first key: at once (nothing shown yet to keep)
+    const id = window.setTimeout(() => setDq(q), isTV() ? 220 : 110);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
   const searching = !!q.trim() || heard.length > 0;
   const favCount = useMemo(() => channels.reduce((n, c) => n + (favSet.has(keyOf(c)) ? 1 : 0), 0), [channels, favSet]);
   const catLabel = (c: string) =>
@@ -437,13 +459,20 @@ export function Live() {
             ? '♥ পছন্দের'
             : '♥ Favourites'
         : c;
-  const list = searching
-    ? findChannels(channels, heard.length ? heard : [q])
-    : cat === 'all'
-      ? channels
-      : cat === '__fav__'
-        ? channels.filter((c) => favSet.has(keyOf(c)))
-        : channels.filter((c) => cleanLiveCategory(c.category) === cat);
+  const list = useMemo(
+    () =>
+      searching
+        ? heard.length || dq.trim()
+          ? findChannels(channels, heard.length ? heard : [dq])
+          : channels // typing just started: keep the list until the pause
+        : cat === 'all'
+          ? channels
+          : cat === '__fav__'
+            ? channels.filter((c) => favSet.has(keyOf(c)))
+            : channels.filter((c) => cleanLiveCategory(c.category) === cat),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [searching, heard, dq, channels, cat, favSet],
+  );
 
   // Background HTTP 200 probe for visible search results: promote working source, hide groups where 0/N sources return 200
   useEffect(() => {
@@ -481,7 +510,7 @@ export function Live() {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, heard, searching, groups]);
+  }, [dq, heard, searching, groups]);
   const speak = async () => {
     if (listening) return;
     setListening(true);
@@ -510,7 +539,8 @@ export function Live() {
           className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-white/40"
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
-              const hit = list[0];
+              // Enter right after typing: match the box as it is now, not the last paused search
+              const hit = heard.length ? list[0] : findChannels(channels, [q])[0];
               if (hit) tune(hit);
             } else if (e.key === 'Escape') (setQ(''), setHeard([]));
             e.stopPropagation();
@@ -562,6 +592,8 @@ export function Live() {
     if (!cur || keyOf(cur) !== a.key) return;
     if (!a.again) return void tune(cur, a.alt, true);
     if ((groups.get(a.key)?.length ?? 0) > a.alt + 1) return void tune(cur, a.alt + 1);
+    // every copy failed: check them once more, and hide them on this internet if they really don't answer
+    reportChannelFailed(groups.get(a.key) ?? [cur]);
     setDeadKeys((prev) => {
       if (prev.has(a.key)) return prev;
       const next = new Set(prev);
@@ -768,7 +800,7 @@ export function Live() {
                   catTimer.current = window.setTimeout(() => setCat(c), 250);
                 }}
                 className={`mr-2 shrink-0 whitespace-nowrap rounded-full px-5 py-2 text-lg font-bold ${
-                  c === cat ? 'bg-white/90 text-black' : 'bg-black/60 text-white/80'
+                  c === cat ? 'bg-white/20 text-white ring-2 ring-inset ring-white/60' : 'bg-black/60 text-white/80'
                 } [&.is-focused]:bg-brand [&.is-focused]:text-white [&.is-focused]:shadow-[0_0_0_3px_#fff]`}
               >
                 {catLabel(c)}
@@ -942,6 +974,15 @@ export function Live() {
                 <ArrowLeft className="h-6 w-6" />
               </button>
               <span className="min-w-0 flex-1 truncate text-base font-semibold text-white">{cur?.name}</span>
+            </div>
+          )}
+          {/* full screen: volume + "whole picture / fill" sit together at the bottom right
+              (same place as Janala Next), not in the top bar */}
+          {full && (
+            <div
+              className={`absolute bottom-0 right-0 flex items-center gap-2 transition-opacity ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+              style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))', paddingRight: 'max(12px, env(safe-area-inset-right))' }}
+            >
               {!useAv && <VolumeControl videoRef={video} compact onInteract={pokeChrome} />}
               <button
                 type="button"
@@ -951,7 +992,7 @@ export function Live() {
                   toggleFill();
                   pokeChrome();
                 }}
-                className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-white/15 px-4 text-sm font-semibold text-white backdrop-blur-sm transition active:scale-95"
+                className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-black/45 px-4 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95"
               >
                 <RectangleHorizontal className="h-4 w-4" />
                 {fill ? t('liveFit') : t('liveFill')}
@@ -974,7 +1015,19 @@ export function Live() {
         ))}
       </Zone>
       )}
-      <div className="mt-3">{(fbMatches.length > 0 || crMatches.length > 0) && (
+      {checkProgress && (
+        <div className="mt-3">
+          <p className="text-xs font-semibold text-white/55">
+            {bn
+              ? `আপনার ইন্টারনেটে যে চ্যানেলগুলো চলে সেগুলো খোঁজা হচ্ছে… ${checkProgress[0]} / ${checkProgress[1]}`
+              : `Finding the channels that play on your internet… ${checkProgress[0]} / ${checkProgress[1]}`}
+          </p>
+          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full bg-brand transition-all" style={{ width: `${Math.round((checkProgress[0] / Math.max(1, checkProgress[1])) * 100)}%` }} />
+          </div>
+        </div>
+      )}
+      <div className="mt-3">{!homeHidden.has('live-matches') && (fbMatches.length > 0 || crMatches.length > 0) && (
               <div className="mb-3">
                 <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-white/60">
                   <div className="flex items-center gap-1.5">

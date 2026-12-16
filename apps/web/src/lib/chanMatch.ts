@@ -50,45 +50,83 @@ function dist(a: string, b: string): number {
   return d[b.length];
 }
 
-/** 0 = no match; higher = better. */
-export function score(name: string, query: string): number {
-  const q = latin(query);
-  if (!q) return 0;
+/** a channel name worked out once (latin form, words, sound skeletons). Lists are thousands long and
+ *  searched on every key press, so this is cached per name (same as Janala Next). */
+interface Prepped {
+  n: string;
+  sk: string;
+  tok: string[];
+  tokSk: string[];
+}
+const names = new Map<string, Prepped>();
+function prepName(name: string): Prepped {
+  const hit = names.get(name);
+  if (hit) return hit;
+  if (names.size > 30000) names.clear(); // a new playlist set: start over instead of growing forever
   const n = latin(name);
+  const tok = n.split(' ');
+  const p = { n, sk: skel(n), tok, tokSk: tok.map(skel) };
+  names.set(name, p);
+  return p;
+}
+interface Query {
+  q: string;
+  sk: string;
+  words: string[];
+  wordSk: string[];
+}
+function prepQuery(q: string): Query {
+  const words = q.split(' ').filter((w) => w.length > 0);
+  return { q, sk: skel(q), words, wordSk: words.map(skel) };
+}
+
+function scoreP(nm: Prepped, Q: Query): number {
+  const { q } = Q;
+  const { n } = nm;
   if (n === q) return 100;
   if (n.startsWith(q)) return 90;
   if (n.includes(q)) return 80;
-  const nTok = n.split(' ');
-  const qTok = q.split(' ').filter((w) => w.length > 0);
   let total = 0;
-  for (const w of qTok) {
+  for (let i = 0; i < Q.words.length; i++) {
+    const w = Q.words[i];
+    const sw = Q.wordSk[i];
     let best = 0;
-    const sw = skel(w);
-    for (const t of nTok) {
+    for (let k = 0; k < nm.tok.length; k++) {
+      const t = nm.tok[k];
       if (t.startsWith(w)) best = Math.max(best, 10);
-      else if (sw && skel(t).startsWith(sw)) best = Math.max(best, 8);
+      else if (sw && nm.tokSk[k].startsWith(sw)) best = Math.max(best, 8);
       else if (w.length >= 4 && dist(w, t.slice(0, w.length + 1)) <= (w.length >= 7 ? 2 : 1)) best = Math.max(best, 6);
-      else if (sw.length >= 3 && dist(sw, skel(t)) <= 1) best = Math.max(best, 5);
+      else if (sw.length >= 3 && dist(sw, nm.tokSk[k]) <= 1) best = Math.max(best, 5);
     }
     if (!best && w.length > 2) return 0; // every real word has to match something
     total += best;
   }
   // whole names said without spaces ("durontotv")
   if (!total) {
-    const a = skel(q), b = skel(n);
+    const a = Q.sk, b = nm.sk;
     if (a.length >= 3 && (b.includes(a) || dist(a, b.slice(0, a.length)) <= 1)) return 40;
   }
   return total ? 20 + total : 0;
+}
+
+/** 0 = no match; higher = better. */
+export function score(name: string, query: string): number {
+  const q = latin(query);
+  if (!q) return 0;
+  return scoreP(prepName(name), prepQuery(q));
 }
 
 /** best-first channels for any of the heard alternatives */
 export function search<T extends { name: string }>(items: T[], queries: string[]): T[] {
   const qs = queries.map((q) => q.trim()).filter(Boolean);
   if (!qs.length) return items;
+  const prepared = qs.map(latin).filter(Boolean).map(prepQuery);
+  if (!prepared.length) return [];
   const scored: { c: T; s: number }[] = [];
   for (const c of items) {
+    const nm = prepName(c.name);
     let s = 0;
-    for (const q of qs) s = Math.max(s, score(c.name, q));
+    for (const Q of prepared) s = Math.max(s, scoreP(nm, Q));
     if (s) scored.push({ c, s });
   }
   return scored.sort((a, b) => b.s - a.s).map((x) => x.c);

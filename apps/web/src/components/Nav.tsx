@@ -120,7 +120,7 @@ export function SideNav() {
               if (!active && OPEN_ON_FOCUS(to)) peek = setTimeout(() => nav(to), 300);
             }}
             title={t(label)}
-            className={`relative grid h-12 w-12 place-items-center rounded-2xl ${active ? 'text-white' : 'text-white/50'} hover:bg-white/10 hover:text-white [&.is-focused]:bg-white [&.is-focused]:text-black`}
+            className={`relative grid h-12 w-12 place-items-center rounded-2xl ${active ? 'text-white' : 'text-white/50'} hover:bg-white/10 hover:text-white [&.is-focused]:bg-white/20 [&.is-focused]:text-white [&.is-focused]:ring-[3px] [&.is-focused]:ring-white [&.is-focused]:shadow-[0_0_18px_rgba(255,255,255,.35)]`}
           >
             <Icon className="h-6 w-6" strokeWidth={active ? 2.4 : 1.8} />
             {active && <span className="absolute -left-3 top-1/2 h-6 w-1 -translate-y-1/2 rounded-full bg-brand" />}

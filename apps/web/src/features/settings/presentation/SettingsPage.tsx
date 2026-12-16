@@ -1,4 +1,5 @@
-import { Github, Heart } from 'lucide-react';
+import { Github, Heart, SlidersHorizontal } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PINNABLE_ROWS } from '@janala/core';
 import { Button, Chip, F, FocusWrap, Zone } from '../../../components/ui';
@@ -141,6 +142,7 @@ async function pickPlayer(e: (typeof PLAYERS)[number][0], name: string, bn: bool
 
 export function SettingsPage() {
   const lang = useLang();
+  const nav = useNavigate();
   // "Check for updates": a card with a spinner, then the answer
   const [chk, setChk] = useState<null | 'checking' | 'new' | 'latest' | 'offline'>(null);
   const runCheck = async () => {
@@ -234,6 +236,16 @@ export function SettingsPage() {
       <h1 className="text-3xl font-black md:text-4xl">{t('settings')}</h1>
       <LinkDevicesCard />
       <SupportThemesCard />
+      <F
+        onPress={() => nav('/customize')}
+        className="flex w-full items-center gap-4 rounded-2xl bg-white/5 p-4 text-left hover:bg-white/10 [&.is-focused]:bg-white/15 [&.is-focused]:ring-[3px] [&.is-focused]:ring-white"
+      >
+        <SlidersHorizontal className="h-6 w-6 text-amber-400" />
+        <div className="flex-1">
+          <div className="font-semibold">{lang === 'bn' ? 'হোম ও লাইভ টিভি সাজান' : 'Customize Home & Live TV'}</div>
+          <div className="mt-0.5 text-sm text-white/50">{lang === 'bn' ? 'হোম-এর সারি, খেলা আর লাইভ টিভির ক্যাটাগরি বেছে নিন' : 'Choose Home rows, sports and Live TV categories'}</div>
+        </div>
+      </F>
       <Card>
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('language')}</h3>
         <div className="flex gap-3">

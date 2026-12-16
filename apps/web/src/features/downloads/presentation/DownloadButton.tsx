@@ -113,7 +113,7 @@ export function DownloadButton({ url, fileName, title, titleKey, subtitle = '', 
         borderColor,
         boxShadow: isActive && pct >= 75 ? '0 0 12px rgba(16,185,129,0.18)' : undefined,
       }}
-      className="relative inline-flex h-[46px] min-w-[144px] items-center justify-center gap-2 overflow-hidden rounded-xl border bg-white/[0.08] px-5 text-sm font-bold text-white backdrop-blur-md transition-all duration-200 hover:bg-white/[0.13] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.98]"
+      className="relative inline-flex h-[46px] cursor-pointer min-w-[144px] items-center justify-center gap-2 overflow-hidden rounded-xl border bg-white/[0.08] px-5 text-sm font-bold text-white backdrop-blur-md transition-all duration-200 hover:bg-white/[0.13] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.98]"
     >
       <style>{`@keyframes janalaDlSheen{0%{transform:translateX(-120%) skewX(-18deg)}100%{transform:translateX(240%) skewX(-18deg)}}`}</style>
       {(isActive || isPaused || isDone || isFailed) && (

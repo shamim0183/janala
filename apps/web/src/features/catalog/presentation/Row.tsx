@@ -25,7 +25,7 @@ export const Row = memo(function Row({ row, onRowFocus }: { row: RowT; onRowFocu
           <F
             onFocused={onRowFocus}
             onPress={() => nav('/browse/' + row.id)}
-            className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-white/60 hover:text-white [&.is-focused]:bg-white [&.is-focused]:text-black"
+            className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-white/60 hover:text-white [&.is-focused]:bg-white/15 [&.is-focused]:text-white [&.is-focused]:ring-2 [&.is-focused]:ring-white"
           >
             {lang === 'bn' ? 'সব দেখুন' : 'See all'} <ChevronRight className="h-4 w-4" />
           </F>

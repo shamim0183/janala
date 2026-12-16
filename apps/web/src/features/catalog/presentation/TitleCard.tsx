@@ -54,6 +54,10 @@ export function Poster({ title, className = '' }: { title: Title; className?: st
   );
 }
 
+const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+/** "2017" → "২০১৭" in Bangla mode */
+const digits = (v: number | string) => (t('myList') === 'আমার তালিকা' ? String(v).replace(/\d/g, (d) => BN_DIGITS[+d]) : String(v));
+
 /** CAM only when every copy is a cam rip; otherwise the best copy: 4K / FHD / HD / SD */
 export function qualityLabel(title: Title): { text: string; cam: boolean } | null {
   if (title.sources.length && title.sources.every((s) => s.tags?.includes('CAM'))) return { text: 'CAM', cam: true };
@@ -76,6 +80,8 @@ export const TitleCard = memo(function TitleCard({ title, wide = false, fill = f
   const nav = useNavigate();
   const prog = useStore((s) => s.progressByTitle[title.key]);
   const isNew = title.addedAt && Date.now() - title.addedAt < 7 * 864e5;
+  const year = title.year ?? title.meta?.year;
+  const rating = title.meta?.rating && title.meta.rating > 0 ? title.meta.rating : null;
   return (
     <F
       focusKey={focusKey}
@@ -122,6 +128,20 @@ export const TitleCard = memo(function TitleCard({ title, wide = false, fill = f
           <QualityBadge title={title} />
         )}
       </div>
+      {/* always visible: release year in a frosted pill + IMDb rating (same as Janala Next); the hover/focus
+          panel below shows the name instead */}
+      {(year || rating) && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center bg-gradient-to-t from-black/90 via-black/60 to-transparent px-1.5 pb-1.5 pt-5 transition group-hover:opacity-0 group-[.is-focused]:opacity-0">
+          {year ? (
+            <span className="rounded-md border border-white/30 bg-white/15 px-1.5 text-[0.6875rem] font-extrabold leading-[1.15rem] tracking-wide">{digits(year)}</span>
+          ) : null}
+          {rating ? (
+            <span className="ml-auto text-[0.6875rem] font-bold leading-[1.15rem]">
+              <span className="text-[#F5C518]">★</span> {digits(rating.toFixed(1))}
+            </span>
+          ) : null}
+        </div>
+      )}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-2 pt-8 text-left opacity-0 transition group-hover:opacity-100 group-[.is-focused]:opacity-100">
         <div className="line-clamp-2 text-sm font-semibold leading-tight">{title.title}</div>
         <div className="mt-0.5 text-[0.6875rem] text-white/70">

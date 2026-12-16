@@ -125,7 +125,7 @@ export function F({
       data-focused={focused || undefined}
       style={style}
       onClick={() => onPress?.()}
-      className={`outline-none transition duration-200 ${focused ? 'is-focused' : ''} ${className}`}
+      className={`cursor-pointer outline-none transition duration-200 disabled:cursor-default ${focused ? 'is-focused' : ''} ${className}`}
     >
       {children}
     </button>
@@ -220,9 +220,11 @@ export function Button({
   style?: React.CSSProperties;
 }) {
   const styles = {
-    primary: 'bg-white text-black hover:bg-white/90 [&.is-focused]:bg-white [&.is-focused]:shadow-focus',
-    glass: 'bg-white/15 text-white backdrop-blur hover:bg-white/25 [&.is-focused]:bg-white [&.is-focused]:text-black',
-    ghost: 'text-white/80 hover:bg-white/10 [&.is-focused]:bg-white/15 [&.is-focused]:text-white',
+    // Play etc.: always Janala red (never flips to white); remote focus = white ring + red glow
+    primary: 'bg-brand text-white hover:bg-brand-400 [&.is-focused]:bg-brand-400 [&.is-focused]:shadow-focus',
+    // Watch later / Favourite / Trailer …: calm glass; hover = a bit brighter, remote focus = glass + white ring
+    glass: 'bg-white/10 text-white ring-1 ring-inset ring-white/20 backdrop-blur hover:bg-white/[.16] hover:ring-white/40 [&.is-focused]:bg-white/20 [&.is-focused]:ring-[3px] [&.is-focused]:ring-white',
+    ghost: 'text-white/80 hover:bg-white/10 [&.is-focused]:bg-white/15 [&.is-focused]:text-white [&.is-focused]:ring-2 [&.is-focused]:ring-inset [&.is-focused]:ring-white',
     danger: 'bg-brand text-white hover:bg-brand-400 [&.is-focused]:shadow-focus',
   }[variant];
   return (

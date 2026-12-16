@@ -252,7 +252,7 @@ export function TitlePage() {
                   onPress={() => (setSel(i), setSeason(null))}
                   className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm ${
                     i === sel ? 'border-white bg-white/15' : 'border-white/10 bg-white/5 hover:bg-white/10'
-                  } [&.is-focused]:border-white [&.is-focused]:bg-white [&.is-focused]:text-black`}
+                  } [&.is-focused]:border-white [&.is-focused]:bg-white/20 [&.is-focused]:ring-2 [&.is-focused]:ring-white`}
                 >
                   <Zap className={`h-4 w-4 ${(o.server.latencyMs ?? 999) < 150 ? 'text-bd-green' : 'text-amber-400'}`} />
                   <span className="font-semibold">{o.server.name}</span>
