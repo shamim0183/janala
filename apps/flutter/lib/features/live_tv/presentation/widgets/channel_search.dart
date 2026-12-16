@@ -2,6 +2,7 @@
 /// every guess it returns is tried against the channel names. Windows: type the name.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -61,9 +62,11 @@ class _ChannelSearchBarState extends State<ChannelSearchBar> {
   final _text = TextEditingController();
   final _focus = FocusNode();
   bool listening = false;
+  Timer? _debounce;
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -89,6 +92,7 @@ class _ChannelSearchBarState extends State<ChannelSearchBar> {
   }
 
   void _clear() {
+    _debounce?.cancel();
     _text.clear();
     widget.onChanged(const []);
     setState(() {});
@@ -106,10 +110,21 @@ class _ChannelSearchBarState extends State<ChannelSearchBar> {
             focusNode: _focus,
             onChanged: (v) {
               widget.onTouch?.call();
-              widget.onChanged(v.trim().isEmpty ? const [] : [v]);
               setState(() {});
+              // results follow the typing, but wait for a short pause: thousands of channels are
+              // matched (and the hits checked on the ISP) per search, too much for every key on a TV box
+              _debounce?.cancel();
+              if (v.trim().isEmpty) {
+                widget.onChanged(const []);
+              } else {
+                _debounce = Timer(Duration(milliseconds: AppState.tv ? 220 : 110), () => widget.onChanged([v]));
+              }
             },
-            onSubmitted: (_) => widget.onSubmit?.call(),
+            onSubmitted: (v) {
+              _debounce?.cancel();
+              if (v.trim().isNotEmpty) widget.onChanged([v]);
+              widget.onSubmit?.call();
+            },
             textInputAction: TextInputAction.search,
             style: const TextStyle(fontSize: 14),
             decoration: InputDecoration(
