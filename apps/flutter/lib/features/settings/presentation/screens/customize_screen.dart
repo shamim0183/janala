@@ -141,7 +141,6 @@ class _Switch extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
         child: SwitchListTile(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          focusColor: Colors.white.withValues(alpha: 0.14),
           hoverColor: Colors.white.withValues(alpha: 0.06),
           title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: sub == null ? null : Text(sub!, style: const TextStyle(color: Colors.white54, fontSize: 12.5)),
