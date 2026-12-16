@@ -30,12 +30,12 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final catalogState = ref.watch(catalogControllerProvider);
+    // only the titles: scan progress ticks (status) must not rebuild the whole home screen
+    final cat = ref.watch(catalogControllerProvider.select((s) => s.titles));
     final playbackState = ref.watch(playbackControllerProvider);
     return ListenableBuilder(
       listenable: Listenable.merge([AppState.lang, AppTheme.current]),
       builder: (context, _) {
-        final cat = catalogState.titles;
         final shelves = buildRows(cat, continueKeys: playbackState.continueKeys, lists: [
           ('later', 'Watch later', 'পরে দেখব', playbackState.watchLaterKeys),
           ('fav', 'Favourites', 'পছন্দের', playbackState.favouriteKeys),
