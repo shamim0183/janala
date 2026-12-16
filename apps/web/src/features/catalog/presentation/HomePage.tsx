@@ -1,5 +1,5 @@
 import type { Title } from '@janala/core';
-import { Bookmark, BookmarkCheck, BookmarkPlus, Info, Laptop, Play, Plus } from 'lucide-react';
+import { Bookmark, BookmarkCheck, BookmarkPlus, Info, Laptop, Play, Plus, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Logo } from '../../../components/Nav';
@@ -15,6 +15,7 @@ import { t, useLang } from '../../../lib/i18n';
 import { isOldEngine, isTV } from '../../../lib/platform';
 import { useStore } from '../../../lib/store';
 import { toggleList, useList } from '../../../lib/mylist';
+import { useHomeHidden } from '../../../lib/viewPrefs';
 
 const LITE = isOldEngine();
 
@@ -281,7 +282,8 @@ export function Home() {
   const later = useList('later');
   const favs = useList('fav');
   // Watch later + Favourites sit right after "Continue watching" (or first)
-  const rows = useMemo(() => {
+  const homeHidden = useHomeHidden();
+  const allRows = useMemo(() => {
     const want = new Set([...later, ...favs]);
     const byKey = new Map<string, Title>();
     if (want.size) {
@@ -301,15 +303,18 @@ export function Home() {
     const i = baseRows.findIndex((r) => r.id === 'continue');
     return [...baseRows.slice(0, i + 1), ...mine, ...baseRows.slice(i + 1)];
   }, [baseRows, catalog, later, favs]);
+  // the viewer's own Home: rows switched off in "Customize Home" are left out
+  const rows = useMemo(() => allRows.filter((r) => !homeHidden.has(r.id)), [allRows, homeHidden]);
   const [activeRow, setActiveRow] = useState(0);
   const ready = useStore((s) => s.ready);
   const scanning = useStore((s) => s.scan.active || s.servers.some((x) => x.enabled !== false && x.reachable === undefined));
   // up to 6 featured titles: trending/new ones with artwork first
   const heroes = useMemo(() => {
-    const pool = rows.find((r) => r.id === 'trending')?.items ?? rows.find((r) => r.id === 'new')?.items ?? [];
+    if (homeHidden.has('hero')) return [];
+    const pool = allRows.find((r) => r.id === 'trending')?.items ?? allRows.find((r) => r.id === 'new')?.items ?? [];
     const withArt = pool.filter((x) => x.meta?.backdrop);
     return (withArt.length >= 3 ? withArt : [...withArt, ...pool.filter((x) => !x.meta?.backdrop)]).filter((x) => !x.tags.includes('CAM')).slice(0, 6);
-  }, [rows]);
+  }, [allRows, homeHidden]);
 
   if (!canBrowseServers())
     return (
@@ -324,7 +329,7 @@ export function Home() {
         }
       />
     );
-  if (!rows.length) return !ready || scanning ? <PageLoader label={t('scanning')} /> : <Empty icon={<Plus className="h-8 w-8" />} title={t('emptyTitle')} sub={t('emptySub')} action={<Button autoFocus onPress={() => nav('/servers')}>{t('addServer')}</Button>} />;
+  if (!allRows.length) return !ready || scanning ? <PageLoader label={t('scanning')} /> : <Empty icon={<Plus className="h-8 w-8" />} title={t('emptyTitle')} sub={t('emptySub')} action={<Button autoFocus onPress={() => nav('/servers')}>{t('addServer')}</Button>} />;
 
   return (
     <div className="relative pb-10">
@@ -353,6 +358,15 @@ export function Home() {
               >
                 <Bookmark className="h-4 w-4 text-brand" />
               </button>
+              <button
+                type="button"
+                onClick={() => nav('/customize')}
+                title={lang === 'bn' ? 'হোম সাজান' : 'Customize Home'}
+                aria-label={lang === 'bn' ? 'হোম সাজান' : 'Customize Home'}
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-ink-900 text-white transition active:scale-95"
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+              </button>
             </div>
           </div>
           {heroes.length > 0 && <PhoneHero titles={heroes} />}
@@ -360,7 +374,7 @@ export function Home() {
       )}
       <div className="hidden md:block">{heroes.length > 0 && <Hero titles={heroes} />}</div>
       <div className="relative z-10 mt-5 md:-mt-32">
-        <HomeLiveMatches />
+        {!homeHidden.has('live-matches') && <HomeLiveMatches />}
         {rows.map((r, idx) =>
           LITE && Math.abs(idx - activeRow) > 3 ? (
             <section key={r.id} className="row-section mb-6 md:mb-9" style={{ height: 290 }} aria-hidden="true" />
@@ -368,6 +382,12 @@ export function Home() {
             <Row key={r.id} row={r} onRowFocus={LITE ? () => setActiveRow(idx) : undefined} />
           ),
         )}
+        {/* choose what Home shows (also in Settings) */}
+        <Zone className="flex justify-center px-4 pb-8 pt-2">
+          <Button variant="glass" icon={<SlidersHorizontal className="h-5 w-5" />} onPress={() => nav('/customize')} className="text-sm">
+            {lang === 'bn' ? 'হোম সাজান' : 'Customize Home'}
+          </Button>
+        </Zone>
       </div>
     </div>
   );

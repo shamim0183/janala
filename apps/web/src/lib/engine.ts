@@ -38,6 +38,7 @@ import { isOldEngine, isTV } from './platform';
 import { shareChannels, shareFromPhone } from './shelf';
 import { indexProgress, useStore, toast, type Progress } from './store';
 import { t } from './i18n';
+import { loadHealth, runHealth, channelFailed as healthFailed } from './channelHealth';
 
 const ctx = (): Ctx => ({ http: httpClient() });
 /** TVs stay on one ISP */
@@ -206,6 +207,7 @@ async function scanServer(s: ServerEntry) {
       const others = useStore.getState().channels.filter((c) => c.serverId !== s.id);
       useStore.setState({ channels: [...others, ...ch] });
       await db.set('channels:' + s.id, ch);
+      scheduleHealth();
       patchServer(s.id, { lastScan: Date.now() });
       await saveServers();
     } catch {
@@ -470,6 +472,7 @@ export async function init() {
     }),
   );
   useStore.setState({ channels, ready: true });
+  if (currentAsn) void loadHealth(currentAsn).then(() => channels.length && scheduleHealth());
   // the PC app reads this to know whether it may share to the online Stremio addon
   let lastShare: boolean | undefined;
   const syncPrefs = () => {
@@ -638,6 +641,7 @@ function noteAsn(w: { asn: number; isp: string } | null | undefined) {
   if (!w?.asn) return;
   currentAsn = w.asn;
   useStore.setState({ isp: w.isp });
+  void loadHealth(w.asn).then(scheduleHealth);
   try {
     localStorage.setItem('janala:asn', String(w.asn));
   } catch {
@@ -861,6 +865,39 @@ export async function resolveTitle(title: Title, onEach?: (o: SourceOption) => v
     }),
   );
   return out.sort((a, b) => (a.server.latencyMs ?? 9e9) - (b.server.latencyMs ?? 9e9));
+}
+
+// ── which live channels play on this internet (see channelHealth.ts) ──────────
+let healthT: ReturnType<typeof setTimeout> | null = null;
+function scheduleHealth() {
+  if (healthT) clearTimeout(healthT);
+  // a calm start first (TV boxes are slow while everything loads)
+  healthT = setTimeout(() => {
+    healthT = null;
+    if (!currentAsn) return;
+    void runHealth([...useStore.getState().channels], probeChannel, isTV() || isOldEngine() ? 3 : 8);
+  }, isTV() ? 25000 : 8000);
+}
+
+/** can this copy be played here? .m3u8 → its playlist must answer; other streams → a HEAD */
+export async function probeChannel(c: Channel): Promise<boolean> {
+  try {
+    const url = await freshChannelUrl(c);
+    const hls = /\.m3u8?(\?|$)/i.test(url) || /m3u8|playlist|\/hls\//i.test(url);
+    const r = await ctx().http({ url, method: hls ? 'GET' : 'HEAD', timeoutMs: 4000, headers: { 'User-Agent': 'VLC/3.0.18' } });
+    // a HEAD that the server doesn't allow still proves the host and path answer
+    if (!hls && (r.status === 405 || r.status === 501)) return true;
+    if (r.status < 200 || r.status >= 400) return false;
+    const head = (r.text || '').trimStart().slice(0, 20).toLowerCase();
+    return !(head.startsWith('<!') || head.startsWith('<html'));
+  } catch {
+    return false;
+  }
+}
+
+/** the player couldn't play this channel (all copies with this name) */
+export function reportChannelFailed(copies: Channel[]) {
+  void healthFailed(copies, probeChannel);
 }
 
 export async function freshChannelUrl(c: Channel): Promise<string> {

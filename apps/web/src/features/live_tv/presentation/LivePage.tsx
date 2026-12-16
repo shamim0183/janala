@@ -8,7 +8,9 @@ import { Button, Chip, Empty, F, LoaderRing, Zone } from '../../../components/ui
 import { PopupLangToggle } from '../../sync/presentation/SyncPanels';
 import { Video } from '../../playback/presentation/Video';
 import { AvVideo, avplay } from '../../playback/presentation/AvVideo';
-import { freshChannelUrl } from '../../../lib/engine';
+import { freshChannelUrl, reportChannelFailed } from '../../../lib/engine';
+import { healthyChannels, useHealthProgress, useHealthVersion } from '../../../lib/channelHealth';
+import { useHomeHidden, useLiveHidden } from '../../../lib/viewPrefs';
 import { t, useLang } from '../../../lib/i18n';
 import { backGuard, cancelMatchNotify, immersive, playNative, scheduleMatchNotify } from '../../../lib/native';
 import { isAndroid, isTV } from '../../../lib/platform';
@@ -93,7 +95,17 @@ function fbDateHeader(iso: string, bn: boolean) {
 export function Live() {
   const bn = useLang() === 'bn';
   const nav = useNavigate();
-  const all = useStore((s) => s.channels);
+  const rawAll = useStore((s) => s.channels);
+  // only the channels that play on this internet, minus the categories the viewer hid
+  const healthV = useHealthVersion();
+  const hiddenCats = useLiveHidden();
+  const homeHidden = useHomeHidden();
+  const checkProgress = useHealthProgress();
+  const all = useMemo(() => {
+    const ok = healthyChannels(rawAll);
+    return hiddenCats.size ? ok.filter((c) => !hiddenCats.has(cleanLiveCategory(c.category))) : ok;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawAll, healthV, hiddenCats]);
   const servers = useStore((s) => s.servers);
   // opens where you left off: same category, same channel
   const [cat, setCatRaw] = useState(() => {
@@ -562,6 +574,8 @@ export function Live() {
     if (!cur || keyOf(cur) !== a.key) return;
     if (!a.again) return void tune(cur, a.alt, true);
     if ((groups.get(a.key)?.length ?? 0) > a.alt + 1) return void tune(cur, a.alt + 1);
+    // every copy failed: check them once more, and hide them on this internet if they really don't answer
+    reportChannelFailed(groups.get(a.key) ?? [cur]);
     setDeadKeys((prev) => {
       if (prev.has(a.key)) return prev;
       const next = new Set(prev);
@@ -983,7 +997,19 @@ export function Live() {
         ))}
       </Zone>
       )}
-      <div className="mt-3">{(fbMatches.length > 0 || crMatches.length > 0) && (
+      {checkProgress && (
+        <div className="mt-3">
+          <p className="text-xs font-semibold text-white/55">
+            {bn
+              ? `আপনার ইন্টারনেটে যে চ্যানেলগুলো চলে সেগুলো খোঁজা হচ্ছে… ${checkProgress[0]} / ${checkProgress[1]}`
+              : `Finding the channels that play on your internet… ${checkProgress[0]} / ${checkProgress[1]}`}
+          </p>
+          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full bg-brand transition-all" style={{ width: `${Math.round((checkProgress[0] / Math.max(1, checkProgress[1])) * 100)}%` }} />
+          </div>
+        </div>
+      )}
+      <div className="mt-3">{!homeHidden.has('live-matches') && (fbMatches.length > 0 || crMatches.length > 0) && (
               <div className="mb-3">
                 <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-white/60">
                   <div className="flex items-center gap-1.5">
