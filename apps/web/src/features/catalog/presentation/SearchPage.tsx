@@ -24,6 +24,7 @@ export function Search() {
   const [q, setQ] = useState(() => sessionStorage.getItem('q') ?? '');
   const [debouncedQ, setDebouncedQ] = useState(q);
   const [listening, setListening] = useState(false);
+  const [kind, setKind] = useState<'all' | 'movie' | 'series'>('all');
   const [vlang, setVlang] = useState<VoiceLang>(voiceLang());
   const input = useRef<HTMLInputElement>(null);
 
@@ -147,6 +148,14 @@ export function Search() {
   };
 
   const totalFound = results.length + chans.length;
+  // All / Movies / Series chips (only when both kinds were found), same as Janala Next
+  const nSeries = results.filter((x) => x.type === 'series').length;
+  const nMovies = results.length - nSeries;
+  const both = nMovies > 0 && nSeries > 0;
+  const shownKind = both ? kind : 'all';
+  const shown = shownKind === 'all' ? results : results.filter((x) => (x.type === 'series') === (shownKind === 'series'));
+  const bnUi = t('myList') === 'আমার তালিকা';
+  const L = (en: string, bn: string) => (bnUi ? bn : en);
 
   return (
     <div className="px-4 pb-10 pt-6 md:px-12 md:pt-10">
@@ -249,8 +258,24 @@ export function Search() {
 
       {debouncedQ.trim() && totalFound > 0 && (
         <div className="mt-4 flex items-center justify-between text-xs font-medium text-white/50">
-          <span>
-            {totalFound} {t('items')}
+          <span className="flex flex-wrap items-center gap-2">
+            <span>
+              {totalFound} {t('items')}
+            </span>
+            {both &&
+              ([
+                ['all', L('All', 'সব'), results.length],
+                ['movie', L('Movies', 'মুভি'), nMovies],
+                ['series', L('Series', 'সিরিজ'), nSeries],
+              ] as const).map(([id, label, c]) => (
+                <F
+                  key={id}
+                  onPress={() => setKind(id)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold [&.is-focused]:ring-2 [&.is-focused]:ring-white ${shownKind === id ? 'bg-brand text-white' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}
+                >
+                  {label} {c}
+                </F>
+              ))}
           </span>
           {busy && (
             <span className="flex items-center gap-1.5 text-emerald-400">
@@ -278,10 +303,18 @@ export function Search() {
       )}
 
       {debouncedQ.trim() && !totalFound && (
-        <div className="mt-16 text-center text-white/50">
-          <p>{t('noResults')}</p>
+        <div className="mx-auto mt-16 max-w-md text-center text-white/50">
+          {/* say why, instead of a bare "Nothing found" (same as Janala Next) */}
+          <p className="text-base font-bold text-white">
+            {busy ? L(`Still looking for “${debouncedQ.trim()}”…`, `“${debouncedQ.trim()}” খোঁজা চলছে…`) : L(`“${debouncedQ.trim()}” isn’t on your servers yet`, `“${debouncedQ.trim()}” আপনার সার্ভারে এখনো নেই`)}
+          </p>
+          <p className="mt-2 text-sm leading-relaxed">
+            {busy
+              ? L('Servers are still being checked. Results show up here by themselves.', 'সার্ভার যাচাই হচ্ছে। পাওয়া গেলে এখানেই চলে আসবে।')
+              : L('Janala only shows what the servers on your internet have. Try the English name, a shorter word, or the year.', 'আপনার ইন্টারনেটের সার্ভারে যা আছে জানালা শুধু তা-ই দেখায়। ইংরেজি নাম, ছোট শব্দ বা সাল দিয়ে চেষ্টা করুন।')}
+          </p>
           {busy && (
-            <p className="mt-2 inline-flex items-center gap-2 text-sm text-emerald-400">
+            <p className="mt-3 inline-flex items-center gap-2 text-sm text-emerald-400">
               <span className="ip-signal-dot h-2 w-2 rounded-full bg-emerald-400" />
               {t('checkingIps')}
             </p>
@@ -289,7 +322,7 @@ export function Search() {
         </div>
       )}
       <Zone className="mt-5 grid grid-cols-3 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(9.4rem,1fr))] sm:gap-3 md:gap-4">
-        {results.map((tt, i) => (
+        {shown.map((tt, i) => (
           <TitleCard key={tt.key} title={tt} index={i} focusKey={i === 0 && !chans.length ? 'SEARCH_FIRST' : undefined} fill />
         ))}
       </Zone>

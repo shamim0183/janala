@@ -63,6 +63,9 @@ self.onmessage = function(e) {
 };
 `;
 
+/** fewer worker hits than this → also run the typo-tolerant search */
+const FUZZY_BELOW = 8;
+
 let worker: Worker | null = null;
 let workerDisabled = false;
 let indexedCatalog: Title[] | null = null;
@@ -142,6 +145,15 @@ export function searchCatalogAsync(catalog: Title[], query: string, limit: numbe
       for (const k of keys) {
         const it = catalogMap.get(k);
         if (it) out.push(it);
+      }
+      // the worker only finds exact spellings. Few hits usually means a typo ("avngers"), a Bangla name
+      // or a TMDB name that differs from the file name: add the forgiving core search (same as Janala Next)
+      if (out.length < FUZZY_BELOW) {
+        const seen = new Set(out.map((x) => x.key));
+        for (const it of search(catalog, clean, limit)) {
+          if (out.length >= limit) break;
+          if (!seen.has(it.key)) out.push(it);
+        }
       }
       resolve(out);
     });

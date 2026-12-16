@@ -435,6 +435,16 @@ export function Live() {
   const [q, setQ] = useState('');
   const [heard, setHeard] = useState<string[]>([]);
   const [listening, setListening] = useState(false);
+  // results follow the typing after a short pause: thousands of channels are matched (and the hits
+  // checked on the ISP) per search, too much for every key press on a TV
+  const [dq, setDq] = useState('');
+  useEffect(() => {
+    if (!q.trim()) return setDq('');
+    if (!dq.trim()) return setDq(q); // first key: at once (nothing shown yet to keep)
+    const id = window.setTimeout(() => setDq(q), isTV() ? 220 : 110);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
   const searching = !!q.trim() || heard.length > 0;
   const favCount = useMemo(() => channels.reduce((n, c) => n + (favSet.has(keyOf(c)) ? 1 : 0), 0), [channels, favSet]);
   const catLabel = (c: string) =>
@@ -449,13 +459,20 @@ export function Live() {
             ? '♥ পছন্দের'
             : '♥ Favourites'
         : c;
-  const list = searching
-    ? findChannels(channels, heard.length ? heard : [q])
-    : cat === 'all'
-      ? channels
-      : cat === '__fav__'
-        ? channels.filter((c) => favSet.has(keyOf(c)))
-        : channels.filter((c) => cleanLiveCategory(c.category) === cat);
+  const list = useMemo(
+    () =>
+      searching
+        ? heard.length || dq.trim()
+          ? findChannels(channels, heard.length ? heard : [dq])
+          : channels // typing just started: keep the list until the pause
+        : cat === 'all'
+          ? channels
+          : cat === '__fav__'
+            ? channels.filter((c) => favSet.has(keyOf(c)))
+            : channels.filter((c) => cleanLiveCategory(c.category) === cat),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [searching, heard, dq, channels, cat, favSet],
+  );
 
   // Background HTTP 200 probe for visible search results: promote working source, hide groups where 0/N sources return 200
   useEffect(() => {
@@ -493,7 +510,7 @@ export function Live() {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, heard, searching, groups]);
+  }, [dq, heard, searching, groups]);
   const speak = async () => {
     if (listening) return;
     setListening(true);
@@ -522,7 +539,8 @@ export function Live() {
           className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-white/40"
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
-              const hit = list[0];
+              // Enter right after typing: match the box as it is now, not the last paused search
+              const hit = heard.length ? list[0] : findChannels(channels, [q])[0];
               if (hit) tune(hit);
             } else if (e.key === 'Escape') (setQ(''), setHeard([]));
             e.stopPropagation();

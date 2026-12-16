@@ -15,7 +15,7 @@ import { t, useLang } from '../../../lib/i18n';
 import { isOldEngine, isTV } from '../../../lib/platform';
 import { useStore } from '../../../lib/store';
 import { toggleList, useList } from '../../../lib/mylist';
-import { useHomeHidden } from '../../../lib/viewPrefs';
+import { applyOrder, useHomeHidden, useHomeOrder } from '../../../lib/viewPrefs';
 
 const LITE = isOldEngine();
 
@@ -304,7 +304,12 @@ export function Home() {
     return [...baseRows.slice(0, i + 1), ...mine, ...baseRows.slice(i + 1)];
   }, [baseRows, catalog, later, favs]);
   // the viewer's own Home: rows switched off in "Customize Home" are left out
-  const rows = useMemo(() => allRows.filter((r) => !homeHidden.has(r.id)), [allRows, homeHidden]);
+  const order = useHomeOrder();
+  // the viewer's Home: rows switched off in "Customize Home" are left out, the rest in the viewer's order
+  const rows = useMemo(() => {
+    const rank = new Map(applyOrder(allRows.map((r) => r.id), order).map((id, i) => [id, i]));
+    return allRows.filter((r) => !homeHidden.has(r.id)).sort((a, b) => (rank.get(a.id) ?? 1e6) - (rank.get(b.id) ?? 1e6));
+  }, [allRows, homeHidden, order]);
   const [activeRow, setActiveRow] = useState(0);
   const ready = useStore((s) => s.ready);
   const scanning = useStore((s) => s.scan.active || s.servers.some((x) => x.enabled !== false && x.reachable === undefined));
