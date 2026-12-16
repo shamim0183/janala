@@ -8,6 +8,40 @@ import '../core/types.dart';
 import '../engine/engine.dart';
 import '../features/live_tv/domain/isp_channel_probe.dart' show cleanLiveCategory;
 
+/// [defaults] re-ordered by [saved]. Ids not in [saved] (e.g. a row added in a later update)
+/// go right after the row they follow by default, so nothing ever disappears.
+List<String> applyOrder(List<String> defaults, List<String> saved) {
+  if (saved.isEmpty) return List.of(defaults);
+  final known = defaults.toSet();
+  final out = <String>[for (final id in saved) if (known.contains(id)) id];
+  final placed = out.toSet();
+  for (var i = 0; i < defaults.length; i++) {
+    final id = defaults[i];
+    if (placed.contains(id)) continue;
+    var at = 0;
+    for (var j = i - 1; j >= 0; j--) {
+      final k = out.indexOf(defaults[j]);
+      if (k >= 0) {
+        at = k + 1;
+        break;
+      }
+    }
+    out.insert(at, id);
+    placed.add(id);
+  }
+  return out;
+}
+
+/// [list] with [id] moved [delta] places; null when it can't move (already first / last, or not there).
+List<String>? moveInList(List<String> list, String id, int delta) {
+  final i = list.indexOf(id);
+  final j = i + delta;
+  if (i < 0 || delta == 0 || j < 0 || j >= list.length) return null;
+  final next = List.of(list)..removeAt(i);
+  next.insert(j, id);
+  return next;
+}
+
 class ViewPrefs {
   ViewPrefs._();
 
@@ -21,6 +55,29 @@ class ViewPrefs {
 
   /// Live TV categories the user switched off ('Sports', 'News', …)
   static ValueNotifier<Set<String>> get liveHidden => _live ??= ValueNotifier((Engine.prefs.getStringList(_liveKey) ?? const <String>[]).toSet());
+
+  static const _orderKey = 'home:order';
+  static ValueNotifier<List<String>>? _order;
+
+  /// Home row ids in the order the user wants them (empty = Janala's default order).
+  static ValueNotifier<List<String>> get homeOrder => _order ??= ValueNotifier(Engine.prefs.getStringList(_orderKey) ?? const <String>[]);
+
+  /// [ids] (default order) sorted by the user's order. Rows the user never moved keep their default place
+  /// relative to their neighbours, so new rows added in an update still show up.
+  static List<String> orderedIds(List<String> ids) => applyOrder(ids, homeOrder.value);
+
+  /// Moves [id] by [delta] places (-1 = up, +1 = down) inside [current] (the list as the user sees it now).
+  static void moveHome(List<String> current, String id, int delta) {
+    final next = moveInList(current, id, delta);
+    if (next == null) return;
+    homeOrder.value = next;
+    Engine.prefs.setStringList(_orderKey, next);
+  }
+
+  static void resetHomeOrder() {
+    homeOrder.value = const [];
+    Engine.prefs.remove(_orderKey);
+  }
 
   static bool showsHome(String id) => !homeHidden.value.contains(id);
   static bool showsLiveCat(String cat) => !liveHidden.value.contains(cat);

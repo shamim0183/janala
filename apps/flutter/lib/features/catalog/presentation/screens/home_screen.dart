@@ -35,7 +35,7 @@ class HomeScreen extends ConsumerWidget {
     final catalogState = ref.watch(catalogControllerProvider);
     final playbackState = ref.watch(playbackControllerProvider);
     return ListenableBuilder(
-      listenable: Listenable.merge([AppState.lang, AppTheme.current, ViewPrefs.homeHidden]),
+      listenable: Listenable.merge([AppState.lang, AppTheme.current, ViewPrefs.homeHidden, ViewPrefs.homeOrder]),
       builder: (context, _) {
         final cat = catalogState.titles;
         // the user's own Home: rows they switched off in "Customize Home" are left out
@@ -43,6 +43,10 @@ class HomeScreen extends ConsumerWidget {
           ('later', 'Watch later', 'পরে দেখব', playbackState.watchLaterKeys),
           ('fav', 'Favourites', 'পছন্দের', playbackState.favouriteKeys),
         ]).where((s) => ViewPrefs.showsHome(s.id)).toList();
+        // …and in the order the user set there (e.g. Korean first)
+        final order = ViewPrefs.orderedIds(homeRowIds());
+        final rank = {for (var i = 0; i < order.length; i++) order[i]: i};
+        shelves.sort((a, b) => (rank[a.id] ?? 1 << 20).compareTo(rank[b.id] ?? 1 << 20));
         final hero = ViewPrefs.showsHome('hero') ? _pickHero(cat) : null;
         return RefreshIndicator(
           color: AppTheme.accent,

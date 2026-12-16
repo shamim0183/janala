@@ -188,6 +188,7 @@ class _SearchScreenState extends State<SearchScreen> {
   final ctrl = TextEditingController();
   String q = '';
   List<Title> _results = const [];
+  String _kind = 'all'; // all | movie | series
   Timer? _debounce;
   int _seq = 0;
 
@@ -263,13 +264,94 @@ class _SearchScreenState extends State<SearchScreen> {
             child: q.trim().isEmpty
                 ? _Suggest(onPick: (v) => _setQuery((ctrl..text = v).text, immediate: true))
                 : _results.isEmpty
-                    ? Center(child: Text(t('Nothing found', 'কিছু পাওয়া যায়নি'), style: const TextStyle(color: Colors.white54)))
-                    : PosterGrid(items: _results),
+                    ? _NoResults(query: q.trim(), onPick: (v) => _setQuery((ctrl..text = v).text, immediate: true))
+                    : _resultsView(),
           ),
         ]),
       ),
     );
   }
+
+  /// poster grid with "12 results" and All / Movies / Series chips (only when both kinds were found)
+  Widget _resultsView() {
+    final movies = _results.where((x) => x.type != 'series').length;
+    final series = _results.length - movies;
+    final kind = (movies == 0 || series == 0) ? 'all' : _kind;
+    final shown = kind == 'all' ? _results : _results.where((x) => (x.type == 'series') == (kind == 'series')).toList();
+    final n = _results.length;
+    return PosterGrid(
+      key: ValueKey('results-$kind'),
+      items: shown,
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 6, children: [
+          Text(
+            n >= 60 ? t('Best 60 matches', 'সেরা ৬০টা মিল') : t('$n ${n == 1 ? 'result' : 'results'}', '${bnNum(n)}টা পাওয়া গেছে'),
+            style: const TextStyle(color: Colors.white60, fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          if (movies > 0 && series > 0)
+            for (final (id, en, bn, c) in [('all', 'All', 'সব', n), ('movie', 'Movies', 'মুভি', movies), ('series', 'Series', 'সিরিজ', series)])
+              ChoiceChip(
+                label: Text('${t(en, bn)} ${bnNum(c)}'),
+                selected: kind == id,
+                onSelected: (_) => setState(() => _kind = id),
+                visualDensity: VisualDensity.compact,
+                showCheckmark: false,
+                side: BorderSide.none,
+                backgroundColor: ink700,
+                selectedColor: AppTheme.accent,
+              ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Nothing matched: say why, instead of a bare "Nothing found".
+/// While servers are still being checked, results can still arrive, so show that (they appear by themselves).
+class _NoResults extends StatelessWidget {
+  const _NoResults({required this.query, required this.onPick});
+  final String query;
+  final ValueChanged<String> onPick;
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<EngineStatus>(
+        valueListenable: Engine.status,
+        builder: (_, st, __) {
+          final busy = st.busy;
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (busy) const LoaderRing() else const Icon(Icons.search_off_rounded, size: 54, color: Colors.white30),
+                  const SizedBox(height: 16),
+                  Text(
+                    busy ? t('Still looking for “$query”…', '“$query” খোঁজা চলছে…') : t('“$query” isn’t on your servers yet', '“$query” আপনার সার্ভারে এখনো নেই'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    busy
+                        ? (st.total > 0
+                            ? t('Checking servers ${st.done}/${st.total}. Results show up here by themselves.', 'সার্ভার যাচাই হচ্ছে ${bnNum(st.done)}/${bnNum(st.total)}। পাওয়া গেলে এখানেই চলে আসবে।')
+                            : t('New titles are loading. Results show up here by themselves.', 'নতুন মুভি লোড হচ্ছে। পাওয়া গেলে এখানেই চলে আসবে।'))
+                        : t('Janala only shows what the servers on your internet have. Try the English name, a shorter word, or the year.',
+                            'আপনার ইন্টারনেটের সার্ভারে যা আছে জানালা শুধু তা-ই দেখায়। ইংরেজি নাম, ছোট শব্দ বা সাল দিয়ে চেষ্টা করুন।'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white54, fontSize: 13.5, height: 1.35),
+                  ),
+                  if (!busy && query.contains(' ')) ...[
+                    const SizedBox(height: 14),
+                    ActionChip(label: Text(query.split(' ').first), onPressed: () => onPick(query.split(' ').first), backgroundColor: ink700, side: BorderSide.none),
+                  ],
+                ]),
+              ),
+            ),
+          );
+        },
+      );
 }
 
 class _Suggest extends StatelessWidget {

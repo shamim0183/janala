@@ -251,6 +251,9 @@ class TitleCard extends StatelessWidget {
     final isNew = tt.addedAt != null && DateTime.now().millisecondsSinceEpoch - tt.addedAt! < 7 * 86400000;
     final frac = showProgress ? Progress.fraction(tt.key) : null;
     final accent = AppTheme.accent;
+    final year = tt.year ?? tt.meta?.year;
+    final r = tt.meta?.rating;
+    final rating = r != null && r > 0 ? r : null;
     return RepaintBoundary(
       child: SizedBox(
       width: width,
@@ -297,6 +300,9 @@ class TitleCard extends StatelessWidget {
                       Tag(q, color: q == 'CAM' ? const Color(0xFFB45309) : null),
                   ]),
                 ),
+                // release year (and IMDb rating) on a soft dark fade at the bottom of the poster
+                if (year != null || rating != null)
+                  Positioned(left: 0, right: 0, bottom: 0, child: _YearStrip(year: year, rating: rating, lift: frac != null)),
                 if (frac != null)
                   Positioned(left: 0, right: 0, bottom: 0, child: LinearProgressIndicator(value: frac, minHeight: 3.5, color: accent, backgroundColor: Colors.black54)),
               ]),
@@ -307,6 +313,48 @@ class TitleCard extends StatelessWidget {
     ),
     );
   }
+}
+
+/// Bottom of a poster card: "2017" in a frosted pill + "★ 8.4", over a dark fade so it reads on any poster.
+/// Plain gradient + text (no blur), so it stays cheap on 2 GB TV boxes.
+class _YearStrip extends StatelessWidget {
+  const _YearStrip({required this.year, required this.rating, required this.lift});
+  final int? year;
+  final double? rating;
+  final bool lift; // a progress bar sits under it
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x00000000), Color(0xB3000000), Color(0xE6000000)],
+            stops: [0, 0.55, 1],
+          ),
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(6, 18, 6, lift ? 8 : 5),
+          child: Row(children: [
+            if (year != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 0.8),
+                ),
+                child: Text(bnNum(year!), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 0.4, height: 1.2)),
+              ),
+            const Spacer(),
+            if (rating != null) ...[
+              const Icon(Icons.star_rounded, size: 12.5, color: Color(0xFFF5C518)),
+              const SizedBox(width: 2),
+              Text(bnNum(rating!.toStringAsFixed(1)), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, height: 1.2)),
+            ],
+          ]),
+        ),
+      );
 }
 
 /// A titled horizontal row of cards.
