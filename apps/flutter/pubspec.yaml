@@ -21,6 +21,8 @@ dependencies:
   media_kit_libs_video: ^1.0.5
   window_manager: ^0.4.3
   file_picker: ^13.6.1
+  # Android: pick big videos without copying them (AndroidSAFOptions.copyToCache, 2.2.0+)
+  android_file_picker: ^2.2.0
 
 dev_dependencies:
   flutter_test:

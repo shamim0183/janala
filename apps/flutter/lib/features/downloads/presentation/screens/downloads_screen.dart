@@ -11,6 +11,8 @@ import '../../data/download_manager.dart';
 import '../../domain/entities/download_item.dart';
 import '../providers/downloads_provider.dart';
 import '../widgets/download_fill_backdrop.dart';
+import '../../../local/data/local_videos.dart';
+import '../../../local/presentation/screens/local_videos_screen.dart';
 
 /// Netflix-style In-App Offline Downloads screen (Phone & PC only; hidden on TV).
 class DownloadsScreen extends ConsumerStatefulWidget {
@@ -259,6 +261,13 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
           backgroundColor: AppTheme.spec.bg,
           title: Text(t('Offline Downloads', 'অফলাইন ডাউনলোডস'), style: const TextStyle(fontWeight: FontWeight.w900)),
           actions: [
+            // movies downloaded elsewhere (another app, abroad): open them here too
+            if (LocalVideos.canPick)
+              IconButton(
+                tooltip: t('Open a video from this device', 'এই ডিভাইস থেকে ভিডিও খুলুন'),
+                onPressed: () => LocalVideosScreen.open(context),
+                icon: const Icon(Icons.video_file_rounded),
+              ),
             if (totalBytes > 0)
               Center(
                 child: Container(

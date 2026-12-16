@@ -20,6 +20,7 @@ import '../../../../engine/engine.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
 import '../../../live_tv/presentation/widgets/live_guide.dart';
+import '../../../local/data/local_videos.dart';
 import '../../../../ui/widgets.dart';
 
 class PlayItem {
@@ -490,12 +491,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
     it.onStart?.call();
     await _tuneMpv(live: it.live);
     await player.open(Media(it.file.url));
-    // subtitles sitting next to the file
-    if (it.file.subs.isNotEmpty) {
+    // the viewer's own subtitle file (loaded earlier for this video) wins over one next to the file
+    final mine = it.live ? null : LocalVideos.userSub(it.progressKey);
+    if (mine != null) {
+      await player.setSubtitleTrack(SubtitleTrack.uri(mine.$1, title: mine.$2));
+    } else if (it.file.subs.isNotEmpty) {
+      // subtitles sitting next to the file
       await player.setSubtitleTrack(SubtitleTrack.uri(it.file.subs.first.url, title: it.file.subs.first.label));
     }
     if (it.live) return;
-    final p = at != null ? at.inSeconds : Progress.pos(it.progressKey, legacyUrl: it.file.url);
+    await _setMpv('sub-delay', LocalVideos.subDelay(it.progressKey).toStringAsFixed(2));
+    await _setMpv('sub-scale', LocalVideos.subScale.toStringAsFixed(2));
+    // a file on this device keeps its place here only (not in Continue watching / sync)
+    final p = at != null
+        ? at.inSeconds
+        : LocalVideos.isLocalKey(it.titleKey)
+            ? LocalVideos.pos(it.titleKey)
+            : Progress.pos(it.progressKey, legacyUrl: it.file.url);
     if (p <= 5) return;
     var d = player.state.duration;
     if (d <= Duration.zero) {
@@ -509,6 +521,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _save({bool flush = false}) {
+    if (!item.live && dur > Duration.zero && LocalVideos.isLocalKey(item.titleKey)) {
+      LocalVideos.save(item.titleKey, pos.inSeconds, dur.inSeconds);
+      return;
+    }
     if (!item.live && dur > Duration.zero) {
       Progress.save(item.titleKey, item.progressKey, pos.inSeconds, dur.inSeconds, legacyUrl: item.file.url, label: item.title, notifySync: false);
       if (flush) unawaited(SyncEngine.pushNow());
@@ -712,15 +728,48 @@ class _PlayerScreenState extends State<PlayerScreen> {
           for (final s in extra)
             ListTile(
               title: Text(s.label),
-              subtitle: Text(t('file next to the video', 'ভিডিওর পাশের ফাইল'), style: const TextStyle(color: Colors.white38)),
+              subtitle: Text(
+                  LocalVideos.isLocalKey(item.titleKey) ? t('your subtitle file', 'আপনার সাবটাইটেল ফাইল') : t('file next to the video', 'ভিডিওর পাশের ফাইল'),
+                  style: const TextStyle(color: Colors.white38)),
               onTap: () {
               player.setSubtitleTrack(SubtitleTrack.uri(s.url, title: s.label));
               Navigator.pop(context);
             },
             ),
+          if (!item.live && LocalVideos.canPick)
+            ListTile(
+              leading: const Icon(Icons.file_open_rounded, color: amber),
+              title: Text(t('Load my subtitle file…', 'নিজের সাবটাইটেল ফাইল লোড করুন…'), style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text('.srt · .ass · .vtt · .ssa', style: const TextStyle(color: Colors.white38)),
+              onTap: () {
+                Navigator.pop(context);
+                _loadMySubtitle();
+              },
+            ),
+          if (!item.live) _SubTuning(progressKey: item.progressKey, set: _setMpv),
         ]),
       ),
     );
+    _poke();
+  }
+
+  /// the viewer's own .srt / .ass / .vtt: on now, and again next time this video is opened
+  Future<void> _loadMySubtitle() async {
+    hideT?.cancel();
+    final (res, path, name) = await LocalVideos.pickSubtitle();
+    if (!mounted) return;
+    switch (res) {
+      case PickResult.ok:
+        await player.setSubtitleTrack(SubtitleTrack.uri(path!, title: name));
+        LocalVideos.setUserSub(item.progressKey, path, name);
+        _flash(t('Subtitle on: $name', 'সাবটাইটেল চালু: $name'));
+      case PickResult.notVideo:
+        _flash(t('Choose a .srt, .ass or .vtt file', '.srt, .ass বা .vtt ফাইল বেছে নিন'));
+      case PickResult.unsupported:
+        _flash(t('This device has no file picker', 'এই ডিভাইসে ফাইল বাছাইয়ের ব্যবস্থা নেই'));
+      case PickResult.cancelled:
+        break;
+    }
     _poke();
   }
 
@@ -1679,4 +1728,84 @@ class _Round extends StatelessWidget {
           child: Icon(icon, size: size, color: Colors.white),
         ),
       );
+}
+
+/// in the Audio & subtitles sheet: subtitle timing (−0.5 s / +0.5 s, kept per video) and size (all videos).
+/// Plain buttons in a row, so a TV remote reaches them with ← → and touch / mouse just tap.
+class _SubTuning extends StatefulWidget {
+  const _SubTuning({required this.progressKey, required this.set});
+  final String progressKey;
+  final Future<void> Function(String, String) set;
+  @override
+  State<_SubTuning> createState() => _SubTuningState();
+}
+
+class _SubTuningState extends State<_SubTuning> {
+  late double delay = LocalVideos.subDelay(widget.progressKey);
+  late double scale = LocalVideos.subScale;
+
+  void _delay(double v) {
+    setState(() => delay = double.parse(v.clamp(-30.0, 30.0).toStringAsFixed(1)));
+    LocalVideos.setSubDelay(widget.progressKey, delay);
+    widget.set('sub-delay', delay.toStringAsFixed(2));
+  }
+
+  void _scale(double v) {
+    setState(() => scale = double.parse(v.clamp(0.6, 2.2).toStringAsFixed(1)));
+    LocalVideos.subScale = scale;
+    widget.set('sub-scale', scale.toStringAsFixed(2));
+  }
+
+  Widget _btn(String label, VoidCallback onTap, {String? tip}) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: Tooltip(
+          message: tip ?? label,
+          child: OutlinedButton(
+            onPressed: onTap,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(52, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              side: const BorderSide(color: Colors.white24),
+              foregroundColor: Colors.white,
+            ),
+            child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final d = delay == 0 ? '0.0s' : '${delay > 0 ? '+' : ''}${delay.toStringAsFixed(1)}s';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(t('Subtitle timing', 'সাবটাইটেলের সময়'), style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+        Text(t('Words come too early? Press +. Too late? Press −.', 'লেখা আগে আসে? + চাপুন। পরে আসে? − চাপুন।'),
+            style: const TextStyle(color: Colors.white38, fontSize: 12)),
+        const SizedBox(height: 6),
+        Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 6, children: [
+          _btn('−0.5', () => _delay(delay - 0.5), tip: t('Subtitle earlier', 'সাবটাইটেল আগে')),
+          Container(
+            constraints: const BoxConstraints(minWidth: 64),
+            alignment: Alignment.center,
+            child: Text(bnNum(d), style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()], fontWeight: FontWeight.w800, fontSize: 15)),
+          ),
+          _btn('+0.5', () => _delay(delay + 0.5), tip: t('Subtitle later', 'সাবটাইটেল পরে')),
+          if (delay != 0) _btn(t('Reset', 'আগের মতো'), () => _delay(0)),
+        ]),
+        const SizedBox(height: 12),
+        Text(t('Subtitle size', 'সাবটাইটেলের মাপ'), style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 6, children: [
+          _btn('A−', () => _scale(scale - 0.1), tip: t('Smaller', 'ছোট')),
+          Container(
+            constraints: const BoxConstraints(minWidth: 64),
+            alignment: Alignment.center,
+            child: Text('${bnNum((scale * 100).round())}%', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+          ),
+          _btn('A+', () => _scale(scale + 0.1), tip: t('Bigger', 'বড়')),
+        ]),
+      ]),
+    );
+  }
 }
