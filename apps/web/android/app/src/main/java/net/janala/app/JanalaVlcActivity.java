@@ -23,6 +23,8 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import android.widget.Toast;
+import android.os.ParcelFileDescriptor;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -56,6 +58,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
     private long lengthMs = 0, lastTimeMs = 0, startMs = 0;
     private boolean started = false, handedOver = false;
     private String url, title, subsJson;
+    /** a picked file's descriptor (content://), closed when the player closes */
+    private ParcelFileDescriptor localFd;
 
     // gestures
     private int mode = 0; // 0 none, 1 seek, 2 volume, 3 brightness
@@ -155,7 +159,23 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
         applyScale(false);
         mp.setEventListener(this::onVlcEvent);
 
-        Media m = new Media(vlc, Uri.parse(url));
+        // a video picked from this phone (content://): VLC gets an open file descriptor, which always works
+        Media m;
+        if (url.startsWith("content://")) {
+            try {
+                localFd = getContentResolver().openFileDescriptor(Uri.parse(url), "r");
+            } catch (Exception e) {
+                localFd = null;
+            }
+            if (localFd == null) {
+                Toast.makeText(this, "This file can't be opened any more. Pick it again in My videos.", Toast.LENGTH_LONG).show();
+                finishWith("error:unreadable");
+                return;
+            }
+            m = new Media(vlc, localFd.getFileDescriptor());
+        } else {
+            m = new Media(vlc, Uri.parse(url));
+        }
         m.setHWDecoderEnabled(true, false);
         if (startMs > 0) m.addOption(":start-time=" + (startMs / 1000.0));
         mp.setMedia(m);
@@ -566,6 +586,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
             mp = null;
         }
         if (vlc != null) { vlc.release(); vlc = null; }
+        if (localFd != null) { try { localFd.close(); } catch (Exception ignored) { } localFd = null; }
         super.onDestroy();
     }
 

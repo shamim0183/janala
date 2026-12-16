@@ -1,10 +1,11 @@
-import { Github, Heart, SlidersHorizontal } from 'lucide-react';
+import { FileVideo, Github, Heart, SlidersHorizontal } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PINNABLE_ROWS } from '@janala/core';
 import { Button, Chip, F, FocusWrap, Zone } from '../../../components/ui';
 import { t, useLang } from '../../../lib/i18n';
 import { isAndroid, isOldEngine, isTV, platform } from '../../../lib/platform';
+import { canPickFiles } from '../../../lib/localVideos';
 import { refresh } from '../../../lib/engine';
 import { backGuard, openUrl } from '../../../lib/native';
 import { toast } from '../../../lib/store';
@@ -236,6 +237,18 @@ export function SettingsPage() {
       <h1 className="text-3xl font-black md:text-4xl">{t('settings')}</h1>
       <LinkDevicesCard />
       <SupportThemesCard />
+      {canPickFiles() && (
+        <F
+          onPress={() => nav('/myvideos')}
+          className="flex w-full items-center gap-4 rounded-2xl bg-white/5 p-4 text-left hover:bg-white/10 [&.is-focused]:bg-white/15 [&.is-focused]:ring-[3px] [&.is-focused]:ring-white"
+        >
+          <FileVideo className="h-6 w-6 text-amber-400" />
+          <div className="flex-1">
+            <div className="font-semibold">{lang === 'bn' ? 'আমার ভিডিও (এই ডিভাইসের ফাইল)' : 'My videos (files on this device)'}</div>
+            <div className="mt-0.5 text-sm text-white/50">{lang === 'bn' ? 'যেখান থেকেই নামানো সিনেমা চালান, নিজের সাবটাইটেলসহ' : 'Play a movie you downloaded anywhere, with your own subtitles'}</div>
+          </div>
+        </F>
+      )}
       <F
         onPress={() => nav('/customize')}
         className="flex w-full items-center gap-4 rounded-2xl bg-white/5 p-4 text-left hover:bg-white/10 [&.is-focused]:bg-white/15 [&.is-focused]:ring-[3px] [&.is-focused]:ring-white"
