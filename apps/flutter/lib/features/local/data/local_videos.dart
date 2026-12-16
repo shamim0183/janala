@@ -234,7 +234,13 @@ class LocalVideos {
       // iOS "any" and odd Android providers: make sure it is a video
       if (!isAndroidApp && !looksLikeVideo(f.name)) return (PickResult.notVideo, null);
       final now = DateTime.now().millisecondsSinceEpoch;
-      final v = remember(LocalVideo(uri: uri, name: f.name, size: f.size > 0 ? f.size : null, addedAt: now, lastAt: now));
+      // the size the picker already knows (Android: the provider's number; no file reading)
+      int? size;
+      try {
+        final n = f.lengthSync();
+        if (n != null && n > 0) size = n;
+      } catch (_) {}
+      final v = remember(LocalVideo(uri: uri, name: f.name, size: size, addedAt: now, lastAt: now));
       return (PickResult.ok, v);
     } on PlatformException {
       // e.g. an Android TV without the system file picker
