@@ -95,7 +95,10 @@ function Shell() {
         if (idx > 0) navRef.current(-1);
         else navRef.current('/', { replace: true });
       };
-      if (isTV() && !inMenu && !fullScreen) {
+      // a page opened from another page (Customize from Settings, See all, a server's files, Downloads…):
+      // RETURN goes back to where you came from. Only the side-menu pages send the remote to the menu first.
+      const menuPage = /^#\/(search|browse\/(movies|series)|live|mylist|servers|settings)?(\?.*)?$/.test(location.hash || '#/');
+      if (isTV() && !inMenu && !fullScreen && menuPage) {
         try {
           setFocus('NAV');
         } catch {

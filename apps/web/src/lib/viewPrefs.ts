@@ -91,6 +91,8 @@ export const moveHome = (current: string[], id: string, delta: number) => {
   if (next) saveOrder(next);
 };
 export const resetHomeOrder = () => saveOrder([]);
+/** the whole order at once (after a drag and drop) */
+export const setHomeOrder = (ids: string[]) => saveOrder([...ids]);
 
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 

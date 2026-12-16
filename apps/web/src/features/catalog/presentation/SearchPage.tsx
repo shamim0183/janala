@@ -43,14 +43,20 @@ export function Search() {
   }, [q]);
 
   const [results, setResults] = useState<typeof catalog>([]);
+  // the query the shown results belong to: while it differs from the box, a search is still running,
+  // so old results stay on screen and "not found" is never shown too early (same as Janala Next)
+  const [doneQ, setDoneQ] = useState('');
   useEffect(() => {
     let alive = true;
     if (!debouncedQ.trim()) {
       setResults([]);
+      setDoneQ('');
       return;
     }
     void searchCatalogAsync(catalog, debouncedQ, LITE ? 40 : 80).then((r) => {
-      if (alive) setResults(r);
+      if (!alive) return;
+      setResults(r);
+      setDoneQ(debouncedQ);
     });
     return () => {
       alive = false;
@@ -148,6 +154,8 @@ export function Search() {
   };
 
   const totalFound = results.length + chans.length;
+  const pending = q.trim() !== '' && (q !== debouncedQ || doneQ !== debouncedQ);
+  const working = pending || busy;
   // All / Movies / Series chips (only when both kinds were found), same as Janala Next
   const nSeries = results.filter((x) => x.type === 'series').length;
   const nMovies = results.length - nSeries;
@@ -306,10 +314,10 @@ export function Search() {
         <div className="mx-auto mt-16 max-w-md text-center text-white/50">
           {/* say why, instead of a bare "Nothing found" (same as Janala Next) */}
           <p className="text-base font-bold text-white">
-            {busy ? L(`Still looking for “${debouncedQ.trim()}”…`, `“${debouncedQ.trim()}” খোঁজা চলছে…`) : L(`“${debouncedQ.trim()}” isn’t on your servers yet`, `“${debouncedQ.trim()}” আপনার সার্ভারে এখনো নেই`)}
+            {working ? L(`Still looking for “${debouncedQ.trim()}”…`, `“${debouncedQ.trim()}” খোঁজা চলছে…`) : L(`“${debouncedQ.trim()}” isn’t on your servers yet`, `“${debouncedQ.trim()}” আপনার সার্ভারে এখনো নেই`)}
           </p>
           <p className="mt-2 text-sm leading-relaxed">
-            {busy
+            {working
               ? L('Servers are still being checked. Results show up here by themselves.', 'সার্ভার যাচাই হচ্ছে। পাওয়া গেলে এখানেই চলে আসবে।')
               : L('Janala only shows what the servers on your internet have. Try the English name, a shorter word, or the year.', 'আপনার ইন্টারনেটের সার্ভারে যা আছে জানালা শুধু তা-ই দেখায়। ইংরেজি নাম, ছোট শব্দ বা সাল দিয়ে চেষ্টা করুন।')}
           </p>
