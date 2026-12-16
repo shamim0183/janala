@@ -12,6 +12,7 @@ import '../../../../ui/app.dart';
 import '../../../sync/presentation/widgets/sync_widgets.dart';
 import '../widgets/share_janala.dart';
 import '../../../../ui/whats_new.dart';
+import 'customize_screen.dart';
 import '../../../wifi_hub/presentation/widgets/wifi_hub_card.dart';
 
 const telegram = 'https://t.me/+81JRX2cBNJFhNWM1';
@@ -106,6 +107,13 @@ class SettingsScreen extends StatelessWidget {
                 value: BgMusic.level.value,
                 onPick: BgMusic.setLevel,
               ),
+            ListTile(
+              leading: const Icon(Icons.tune_rounded, color: amber),
+              title: Text(t('Customize Home & Live TV', 'হোম ও লাইভ টিভি সাজান')),
+              subtitle: Text(t('Choose Home rows, sports and Live TV categories', 'হোম-এর সারি, খেলা আর লাইভ টিভির ক্যাটাগরি বেছে নিন'), style: const TextStyle(color: Colors.white60)),
+              trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CustomizePage())),
+            ),
             _Head(t('Language', 'ভাষা')),
             _Choice(options: const [('en', 'English'), ('bn', 'বাংলা')], value: AppState.lang.value, onPick: AppState.setLang),
             if (isAndroidApp) _Head(t('Player', 'প্লেয়ার')),

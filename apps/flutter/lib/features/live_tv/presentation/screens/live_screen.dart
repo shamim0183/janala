@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/chan_match.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/channel_health.dart';
+import '../../../../ui/view_prefs.dart';
 import '../../data/isp_channel_prober.dart';
 import '../../domain/isp_channel_probe.dart';
 import '../providers/live_tv_providers.dart';
@@ -199,9 +201,9 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
   Widget build(BuildContext context) {
     final liveState = ref.watch(liveTvControllerProvider);
     return ListenableBuilder(
-      listenable: AppState.lang,
+      listenable: Listenable.merge([AppState.lang, ViewPrefs.homeHidden, ViewPrefs.liveHidden]),
       builder: (context, _) {
-        final (all, groupedByKey) = _dedupe(liveState.channels);
+        final (all, groupedByKey) = _dedupe(ViewPrefs.liveChannels(liveState.channels));
         final groups = <String, int>{};
         for (final c in all) {
           final g = cleanLiveCategory(c.category);
@@ -237,6 +239,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                 ),
               ),
               const SliverToBoxAdapter(child: StatusStrip()),
+              const SliverToBoxAdapter(child: LiveCheckStrip()),
               if (all.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
@@ -299,7 +302,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                       child: Text(t('No channel sounds like that. Try another spelling or say it again.', 'এমন নামের চ্যানেল পাওয়া যায়নি। অন্য বানানে লিখুন বা আবার বলুন।'), style: const TextStyle(color: Colors.white60)),
                     ),
                   ),
-                if (!searching && (fbMatches.isNotEmpty || crMatches.isNotEmpty))
+                if (!searching && ViewPrefs.showsHome('live-matches') && (fbMatches.isNotEmpty || crMatches.isNotEmpty))
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.only(top: 8, bottom: 4),
@@ -553,4 +556,32 @@ class _TeamRow extends StatelessWidget {
         const SizedBox(width: 8),
         Text(score, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
       ]);
+}
+
+
+/// "Checking which channels play on your internet… 340 / 6012" while the background check runs.
+class LiveCheckStrip extends StatelessWidget {
+  const LiveCheckStrip({super.key});
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<(int, int)?>(
+        valueListenable: ChannelHealth.progress,
+        builder: (_, p, __) {
+          if (p == null || p.$2 == 0) return const SizedBox.shrink();
+          final (done, total) = p;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                t('Finding the channels that play on your internet… $done / $total', 'আপনার ইন্টারনেটে যে চ্যানেলগুলো চলে সেগুলো খোঁজা হচ্ছে… ${bnNum(done)} / ${bnNum(total)}'),
+                style: const TextStyle(fontSize: 12.5, color: Colors.white60, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 5),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(value: total == 0 ? null : done / total, minHeight: 3, backgroundColor: Colors.white12, color: AppTheme.accent),
+              ),
+            ]),
+          );
+        },
+      );
 }

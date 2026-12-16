@@ -11,6 +11,7 @@ import '../../../../core/chan_match.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
 import '../../../../ui/app.dart';
+import '../../../../ui/view_prefs.dart';
 import 'channel_search.dart';
 import '../../../../ui/widgets.dart';
 
@@ -122,7 +123,7 @@ class _LiveGuideState extends State<LiveGuide> {
   static const _tileW = 112.0;
 
   List<Channel> _list() {
-    final all = Engine.channels.value;
+    final all = ViewPrefs.liveChannels(Engine.channels.value);
     if (query.isNotEmpty) return searchByName<Channel>(all, (c) => c.name, query);
     if (group == '__fav__') return _favChannels(all);
     return group.isEmpty ? all : all.where((c) => _cat(c) == group).toList();
@@ -132,7 +133,8 @@ class _LiveGuideState extends State<LiveGuide> {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<List<Channel>>(
       valueListenable: Engine.channels,
-      builder: (context, all, _) {
+      builder: (context, raw, _) {
+        final all = ViewPrefs.liveChannels(raw);
         final counts = <String, int>{};
         for (final c in all) {
           counts[_cat(c)] = (counts[_cat(c)] ?? 0) + 1;

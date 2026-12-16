@@ -393,6 +393,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (c) _ended();
       }),
       player.stream.error.listen((e) {
+        // a live channel that doesn't play here: leave it out of Live TV on this internet
+        final k = item.titleKey;
+        if (item.live && k.startsWith('live:')) unawaited(Engine.channelFailed(k.substring(5)));
         if (!mounted) return;
         _showError(item.live
             ? t('This channel is not playing right now — try another one', 'এই চ্যানেলটা এখন চলছে না — অন্য চ্যানেল দেখুন')
