@@ -1,7 +1,5 @@
 // Instant / progressive catalog: bursts of scan results are coalesced into few UI rebuilds,
 // and a user's own M3U playlist shows first on their device.
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:janala_next/core/coalesce.dart';
 import 'package:janala_next/core/types.dart';
