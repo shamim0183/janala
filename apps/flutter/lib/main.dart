@@ -606,6 +606,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                   items: items,
                   onSelect: (i) => setState(() => tab = i),
                   onSupport: () => SupportPopup.show(context),
+                  // add-ons (e.g. private test builds) can put one more item above Support here
+                  extra: null,
                 ),
                 const VerticalDivider(width: 1, thickness: 1, color: Colors.white10),
                 Expanded(child: body),
@@ -636,8 +638,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 /// unmistakable on a TV: the focused item gets a white ring + glass fill + small lift, the open
 /// tab keeps its accent pill, and a mouse only gets a faint glass hover with a hand cursor.
 class _SideRail extends StatelessWidget {
-  const _SideRail({required this.selected, required this.items, required this.onSelect, required this.onSupport});
+  const _SideRail({required this.selected, required this.items, required this.onSelect, required this.onSupport, this.extra});
   final int selected;
+  final Widget? extra;
   final List<(IconData, IconData, String)> items;
   final ValueChanged<int> onSelect;
   final VoidCallback onSupport;
@@ -662,6 +665,7 @@ class _SideRail extends StatelessWidget {
                         selected: i == selected,
                         onTap: () => onSelect(i),
                       ),
+                    if (extra != null) Padding(padding: const EdgeInsets.only(top: 10), child: extra!),
                     Padding(
                       padding: const EdgeInsets.only(top: 10, bottom: 14),
                       child: _RailItem(
