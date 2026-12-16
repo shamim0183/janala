@@ -189,6 +189,8 @@ class _SearchScreenState extends State<SearchScreen> {
   String q = '';
   List<Title> _results = const [];
   String _kind = 'all'; // all | movie | series
+  /// a search for the text in the box is still running: never say "not found" meanwhile
+  bool _pending = false;
   Timer? _debounce;
   int _seq = 0;
 
@@ -207,13 +209,24 @@ class _SearchScreenState extends State<SearchScreen> {
     final trimmed = query.trim();
     if (trimmed.isEmpty) {
       _seq++;
-      if (_results.isNotEmpty) setState(() => _results = const []);
+      if (_results.isNotEmpty || _pending) {
+        setState(() {
+          _results = const [];
+          _pending = false;
+        });
+      }
       return;
     }
+    final seq = ++_seq;
+    if (!_pending) setState(() => _pending = true); // old results stay on screen until the new ones arrive
     Future<void> go() async {
-      final seq = ++_seq;
       final found = await Engine.findAsync(trimmed);
-      if (mounted && seq == _seq) setState(() => _results = found);
+      if (mounted && seq == _seq) {
+        setState(() {
+          _results = found;
+          _pending = false;
+        });
+      }
     }
     if (immediate) {
       unawaited(go());
@@ -263,9 +276,23 @@ class _SearchScreenState extends State<SearchScreen> {
           Expanded(
             child: q.trim().isEmpty
                 ? _Suggest(onPick: (v) => _setQuery((ctrl..text = v).text, immediate: true))
-                : _results.isEmpty
-                    ? _NoResults(query: q.trim(), onPick: (v) => _setQuery((ctrl..text = v).text, immediate: true))
-                    : _resultsView(),
+                : ValueListenableBuilder<bool>(
+                    valueListenable: Engine.building,
+                    builder: (_, building, __) {
+                      // still searching, or the title list is still loading: show that, not "not found"
+                      final working = _pending || building;
+                      if (_results.isEmpty) {
+                        return _NoResults(query: q.trim(), working: working, onPick: (v) => _setQuery((ctrl..text = v).text, immediate: true));
+                      }
+                      return Column(children: [
+                        SizedBox(
+                          height: 2,
+                          child: working ? LinearProgressIndicator(minHeight: 2, color: AppTheme.accent, backgroundColor: Colors.transparent) : null,
+                        ),
+                        Expanded(child: _resultsView()),
+                      ]);
+                    },
+                  ),
           ),
         ]),
       ),
@@ -310,14 +337,16 @@ class _SearchScreenState extends State<SearchScreen> {
 /// Nothing matched: say why, instead of a bare "Nothing found".
 /// While servers are still being checked, results can still arrive, so show that (they appear by themselves).
 class _NoResults extends StatelessWidget {
-  const _NoResults({required this.query, required this.onPick});
+  const _NoResults({required this.query, required this.onPick, this.working = false});
   final String query;
+  /// the search (or the title list) is still loading
+  final bool working;
   final ValueChanged<String> onPick;
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<EngineStatus>(
         valueListenable: Engine.status,
         builder: (_, st, __) {
-          final busy = st.busy;
+          final busy = working || st.busy;
           return Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(28),
@@ -334,7 +363,7 @@ class _NoResults extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     busy
-                        ? (st.total > 0
+                        ? (st.busy && st.total > 0
                             ? t('Checking servers ${st.done}/${st.total}. Results show up here by themselves.', 'সার্ভার যাচাই হচ্ছে ${bnNum(st.done)}/${bnNum(st.total)}। পাওয়া গেলে এখানেই চলে আসবে।')
                             : t('New titles are loading. Results show up here by themselves.', 'নতুন মুভি লোড হচ্ছে। পাওয়া গেলে এখানেই চলে আসবে।'))
                         : t('Janala only shows what the servers on your internet have. Try the English name, a shorter word, or the year.',

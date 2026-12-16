@@ -1,8 +1,11 @@
-/// "Customize Home & Live TV": switch Home rows, sports and Live TV categories on / off.
-/// Big switch rows, so it works with a TV remote (↑ ↓ + OK) as well as touch and mouse.
+/// "Customize Home & Live TV": switch Home rows, sports and Live TV categories on / off, and drag Home rows
+/// into the order you like.
+///  • PC / phone: drag the ⠿ handle (phone: or long-press the row) and drop it where you want.
+///  • TV remote: focus ⠿, press OK to pick the row up, ↑ ↓ moves it live, OK (or Back) puts it down.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/catalog.dart' show rowDefs;
 import '../../../../engine/engine.dart';
@@ -30,8 +33,58 @@ const _pinnedTop = {'hero', 'live-matches'};
 /// ids of the Home rows the user can move, in Janala's default order
 List<String> homeRowIds() => [for (final (id, _, _) in homeSections()) if (!_pinnedTop.contains(id)) id];
 
-class CustomizePage extends StatelessWidget {
+class CustomizePage extends StatefulWidget {
   const CustomizePage({super.key});
+  @override
+  State<CustomizePage> createState() => _CustomizePageState();
+}
+
+class _CustomizePageState extends State<CustomizePage> {
+  /// TV remote: the row picked up with OK (moves with ↑ ↓ until OK / Back)
+  String? _moving;
+  final _handles = <String, FocusNode>{};
+
+  FocusNode _handle(String id) => _handles.putIfAbsent(id, () => FocusNode(debugLabel: 'move-$id'));
+
+  @override
+  void dispose() {
+    for (final f in _handles.values) {
+      f.dispose();
+    }
+    super.dispose();
+  }
+
+  void _reorder(List<String> rows, int from, int to) {
+    if (to > from) to -= 1; // ReorderableList counts the gap the row leaves
+    if (from == to) return;
+    final next = List.of(rows)..removeAt(from);
+    next.insert(to, rows[from]);
+    ViewPrefs.setHomeOrder(next);
+  }
+
+  /// remote / keyboard on the ⠿ handle
+  KeyEventResult _onHandleKey(List<String> rows, String id, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.gameButtonA;
+    if (e is KeyDownEvent && ok) {
+      setState(() => _moving = _moving == id ? null : id);
+      return KeyEventResult.handled;
+    }
+    if (_moving != id) return KeyEventResult.ignored;
+    if (e is KeyDownEvent && (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack)) {
+      setState(() => _moving = null);
+      return KeyEventResult.handled;
+    }
+    final d = k == LogicalKeyboardKey.arrowUp ? -1 : (k == LogicalKeyboardKey.arrowDown ? 1 : 0);
+    if (d == 0) return KeyEventResult.handled; // ← → do nothing while a row is picked up
+    ViewPrefs.moveHome(rows, id, d); // KeyRepeat too: hold ↓ to travel far
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _handles[id]?.context;
+      if (ctx != null && ctx.mounted) Scrollable.ensureVisible(ctx, alignment: 0.5, duration: const Duration(milliseconds: 120));
+    });
+    return KeyEventResult.handled;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,59 +95,102 @@ class CustomizePage extends StatelessWidget {
         final names = {for (final (id, en, bn) in sections) id: (en, bn)};
         final rows = ViewPrefs.orderedIds(homeRowIds()); // as Home shows them now
         final moved = ViewPrefs.homeOrder.value.isNotEmpty;
+        final touch = !AppState.tv;
         final cats = <String>{
           for (final c in Engine.channels.value) cleanLiveCategory(c.category),
           ...ViewPrefs.liveHidden.value, // keep hidden ones listed even when no channel is left
         }.toList()
           ..sort();
-        return Scaffold(
+        // Back while a row is picked up (TV remote): put the row down, stay on this page
+        return PopScope(
+          canPop: _moving == null,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && _moving != null) setState(() => _moving = null);
+          },
+          child: Scaffold(
           backgroundColor: bg,
           appBar: AppBar(backgroundColor: bg, title: Text(t('Customize Home & Live TV', 'হোম ও লাইভ টিভি সাজান'))),
-          body: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
-            _Head(
-              t('Home rows', 'হোম-এর সারি'),
-              t('Switch off what you never watch, and use ↑ ↓ to put your favourite rows first (e.g. Korean at the top).',
-                  'যা দেখেন না তা বন্ধ করুন, আর ↑ ↓ দিয়ে পছন্দের সারি উপরে আনুন (যেমন কোরিয়ান সবার আগে)।'),
-            ),
-            _Actions(
-              onAll: () => ViewPrefs.setHomeAll(sections.map((x) => x.$1), true),
-              onNone: () => ViewPrefs.setHomeAll(sections.map((x) => x.$1), false),
-              onReset: moved ? ViewPrefs.resetHomeOrder : null,
-            ),
-            for (final (id, en, bn) in sections)
-              if (_pinnedTop.contains(id))
-                _Switch(label: t(en, bn), value: ViewPrefs.showsHome(id), onChanged: (v) => ViewPrefs.setHome(id, v)),
-            for (var i = 0; i < rows.length; i++)
-              _Switch(
-                key: ValueKey('home-${rows[i]}'),
-                label: t(names[rows[i]]!.$1, names[rows[i]]!.$2),
-                value: ViewPrefs.showsHome(rows[i]),
-                onChanged: (v) => ViewPrefs.setHome(rows[i], v),
-                onUp: i == 0 ? null : () => ViewPrefs.moveHome(rows, rows[i], -1),
-                onDown: i == rows.length - 1 ? null : () => ViewPrefs.moveHome(rows, rows[i], 1),
+          body: CustomScrollView(slivers: [
+            SliverList.list(children: [
+              _Head(
+                t('Home rows', 'হোম-এর সারি'),
+                AppState.tv
+                    ? t('Switch off what you never watch. To move a row: go to ⠿, press OK, move it with ↑ ↓, press OK again.',
+                        'যা দেখেন না তা বন্ধ করুন। সারি সরাতে: ⠿ এ যান, OK চাপুন, ↑ ↓ দিয়ে সরান, আবার OK চাপুন।')
+                    : t('Switch off what you never watch, and drag ⠿ to put your favourite rows first (e.g. Korean at the top).',
+                        'যা দেখেন না তা বন্ধ করুন, আর ⠿ ধরে টেনে পছন্দের সারি উপরে আনুন (যেমন কোরিয়ান সবার আগে)।'),
               ),
-            _Head(
-              t('Live TV categories', 'লাইভ টিভির ক্যাটাগরি'),
-              t('Hidden categories disappear from Live TV and the channel bar in the player.', 'বন্ধ করা ক্যাটাগরি লাইভ টিভি আর প্লেয়ারের চ্যানেল-বার থেকে সরে যাবে।'),
+              _Actions(
+                onAll: () => ViewPrefs.setHomeAll(sections.map((x) => x.$1), true),
+                onNone: () => ViewPrefs.setHomeAll(sections.map((x) => x.$1), false),
+                onReset: moved ? ViewPrefs.resetHomeOrder : null,
+              ),
+              for (final (id, en, bn) in sections)
+                if (_pinnedTop.contains(id))
+                  _Switch(label: t(en, bn), value: ViewPrefs.showsHome(id), onChanged: (v) => ViewPrefs.setHome(id, v), sub: t('Always at the top', 'সবসময় সবার উপরে')),
+            ]),
+            SliverReorderableList(
+              itemCount: rows.length,
+              onReorder: (a, b) => _reorder(rows, a, b),
+              proxyDecorator: (child, _, anim) => AnimatedBuilder(
+                animation: anim,
+                builder: (_, c) => Material(
+                  color: ink800,
+                  elevation: 10 * anim.value,
+                  shadowColor: Colors.black,
+                  borderRadius: BorderRadius.circular(14),
+                  child: c,
+                ),
+                child: child,
+              ),
+              itemBuilder: (context, i) {
+                final id = rows[i];
+                final tile = _HomeRowTile(
+                  label: t(names[id]!.$1, names[id]!.$2),
+                  value: ViewPrefs.showsHome(id),
+                  onChanged: (v) => ViewPrefs.setHome(id, v),
+                  moving: _moving == id,
+                  handle: Focus(
+                    focusNode: _handle(id),
+                    onFocusChange: (f) {
+                      if (!f && _moving == id) setState(() => _moving = null);
+                    },
+                    onKeyEvent: (_, e) => _onHandleKey(rows, id, e),
+                    child: ReorderableDragStartListener(index: i, enabled: touch, child: _GripIcon(node: _handle(id), active: _moving == id)),
+                  ),
+                );
+                // phone: a long-press anywhere on the row picks it up too
+                return touch
+                    ? ReorderableDelayedDragStartListener(key: ValueKey('home-$id'), index: i, child: tile)
+                    : KeyedSubtree(key: ValueKey('home-$id'), child: tile);
+              },
             ),
-            if (cats.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Text(t('Live TV channels are still loading…', 'লাইভ টিভি চ্যানেল এখনো লোড হচ্ছে…'), style: const TextStyle(color: Colors.white54)),
-              )
-            else ...[
-              _Actions(onAll: () => ViewPrefs.setLiveAll(cats, true), onNone: () => ViewPrefs.setLiveAll(cats, false)),
-              for (final c in cats)
-                _Switch(label: _catName(c), value: ViewPrefs.showsLiveCat(c), onChanged: (v) => ViewPrefs.setLiveCat(c, v)),
-            ],
-            _Head(t('Live TV channels', 'লাইভ টিভি চ্যানেল'), null),
-            _Switch(
-              label: t('Also show channels that don’t play on my internet', 'আমার ইন্টারনেটে চলে না এমন চ্যানেলও দেখাও'),
-              sub: t('Off (recommended): Janala checks every channel on your ISP and shows only the ones that play.', 'বন্ধ (ভালো): জানালা আপনার ISP-তে প্রতিটা চ্যানেল যাচাই করে, শুধু যেগুলো চলে সেগুলোই দেখায়।'),
-              value: Engine.liveShowAll.value,
-              onChanged: Engine.setLiveShowAll,
-            ),
+            SliverList.list(children: [
+              _Head(
+                t('Live TV categories', 'লাইভ টিভির ক্যাটাগরি'),
+                t('Hidden categories disappear from Live TV and the channel bar in the player.', 'বন্ধ করা ক্যাটাগরি লাইভ টিভি আর প্লেয়ারের চ্যানেল-বার থেকে সরে যাবে।'),
+              ),
+              if (cats.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Text(t('Live TV channels are still loading…', 'লাইভ টিভি চ্যানেল এখনো লোড হচ্ছে…'), style: const TextStyle(color: Colors.white54)),
+                )
+              else ...[
+                _Actions(onAll: () => ViewPrefs.setLiveAll(cats, true), onNone: () => ViewPrefs.setLiveAll(cats, false)),
+                for (final c in cats)
+                  _Switch(label: _catName(c), value: ViewPrefs.showsLiveCat(c), onChanged: (v) => ViewPrefs.setLiveCat(c, v)),
+              ],
+              _Head(t('Live TV channels', 'লাইভ টিভি চ্যানেল'), null),
+              _Switch(
+                label: t('Also show channels that don’t play on my internet', 'আমার ইন্টারনেটে চলে না এমন চ্যানেলও দেখাও'),
+                sub: t('Off (recommended): Janala checks every channel on your ISP and shows only the ones that play.', 'বন্ধ (ভালো): জানালা আপনার ISP-তে প্রতিটা চ্যানেল যাচাই করে, শুধু যেগুলো চলে সেগুলোই দেখায়।'),
+                value: Engine.liveShowAll.value,
+                onChanged: Engine.setLiveShowAll,
+              ),
+              const SizedBox(height: 32),
+            ]),
           ]),
+          ),
         );
       },
     );
@@ -151,54 +247,125 @@ class _Actions extends StatelessWidget {
 }
 
 class _Switch extends StatelessWidget {
-  const _Switch({super.key, required this.label, required this.value, required this.onChanged, this.sub, this.onUp, this.onDown});
+  const _Switch({required this.label, required this.value, required this.onChanged, this.sub});
   final String label;
   final String? sub;
   final bool value;
   final ValueChanged<bool> onChanged;
-
-  /// set for Home rows: move the row up / down (null = can't move further)
-  final VoidCallback? onUp, onDown;
-  bool get _movable => onUp != null || onDown != null;
-
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-        child: Row(children: [
-          Expanded(
-            child: SwitchListTile(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              hoverColor: Colors.white.withValues(alpha: 0.06),
-              title: Text(label, style: TextStyle(fontWeight: FontWeight.w600, color: value ? null : Colors.white54)),
-              subtitle: sub == null ? null : Text(sub!, style: const TextStyle(color: Colors.white54, fontSize: 12.5)),
-              value: value,
-              activeThumbColor: bdGreen,
-              onChanged: onChanged,
-            ),
-          ),
-          if (_movable) ...[
-            _Move(icon: Icons.keyboard_arrow_up_rounded, tip: t('Move up', 'উপরে নাও'), onTap: onUp),
-            _Move(icon: Icons.keyboard_arrow_down_rounded, tip: t('Move down', 'নিচে নাও'), onTap: onDown),
-          ],
-        ]),
+        child: SwitchListTile(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          hoverColor: Colors.white.withValues(alpha: 0.06),
+          title: Text(label, style: TextStyle(fontWeight: FontWeight.w600, color: value ? null : Colors.white54)),
+          subtitle: sub == null ? null : Text(sub!, style: const TextStyle(color: Colors.white54, fontSize: 12.5)),
+          value: value,
+          activeThumbColor: bdGreen,
+          onChanged: onChanged,
+        ),
       );
 }
 
-/// ↑ / ↓ button: big enough for touch, focusable for the TV remote (→ from the switch).
-class _Move extends StatelessWidget {
-  const _Move({required this.icon, required this.tip, required this.onTap});
-  final IconData icon;
-  final String tip;
-  final VoidCallback? onTap;
+/// A Home row in Customize: ⠿ handle on the left, name, on/off switch on the right.
+/// While picked up with the remote it glows amber and says how to put it down.
+class _HomeRowTile extends StatelessWidget {
+  const _HomeRowTile({required this.label, required this.value, required this.onChanged, required this.handle, required this.moving});
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final Widget handle;
+  final bool moving;
   @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: tip,
-        onPressed: onTap,
-        icon: Icon(icon, size: 26),
-        color: Colors.white70,
-        disabledColor: Colors.white12,
-        focusColor: Colors.white.withValues(alpha: 0.18),
-        hoverColor: Colors.white.withValues(alpha: 0.10),
-        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          decoration: BoxDecoration(
+            color: moving ? amber.withValues(alpha: 0.12) : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: moving ? amber : Colors.transparent, width: 2),
+          ),
+          child: Row(children: [
+            handle,
+            Expanded(
+              child: SwitchListTile(
+                contentPadding: const EdgeInsets.only(left: 4, right: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                hoverColor: Colors.white.withValues(alpha: 0.06),
+                title: Text(label, style: TextStyle(fontWeight: FontWeight.w600, color: value ? null : Colors.white54)),
+                subtitle: moving
+                    ? Text(t('↑ ↓ to move · OK to drop', '↑ ↓ দিয়ে সরান · OK চাপলে বসবে'), style: const TextStyle(color: amber, fontSize: 12.5, fontWeight: FontWeight.w600))
+                    : (value ? null : Text(t('Hidden on Home', 'হোম-এ লুকানো'), style: const TextStyle(color: Colors.white38, fontSize: 12))),
+                value: value,
+                activeThumbColor: bdGreen,
+                onChanged: onChanged,
+              ),
+            ),
+          ]),
+        ),
       );
+}
+
+/// the ⠿ drag handle: grab cursor on PC, a focus ring for the TV remote
+class _GripIcon extends StatefulWidget {
+  const _GripIcon({required this.node, required this.active});
+  final FocusNode node;
+  final bool active;
+  @override
+  State<_GripIcon> createState() => _GripIconState();
+}
+
+class _GripIconState extends State<_GripIcon> {
+  @override
+  void initState() {
+    super.initState();
+    widget.node.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(covariant _GripIcon old) {
+    super.didUpdateWidget(old);
+    if (old.node != widget.node) {
+      old.node.removeListener(_changed);
+      widget.node.addListener(_changed);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.node.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    final focused = widget.node.hasFocus;
+    return MouseRegion(
+      cursor: widget.active ? SystemMouseCursors.grabbing : SystemMouseCursors.grab,
+      child: Tooltip(
+        message: AppState.tv ? t('OK to move this row', 'সারি সরাতে OK চাপুন') : t('Drag to move', 'টেনে সরান'),
+        waitDuration: const Duration(milliseconds: 600),
+        child: GestureDetector(
+          // mouse / touch: a tap focuses it (keyboard users can then use OK + ↑ ↓ too)
+          onTap: widget.node.requestFocus,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            width: 44,
+            height: 48,
+            margin: const EdgeInsets.only(left: 2),
+            decoration: BoxDecoration(
+              color: widget.active ? amber : (focused ? Colors.white.withValues(alpha: 0.18) : Colors.transparent),
+              borderRadius: BorderRadius.circular(10),
+              border: focused && !widget.active ? Border.all(color: Colors.white, width: 2) : null,
+            ),
+            alignment: Alignment.center,
+            child: Icon(Icons.drag_indicator_rounded, size: 24, color: widget.active ? Colors.black : Colors.white60),
+          ),
+        ),
+      ),
+    );
+  }
 }

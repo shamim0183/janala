@@ -31,4 +31,15 @@ void main() {
     expect(moveInList(defaults, 'missing', 1), isNull);
     expect(moveInList(defaults, 'bangla', 1), ['continue', 'trending', 'hindi', 'bangla', 'korean', 'top']);
   });
+
+  test('Home shelves follow the saved order (what Home actually does)', () {
+    // Home only has the rows that have titles and are switched on
+    final shelves = ['continue', 'trending', 'new-movies', 'hindi', 'english', 'korean', 'action', 'top'];
+    final ids = ['continue', 'later', 'fav', 'trending', 'new-movies', 'new-series', 'bangla', 'hindi', 'english', 'korean', 'action', 'top'];
+    final saved = moveInList(moveInList(ids, 'korean', -9)!, 'action', -9)!; // korean first, then action
+    expect(sortByOrder<String>(shelves, (s) => s, applyOrder(ids, saved)),
+        ['korean', 'action', 'continue', 'trending', 'new-movies', 'hindi', 'english', 'top']);
+    // unknown shelf ids stay, at the end, in their own order
+    expect(sortByOrder<String>(['x', 'top', 'y', 'continue'], (s) => s, ['continue', 'top']), ['continue', 'top', 'x', 'y']);
+  });
 }

@@ -54,6 +54,9 @@ class Engine {
 
   static final servers = ValueNotifier<List<ServerEntry>>([]);
   static final catalog = ValueNotifier<List<Title>>([]);
+  /// true while the title list is being (re)built in the background (e.g. saved titles right after start):
+  /// search must not say "not found" yet
+  static final building = ValueNotifier<bool>(false);
   static final channels = ValueNotifier<List<Channel>>([]);
   static final status = ValueNotifier<EngineStatus>(const EngineStatus('idle'));
   static final isp = ValueNotifier<String?>(null);
@@ -149,6 +152,7 @@ class Engine {
   static void _applyCatalog(List<Title> built) {
     _byKey = {for (final t in built) t.key: t};
     catalog.value = built;
+    building.value = false;
   }
 
   static void _rebuild() {
@@ -161,6 +165,7 @@ class Engine {
     final seq = ++_rebuildSeq;
     // Offload large catalog merges/sorts to a background Dart Isolate so 2 GB RAM Android TVs never stutter.
     if (!kIsWeb && all.length > 500) {
+      building.value = true;
       compute(_buildCatalogIsolate, (all, metaCopy)).then((built) {
         if (seq == _rebuildSeq) _applyCatalog(built);
       }).catchError((_) {

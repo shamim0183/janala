@@ -42,6 +42,17 @@ List<String>? moveInList(List<String> list, String id, int delta) {
   return next;
 }
 
+/// [items] (Home shelves) sorted by [order] (row ids as Customize shows them); unknown ids go last, in place.
+List<T> sortByOrder<T>(List<T> items, String Function(T) id, List<String> order) {
+  final rank = {for (var i = 0; i < order.length; i++) order[i]: i};
+  final indexed = [for (var i = 0; i < items.length; i++) (i, items[i])];
+  indexed.sort((a, b) {
+    final c = (rank[id(a.$2)] ?? 1 << 20).compareTo(rank[id(b.$2)] ?? 1 << 20);
+    return c != 0 ? c : a.$1.compareTo(b.$1); // stable
+  });
+  return [for (final x in indexed) x.$2];
+}
+
 class ViewPrefs {
   ViewPrefs._();
 
@@ -72,6 +83,12 @@ class ViewPrefs {
     if (next == null) return;
     homeOrder.value = next;
     Engine.prefs.setStringList(_orderKey, next);
+  }
+
+  /// the whole order at once (after a drag and drop)
+  static void setHomeOrder(List<String> ids) {
+    homeOrder.value = List.unmodifiable(ids);
+    Engine.prefs.setStringList(_orderKey, ids);
   }
 
   static void resetHomeOrder() {
