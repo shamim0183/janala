@@ -768,7 +768,7 @@ export function Live() {
                   catTimer.current = window.setTimeout(() => setCat(c), 250);
                 }}
                 className={`mr-2 shrink-0 whitespace-nowrap rounded-full px-5 py-2 text-lg font-bold ${
-                  c === cat ? 'bg-white/90 text-black' : 'bg-black/60 text-white/80'
+                  c === cat ? 'bg-white/20 text-white ring-2 ring-inset ring-white/60' : 'bg-black/60 text-white/80'
                 } [&.is-focused]:bg-brand [&.is-focused]:text-white [&.is-focused]:shadow-[0_0_0_3px_#fff]`}
               >
                 {catLabel(c)}
@@ -942,6 +942,15 @@ export function Live() {
                 <ArrowLeft className="h-6 w-6" />
               </button>
               <span className="min-w-0 flex-1 truncate text-base font-semibold text-white">{cur?.name}</span>
+            </div>
+          )}
+          {/* full screen: volume + "whole picture / fill" sit together at the bottom right
+              (same place as Janala Next), not in the top bar */}
+          {full && (
+            <div
+              className={`absolute bottom-0 right-0 flex items-center gap-2 transition-opacity ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+              style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))', paddingRight: 'max(12px, env(safe-area-inset-right))' }}
+            >
               {!useAv && <VolumeControl videoRef={video} compact onInteract={pokeChrome} />}
               <button
                 type="button"
@@ -951,7 +960,7 @@ export function Live() {
                   toggleFill();
                   pokeChrome();
                 }}
-                className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-white/15 px-4 text-sm font-semibold text-white backdrop-blur-sm transition active:scale-95"
+                className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-black/45 px-4 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95"
               >
                 <RectangleHorizontal className="h-4 w-4" />
                 {fill ? t('liveFit') : t('liveFill')}
