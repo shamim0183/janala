@@ -16,6 +16,19 @@ class Store {
     }
   }
 
+  static Future<Map<String, Object?>> readMany(List<String> names, Object? Function(String name, dynamic json) parse) async {
+    final out = <String, Object?>{};
+    for (final n in names) {
+      try {
+        final j = await read(n);
+        if (j == null) continue;
+        final v = parse(n, j);
+        if (v != null) out[n] = v;
+      } catch (_) {}
+    }
+    return out;
+  }
+
   static Future<void> write(String name, Object? data) async {
     try {
       await _p.setString('store:$name', jsonEncode(data));

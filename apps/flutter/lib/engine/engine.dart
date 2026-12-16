@@ -16,6 +16,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/catalog.dart';
+import '../core/coalesce.dart';
 import '../core/connectors.dart';
 import '../core/detect.dart';
 import '../core/http.dart';
@@ -65,7 +66,7 @@ class Engine {
 
   static final _items = <String, List<RawItem>>{};
   static final _metas = <String, Meta?>{};
-  static Timer? _rebuildT, _metaSaveT;
+  static Timer? _metaSaveT;
 
   static Future<void> init() async {
     // web preview / automated checks only: ?dir=http://127.0.0.1:19087 points at local test servers
@@ -94,44 +95,23 @@ class Engine {
         servers.value = list;
       }
     } catch (_) {}
+    // saved titles, posters & channels: read + parsed in ONE background isolate so the last catalog
+    // shows on launch without freezing 2 GB phones (fresh scans then run in the background)
+    var loaded = const <String, Object?>{};
+    try {
+      loaded = await Store.readMany(
+        ['metas', 'channels', for (final sv in servers.value) 'items-${sv.id}'],
+        tv ? _parseStoredTv : _parseStored,
+      );
+    } catch (_) {}
     for (final sv in servers.value) {
-      try {
-        final items = await Store.read('items-${sv.id}');
-        if (items is List) {
-          final parsed = <RawItem>[];
-          for (final m in items.whereType<Map>().take(tv ? _tvMaxPerServer : items.length)) {
-            try {
-              parsed.add(RawItem.fromJson(Map<String, dynamic>.from(m)));
-            } catch (_) {}
-          }
-          _items[sv.id] = parsed;
-        }
-      } catch (_) {}
+      final items = loaded['items-${sv.id}'];
+      if (items is List<RawItem>) _items[sv.id] = items;
     }
-    try {
-      final m = await Store.read('metas');
-      if (m is Map) {
-        for (final e in m.entries) {
-          if (e.value is Map) {
-            try {
-              _metas['${e.key}'] = Meta.fromJson(Map<String, dynamic>.from(e.value as Map));
-            } catch (_) {}
-          }
-        }
-      }
-    } catch (_) {}
-    try {
-      final ch = await Store.read('channels');
-      if (ch is List) {
-        final list = <Channel>[];
-        for (final c in ch.whereType<Map>()) {
-          try {
-            list.add(Channel.fromJson(Map<String, dynamic>.from(c)));
-          } catch (_) {}
-        }
-        channels.value = list;
-      }
-    } catch (_) {}
+    final m = loaded['metas'];
+    if (m is Map<String, Meta?>) _metas.addAll(m);
+    final ch = loaded['channels'];
+    if (ch is List<Channel>) channels.value = ch;
     _asn = prefs.getInt('asn') ?? 0;
     isp.value = prefs.getString('isp');
     _rebuild();
@@ -148,29 +128,43 @@ class Engine {
   }
 
   static void _rebuild() {
+    unawaited(_rebuildAsync());
+  }
+
+  /// merges every server's titles; completes once the new catalog is on screen
+  static Future<void> _rebuildAsync() async {
     final ok = {for (final sv in servers.value) if (sv.enabled && sv.reachable != false) sv.id};
     final all = <RawItem>[];
     for (final e in _items.entries) {
       if (ok.contains(e.key)) all.addAll(e.value);
     }
+    _lastMergeSize = all.length;
     final metaCopy = <String, Meta>{for (final e in _metas.entries) if (e.value != null) e.key: e.value!};
     final seq = ++_rebuildSeq;
     // Offload large catalog merges/sorts to a background Dart Isolate so 2 GB RAM Android TVs never stutter.
     if (!kIsWeb && all.length > 500) {
-      compute(_buildCatalogIsolate, (all, metaCopy)).then((built) {
-        if (seq == _rebuildSeq) _applyCatalog(built);
-      }).catchError((_) {
-        if (seq == _rebuildSeq) _applyCatalog(buildCatalog(all, metaCopy));
-      });
+      List<Title> built;
+      try {
+        built = await compute(_buildCatalogIsolate, (all, metaCopy));
+      } catch (_) {
+        built = buildCatalog(all, metaCopy);
+      }
+      if (seq == _rebuildSeq) _applyCatalog(built);
       return;
     }
     _applyCatalog(buildCatalog(all, metaCopy));
   }
 
-  static void _rebuildSoon() {
-    _rebuildT?.cancel();
-    _rebuildT = Timer(const Duration(milliseconds: 600), _rebuild);
-  }
+  static int _lastMergeSize = 0;
+
+  /// Scans call this for every title found: the screen is updated at most every ~0.45 s (phones/PC)
+  /// or ~1.2 s (TVs / 2 GB RAM), a bit slower as the catalog grows, and never two merges at once.
+  static final _rebuilder = Coalescer(
+    _rebuildAsync,
+    gap: () => Duration(milliseconds: ((constrained ? 1200 : 450) + _lastMergeSize ~/ 25).clamp(0, 5000)),
+  );
+
+  static void _rebuildSoon() => _rebuilder.poke();
 
   static Title? byKey(String key) => _byKey[key];
   /// title search; a category word ("Bangla", "হিন্দি", "Anime") shows that whole category
@@ -252,6 +246,13 @@ class Engine {
       if (needLiveNow) {
         await _loadChannels(probeIfEmpty: force || channels.value.isEmpty);
       }
+      // first launch / nothing saved yet: read the servers that already answered FIRST, so movies show
+      // in seconds instead of after trying ~1000 built-in addresses (those are scanned right after)
+      var scannedEarly = false;
+      if (!_playbackActive && catalog.value.isEmpty && _items.values.every((l) => l.isEmpty)) {
+        await _scanStale(force: force);
+        scannedEarly = true;
+      }
       // the ~1000 known BDIX servers built into the app: on a first install (and on any network
       // where nothing answers yet) the phone tries them all once and keeps what works
       final key = 'known-done:$_asn';
@@ -264,7 +265,8 @@ class Engine {
         }
       }
       if (!_playbackActive) {
-        await _scanStale(force: force);
+        // after an early scan only newly found (never tried) servers are left to read
+        await _scanStale(force: force && !scannedEarly);
       }
     } finally {
       _running = false;
@@ -626,11 +628,23 @@ class Engine {
           sampleChannels: names.take(5).toList(),
         );
       }
+      final sv = await detectServer(_ctx, targetUrl);
+      if (sv == null || !supportedKinds.contains(sv.kind)) {
+        return ServerCheckResult(
+          ok: false,
+          statusCode: code,
+          latencyMs: ms,
+          error: t(
+            'HTTP 200 ($ms ms), but this is a web portal — not a readable FTP server or .m3u playlist link.',
+            'HTTP 200 পাওয়া গেছে ($ms ms), কিন্তু এটি সাধারণ ওয়েবসাইট — সরাসরি পড়া যায় এমন FTP সার্ভার বা .m3u প্লেলিস্ট লিংক না।',
+          ),
+        );
+      }
       return ServerCheckResult(
         ok: true,
         statusCode: code,
         latencyMs: ms,
-        kind: 'server',
+        kind: sv.kind,
       );
     } catch (_) {
       sw.stop();
@@ -679,8 +693,10 @@ class Engine {
         .timeout(const Duration(seconds: 10))
         .then((_) {}, onError: (_) {}));
     if (sv.isLive) {
-      await _loadChannels();
-      _rebuild();
+      // the user's own playlist plays on this device right away: read just this list and show its
+      // channels first (no waiting for the owner's approval, for other lists, or for a channel load
+      // that is already running — that used to return early and show nothing)
+      await _addOwnChannels(sv);
     } else {
       unawaited(_scanStale(only: sv.id));
     }
@@ -705,8 +721,15 @@ class Engine {
     var done = 0;
     status.value = EngineStatus('scanning', total: due.length);
     _cancel = false;
-    // phones / PCs: two servers at a time; TVs & 2 GB RAM projectors: one, so playback & remote stay smooth
-    await pool<ServerEntry>(due, constrained ? 1 : 2, (sv, _) async {
+    var statusAt = 0;
+    void report() {
+      statusAt = DateTime.now().millisecondsSinceEpoch;
+      status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
+    }
+
+    // phones / PCs: four servers at a time (mostly waiting on the network); TVs & 2 GB RAM projectors:
+    // one, so playback & remote stay smooth
+    await pool<ServerEntry>(due, constrained ? 1 : 4, (sv, _) async {
       sv.lastTry = DateTime.now().millisecondsSinceEpoch;
       await _saveServers();
       final old = _items[sv.id] ?? const <RawItem>[];
@@ -717,13 +740,19 @@ class Engine {
         await for (final it in scanServer(_ctx, sv, cancelled: () => _cancel || (constrained && got.length >= _tvMaxPerServer))) {
           got.add(it);
           titles++;
-          if (titles % (constrained ? 500 : 50) == 0) status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
+          // the strip under the top bar: at most ~2 updates a second (1 a second on TVs)
+          if (DateTime.now().millisecondsSinceEpoch - statusAt >= (constrained ? 1000 : 400)) report();
+          // a server never read before: show its titles while they arrive (coalesced, see _rebuildSoon)
+          if (old.isEmpty) {
+            _items[sv.id] = got;
+            _rebuildSoon();
+          }
           // a big server (70 000+ titles): keep what was found so far, in case the app is closed
           if (got.length - saved >= (constrained ? 600 : 5000) && got.length > old.length) {
             saved = got.length;
-            _items[sv.id] = List.of(got);
+            // a never-read server keeps showing the live list as it grows
+            _items[sv.id] = old.isEmpty ? got : List.of(got);
             await Store.write('items-${sv.id}', got.map((e) => e.toJson()).toList());
-            if (old.isEmpty) _rebuildSoon(); // a first look: show titles as they come
           }
         }
       } catch (_) {
@@ -737,7 +766,7 @@ class Engine {
         _rebuildSoon();
       }
       await _saveServers();
-      status.value = EngineStatus('scanning', done: done, total: due.length, titles: titles);
+      report();
     });
     servers.value = [...servers.value];
     await _saveServers();
@@ -749,6 +778,13 @@ class Engine {
 
   static void _publishChannels(List<Channel> all, List<ServerEntry> live) {
     if (all.isEmpty) return;
+    // a playlist the user added while this load was already running isn't in [live]: keep its channels
+    final liveIds = {for (final sv in live) sv.id};
+    final ownIds = {
+      for (final sv in servers.value)
+        if (sv.source == 'user' && sv.isLive && sv.enabled && !liveIds.contains(sv.id)) sv.id,
+    };
+    if (ownIds.isNotEmpty) all = [...channels.value.where((c) => ownIds.contains(c.serverId)), ...all];
     // one entry per channel name (the fastest server's copy first)
     final seen = <String>{};
     final order = {for (final (i, sv) in live.indexed) sv.id: sv.latencyMs ?? 9999 + i};
@@ -805,6 +841,24 @@ class Engine {
     } finally {
       _loadingChannels = false;
     }
+  }
+
+  static Future<void> _addOwnChannels(ServerEntry sv) async {
+    List<Channel> got;
+    try {
+      got = await channelsOf(_ctx, sv);
+    } catch (_) {
+      got = const [];
+    }
+    if (got.isEmpty) {
+      // nothing read this time: the normal Live TV load tries again
+      unawaited(_loadChannels());
+      return;
+    }
+    sv.lastScan = DateTime.now().millisecondsSinceEpoch;
+    channels.value = mergeOwnChannels(got, channels.value, sv.id);
+    await Store.write('channels', channels.value.map((c) => c.toJson()).toList());
+    await _saveServers();
   }
 
   /// On-demand Live TV refresh (used by LiveScreen auto-heal & Refresh button).
@@ -922,6 +976,57 @@ class ServerCheckResult {
   final List<String> sampleChannels;
   final bool isSingleStream;
   final String? error;
+}
+
+/// A playlist the user just added goes first (so a same-named channel from another list can't hide it),
+/// then every other channel not from that playlist; one entry per channel name, like the Live TV list.
+List<Channel> mergeOwnChannels(List<Channel> own, List<Channel> existing, String serverId) {
+  final seen = <String>{};
+  String k(Channel c) => c.name.toLowerCase().replaceAll(RegExp(r'\s+|hd$'), '');
+  return [
+    for (final c in [...own, ...existing.where((x) => x.serverId != serverId)])
+      if (seen.add(k(c))) c,
+  ];
+}
+
+/// Saved JSON → app objects (runs inside the background isolate of [Store.readMany]; top-level so it can be sent there).
+Object? _parseStored(String name, dynamic j) => _parseStoredCapped(name, j, null);
+Object? _parseStoredTv(String name, dynamic j) => _parseStoredCapped(name, j, Engine._tvMaxPerServer);
+
+Object? _parseStoredCapped(String name, dynamic j, int? cap) {
+  if (name.startsWith('items-')) {
+    if (j is! List) return null;
+    final out = <RawItem>[];
+    for (final m in j.whereType<Map>().take(cap ?? j.length)) {
+      try {
+        out.add(RawItem.fromJson(Map<String, dynamic>.from(m)));
+      } catch (_) {}
+    }
+    return out;
+  }
+  if (name == 'metas') {
+    if (j is! Map) return null;
+    final out = <String, Meta?>{};
+    for (final e in j.entries) {
+      if (e.value is Map) {
+        try {
+          out['${e.key}'] = Meta.fromJson(Map<String, dynamic>.from(e.value as Map));
+        } catch (_) {}
+      }
+    }
+    return out;
+  }
+  if (name == 'channels') {
+    if (j is! List) return null;
+    final out = <Channel>[];
+    for (final c in j.whereType<Map>()) {
+      try {
+        out.add(Channel.fromJson(Map<String, dynamic>.from(c)));
+      } catch (_) {}
+    }
+    return out;
+  }
+  return null;
 }
 
 List<Title> _buildCatalogIsolate((List<RawItem>, Map<String, Meta>) args) => buildCatalog(args.$1, args.$2);

@@ -412,10 +412,11 @@ class _StatusStripState extends State<StatusStrip> {
     return ValueListenableBuilder<EngineStatus>(
       valueListenable: Engine.status,
       builder: (_, s, __) {
-        if (!s.busy || _expired) return const SizedBox.shrink();
+        // while nothing is on screen yet the progress stays visible (it only auto-hides over a filled home)
+        if (!s.busy || (_expired && Engine.catalog.value.isNotEmpty)) return const SizedBox.shrink();
         final text = s.phase == 'checking'
             ? t('Checking servers on your internet  ${s.done}/${s.total}', 'আপনার ইন্টারনেটে সার্ভার চেক হচ্ছে  ${bnNum(s.done)}/${bnNum(s.total)}')
-            : t('Looking for new movies & series…  ${s.titles}', 'নতুন মুভি-সিরিজ খোঁজা হচ্ছে…  ${bnNum(s.titles)}');
+            : t('Scanning servers ${s.done}/${s.total} · ${s.titles} titles', 'সার্ভার স্ক্যান হচ্ছে ${bnNum(s.done)}/${bnNum(s.total)} · ${bnNum(s.titles)}টি টাইটেল');
         return Container(
           margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -480,7 +481,7 @@ class EmptyHint extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<EngineStatus>(
       valueListenable: Engine.status,
-      builder: (_, s, __) => Padding(
+      builder: (_, s, __) => s.busy ? const SkeletonShelves() : Padding(
         padding: const EdgeInsets.all(32),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           if (s.busy) const LoaderRing() else const Icon(Icons.wifi_find_rounded, size: 56, color: Colors.white38),
@@ -497,6 +498,61 @@ class EmptyHint extends StatelessWidget {
             const SizedBox(height: 16),
             FilledButton.icon(onPressed: () => Engine.start(force: true), icon: const Icon(Icons.refresh), label: Text(t('Check again', 'আবার চেক করুন'))),
           ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// First launch, nothing found yet: grey poster placeholders (static, no animation: free on old phones / TV boxes)
+/// so it's clear titles are on the way; real cards replace them as soon as the first server answers.
+class SkeletonShelves extends StatelessWidget {
+  const SkeletonShelves({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = Colors.white.withValues(alpha: 0.06);
+    Widget box(double w, double h, double r) =>
+        Container(width: w, height: h, decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(r)));
+    Widget shelf() => Padding(
+          padding: const EdgeInsets.only(top: 18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: box(130, 16, 6)),
+            const SizedBox(height: 10),
+            // fixed height + OverflowBox: no scroll view, so it also works inside SliverFillRemaining
+            SizedBox(
+              height: 118 * 1.5,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.centerLeft,
+                  maxWidth: double.infinity,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      for (var i = 0; i < 10; i++) ...[if (i > 0) const SizedBox(width: 10), box(118, 118 * 1.5, 10)],
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        );
+    // top-aligned and clipped: never overflows a short window (Browse tab, landscape phones)
+    return ClipRect(
+      child: OverflowBox(
+        alignment: Alignment.topCenter,
+        maxHeight: double.infinity,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: Text(
+              t('Finding the movie servers your internet can open…', 'আপনার ইন্টারনেটে কোন মুভি সার্ভার চলে, খোঁজা হচ্ছে…'),
+              style: const TextStyle(color: Colors.white60, fontSize: 13),
+            ),
+          ),
+          shelf(),
+          shelf(),
+          shelf(),
         ]),
       ),
     );
