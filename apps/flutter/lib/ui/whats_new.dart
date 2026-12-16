@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.53';
+const kNewsId = 'next-0.5.55';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.54';
+const kVersion = '0.5.55';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,11 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Live TV shows only the channels that play on your internet: Janala quietly checks every channel on your ISP and hides the ones that don’t work (switch in Customize to see all)', 'লাইভ টিভিতে এখন শুধু আপনার ইন্টারনেটে চলা চ্যানেল: জানালা নিজে পেছনে আপনার ISP-তে প্রতিটা চ্যানেল যাচাই করে, যেগুলো চলে না সেগুলো লুকিয়ে ফেলে (Customize থেকে চাইলে সব দেখাতে পারবেন)'),
+      ('Customize Home & Live TV: switch Home rows and Live TV categories on / off, and drag rows into your own order (e.g. Korean first) — on TV: OK on ⠿, move with ↑ ↓, OK again', 'হোম ও লাইভ টিভি সাজান: হোমের সারি আর লাইভ টিভির ক্যাটাগরি চালু/বন্ধ করুন, আর টেনে নিজের পছন্দমতো ক্রমে সাজান (যেমন কোরিয়ান সবার আগে) — TV-তে: ⠿ এ OK, ↑ ↓ দিয়ে সরান, আবার OK'),
+      ('Release year and IMDb rating on every poster card', 'প্রতিটা পোস্টারে মুক্তির সাল আর IMDb রেটিং'),
+      ('Smarter search: result count, Movies / Series filter, and it never says “not found” while titles are still loading', 'আরও স্মার্ট সার্চ: কয়টা পাওয়া গেল, মুভি / সিরিজ ফিল্টার, আর মুভি লোড হওয়ার সময় ভুল করে “পাওয়া যায়নি” দেখাবে না'),
+      ('Faster Live TV search (about 7x on 6000+ channels, smooth on TV remotes) and player options at the bottom for easy TV remote use', 'আরও দ্রুত লাইভ টিভি সার্চ (৬০০০+ চ্যানেলে প্রায় ৭ গুণ, TV remote-এ স্মুথ) আর TV remote-এ সহজে চালানোর জন্য প্লেয়ারের অপশন নিচে'),
       ('Android TV Max Smoothness: catalog building & search now run on background Dart Isolates with O(1) instant title lookups and lightweight w185 TV posters — zero lag or remote stutter even on 2 GB RAM TVs', 'Android TV সর্বোচ্চ স্মুথনেস আপডেট: ক্যাটালগ সাজানো ও সার্চ এখন ব্যাকগ্রাউন্ড Isolate থ্রেডে চলবে, সাথে ইনস্ট্যান্ট O(1) লুকআপ ও হালকা w185 টিভি পোস্টার — ২ জিবি র‍্যাম টিভিতেও কোনো ল্যাগ ছাড়াই চলবে'),
       ('Android TV default 1080p playback: movies & episodes now pick smooth 1080p first on Android TV (great for 2 GB RAM TVs) — switch to 4K / Best or 720p anytime in Settings or the player Quality menu', 'Android TV-তে ডিফল্ট 1080p প্লেব্যাক: ২ জিবি র‍্যাম টিভিতে স্মুথ চলার জন্য Android TV-তে এখন অটোমেটিক 1080p আগে চালু হবে — চাইলে Settings বা প্লেয়ারের Quality মেনু থেকে যেকোনো সময় 4K বা 720p বেছে নিতে পারবেন'),
       ('Android TV / Google TV crash & rescan fix: much lower memory usage during library scans and background music so 2 GB RAM TVs stay rock-solid and never re-scan after finishing once', 'Android TV / Google TV ক্র্যাশ ও বারবার স্ক্যান ফিক্স: ২ জিবি র‍্যামের টিভিতে স্ক্যান ও থিম মিউজিকের মেমোরি ব্যবহার অনেক কমানো হয়েছে, তাই আর অ্যাপ ক্লোজ হবে না এবং একবার স্ক্যান শেষ হলে বারবার স্ক্যান করবে না'),
