@@ -24,6 +24,7 @@ import '../core/search.dart' as s;
 import '../core/types.dart';
 import 'meta.dart';
 import 'store.dart';
+import 'channel_health.dart';
 
 String directoryUrl = 'https://janala-directory.janala-bd.workers.dev';
 
@@ -53,6 +54,9 @@ class Engine {
 
   static final servers = ValueNotifier<List<ServerEntry>>([]);
   static final catalog = ValueNotifier<List<Title>>([]);
+  /// true while the title list is being (re)built in the background (e.g. saved titles right after start):
+  /// search must not say "not found" yet
+  static final building = ValueNotifier<bool>(false);
   static final channels = ValueNotifier<List<Channel>>([]);
   static final status = ValueNotifier<EngineStatus>(const EngineStatus('idle'));
   static final isp = ValueNotifier<String?>(null);
@@ -129,11 +133,14 @@ class Engine {
             list.add(Channel.fromJson(Map<String, dynamic>.from(c)));
           } catch (_) {}
         }
-        channels.value = list;
+        _copies = list;
       }
     } catch (_) {}
     _asn = prefs.getInt('asn') ?? 0;
     isp.value = prefs.getString('isp');
+    await ChannelHealth.load(_asn);
+    _applyHealth();
+    if (_copies.isNotEmpty) _scheduleHealth();
     _rebuild();
   }
 
@@ -145,6 +152,7 @@ class Engine {
   static void _applyCatalog(List<Title> built) {
     _byKey = {for (final t in built) t.key: t};
     catalog.value = built;
+    building.value = false;
   }
 
   static void _rebuild() {
@@ -157,6 +165,7 @@ class Engine {
     final seq = ++_rebuildSeq;
     // Offload large catalog merges/sorts to a background Dart Isolate so 2 GB RAM Android TVs never stutter.
     if (!kIsWeb && all.length > 500) {
+      building.value = true;
       compute(_buildCatalogIsolate, (all, metaCopy)).then((built) {
         if (seq == _rebuildSeq) _applyCatalog(built);
       }).catchError((_) {
@@ -504,6 +513,7 @@ class Engine {
         final j = jsonDecode(r.body) as Map;
         _asn = (j['asn'] as num?)?.toInt() ?? 0;
         isp.value = j['isp'] as String?;
+        if (_asn != 0) unawaited(ChannelHealth.switchAsn(_asn).then((_) => _applyHealth()));
         await prefs.setInt('asn', _asn);
         if (isp.value != null) await prefs.setString('isp', isp.value!);
       }
@@ -749,15 +759,84 @@ class Engine {
 
   static void _publishChannels(List<Channel> all, List<ServerEntry> live) {
     if (all.isEmpty) return;
-    // one entry per channel name (the fastest server's copy first)
-    final seen = <String>{};
     final order = {for (final (i, sv) in live.indexed) sv.id: sv.latencyMs ?? 9999 + i};
-    final sorted = List<Channel>.of(all)
+    _copies = List<Channel>.of(all)
       ..sort((a, b) => (order[a.serverId] ?? 9999).compareTo(order[b.serverId] ?? 9999));
+    _applyHealth();
+  }
+
+  // ── which channels play on this internet ──────────────────────────────────
+
+  /// every copy of every channel from all live servers (before "works here" filtering)
+  static List<Channel> _copies = [];
+
+  /// Settings: show every channel, even those that don't play on this internet
+  static final liveShowAll = ValueNotifier<bool>(false);
+
+  static void setLiveShowAll(bool v) {
+    liveShowAll.value = v;
+    prefs.setBool('live:show-all', v);
+    _applyHealth();
+  }
+
+  /// One entry per channel name (fastest working copy first). Channels that don't play on this
+  /// ISP are left out; before the first full check, the not-yet-checked ones are shown after the
+  /// working ones. If nothing passed at all, nothing is hidden (the check itself must be broken).
+  static void _applyHealth() {
+    liveShowAll.value = prefs.getBool('live:show-all') ?? false;
+    final filter = !liveShowAll.value && ChannelHealth.anyOk;
+    final ok = <Channel>[], unknown = <Channel>[];
+    for (final c in _copies) {
+      final st = ChannelHealth.state(c);
+      if (!filter || st == true) {
+        ok.add(c);
+      } else if (st == null && !ChannelHealth.fullPass) {
+        unknown.add(c);
+      }
+    }
+    final seen = <String>{};
     channels.value = [
-      for (final c in sorted)
+      for (final c in [...ok, ...unknown])
         if (seen.add(c.name.toLowerCase().replaceAll(RegExp(r'\s+|hd$'), ''))) c,
     ];
+  }
+
+  static Timer? _healthT;
+  static void _scheduleHealth() {
+    _healthT?.cancel();
+    // give the app a calm start first (TV boxes are slow while everything loads)
+    _healthT = Timer(Duration(seconds: tv ? 25 : 8), () {
+      unawaited(ChannelHealth.run(
+        List.of(_copies),
+        _probeChannel,
+        workers: tv || lowRam ? 3 : 8,
+        onChange: _applyHealth,
+      ));
+    });
+  }
+
+  /// can this copy be played here? (4 KB of its playlist / stream, real status code)
+  static Future<bool> _probeChannel(Channel c) async {
+    try {
+      final url = await channelUrl(c).timeout(const Duration(seconds: 6));
+      final r = await _ctx.http(HttpReq(url, headers: const {'User-Agent': 'VLC/3.0.18'}, timeout: const Duration(seconds: 4), maxBytes: 4096));
+      if (r.status < 200 || r.status >= 400) return false;
+      final head = r.text.trimLeft();
+      // an HTML page (portal / login / error) is not a stream
+      if (head.startsWith('<!') || head.toLowerCase().startsWith('<html')) return false;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// the player could not play this channel: check it once more (a short network blip must not
+  /// hide a good channel) and, if it really doesn't answer, leave it out on this network
+  static Future<void> channelFailed(String id) async {
+    for (final c in _copies.where((c) => c.id == id).toList()) {
+      if (!await _probeChannel(c)) ChannelHealth.mark(c, false);
+    }
+    _applyHealth();
   }
 
   static Future<void> _loadChannels({bool probeIfEmpty = false}) async {
@@ -800,7 +879,8 @@ class Engine {
       });
       if (all.isEmpty) return;
       _publishChannels(all, live);
-      await Store.write('channels', channels.value.map((c) => c.toJson()).toList());
+      await Store.write('channels', _copies.map((c) => c.toJson()).toList());
+      _scheduleHealth();
       await _saveServers();
     } finally {
       _loadingChannels = false;

@@ -294,8 +294,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _topFit = FocusNode(debugLabel: 'player-fit');
   final _guide = FocusNode(debugLabel: 'player-guide');
 
-  List<FocusNode> get _topNodes => [
-        _top,
+  /// the option buttons (volume · quality · audio/subs · picture size): a row at the BOTTOM, right side,
+  /// right above the channels / seek bar, so the remote reaches them straight from the guide (↑)
+  List<FocusNode> get _optNodes => [
         if (!isDesktop) _topVol,
         if (!item.live && !isDesktop) _topQual,
         if (!isDesktop) _topSubs,
@@ -392,7 +393,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (c) _ended();
       }),
       player.stream.error.listen((e) {
-        if (mounted) toast(context, t('Could not play this copy', 'এই কপিটা চালানো গেল না'));
+        // a live channel that doesn't play here: leave it out of Live TV on this internet
+        final k = item.titleKey;
+        if (item.live && k.startsWith('live:')) unawaited(Engine.channelFailed(k.substring(5)));
+        if (!mounted) return;
+        _showError(item.live
+            ? t('This channel is not playing right now — try another one', 'এই চ্যানেলটা এখন চলছে না — অন্য চ্যানেল দেখুন')
+            : t('Could not play this copy — try another copy', 'এই কপিটা চালানো গেল না — অন্য কপি দেখুন'));
       }),
     ]);
     if (_touch) {
@@ -459,6 +466,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _orientT?.cancel();
     player.dispose();
     _bufferingVN.dispose();
+    _errT?.cancel();
     _me.dispose();
     _top.dispose();
     _topVol.dispose();
@@ -587,6 +595,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
     } else {
       _poke();
     }
+  }
+
+  /// a short error note at the top of the picture (a SnackBar would sit on top of the channel row)
+  String? _err;
+  Timer? _errT;
+  void _showError(String s) {
+    _errT?.cancel();
+    setState(() => _err = s);
+    _errT = Timer(const Duration(milliseconds: 3800), () {
+      if (mounted) setState(() => _err = null);
+    });
   }
 
   void _flash(String s) {
@@ -1003,7 +1022,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// keyboard (PC) and TV remote: Space / Enter / OK play-pause, ← → 10 s, Esc back;
   /// PC: ↑ ↓ volume (films), + − / PgUp PgDn volume, M mute, mouse wheel volume, F full screen;
-  /// live TV (remote and keyboard alike): ↑ to the top buttons, ↓ ← → to the categories and channels
+  /// live TV (remote and keyboard alike): ↑ to the option row, ↓ ← → to the categories and channels
   Widget _keys(Widget child) => Focus(
         focusNode: _me,
         autofocus: true,
@@ -1030,17 +1049,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
               _me.requestFocus(); // controls had faded: start again from the picture
               return KeyEventResult.handled;
             }
-            // Deterministic TV D-pad Left/Right across the top player buttons
-            // (bypasses flaky geometric traversal across the wide title gap!)
-            final topNodes = _topNodes;
-            final topIdx = primary == null ? -1 : topNodes.indexOf(primary);
-            if (topIdx >= 0) {
+            // Deterministic remote moves around the option row (bottom right) and the Back button (top left)
+            final opts = _optNodes;
+            final optIdx = primary == null ? -1 : opts.indexOf(primary);
+            if (optIdx >= 0) {
               if (k == LogicalKeyboardKey.arrowRight) {
-                topNodes[(topIdx + 1) % topNodes.length].requestFocus();
+                if (optIdx + 1 < opts.length) opts[optIdx + 1].requestFocus();
                 return KeyEventResult.handled;
               }
               if (k == LogicalKeyboardKey.arrowLeft) {
-                topNodes[(topIdx - 1 + topNodes.length) % topNodes.length].requestFocus();
+                if (optIdx > 0) {
+                  opts[optIdx - 1].requestFocus();
+                  return KeyEventResult.handled;
+                }
+                return KeyEventResult.ignored; // live: on to the channel search box
+              }
+              if (k == LogicalKeyboardKey.arrowUp) {
+                _top.requestFocus();
                 return KeyEventResult.handled;
               }
               if (k == LogicalKeyboardKey.arrowDown) {
@@ -1052,13 +1077,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 return KeyEventResult.handled;
               }
             }
+            if (primary == _top) {
+              if (k == LogicalKeyboardKey.arrowDown) {
+                if (opts.isNotEmpty) {
+                  opts.first.requestFocus();
+                } else if (item.live) {
+                  _focusLater(_guide);
+                } else {
+                  _me.requestFocus();
+                }
+                return KeyEventResult.handled;
+              }
+              if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowUp) return KeyEventResult.handled;
+            }
             // Esc / Backspace on a channel or button: back to the picture (not out of the player)
             if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.goBack) {
-              _me.requestFocus();
-              return KeyEventResult.handled;
-            }
-            // films: ↓ from any top button goes back to the picture (not onto the seek bar)
-            if (k == LogicalKeyboardKey.arrowDown && !item.live) {
               _me.requestFocus();
               return KeyEventResult.handled;
             }
@@ -1076,7 +1109,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             // PC keyboard works like the TV remote here
             // live TV has nothing to skip: the arrows go to the channels (↑ to the top buttons)
             if (k == LogicalKeyboardKey.arrowUp) {
-              _focusLater(isDesktop ? _top : _topVol);
+              _focusLater(isDesktop ? _top : _topVol); // TV: the option row just above the channels
             } else {
               _focusLater(_guide);
             }
@@ -1086,11 +1119,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
             _jump(10);
           } else if ((k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) && isDesktop) {
             _stepVol(k == LogicalKeyboardKey.arrowUp ? 10 : -10);
-          } else if (k == LogicalKeyboardKey.arrowUp) {
-            // Land directly on Quality / Audio-Subs area on TV (← reaches Volume & Back, → reaches Audio/Subs & Fit)
-            _focusLater(isDesktop ? _top : (item.live ? _topVol : _topQual));
-          } else if (k == LogicalKeyboardKey.arrowDown) {
-            // just shows the controls (done above)
+          } else if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
+            // films on TV: ↑ (or ↓ once the controls are showing) lands on Quality in the option row
+            // (bottom right; ← Volume, → Audio/Subs · Fit). A first ↓ only shows the controls.
+            if (k == LogicalKeyboardKey.arrowUp || wasUp) _focusLater(isDesktop ? _top : (item.live ? _topVol : _topQual));
           } else if (k == LogicalKeyboardKey.keyF && isDesktop) {
             if (e is KeyDownEvent) _fullScreen();
           } else if (k == LogicalKeyboardKey.escape) {
@@ -1179,9 +1211,70 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  /// Volume · Quality · Audio/Subs · Picture size (· full screen): one row, bottom right.
+  /// TV / phone use the remote-friendly buttons (focus ring), PC live TV the PC controls.
+  List<Widget> _optionButtons({required bool portrait}) {
+    if (isDesktop) {
+      return [
+        _pcVolumeControl(compact: true),
+        _PcButton(
+          icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded,
+          label: _modeNames[mode],
+          tooltip: t('Picture size', 'ছবির মাপ'),
+          onTap: _nextMode,
+        ),
+        _PcButton(
+          icon: full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+          tooltip: t('Full screen (F)', 'পুরো স্ক্রিন (F)'),
+          onTap: () => _fullScreen(),
+        ),
+      ];
+    }
+    return [
+      _TvTopButton(
+        focusNode: _topVol,
+        icon: _volIcon,
+        label: '${_vol.round()}%',
+        color: _vol <= 0 ? Colors.white54 : (_vol > 100 ? amber : Colors.white),
+        tooltip: t('Volume', 'ভলিউম'),
+        onTap: _volumeDialog,
+      ),
+      if (!item.live)
+        _TvTopButton(
+          focusNode: _topQual,
+          icon: Icons.hd_outlined,
+          label: qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'),
+          tooltip: t('Quality', 'কোয়ালিটি'),
+          onTap: _quality,
+        ),
+      _TvTopButton(
+        focusNode: _topSubs,
+        icon: Icons.subtitles_outlined,
+        label: Engine.tv ? t('Audio / Subs', 'অডিও / সাব') : null,
+        tooltip: t('Audio & subtitles', 'অডিও ও সাবটাইটেল'),
+        onTap: _tracks,
+      ),
+      _TvTopButton(
+        focusNode: _topFit,
+        icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded,
+        label: _modeNames[mode],
+        tooltip: t('Picture size', 'ছবির মাপ'),
+        onTap: _nextMode,
+      ),
+      if (_touch && item.live && !portrait)
+        _TvTopButton(
+          icon: Icons.fullscreen_exit_rounded,
+          tooltip: t('Exit full screen', 'ছোট স্ক্রিন'),
+          onTap: () => _toggleLiveFull(false),
+        ),
+    ];
+  }
+
   Widget _stage(BuildContext context, {bool portrait = false}) {
     final p = drag ?? (dur.inMilliseconds > 0 ? pos.inMilliseconds / dur.inMilliseconds : 0.0);
     final hasNext = item.next != null;
+    // the round Play / Pause button is on screen (it then also shows the loading ring)
+    final centerShown = ui && !locked && (!isDesktop || item.live);
     final stage = Stack(fit: StackFit.expand, children: [
         _video(),
         // gestures: tap = controls, double-tap a side = jump (PC: move the mouse = controls,
@@ -1213,10 +1306,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 );
             return Row(children: [Expanded(child: side(true)), Expanded(child: side(false))]);
           }),
-        ValueListenableBuilder<bool>(
-          valueListenable: _bufferingVN,
-          builder: (_, isBuf, __) => isBuf ? const Center(child: IgnorePointer(child: LoaderRing(size: 72))) : const SizedBox.shrink(),
-        ),
+        // loading ring: in the middle of the picture while the controls are hidden; while they show,
+        // it takes the Play / Pause button's place (so the two never sit on top of each other)
+        if (!centerShown)
+          ValueListenableBuilder<bool>(
+            valueListenable: _bufferingVN,
+            builder: (_, isBuf, __) => isBuf ? const Center(child: IgnorePointer(child: LoaderRing(size: 72))) : const SizedBox.shrink(),
+          ),
         if (flash != null)
           Align(
             alignment: const Alignment(0, -0.45),
@@ -1224,6 +1320,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(20)),
               child: Text(flash!, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+          ),
+        if (_err != null)
+          SafeArea(
+            child: Align(
+              alignment: const Alignment(0, -0.72),
+              child: IgnorePointer(
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  margin: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                  decoration: BoxDecoration(
+                    color: const Color(0xEE14141E),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFF43F5E).withValues(alpha: 0.55)),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.error_rounded, color: Color(0xFFF43F5E), size: 20),
+                    const SizedBox(width: 10),
+                    Flexible(child: Text(_err!, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
+                  ]),
+                ),
+              ),
             ),
           ),
         AnimatedOpacity(
@@ -1241,199 +1360,145 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     child: Column(children: [
-                      FocusTraversalGroup(
-                        policy: OrderedTraversalPolicy(),
-                        child: Row(children: [
-                          FocusTraversalOrder(
-                            order: const NumericFocusOrder(1),
-                            child: _TvTopButton(
-                              focusNode: _top,
-                              icon: Icons.arrow_back_rounded,
-                              tooltip: t('Back', 'ফিরুন'),
-                              onTap: () => Navigator.pop(context),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
-                          if (item.live)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(6)),
-                              child: const Text('LIVE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
-                            ),
-                          if (item.live && isDesktop) ...[
-                            const SizedBox(width: 10),
-                            _pcVolumeControl(compact: true),
-                            _PcButton(
-                              icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded,
-                              label: _modeNames[mode],
-                              tooltip: t('Picture size', 'ছবির মাপ'),
-                              onTap: _nextMode,
-                            ),
-                            _PcButton(
-                              icon: full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
-                              tooltip: t('Full screen (F)', 'পুরো স্ক্রিন (F)'),
-                              onTap: () => _fullScreen(),
-                            ),
-                          ],
-                          if (!isDesktop)
-                            FocusTraversalOrder(
-                              order: const NumericFocusOrder(2),
-                              child: _TvTopButton(
-                                focusNode: _topVol,
-                                icon: _volIcon,
-                                label: '${_vol.round()}%',
-                                color: _vol <= 0 ? Colors.white54 : (_vol > 100 ? amber : Colors.white),
-                                tooltip: t('Volume', 'ভলিউম'),
-                                onTap: _volumeDialog,
-                              ),
-                            ),
-                          if (!item.live && !isDesktop)
-                            FocusTraversalOrder(
-                              order: const NumericFocusOrder(3),
-                              child: _TvTopButton(
-                                focusNode: _topQual,
-                                icon: Icons.hd_outlined,
-                                label: qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'),
-                                tooltip: t('Quality', 'কোয়ালিটি'),
-                                onTap: _quality,
-                              ),
-                            ),
-                          if (_pipOk)
-                            FocusTraversalOrder(
-                              order: const NumericFocusOrder(4),
-                              child: _TvTopButton(
-                                icon: Icons.picture_in_picture_alt_rounded,
-                                tooltip: t('Picture-in-picture', 'ছোট উইন্ডো (PiP)'),
-                                onTap: _enterPip,
-                              ),
-                            ),
-                          if (_touch)
-                            FocusTraversalOrder(
-                              order: const NumericFocusOrder(5),
-                              child: _TvTopButton(
-                                icon: Icons.lock_outline_rounded,
-                                tooltip: t('Lock screen', 'স্ক্রিন লক'),
-                                onTap: _lock,
-                              ),
-                            ),
-                          if (!isDesktop)
-                            FocusTraversalOrder(
-                              order: const NumericFocusOrder(6),
-                              child: _TvTopButton(
-                                focusNode: _topSubs,
-                                icon: Icons.subtitles_outlined,
-                                label: Engine.tv ? t('Audio / Subs', 'অডিও / সাব') : null,
-                                tooltip: t('Audio & subtitles', 'অডিও ও সাবটাইটেল'),
-                                onTap: _tracks,
-                              ),
-                            ),
-                          if (!isDesktop)
-                            FocusTraversalOrder(
-                              order: const NumericFocusOrder(7),
-                              child: _TvTopButton(
-                                focusNode: _topFit,
-                                icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded,
-                                label: _modeNames[mode],
-                                tooltip: t('Picture size', 'ছবির মাপ'),
-                                onTap: _nextMode,
-                              ),
-                            ),
-                          if (_touch && item.live && !portrait)
-                            FocusTraversalOrder(
-                              order: const NumericFocusOrder(8),
-                              child: _TvTopButton(
-                                icon: Icons.fullscreen_exit_rounded,
-                                tooltip: t('Exit full screen', 'ছোট স্ক্রিন'),
-                                onTap: () => _toggleLiveFull(false),
-                              ),
-                            ),
-                        ]),
-                      ),
-                      if (Engine.tv)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Align(
-                            alignment: Alignment.centerRight,
+                      // top: only Back · title · LIVE (+ phone-only PiP / lock). Everything you change while
+                      // watching sits in one row at the bottom right, where the remote reaches it.
+                      Row(children: [
+                        _TvTopButton(
+                          focusNode: _top,
+                          icon: Icons.arrow_back_rounded,
+                          tooltip: t('Back', 'ফিরুন'),
+                          onTap: () => Navigator.pop(context),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+                        if (Engine.tv)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 10),
                             child: Text(
-                              t('↑ Options (Quality · Audio/Subs · Fit · Volume)  ·  ← → Switch / Seek 10s  ·  OK Play/Pause', '↑ অপশন (কোয়ালিটি · অডিও/সাব · ফিট · ভলিউম)  ·  ← → পরিবর্তন / ১০ সে.  ·  OK প্লে/পজ'),
+                              item.live
+                                  ? t('↑ Options  ·  ↓ Channels  ·  OK Play/Pause', '↑ অপশন  ·  ↓ চ্যানেল  ·  OK প্লে/পজ')
+                                  : t('↓ Options  ·  ← → 10 s  ·  OK Play/Pause', '↓ অপশন  ·  ← → ১০ সে.  ·  OK প্লে/পজ'),
                               style: const TextStyle(fontSize: 11.5, color: Colors.white60, fontWeight: FontWeight.w600),
                             ),
                           ),
-                        ),
+                        if (item.live)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(6)),
+                            child: const Text('LIVE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                          ),
+                        if (_pipOk)
+                          _TvTopButton(
+                            icon: Icons.picture_in_picture_alt_rounded,
+                            tooltip: t('Picture-in-picture', 'ছোট উইন্ডো (PiP)'),
+                            onTap: _enterPip,
+                          ),
+                        if (_touch)
+                          _TvTopButton(
+                            icon: Icons.lock_outline_rounded,
+                            tooltip: t('Lock screen', 'স্ক্রিন লক'),
+                            onTap: _lock,
+                          ),
+                      ]),
                       const Spacer(),
-                    if (!isDesktop || item.live) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      if (!item.live) _Round(icon: Icons.replay_10_rounded, size: 34, onTap: () {
-              _jump(-10);
-              _poke();
-            }),
-                      const SizedBox(width: 36),
-                      _Round(icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 54, onTap: () {
-              player.playOrPause();
-              _poke();
-            }),
-                      const SizedBox(width: 36),
-                      if (!item.live) _Round(icon: Icons.forward_10_rounded, size: 34, onTap: () {
-              _jump(10);
-              _poke();
-            }),
-                    ]),
-                    const Spacer(),
-                    // portrait live TV on phones: one-tap rotate to landscape full screen (works even when auto-rotate is off)
-                    if (_touch && item.live && portrait)
-                      Align(
-                        alignment: Alignment.bottomRight,
-                        child: IconButton(
-                          tooltip: t('Full screen', 'পুরো স্ক্রিন'),
-                          icon: const Icon(Icons.fullscreen_rounded, size: 28),
-                          onPressed: () => _toggleLiveFull(true),
+                      if (!isDesktop || item.live)
+                        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          if (!item.live)
+                            _Round(icon: Icons.replay_10_rounded, size: 34, onTap: () {
+                              _jump(-10);
+                              _poke();
+                            }),
+                          const SizedBox(width: 36),
+                          ValueListenableBuilder<bool>(
+                            valueListenable: _bufferingVN,
+                            builder: (_, isBuf, __) => isBuf
+                                // same footprint as the round button, so nothing jumps when it switches
+                                ? const SizedBox(width: 74, height: 74, child: Center(child: IgnorePointer(child: LoaderRing(size: 72))))
+                                : _Round(icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 54, onTap: () {
+                                    player.playOrPause();
+                                    _poke();
+                                  }),
+                          ),
+                          const SizedBox(width: 36),
+                          if (!item.live)
+                            _Round(icon: Icons.forward_10_rounded, size: 34, onTap: () {
+                              _jump(10);
+                              _poke();
+                            }),
+                        ]),
+                      const Spacer(),
+                      // portrait live TV on phones: the options + one-tap rotate to landscape full screen
+                      if (item.live && portrait)
+                        Row(children: [
+                          const Spacer(),
+                          ..._optionButtons(portrait: true),
+                          if (_touch)
+                            IconButton(
+                              tooltip: t('Full screen', 'পুরো স্ক্রিন'),
+                              icon: const Icon(Icons.fullscreen_rounded, size: 28),
+                              onPressed: () => _toggleLiveFull(true),
+                            ),
+                        ]),
+                      // landscape live TV: categories + channels, see-through, over the bottom of the picture;
+                      // the options sit on the search-box row, right side
+                      if (item.live && !portrait)
+                        LiveGuide(
+                          playingId: _playingId,
+                          onPick: _switch,
+                          strip: true,
+                          onTouch: _poke,
+                          playingFocus: _guide,
+                          initialGroup: item.liveGroup,
+                          trailing: Row(mainAxisSize: MainAxisSize.min, children: _optionButtons(portrait: false)),
                         ),
-                      ),
-                    // landscape live TV: categories + channels, see-through, over the bottom of the picture
-                    if (item.live && !portrait)
-                      LiveGuide(playingId: _playingId, onPick: _switch, strip: true, onTouch: _poke, playingFocus: _guide, initialGroup: item.liveGroup),
-                    if (!item.live && isDesktop) _pcBar(p, hasNext),
-                    if (!item.live && !isDesktop)
-                      Row(children: [
-                        Text(fmtTime(drag != null ? (drag! * dur.inSeconds).round() : pos.inSeconds), style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
-                        Expanded(
-                          child: ExcludeFocus(
-                            excluding: Engine.tv,
-                            child: SliderTheme(
-                              data: SliderTheme.of(context).copyWith(trackHeight: 3.5, activeTrackColor: AppTheme.accent, thumbColor: AppTheme.accent, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay),
-                              child: Slider(
-                                value: p.clamp(0.0, 1.0),
-                                onChangeStart: (_) => hideT?.cancel(),
-                                onChanged: (v) => setState(() => drag = v),
-                                onChangeEnd: (v) {
-                                  player.seek(Duration(milliseconds: (v * dur.inMilliseconds).round()));
-                                  setState(() => drag = null);
-                                  _poke();
-                                },
+                      if (!item.live && isDesktop) _pcBar(p, hasNext),
+                      if (!item.live && !isDesktop) ...[
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Row(mainAxisSize: MainAxisSize.min, children: _optionButtons(portrait: false)),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(children: [
+                          Text(fmtTime(drag != null ? (drag! * dur.inSeconds).round() : pos.inSeconds), style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
+                          Expanded(
+                            child: ExcludeFocus(
+                              excluding: Engine.tv,
+                              child: SliderTheme(
+                                data: SliderTheme.of(context).copyWith(trackHeight: 3.5, activeTrackColor: AppTheme.accent, thumbColor: AppTheme.accent, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay),
+                                child: Slider(
+                                  value: p.clamp(0.0, 1.0),
+                                  onChangeStart: (_) => hideT?.cancel(),
+                                  onChanged: (v) => setState(() => drag = v),
+                                  onChangeEnd: (v) {
+                                    player.seek(Duration(milliseconds: (v * dur.inMilliseconds).round()));
+                                    setState(() => drag = null);
+                                    _poke();
+                                  },
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        Text(fmtTime(dur.inSeconds), style: const TextStyle(fontSize: 13, color: Colors.white70)),
-                        if (hasNext)
-                          TextButton.icon(
-                            onPressed: () {
-                              final n = item.next?.call();
-                              if (n != null) {
-                                _save();
-                                _open(n);
-                              }
-                            },
-                            icon: const Icon(Icons.skip_next_rounded, color: Colors.white),
-                            label: Text(t('Next', 'পরের পর্ব'), style: const TextStyle(color: Colors.white)),
-                          ),
-                      ]),
-                  ]),
+                          Text(fmtTime(dur.inSeconds), style: const TextStyle(fontSize: 13, color: Colors.white70)),
+                          if (hasNext)
+                            TextButton.icon(
+                              onPressed: () {
+                                final n = item.next?.call();
+                                if (n != null) {
+                                  _save();
+                                  _open(n);
+                                }
+                              },
+                              icon: const Icon(Icons.skip_next_rounded, color: Colors.white),
+                              label: Text(t('Next', 'পরের পর্ব'), style: const TextStyle(color: Colors.white)),
+                            ),
+                        ]),
+                      ],
+                    ]),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
         ),
         // locked: a tap shows this for 3 s; nothing else reacts to touch
         if (locked && unlockShown)

@@ -55,27 +55,62 @@ int _dist(String a, String b) {
   return d[b.length];
 }
 
+/// a channel name, worked out once (latin form, words, their sound skeletons): channel lists are
+/// thousands long and searched on every key press, so this is cached per name.
+class _Name {
+  final String n, skel;
+  final List<String> tok, tokSkel;
+  _Name(this.n)
+      : skel = _skel(n),
+        tok = n.split(' '),
+        tokSkel = [for (final t in n.split(' ')) _skel(t)];
+}
+
+final _names = <String, _Name>{};
+_Name _name(String name) {
+  final hit = _names[name];
+  if (hit != null) return hit;
+  if (_names.length > 30000) _names.clear(); // a new playlist set: start over instead of growing forever
+  return _names[name] = _Name(latin(name));
+}
+
+/// a typed / heard query, worked out once per search (not once per channel)
+class _Query {
+  final String q, skel;
+  final List<String> words, wordSkel;
+  _Query(this.q)
+      : skel = _skel(q),
+        words = [for (final w in q.split(' ')) if (w.isNotEmpty) w],
+        wordSkel = [for (final w in q.split(' ')) if (w.isNotEmpty) _skel(w)];
+}
+
 /// 0 = no match; higher = better
 int score(String name, String query) {
   final q = latin(query);
   if (q.isEmpty) return 0;
-  final n = latin(name);
+  return _score(_name(name), _Query(q));
+}
+
+int _score(_Name nm, _Query Q) {
+  final q = Q.q;
+  final n = nm.n;
   if (n == q) return 100;
   if (n.startsWith(q)) return 90;
   if (n.contains(q)) return 80;
-  final nTok = n.split(' ');
   var total = 0;
-  for (final w in q.split(' ').where((w) => w.isNotEmpty)) {
+  for (var i = 0; i < Q.words.length; i++) {
+    final w = Q.words[i];
+    final sw = Q.wordSkel[i];
     var best = 0;
-    final sw = _skel(w);
-    for (final t in nTok) {
+    for (var k = 0; k < nm.tok.length; k++) {
+      final t = nm.tok[k];
       if (t.startsWith(w)) {
         best = best > 10 ? best : 10;
-      } else if (sw.isNotEmpty && _skel(t).startsWith(sw)) {
+      } else if (sw.isNotEmpty && nm.tokSkel[k].startsWith(sw)) {
         best = best > 8 ? best : 8;
       } else if (w.length >= 4 && _dist(w, t.length > w.length + 1 ? t.substring(0, w.length + 1) : t) <= (w.length >= 7 ? 2 : 1)) {
         best = best > 6 ? best : 6;
-      } else if (sw.length >= 3 && _dist(sw, _skel(t)) <= 1) {
+      } else if (sw.length >= 3 && _dist(sw, nm.tokSkel[k]) <= 1) {
         best = best > 5 ? best : 5;
       }
     }
@@ -83,7 +118,7 @@ int score(String name, String query) {
     total += best;
   }
   if (total == 0) {
-    final a = _skel(q), b = _skel(n);
+    final a = Q.skel, b = nm.skel;
     if (a.length >= 3 && (b.contains(a) || _dist(a, b.length > a.length ? b.substring(0, a.length) : b) <= 1)) return 40;
   }
   return total > 0 ? 20 + total : 0;
@@ -93,11 +128,14 @@ int score(String name, String query) {
 List<T> searchByName<T>(List<T> items, String Function(T) name, List<String> queries) {
   final qs = queries.map((q) => q.trim()).where((q) => q.isNotEmpty).toList();
   if (qs.isEmpty) return items;
+  final prepared = [for (final q in qs.map(latin)) if (q.isNotEmpty) _Query(q)];
+  if (prepared.isEmpty) return const [];
   final scored = <(T, int)>[];
   for (final c in items) {
+    final nm = _name(name(c));
     var s = 0;
-    for (final q in qs) {
-      final v = score(name(c), q);
+    for (final Q in prepared) {
+      final v = _score(nm, Q);
       if (v > s) s = v;
     }
     if (s > 0) scored.add((c, s));

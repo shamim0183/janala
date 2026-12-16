@@ -85,6 +85,12 @@ class OfflineDownloadButton extends ConsumerWidget {
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
+            mouseCursor: SystemMouseCursors.click,
+            // same calm glass as Watch later / Favourite (no heavy grey block on hover)
+            hoverColor: Colors.white.withValues(alpha: 0.07),
+            focusColor: Colors.white.withValues(alpha: 0.14),
+            highlightColor: Colors.white.withValues(alpha: 0.06),
+            splashColor: Colors.white.withValues(alpha: 0.08),
             onTap: () async {
               if (existing != null) {
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadsScreen()));

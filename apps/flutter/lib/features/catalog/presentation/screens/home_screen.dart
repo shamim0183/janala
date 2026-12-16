@@ -17,6 +17,8 @@ import '../../../live_tv/domain/isp_channel_probe.dart';
 import '../../../live_tv/presentation/score_only_dialog.dart';
 import '../../../../ui/app.dart';
 import 'browse_screen.dart';
+import '../../../../ui/view_prefs.dart';
+import '../../../settings/presentation/screens/customize_screen.dart';
 import '../../../live_tv/presentation/screens/football_screen.dart';
 import '../../../playback/presentation/providers/playback_providers.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
@@ -33,14 +35,20 @@ class HomeScreen extends ConsumerWidget {
     final catalogState = ref.watch(catalogControllerProvider);
     final playbackState = ref.watch(playbackControllerProvider);
     return ListenableBuilder(
-      listenable: Listenable.merge([AppState.lang, AppTheme.current]),
+      listenable: Listenable.merge([AppState.lang, AppTheme.current, ViewPrefs.homeHidden, ViewPrefs.homeOrder]),
       builder: (context, _) {
         final cat = catalogState.titles;
-        final shelves = buildRows(cat, continueKeys: playbackState.continueKeys, lists: [
-          ('later', 'Watch later', 'পরে দেখব', playbackState.watchLaterKeys),
-          ('fav', 'Favourites', 'পছন্দের', playbackState.favouriteKeys),
-        ]);
-        final hero = _pickHero(cat);
+        // the user's own Home: rows they switched off in "Customize Home" are left out
+        // …and in the order the user set there (e.g. Korean first)
+        final shelves = sortByOrder<Shelf>(
+          buildRows(cat, continueKeys: playbackState.continueKeys, lists: [
+            ('later', 'Watch later', 'পরে দেখব', playbackState.watchLaterKeys),
+            ('fav', 'Favourites', 'পছন্দের', playbackState.favouriteKeys),
+          ]).where((s) => ViewPrefs.showsHome(s.id)).toList(),
+          (s) => s.id,
+          ViewPrefs.orderedIds(homeRowIds()),
+        );
+        final hero = ViewPrefs.showsHome('hero') ? _pickHero(cat) : null;
         return RefreshIndicator(
           color: AppTheme.accent,
           onRefresh: () => ref.read(catalogControllerProvider.notifier).refresh(force: true),
@@ -83,6 +91,15 @@ class HomeScreen extends ConsumerWidget {
                   onPressed: () => ShareJanala.show(context),
                 ),
                 const DownloadsAppBarAction(),
+                // choose which rows Home shows (and Live TV categories)
+                IconButton(
+                  tooltip: t('Customize Home', 'হোম সাজান'),
+                  icon: const Icon(Icons.tune_rounded, size: 21),
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CustomizePage())),
+                ),
                 // My List: Watch later + Favourites
                 IconButton(
                   tooltip: t('My List', 'আমার তালিকা'),
@@ -101,7 +118,22 @@ class HomeScreen extends ConsumerWidget {
               const SliverFillRemaining(hasScrollBody: false, child: Center(child: EmptyHint()))
             else ...[
               if (hero != null) SliverToBoxAdapter(child: _Hero(hero)),
-              const SliverToBoxAdapter(child: _HomeLiveMatches()),
+              if (ViewPrefs.showsHome('live-matches')) const SliverToBoxAdapter(child: _HomeLiveMatches()),
+              if (shelves.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 28, 16, 0),
+                    child: Column(children: [
+                      Text(t('All Home rows are switched off.', 'হোম-এর সব সারি বন্ধ করা আছে।'), style: const TextStyle(color: Colors.white60)),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CustomizePage())),
+                        icon: const Icon(Icons.tune_rounded, size: 18),
+                        label: Text(t('Customize Home', 'হোম সাজান')),
+                      ),
+                    ]),
+                  ),
+                ),
               SliverList.builder(
                 itemCount: shelves.length,
                 itemBuilder: (_, i) {
@@ -159,7 +191,7 @@ class _Hero extends StatelessWidget {
     final m = title.meta;
     final img = m?.backdrop ?? title.image;
     final w = MediaQuery.of(context).size.width;
-    return GestureDetector(
+    return MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
       onTap: () => openTitle(context, title),
       child: Container(
         margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -224,7 +256,7 @@ class _Hero extends StatelessWidget {
           ),
         ]),
       ),
-    );
+    ));
   }
 }
 

@@ -162,6 +162,18 @@ class WifiHub {
         await _sendJson(res, _buildHome());
         return;
       }
+      if (path == '/api/row') {
+        // "See all" for one Home row, 60 at a time (?id=new-movies&skip=0)
+        final id = req.uri.queryParameters['id'] ?? '';
+        final skip = int.tryParse(req.uri.queryParameters['skip'] ?? '') ?? 0;
+        final row = _fullRows().where((x) => x.id == id).firstOrNull;
+        final items = row?.items ?? const <Title>[];
+        await _sendJson(res, {
+          'total': items.length,
+          'items': items.skip(skip).take(60).map(_cardJson).toList(),
+        });
+        return;
+      }
       if (path == '/api/search') {
         final q = req.uri.queryParameters['q'] ?? '';
         final found = q.trim().isEmpty ? const <Title>[] : Engine.find(q).take(60).toList();
@@ -262,6 +274,22 @@ class WifiHub {
         if (tt.quality != null) 'q': tt.quality,
         if (tt.image != null) 'img': _imgProxyUrl(tt.image),
       };
+
+  static List<Shelf>? _rowsCache;
+  static int _rowsAt = 0;
+
+  /// every Home row with ALL its titles (for "See all"), rebuilt at most once a minute
+  static List<Shelf> _fullRows() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (_rowsCache == null || now - _rowsAt > 60000) {
+      _rowsCache = buildRows(Engine.catalog.value, perRow: 1 << 30, continueKeys: Progress.continueKeys(), lists: [
+        ('later', 'Watch later', 'পরে দেখব', MyLists.keys('later')),
+        ('fav', 'Favourites', 'পছন্দের', MyLists.keys('fav')),
+      ]);
+      _rowsAt = now;
+    }
+    return _rowsCache!;
+  }
 
   static Map<String, dynamic> _buildHome() {
     final cat = Engine.catalog.value;

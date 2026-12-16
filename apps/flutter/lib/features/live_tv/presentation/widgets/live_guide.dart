@@ -11,14 +11,18 @@ import '../../../../core/chan_match.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
 import '../../../../ui/app.dart';
+import '../../../../ui/view_prefs.dart';
 import 'channel_search.dart';
 import '../../../../ui/widgets.dart';
 
 class LiveGuide extends StatefulWidget {
-  const LiveGuide({super.key, required this.playingId, required this.onPick, this.strip = false, this.onTouch, this.playingFocus, this.initialGroup});
+  const LiveGuide({super.key, required this.playingId, required this.onPick, this.strip = false, this.onTouch, this.playingFocus, this.initialGroup, this.trailing});
 
   /// the TV remote lands here (the playing channel) when it comes down into the guide
   final FocusNode? playingFocus;
+
+  /// strip only: extra controls on the search-box row, right side (the player's options)
+  final Widget? trailing;
 
   /// optional starting category (e.g. '__fav__' when opened from Live TV Favourites)
   final String? initialGroup;
@@ -119,7 +123,7 @@ class _LiveGuideState extends State<LiveGuide> {
   static const _tileW = 112.0;
 
   List<Channel> _list() {
-    final all = Engine.channels.value;
+    final all = ViewPrefs.liveChannels(Engine.channels.value);
     if (query.isNotEmpty) return searchByName<Channel>(all, (c) => c.name, query);
     if (group == '__fav__') return _favChannels(all);
     return group.isEmpty ? all : all.where((c) => _cat(c) == group).toList();
@@ -129,7 +133,8 @@ class _LiveGuideState extends State<LiveGuide> {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<List<Channel>>(
       valueListenable: Engine.channels,
-      builder: (context, all, _) {
+      builder: (context, raw, _) {
+        final all = ViewPrefs.liveChannels(raw);
         final counts = <String, int>{};
         for (final c in all) {
           counts[_cat(c)] = (counts[_cat(c)] ?? 0) + 1;
@@ -230,7 +235,16 @@ class _LiveGuideState extends State<LiveGuide> {
           ),
         );
         return Column(mainAxisSize: widget.strip ? MainAxisSize.min : MainAxisSize.max, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (widget.strip) Align(alignment: Alignment.centerLeft, child: bar) else bar,
+          if (widget.strip && widget.trailing != null)
+            Row(children: [
+              Expanded(child: Align(alignment: Alignment.centerLeft, child: bar)),
+              const SizedBox(width: 12),
+              widget.trailing!,
+            ])
+          else if (widget.strip)
+            Align(alignment: Alignment.centerLeft, child: bar)
+          else
+            bar,
           const SizedBox(height: 6),
           if (query.isEmpty) chips,
           const SizedBox(height: 6),
@@ -315,7 +329,7 @@ class _Tile extends StatelessWidget {
                     Positioned(
                       right: 3,
                       top: 3,
-                      child: GestureDetector(
+                      child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: AppState.tv ? null : onToggleFav,
                         child: Container(
@@ -332,7 +346,7 @@ class _Tile extends StatelessWidget {
                             color: Colors.white,
                           ),
                         ),
-                      ),
+                      )),
                     ),
                 ]),
               ),
