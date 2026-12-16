@@ -63,6 +63,7 @@ const String kWifiHubHtml = r'''<!DOCTYPE html>
   nav{position:fixed;bottom:0;left:0;right:0;z-index:30;background:rgba(16,16,22,.96);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid #ffffff14;display:grid;grid-template-columns:repeat(3,1fr);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
   nav button{background:none;border:0;color:var(--mut);font-size:11.5px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px;border-radius:12px;cursor:pointer}
   nav button.on{color:#fff;background:var(--accent)}
+  .seeAll{font-size:13px;font-weight:700;color:#34D399;cursor:pointer;padding:4px 2px}
   .empty{text-align:center;color:var(--mut);padding:38px 16px;font-size:14px}
   .tip{background:var(--s1);border:1px solid #fbbf2435;border-radius:12px;padding:10px 12px;font-size:12px;color:#e2e8f0;line-height:1.5;margin-top:8px}
   .toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:#1e293b;color:#fff;padding:8px 14px;border-radius:99px;font-size:12.5px;font-weight:700;z-index:60;display:none;box-shadow:0 8px 24px rgba(0,0,0,.5)}
@@ -139,6 +140,16 @@ function cardHtml(it){
     '<div class="cmeta"><div class="cname">'+esc(it.name)+'</div><div class="csub">'+(it.year?esc(it.year)+' · ':'')+(it.type==='series'?L('Series','সিরিজ'):L('Movie','মুভি'))+'</div></div></div>';
 }
 
+// "See all": the whole row as a grid, 60 more each time
+async function openRow(id,title){
+  S.tab='row';S.row={id:id,title:title,items:[],total:0,busy:true};updateNav();render();window.scrollTo(0,0);
+  await moreRow();
+}
+async function moreRow(){
+  var R=S.row;if(!R)return;R.busy=true;
+  try{var r=await fetch('/api/row?id='+encodeURIComponent(R.id)+'&skip='+R.items.length);var j=await r.json();R.items=R.items.concat(j.items||[]);R.total=j.total||R.items.length;}catch(e){}
+  R.busy=false;if(S.tab==='row')render();
+}
 function render(){
   var app=document.getElementById('app');
   if(S.tab==='home'){
@@ -146,9 +157,16 @@ function render(){
     var rows=S.home.rows||[];
     if(!rows.length){app.innerHTML='<div class="empty">'+L('No titles scanned yet on host device. Wait a moment and refresh.','হোস্ট ফোনে এখনো স্ক্যান শেষ হয়নি। একটু পর রিফ্রেশ করুন।')+'</div>';return}
     app.innerHTML=rows.map(function(row){
-      return '<div class="rowTitle"><span>'+esc(S.lang==='bn'?row.bn:row.en)+'</span><span style="font-size:12px;color:var(--mut)">'+row.items.length+'</span></div>'+
+      return '<div class="rowTitle"><span>'+esc(S.lang==='bn'?row.bn:row.en)+'</span><span class="seeAll" onclick="openRow(\''+esc(row.id)+'\',\''+esc(S.lang==='bn'?row.bn:row.en)+'\')">'+L('See all ›','সব দেখুন ›')+'</span></div>'+
         '<div class="strip">'+row.items.map(cardHtml).join('')+'</div>';
     }).join('');
+    return;
+  }
+  if(S.tab==='row'){
+    var R=S.row||{items:[],total:0};
+    app.innerHTML='<div class="rowTitle"><span class="seeAll" onclick="go(\'home\')">‹ '+L('Home','হোম')+'</span><span>'+esc(R.title||'')+'</span><span style="font-size:12px;color:var(--mut)">'+R.items.length+' / '+R.total+'</span></div>'+
+      (R.items.length?'<div class="grid">'+R.items.map(cardHtml).join('')+'</div>':'<div class="empty">'+L('Loading…','লোড হচ্ছে…')+'</div>')+
+      (R.items.length<R.total?'<div style="text-align:center;padding:18px"><button class="langBtn" onclick="moreRow()">'+(R.busy?L('Loading…','লোড হচ্ছে…'):L('Load more','আরও দেখুন'))+'</button></div>':'');
     return;
   }
   if(S.tab==='live'){
