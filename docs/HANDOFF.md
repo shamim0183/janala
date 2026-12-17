@@ -76,3 +76,4 @@ Read this first in a new Claude chat.
 - Fix: TVs / low-RAM boxes (`Engine.constrained`) are back on media_kit's own default (`auto-safe`, usual codecs only); phones keep
   zero-copy. New **Compatibility mode** (pref `play:decoder` = `compat` → `hwdec=no`, no lavc speed shortcuts) in Settings → Player
   and in the player's Audio / Subs sheet (switches while playing).
+- 0.5.57 also: phones turn upright for a tall video (`_autoOrient()` on `player.stream.height`, once per video; films/wide stay landscape) + rotate button (`Icons.screen_rotation_rounded`) on phones; TV/PC unchanged. Includes #105 (My videos on Home). Customize never marks `my-videos` empty (it is a card, not a shelf).

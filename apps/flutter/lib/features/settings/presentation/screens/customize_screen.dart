@@ -159,7 +159,8 @@ class _CustomizePageState extends State<CustomizePage> {
                   label: t(names[id]!.$1, names[id]!.$2),
                   value: ViewPrefs.showsHome(id),
                   onChanged: (v) => ViewPrefs.setHome(id, v),
-                  empty: ViewPrefs.homeFilled.value == null || ViewPrefs.homeFilled.value!.contains(id) ? null : emptyReason(id),
+                  // my-videos is its own card, not a shelf: never "empty"
+                  empty: id == 'my-videos' || ViewPrefs.homeFilled.value == null || ViewPrefs.homeFilled.value!.contains(id) ? null : emptyReason(id),
                   moving: _moving == id,
                   handle: Focus(
                     focusNode: _handle(id),
