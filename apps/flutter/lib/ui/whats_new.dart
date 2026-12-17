@@ -404,7 +404,37 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
   @override
   void dispose() {
     _a.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  /// TV remote / keyboard: the card holds the focus (nothing behind it moves).
+  /// ▲▼ scroll, ◀▶ English / বাংলা, OK = "See more", then close. Back closes (the dialog's own pop).
+  final _scroll = ScrollController();
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.arrowUp) {
+      if (_scroll.hasClients) {
+        final p = _scroll.position;
+        final step = p.viewportDimension * 0.4 * (k == LogicalKeyboardKey.arrowDown ? 1 : -1);
+        _scroll.animateTo((p.pixels + step).clamp(0.0, p.maxScrollExtent), duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic);
+      }
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
+      setState(() => _bn = k == LogicalKeyboardKey.arrowRight);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.gameButtonA) {
+      if (!_more && _points.length > _first) {
+        setState(() => _more = true);
+      } else {
+        Navigator.of(context).maybePop();
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   /// the first few points show; the rest open with "See more" (a short card, not a wall of text)
@@ -423,7 +453,10 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
   @override
   Widget build(BuildContext context) {
     final w = MediaQuery.of(context).size.width;
-    return Center(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: Center(
       child: Material(
         color: Colors.transparent,
         child: Container(
@@ -493,6 +526,7 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
             ),
             Flexible(
               child: SingleChildScrollView(
+                controller: _scroll,
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   ClipRect(
@@ -601,6 +635,15 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
                       ),
                     ),
                   ),
+                  if (Engine.tv) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _L('Remote: ▲ ▼ read · ◀ ▶ English / বাংলা · OK ${!_more && _points.length > _first ? 'see more' : 'close'}',
+                          'রিমোট: ▲ ▼ পড়ুন · ◀ ▶ English / বাংলা · OK ${!_more && _points.length > _first ? 'আরও দেখুন' : 'বন্ধ'}'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontFamily: _bn ? 'HindSiliguri' : 'Inter', color: Colors.white54, fontSize: 12.5),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
@@ -616,6 +659,7 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
           ]),
         ),
       ),
+    ),
     );
   }
 }
