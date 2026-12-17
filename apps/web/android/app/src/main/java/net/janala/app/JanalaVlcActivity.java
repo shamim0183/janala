@@ -172,7 +172,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
                 localFd = null;
             }
             if (localFd == null) {
-                Toast.makeText(this, "This file can't be opened any more. Pick it again in My videos.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, L("ফাইলটা আর খোলা যাচ্ছে না। \"আমার ভিডিও\" থেকে আবার বেছে নিন।", "This file can't be opened any more. Pick it again in My videos."), Toast.LENGTH_LONG).show();
                 finishWith("error:unreadable");
                 return;
             }
