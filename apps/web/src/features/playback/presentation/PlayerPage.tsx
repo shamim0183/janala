@@ -9,7 +9,7 @@ import { Video, type Track, type Tracks } from './Video';
 import { AvMovie, canAvPlay, type VideoLike } from './AvMovie';
 import { GestureLayer } from './GestureLayer';
 import { saveProgress } from '../../../lib/engine';
-import { tEn as t } from '../../../lib/i18n';
+import { tEn as t, useLang } from '../../../lib/i18n';
 import { openExternal, playNative } from '../../../lib/native';
 import { onlineSubs, type OnlineSub } from '../../../lib/onlineSubs';
 import { isAndroid, isTV } from '../../../lib/platform';
@@ -214,9 +214,14 @@ export function Player() {
       alive = false;
     };
   }, [pb?.imdbId, pb?.season, pb?.episode]);
-  const allSubs = useMemo(() => [...(file?.subs ?? []).map((x) => ({ ...x, lang: langOf(x.label) })), ...online], [file, online]);
+  // a subtitle the viewer added to their own video (My videos) is switched on at once
+  const ownFile = !!pb?.progressKey.startsWith('file|local:');
+  const allSubs = useMemo(
+    () => [...(file?.subs ?? []).map((x) => ({ ...x, lang: ownFile ? 'und' : langOf(x.label) })), ...online],
+    [file, online, ownFile],
+  );
   const subPref = settings.get().subLang;
-  const autoSub = subPref === 'off' ? [] : subPref === 'auto' ? ['eng', 'ben'] : [subPref, ...(subPref === 'eng' ? [] : ['eng'])];
+  const autoSub = ownFile ? ['und'] : subPref === 'off' ? [] : subPref === 'auto' ? ['eng', 'ben'] : [subPref, ...(subPref === 'eng' ? [] : ['eng'])];
   const clickTimer = useRef<number>();
   const [full, setFull] = useState(false);
   const [flash, setFlash] = useState<{ id: number; playing: boolean } | null>(null);
@@ -372,6 +377,21 @@ export function Player() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [poke, toggleFull]);
 
+  // a file from this device (My videos): no other copies to fall back to; the browser either plays it or
+  // can't (HEVC on some PCs, AC3 / DTS sound) → say so plainly and point to Janala Next, which plays them
+  const isLocal = !!pb?.progressKey.startsWith('file|local:');
+  const [noSound, setNoSound] = useState(false);
+  useEffect(() => {
+    if (!isLocal || native || !playing) return;
+    const id = window.setTimeout(() => {
+      const el = v.current as (HTMLVideoElement & { webkitAudioDecodedByteCount?: number; mozHasAudio?: boolean }) | null;
+      if (!el || el.paused || el.muted) return;
+      const decoded = el.webkitAudioDecodedByteCount;
+      if (decoded === 0 || el.mozHasAudio === false) setNoSound(true);
+    }, 6000);
+    return () => clearTimeout(id);
+  }, [isLocal, native, playing]);
+
   if (!pb || !file) return null;
   if (native && !error) return <div className="fixed inset-0 z-50 bg-black" />;
 
@@ -449,6 +469,11 @@ export function Player() {
         onBrightness={setBright}
       />
 
+      {noSound && !error && (
+        <Zone className="absolute inset-x-0 top-16 z-20 mx-auto w-fit max-w-[92vw] rounded-2xl bg-black/85 px-4 py-3 text-sm ring-1 ring-white/15">
+          <LocalCodecHelp compact onBack={() => setNoSound(false)} />
+        </Zone>
+      )}
       {flash && !error && (
         <div key={flash.id} className="pointer-events-none absolute inset-0 grid place-items-center">
           <div className="grid h-24 w-24 place-items-center rounded-full bg-black/50 backdrop-blur" style={{ animation: 'popIn .35s ease-out both, fadeOut .5s ease-in .45s forwards' }}>
@@ -457,7 +482,12 @@ export function Player() {
         </div>
       )}
 
-      {error && (
+      {error && isLocal && (
+        <Zone className="absolute inset-0 grid place-items-center bg-black/85 p-6 text-center">
+          <LocalCodecHelp onBack={() => nav(-1)} />
+        </Zone>
+      )}
+      {error && !isLocal && (
         <Zone className="absolute inset-0 grid place-items-center bg-black/85 p-6 text-center">
           <div className="max-w-md animate-fadeUp">
             <AlertTriangle className="mx-auto h-12 w-12 text-amber-400" />
@@ -567,6 +597,48 @@ export function Player() {
           {menu && <TracksMenu tracks={tracks} onClose={() => (setMenu(false), setTimeout(() => setFocus('TRACKS_BTN'), 0))} />}
         </div>
       )}
+    </div>
+  );
+}
+
+const NEXT_PC = 'https://github.com/shamim0183/janala/releases/download/next-beta/Janala-Next-Windows.zip';
+
+/** this browser can't play a file of the viewer's (or plays it without sound): what to do instead */
+function LocalCodecHelp({ onBack, compact }: { onBack: () => void; compact?: boolean }) {
+  const bn = useLang() === 'bn';
+  const L = (en: string, b: string) => (bn ? b : en);
+  if (compact)
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <span>
+          🔇 {L('No sound? This file’s sound (AC3 / DTS) doesn’t play in a browser.', 'শব্দ নেই? এই ফাইলের সাউন্ড (AC3 / DTS) browser-এ চলে না।')}
+        </span>
+        <Button className="text-sm" onPress={() => openExternal(NEXT_PC)}>
+          {L('Get Janala Next for PC', 'PC-র জন্য Janala Next নিন')}
+        </Button>
+        <Button variant="glass" className="text-sm" onPress={onBack}>
+          {L('OK', 'ঠিক আছে')}
+        </Button>
+      </div>
+    );
+  return (
+    <div className="max-w-md animate-fadeUp">
+      <AlertTriangle className="mx-auto h-12 w-12 text-amber-400" />
+      <h2 className="mt-4 text-2xl font-bold">{L('This file doesn’t play here', 'এই ফাইলটা এখানে চলছে না')}</h2>
+      <p className="mt-2 text-white/60">
+        {L(
+          'Browsers can’t play some videos (HEVC / x265 on some PCs, AC3 / DTS sound). Janala Next plays all of them, like VLC.',
+          'কিছু ভিডিও browser-এ চলে না (কিছু PC-তে HEVC / x265, AC3 / DTS সাউন্ড)। Janala Next সবগুলোই চালায়, VLC-র মতো।',
+        )}
+      </p>
+      <div className="mt-6 flex flex-col gap-3">
+        <Button autoFocus icon={<ExternalLink className="h-5 w-5" />} onPress={() => openExternal(NEXT_PC)}>
+          {L('Get Janala Next for PC', 'PC-র জন্য Janala Next নিন')}
+        </Button>
+        <Button variant="glass" onPress={onBack}>
+          {t('back')}
+        </Button>
+      </div>
     </div>
   );
 }

@@ -126,7 +126,12 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     for (const s of list ?? []) {
       if (!v || added.current.has(s.url)) continue;
       added.current.add(s.url);
-      httpClient()({ url: s.url, timeoutMs: 15000 })
+      // the viewer's own subtitle (My videos) lives in this page (blob:): read it directly, not via the hub
+      const get =
+        s.url.startsWith('blob:') || s.url.startsWith('data:')
+          ? fetch(s.url).then(async (x) => ({ status: x.status, text: await x.text() }))
+          : httpClient()({ url: s.url, timeoutMs: 15000 });
+      get
         .then((r) => {
           if (ref.current !== v || r.status >= 400 || !r.text || !added.current.has(s.url)) return;
           const tr = document.createElement('track');

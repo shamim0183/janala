@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-17';
+const NEWS_ID = '2026-12-17b';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,9 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['My videos: play any video on this phone or PC — movies you downloaded anywhere, camera videos, WhatsApp videos (Settings → My videos)', 'আমার ভিডিও: ফোন বা PC-র যেকোনো ভিডিও চালান — যেখান থেকেই নামানো সিনেমা, ক্যামেরার ভিডিও, WhatsApp-এর ভিডিও (Settings → আমার ভিডিও)'],
+  ['Abroad or no BDIX? Janala still plays your own videos', 'বিদেশে আছেন বা BDIX নেই? জানালা তবুও আপনার নিজের ভিডিও চালাবে'],
+  ['Add your own subtitle (.srt .ass .vtt) to your videos', 'নিজের ভিডিওতে নিজের সাবটাইটেল (.srt .ass .vtt) যোগ করুন'],
   ['Live TV shows only the channels that play on your internet: Janala quietly checks every channel on your ISP and hides the ones that don’t work (switch in Customize to see all)', 'লাইভ টিভিতে এখন শুধু আপনার ইন্টারনেটে চলা চ্যানেল: জানালা নিজে পেছনে আপনার ISP-তে প্রতিটা চ্যানেল যাচাই করে, যেগুলো চলে না সেগুলো লুকিয়ে ফেলে (Customize থেকে চাইলে সব দেখাতে পারবেন)'],
   ['Customize Home & Live TV: switch Home rows and Live TV categories on / off, and drag rows into your own order (e.g. Korean first) — on TV: OK on ⠿, move with ↑ ↓, OK again', 'হোম ও লাইভ টিভি সাজান: হোমের সারি আর লাইভ টিভির ক্যাটাগরি চালু/বন্ধ করুন, আর টেনে নিজের পছন্দমতো ক্রমে সাজান (যেমন কোরিয়ান সবার আগে) — TV-তে: ⠿ এ OK, ↑ ↓ দিয়ে সরান, আবার OK'],
   ['Release year and IMDb rating on every poster card', 'প্রতিটা পোস্টারে মুক্তির সাল আর IMDb রেটিং'],

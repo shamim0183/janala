@@ -1,7 +1,8 @@
-import { ArrowLeft, CheckCircle2, Download, ExternalLink, Folder, FolderOpen, Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download, ExternalLink, FileVideo, Folder, FolderOpen, Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLang } from '../../../lib/i18n';
+import { canPickFiles } from '../../../lib/localVideos';
 import { setPlayback } from '../../playback/presentation/PlayerPage';
 import {
   deleteHubDownload,
@@ -107,6 +108,18 @@ export function DownloadsPage() {
               : 'Saved directly to your PC — watch offline anytime'}
           </p>
         </div>
+        {/* movies downloaded elsewhere (another app, abroad): open them here too */}
+        {canPickFiles() && (
+          <button
+            type="button"
+            onClick={() => nav('/myvideos')}
+            title={lang === 'bn' ? 'এই ডিভাইস থেকে ভিডিও খুলুন' : 'Open a video from this device'}
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-sm font-semibold text-white transition hover:bg-white/15"
+          >
+            <FileVideo className="h-5 w-5" />
+            <span className="hidden sm:inline">{lang === 'bn' ? 'আমার ভিডিও' : 'My videos'}</span>
+          </button>
+        )}
         {totalBytes > 0 && (
           <span className="rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-xs font-extrabold text-white/80">
             {fmtBytes(totalBytes)}

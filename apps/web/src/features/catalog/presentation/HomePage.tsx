@@ -1,5 +1,5 @@
 import type { Title } from '@janala/core';
-import { Bookmark, BookmarkCheck, BookmarkPlus, Info, Laptop, Play, Plus, SlidersHorizontal } from 'lucide-react';
+import { Bookmark, BookmarkCheck, BookmarkPlus, FileVideo, Info, Laptop, Play, Plus, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Logo } from '../../../components/Nav';
@@ -12,6 +12,7 @@ import { Button, Empty, F, PageLoader, Zone } from '../../../components/ui';
 import { directory, type FootballMatch } from '../../../lib/directory';
 import { canBrowseServers } from '../../../lib/http';
 import { t, useLang } from '../../../lib/i18n';
+import { canPickFiles } from '../../../lib/localVideos';
 import { isOldEngine, isTV } from '../../../lib/platform';
 import { useStore } from '../../../lib/store';
 import { toggleList, useList } from '../../../lib/mylist';
@@ -328,13 +329,33 @@ export function Home() {
         title={t('needApp')}
         sub={t('needAppSub')}
         action={
-          <a className="mt-2 rounded-xl bg-white px-5 py-3 font-semibold text-black" href="https://github.com/shamim0183/janala/releases/latest">
-            Download
-          </a>
+          <div className="flex flex-col items-center gap-3">
+            <a className="mt-2 rounded-xl bg-white px-5 py-3 font-semibold text-black" href="https://github.com/shamim0183/janala/releases/latest">
+              Download
+            </a>
+            <MyVideosLink />
+          </div>
         }
       />
     );
-  if (!allRows.length) return !ready || scanning ? <PageLoader label={t('scanning')} /> : <Empty icon={<Plus className="h-8 w-8" />} title={t('emptyTitle')} sub={t('emptySub')} action={<Button autoFocus onPress={() => nav('/servers')}>{t('addServer')}</Button>} />;
+  if (!allRows.length)
+    return !ready || scanning ? (
+      <PageLoader label={t('scanning')} />
+    ) : (
+      <Empty
+        icon={<Plus className="h-8 w-8" />}
+        title={t('emptyTitle')}
+        sub={t('emptySub')}
+        action={
+          <div className="flex flex-col items-center gap-3">
+            <Button autoFocus onPress={() => nav('/servers')}>
+              {t('addServer')}
+            </Button>
+            <MyVideosLink />
+          </div>
+        }
+      />
+    );
 
   return (
     <div className="relative pb-10">
@@ -394,6 +415,21 @@ export function Home() {
           </Button>
         </Zone>
       </div>
+    </div>
+  );
+}
+
+/** no BDIX here (e.g. abroad): Janala still plays the viewer's own movies */
+function MyVideosLink() {
+  const nav = useNavigate();
+  const bn = useLang() === 'bn';
+  if (!canPickFiles()) return null;
+  return (
+    <div className="mt-4 flex flex-col items-center gap-2">
+      <span className="text-sm text-white/50">{bn ? 'বাংলাদেশের বাইরে, বা এখানে BDIX নেই?' : 'Outside Bangladesh, or no BDIX here?'}</span>
+      <Button variant="glass" icon={<FileVideo className="h-5 w-5" />} onPress={() => nav('/myvideos')}>
+        {bn ? 'এই ডিভাইসের ভিডিও দেখুন' : 'Watch a video from this device'}
+      </Button>
     </div>
   );
 }

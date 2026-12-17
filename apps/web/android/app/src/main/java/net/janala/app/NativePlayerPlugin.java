@@ -2,8 +2,10 @@ package net.janala.app;
 
 import android.content.ComponentName;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 
 import androidx.activity.result.ActivityResult;
 
@@ -17,17 +19,25 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+
 /** Opens Janala's player (VLC engine, ExoPlayer as fallback) and returns where the viewer stopped (for "Continue watching"). */
 @CapacitorPlugin(name = "NativePlayer")
 public class NativePlayerPlugin extends Plugin {
     @PluginMethod
     public void play(PluginCall call) {
         String url = call.getString("url");
-        if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
+        // http(s): the servers; content://: a video picked from this phone (My videos)
+        boolean local = url != null && url.startsWith("content://");
+        if (url == null || !(url.startsWith("http://") || url.startsWith("https://") || local)) {
             call.reject("Invalid url");
             return;
         }
-        String engine = call.getString("engine", "vlc");
+        // another app couldn't read our content:// grant: always Janala's own player for local files
+        String engine = local ? "vlc" : call.getString("engine", "vlc");
         // the viewer's own player app (Settings → Player)
         if ("mx".equals(engine) || "vlcapp".equals(engine) || "ask".equals(engine)) {
             playExternal(call, engine, url);
@@ -149,5 +159,104 @@ public class NativePlayerPlugin extends Plugin {
         ret.put("duration", d == null ? 0 : d.getLongExtra("duration", 0) / 1000.0);
         ret.put("reason", d == null ? "back" : d.getStringExtra("reason"));
         call.resolve(ret);
+    }
+
+    // ── My videos: pick a video / subtitle from this phone ───────────────────────────────
+    /** the system picker for a video: no copy (content:// + a lasting read grant) */
+    @PluginMethod
+    public void pickVideo(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("video/*");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {
+            startActivityForResult(call, i, "onVideoPicked");
+        } catch (Exception e) {
+            call.reject("No file picker on this device", "unsupported"); // some Android TVs
+        }
+    }
+
+    @ActivityCallback
+    private void onVideoPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent d = result.getData();
+        Uri u = d == null ? null : d.getData();
+        if (u == null) {
+            call.reject("cancelled", "cancel");
+            return;
+        }
+        try {
+            getContext().getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {
+        }
+        JSObject ret = new JSObject();
+        ret.put("uri", u.toString());
+        String[] ns = nameAndSize(u);
+        ret.put("name", ns[0] != null ? ns[0] : "Video");
+        if (ns[1] != null) ret.put("size", Long.parseLong(ns[1]));
+        call.resolve(ret);
+    }
+
+    /** a subtitle file: small, so it is copied into the app (VLC reads a plain file best) */
+    @PluginMethod
+    public void pickSubtitle(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*"); // phones have no MIME type for .srt / .ass
+        try {
+            startActivityForResult(call, i, "onSubtitlePicked");
+        } catch (Exception e) {
+            call.reject("No file picker on this device", "unsupported");
+        }
+    }
+
+    @ActivityCallback
+    private void onSubtitlePicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent d = result.getData();
+        Uri u = d == null ? null : d.getData();
+        if (u == null) {
+            call.reject("cancelled", "cancel");
+            return;
+        }
+        String name = nameAndSize(u)[0];
+        if (name == null) name = "subtitle.srt";
+        try {
+            File dir = new File(getContext().getFilesDir(), "subs");
+            if (!dir.exists()) dir.mkdirs();
+            String safe = name.replaceAll("[^A-Za-z0-9._-]", "_");
+            File out = new File(dir, System.currentTimeMillis() + "_" + safe);
+            try (InputStream in = getContext().getContentResolver().openInputStream(u); OutputStream os = new FileOutputStream(out)) {
+                if (in == null) throw new Exception("unreadable");
+                byte[] buf = new byte[16384];
+                long total = 0;
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    total += n;
+                    if (total > 8L * 1024 * 1024) throw new Exception("too big for a subtitle");
+                    os.write(buf, 0, n);
+                }
+            }
+            JSObject ret = new JSObject();
+            ret.put("uri", Uri.fromFile(out).toString());
+            ret.put("name", name);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Could not read that file", "unsupported");
+        }
+    }
+
+    private String[] nameAndSize(Uri u) {
+        String name = null, size = null;
+        try (Cursor c = getContext().getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME), si = c.getColumnIndex(OpenableColumns.SIZE);
+                if (ni >= 0) name = c.getString(ni);
+                if (si >= 0 && !c.isNull(si)) size = String.valueOf(c.getLong(si));
+            }
+        } catch (Exception ignored) {
+        }
+        if (name == null) name = u.getLastPathSegment();
+        return new String[]{name, size};
     }
 }

@@ -25,6 +25,7 @@ const Browse = lazy(() => import('./features/catalog/presentation/BrowsePage').t
 const TitlePage = lazy(() => import('./features/catalog/presentation/TitlePage').then((m) => ({ default: m.TitlePage })));
 const Search = lazy(() => import('./features/catalog/presentation/SearchPage').then((m) => ({ default: m.Search })));
 const SettingsPage = lazy(() => import('./features/settings/presentation/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const MyVideosPage = lazy(() => import('./features/local/presentation/MyVideosPage').then((m) => ({ default: m.MyVideosPage })));
 const CustomizePage = lazy(() => import('./features/settings/presentation/CustomizePage').then((m) => ({ default: m.CustomizePage })));
 const Servers = lazy(() => import('./features/catalog/presentation/ServersPage').then((m) => ({ default: m.Servers })));
 const MyList = lazy(() => import('./features/catalog/presentation/MyListPage').then((m) => ({ default: m.MyList })));
@@ -167,6 +168,7 @@ function Shell() {
           <Route path="/files/:id" element={<Files />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/customize" element={<CustomizePage />} />
+          <Route path="/myvideos" element={<MyVideosPage />} />
         </Routes>
         </div>
         </Suspense>
