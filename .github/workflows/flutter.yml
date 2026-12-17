@@ -13,6 +13,9 @@ on:
 permissions:
   contents: write
 
+# Releases: once the repo variable NEXT_LIVE_FROM_PRIVATE is "true", this workflow only builds and tests;
+# the live Next files are then published by the owner's private release build (same app, same key).
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -51,6 +54,7 @@ jobs:
           K=$(printf 'janala-app-key:%s' "$CF" | sha256sum | cut -c1-40)
           echo "::add-mask::$K"
           echo "APP_KEY=$K" >> "$GITHUB_ENV"
+          echo "app key fingerprint: $(printf '%s' "$K" | sha256sum | cut -c1-8)"
       - name: Build APKs
         run: |
           flutter build apk --release --split-per-abi --build-number ${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=APP_KEY=$APP_KEY
@@ -92,7 +96,7 @@ jobs:
           name: janala-next-web
           path: apps/flutter/out-web.zip
       - uses: softprops/action-gh-release@v2
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/flutter'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/flutter' && vars.NEXT_LIVE_FROM_PRIVATE != 'true'
         with:
           tag_name: next-beta
           name: Janala Next (beta)
@@ -141,6 +145,7 @@ jobs:
           K=$(printf 'janala-app-key:%s' "$CF" | sha256sum | cut -c1-40)
           echo "::add-mask::$K"
           echo "APP_KEY=$K" >> "$GITHUB_ENV"
+          echo "app key fingerprint: $(printf '%s' "$K" | sha256sum | cut -c1-8)"
       # the self-update step, for real on Windows: a fake app folder gets the new version merged in
       - name: Windows update test
         run: flutter test test/win_update_test.dart
@@ -160,7 +165,7 @@ jobs:
           name: janala-next-windows
           path: apps/flutter/Janala-Next-Windows.zip
       - uses: softprops/action-gh-release@v2
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/flutter'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/flutter' && vars.NEXT_LIVE_FROM_PRIVATE != 'true'
         with:
           tag_name: next-beta
           name: Janala Next (beta)
@@ -195,6 +200,7 @@ jobs:
           K=$(printf 'janala-app-key:%s' "$CF" | sha256sum | cut -c1-40)
           echo "::add-mask::$K"
           echo "APP_KEY=$K" >> "$GITHUB_ENV"
+          echo "app key fingerprint: $(printf '%s' "$K" | sha256sum | cut -c1-8)"
       - name: Build unsigned IPA
         run: |
           flutter build ios --release --no-codesign --build-number ${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=APP_KEY=$APP_KEY
@@ -208,7 +214,7 @@ jobs:
           name: janala-next-ios
           path: apps/flutter/Janala-Next-iOS.ipa
       - uses: softprops/action-gh-release@v2
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/flutter'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/flutter' && vars.NEXT_LIVE_FROM_PRIVATE != 'true'
         with:
           tag_name: next-beta
           name: Janala Next (beta)
