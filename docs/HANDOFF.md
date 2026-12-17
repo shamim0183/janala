@@ -52,3 +52,4 @@ Quick map of this public repo:
   (`apps/web/src/lib/version.ts`), the PC hub (`apps/hub/src/updater.ts`), Samsung/LG (`scripts/package-tv.mjs`) and update
   manifests (`scripts/make-site.mjs`), so every installed app keeps updating. Backend APIs stay on their own workers.dev
   addresses (CORS is `*`).
+- SEO (17 Dec): title/description rewritten (Bangla first, English keywords, no version number so it never goes stale), Open Graph/Twitter with image size, hreflang `bn-BD` + `en` (`?lang=en`, which also switches the title/description), JSON-LD WebSite + Organization + SoftwareApplication + FAQ (no invented ratings), Samsung guide gets OG + breadcrumb, 404 is `noindex`. Next step for the owner: add `janalabd.cv` in Google Search Console (Domain property, TXT record in Cloudflare) and submit `https://janalabd.cv/sitemap.xml`.
