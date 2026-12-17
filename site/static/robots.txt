@@ -3,4 +3,4 @@ Allow: /
 Disallow: /download/
 Disallow: /app/
 
-Sitemap: https://janala.janala-bd.workers.dev/sitemap.xml
+Sitemap: https://janalabd.cv/sitemap.xml

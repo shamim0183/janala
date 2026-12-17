@@ -42,3 +42,15 @@ Quick map of this public repo:
 - `flutter`: Janala Next (Flutter, `apps/flutter`). CI: `.github/workflows/flutter.yml`.
 - New APK = bump `apps/web/android/app/build.gradle` versionCode **and** `ANDROID_LEVEL` in `scripts/make-site.mjs`.
 - `apps/web/android/` is committed and is the source of truth for native code. Never copy older files over it.
+
+## Website domain: janalabd.cv (17 Dec 2026)
+
+- `site/wrangler.toml` serves the website on `janalabd.cv` and `www.janalabd.cv` (Cloudflare Worker custom domains, free SSL).
+  The domain must be an **Active zone on the same Cloudflare account** (nameservers at ola.cv → Cloudflare) **before** this deploys, or the deploy fails.
+- Public links (share link, README, SEO canonical/sitemap, install guides) now say `janalabd.cv`.
+- **Unchanged on purpose:** `janala.janala-bd.workers.dev` stays live and is still the update address for the web live update
+  (`apps/web/src/lib/version.ts`), the PC hub (`apps/hub/src/updater.ts`), Samsung/LG (`scripts/package-tv.mjs`) and update
+  manifests (`scripts/make-site.mjs`), so every installed app keeps updating. Backend APIs stay on their own workers.dev
+  addresses (CORS is `*`).
+- SEO (17 Dec): title/description rewritten (Bangla first, English keywords, no version number so it never goes stale), Open Graph/Twitter with image size, hreflang `bn-BD` + `en` (`?lang=en`, which also switches the title/description), JSON-LD WebSite + Organization + SoftwareApplication + FAQ (no invented ratings), Samsung guide gets OG + breadcrumb, 404 is `noindex`. Next step for the owner: add `janalabd.cv` in Google Search Console (Domain property, TXT record in Cloudflare) and submit `https://janalabd.cv/sitemap.xml`.
+- Customize (17 Dec): Home leaves empty rows out (Continue watching, Watch later, Favourites, Trending, any category with nothing on the user's servers). Customize now says "Empty for now · …" under such a row when it is switched on, so it doesn't look broken (`emptyReason()` in `CustomizePage.tsx`; Next has the same in `customize_screen.dart`, filled-row ids from Home via `ViewPrefs.homeFilled`).

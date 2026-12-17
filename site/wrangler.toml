@@ -3,6 +3,12 @@ name = "janala"
 main = "src/worker.js"
 compatibility_date = "2024-11-01"
 workers_dev = true
+# janalabd.cv (zone on this Cloudflare account). The old janala.janala-bd.workers.dev keeps working too:
+# app updates, the PC hub and Samsung/LG TVs still use it, so nothing already installed breaks.
+routes = [
+  { pattern = "janalabd.cv", custom_domain = true },
+  { pattern = "www.janalabd.cv", custom_domain = true },
+]
 
 [assets]
 directory = "./public"

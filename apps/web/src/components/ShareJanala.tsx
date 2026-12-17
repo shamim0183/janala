@@ -4,7 +4,7 @@ import { Button } from './ui';
 import { useLang } from '../lib/i18n';
 import { openUrl } from '../lib/native';
 
-export const JANALA_SHARE_URL = 'https://janala.janala-bd.workers.dev';
+export const JANALA_SHARE_URL = 'https://janalabd.cv';
 
 export function buildShareText(bn: boolean): string {
   return bn
