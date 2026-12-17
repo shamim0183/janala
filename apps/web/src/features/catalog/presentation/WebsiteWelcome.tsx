@@ -12,7 +12,20 @@ import { useLang } from '../../../lib/i18n';
 import { useLocalVideos } from '../../../lib/localVideos';
 import { useLocalPlay } from '../../local/presentation/MyVideosHome';
 
-const RELEASES = 'https://github.com/shamim0183/janala/releases/latest';
+// all Normal builds live on the `beta` release (`releases/latest` 404s: every release is a pre-release)
+const RELEASE = 'https://github.com/shamim0183/janala/releases';
+const ALL = `${RELEASE}/tag/beta`;
+
+/** The right file for this device, so one tap downloads it (null → the page with every build). */
+function directDownload(): { href: string; en: string; bn: string } | null {
+  const ua = navigator.userAgent;
+  const file = (f: string) => `${RELEASE}/download/beta/${f}`;
+  if (/Android/i.test(ua)) return { href: file('Janala-Android.apk'), en: 'for Android', bn: 'Android-এর জন্য' };
+  if (/Windows/i.test(ua)) return { href: file('Janala-Windows.zip'), en: 'for Windows', bn: 'Windows-এর জন্য' };
+  if (/Macintosh|Mac OS X/i.test(ua) && !/iPhone|iPad/i.test(ua)) return { href: file('Janala-Mac.zip'), en: 'for Mac', bn: 'Mac-এর জন্য' };
+  if (/Linux/i.test(ua) && !/CrOS/i.test(ua)) return { href: file('Janala-Linux.zip'), en: 'for Linux', bn: 'Linux-এর জন্য' };
+  return null;
+}
 
 export function WebsiteWelcome() {
   const nav = useNavigate();
@@ -20,6 +33,7 @@ export function WebsiteWelcome() {
   const L = (en: string, b: string) => (bn ? b : en);
   const { open } = useLocalPlay();
   const recent = useLocalVideos();
+  const direct = directDownload();
 
   const card = 'flex flex-col rounded-3xl border p-6 text-left sm:p-7';
   return (
@@ -47,14 +61,19 @@ export function WebsiteWelcome() {
             )}
           </p>
           <a
-            href={RELEASES}
-            target="_blank"
+            href={direct?.href ?? ALL}
+            target={direct ? undefined : '_blank'}
             rel="noreferrer"
             className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 font-bold text-black transition hover:bg-white/90"
           >
             <Download className="h-5 w-5" />
-            {L('Download Janala', 'জানালা ডাউনলোড করুন')}
+            {direct ? L(`Download ${direct.en}`, `${direct.bn} ডাউনলোড করুন`) : L('Download Janala', 'জানালা ডাউনলোড করুন')}
           </a>
+          {direct && (
+            <a href={ALL} target="_blank" rel="noreferrer" className="mt-3 text-center text-xs font-semibold text-white/50 underline-offset-4 hover:text-white hover:underline">
+              {L('Other devices (TV, Samsung, LG, Mac, Linux)', 'অন্য ডিভাইস (TV, Samsung, LG, Mac, Linux)')}
+            </a>
+          )}
         </div>
 
         {/* abroad / no BDIX: the viewer's own videos work right here */}
