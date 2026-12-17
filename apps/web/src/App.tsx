@@ -439,9 +439,9 @@ function UpdateBar() {
     : perm
       ? L('Allow installs from Janala in the screen that opened, then tap Install again.', 'যে পেজটা খুলেছে সেখানে Janala-কে অনুমতি দিন, তারপর আবার "ইনস্টল" চাপুন।')
       : stuck
-        ? L('No browser opened on this device. Copy the link and open it in a browser, or download from janala.janala-bd.workers.dev on a phone or PC.', 'এই ডিভাইসে ব্রাউজার খোলেনি। লিংকটা কপি করে ব্রাউজারে খুলুন, অথবা ফোন/PC থেকে janala.janala-bd.workers.dev থেকে নামান।')
+        ? L('No browser opened on this device. Copy the link and open it in a browser, or download from janalabd.cv on a phone or PC.', 'এই ডিভাইসে ব্রাউজার খোলেনি। লিংকটা কপি করে ব্রাউজারে খুলুন, অথবা ফোন/PC থেকে janalabd.cv থেকে নামান।')
         : browser
-        ? L('The download opened in your browser. When it finishes, open the file and tap Install. Nothing opened? Get it from janala.janala-bd.workers.dev', 'ব্রাউজারে ডাউনলোড শুরু হয়েছে। শেষ হলে ফাইলটা খুলে Install চাপুন। কিছু না খুললে janala.janala-bd.workers.dev থেকে নামান।')
+        ? L('The download opened in your browser. When it finishes, open the file and tap Install. Nothing opened? Get it from janalabd.cv', 'ব্রাউজারে ডাউনলোড শুরু হয়েছে। শেষ হলে ফাইলটা খুলে Install চাপুন। কিছু না খুললে janalabd.cv থেকে নামান।')
         : ready
           ? L('Android will ask you to confirm. Your servers and lists stay as they are.', 'Android একবার নিশ্চিত করতে বলবে। সার্ভার আর তালিকা যেমন আছে তেমনই থাকবে।')
           : busy
