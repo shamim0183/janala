@@ -40,11 +40,15 @@ class HomeScreen extends ConsumerWidget {
         final cat = catalogState.titles;
         // the user's own Home: rows they switched off in "Customize Home" are left out
         // …and in the order the user set there (e.g. Korean first)
+        final built = buildRows(cat, continueKeys: playbackState.continueKeys, lists: [
+          ('later', 'Watch later', 'পরে দেখব', playbackState.watchLaterKeys),
+          ('fav', 'Favourites', 'পছন্দের', playbackState.favouriteKeys),
+        ]);
+        // tell Customize which rows have something in them (after this frame: never notify during build)
+        final filled = {for (final s in built) if (s.items.isNotEmpty) s.id};
+        WidgetsBinding.instance.addPostFrameCallback((_) => ViewPrefs.reportHomeFilled(filled));
         final shelves = sortByOrder<Shelf>(
-          buildRows(cat, continueKeys: playbackState.continueKeys, lists: [
-            ('later', 'Watch later', 'পরে দেখব', playbackState.watchLaterKeys),
-            ('fav', 'Favourites', 'পছন্দের', playbackState.favouriteKeys),
-          ]).where((s) => ViewPrefs.showsHome(s.id)).toList(),
+          built.where((s) => ViewPrefs.showsHome(s.id)).toList(),
           (s) => s.id,
           ViewPrefs.orderedIds(homeRowIds()),
         );

@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Customize: a row that is on but empty (Continue watching, Watch later, Favourites, Trending) now says why it isn’t on Home yet', 'Customize: কোনো সারি চালু থাকলেও খালি হলে (আবার দেখুন, পরে দেখব, পছন্দের, ট্রেন্ডিং) এখন লেখা থাকে কেন সেটা হোমে নেই'),
       ('Fixed: on some TVs Live TV and videos showed a broken, blocky picture. If a TV still shows it: Settings → Compatibility mode (or Audio / Subs while playing)', 'ঠিক করা হয়েছে: কিছু টিভিতে লাইভ টিভি আর ভিডিওর ছবি ভেঙে যাচ্ছিল। কোনো টিভিতে এখনো হলে: Settings → কম্প্যাটিবিলিটি মোড (বা চলার সময় অডিও / সাব থেকে)'),
       ('My videos: play any video on this phone or PC — movies you downloaded anywhere, camera videos, WhatsApp videos (Settings → My videos, or “Open with Janala”)', 'আমার ভিডিও: ফোন বা PC-র যেকোনো ভিডিও চালান — যেখান থেকেই নামানো সিনেমা, ক্যামেরার ভিডিও, WhatsApp-এর ভিডিও (Settings → আমার ভিডিও, বা “জানালা দিয়ে খুলুন”)'),
       ('Abroad or no BDIX? Janala still plays your own videos', 'বিদেশে আছেন বা BDIX নেই? জানালা তবুও আপনার নিজের ভিডিও চালাবে'),

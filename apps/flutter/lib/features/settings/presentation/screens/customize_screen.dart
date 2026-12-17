@@ -31,6 +31,15 @@ List<(String, String, String)> homeSections() => [
 const _pinnedTop = {'hero', 'live-matches'};
 
 /// ids of the Home rows the user can move, in Janala's default order
+/// Shown under a Home row that is switched on but empty, so it doesn't look broken.
+String emptyReason(String id) => switch (id) {
+      'continue' => t('Empty for now · shows once you start watching something', 'এখন খালি · কিছু দেখা শুরু করলে এখানে আসবে'),
+      'later' => t('Empty for now · tap 🔖 Watch later on a movie or series', 'এখন খালি · কোনো মুভি বা সিরিজে 🔖 "পরে দেখব" চাপুন'),
+      'fav' => t('Empty for now · tap ♥ on a movie or series you love', 'এখন খালি · পছন্দের মুভি বা সিরিজে ♥ চাপুন'),
+      'trending' => t('Empty for now · today’s trending titles aren’t on your servers yet', 'এখন খালি · আজকের ট্রেন্ডিং টাইটেলগুলো এখনো আপনার সার্ভারে আসেনি'),
+      _ => t('Empty for now · nothing like this on your servers yet', 'এখন খালি · আপনার সার্ভারে এমন কিছু এখনো নেই'),
+    };
+
 List<String> homeRowIds() => [for (final (id, _, _) in homeSections()) if (!_pinnedTop.contains(id)) id];
 
 class CustomizePage extends StatefulWidget {
@@ -89,7 +98,7 @@ class _CustomizePageState extends State<CustomizePage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([AppState.lang, ViewPrefs.homeHidden, ViewPrefs.homeOrder, ViewPrefs.liveHidden, Engine.liveShowAll, Engine.channels]),
+      listenable: Listenable.merge([AppState.lang, ViewPrefs.homeHidden, ViewPrefs.homeOrder, ViewPrefs.homeFilled, ViewPrefs.liveHidden, Engine.liveShowAll, Engine.channels]),
       builder: (context, _) {
         final sections = homeSections();
         final names = {for (final (id, en, bn) in sections) id: (en, bn)};
@@ -149,6 +158,7 @@ class _CustomizePageState extends State<CustomizePage> {
                   label: t(names[id]!.$1, names[id]!.$2),
                   value: ViewPrefs.showsHome(id),
                   onChanged: (v) => ViewPrefs.setHome(id, v),
+                  empty: ViewPrefs.homeFilled.value == null || ViewPrefs.homeFilled.value!.contains(id) ? null : emptyReason(id),
                   moving: _moving == id,
                   handle: Focus(
                     focusNode: _handle(id),
@@ -270,8 +280,10 @@ class _Switch extends StatelessWidget {
 /// A Home row in Customize: ⠿ handle on the left, name, on/off switch on the right.
 /// While picked up with the remote it glows amber and says how to put it down.
 class _HomeRowTile extends StatelessWidget {
-  const _HomeRowTile({required this.label, required this.value, required this.onChanged, required this.handle, required this.moving});
+  const _HomeRowTile({required this.label, required this.value, required this.onChanged, required this.handle, required this.moving, this.empty});
   final String label;
+  /// why this row isn't on Home even though it is on (nothing in it yet); null = it has titles
+  final String? empty;
   final bool value;
   final ValueChanged<bool> onChanged;
   final Widget handle;
@@ -296,7 +308,9 @@ class _HomeRowTile extends StatelessWidget {
                 title: Text(label, style: TextStyle(fontWeight: FontWeight.w600, color: value ? null : Colors.white54)),
                 subtitle: moving
                     ? Text(t('↑ ↓ to move · OK to drop', '↑ ↓ দিয়ে সরান · OK চাপলে বসবে'), style: const TextStyle(color: amber, fontSize: 12.5, fontWeight: FontWeight.w600))
-                    : (value ? null : Text(t('Hidden on Home', 'হোম-এ লুকানো'), style: const TextStyle(color: Colors.white38, fontSize: 12))),
+                    : !value
+                        ? Text(t('Hidden on Home', 'হোম-এ লুকানো'), style: const TextStyle(color: Colors.white38, fontSize: 12))
+                        : (empty == null ? null : Text(empty!, style: const TextStyle(color: amber, fontSize: 12))),
                 value: value,
                 activeThumbColor: bdGreen,
                 onChanged: onChanged,
