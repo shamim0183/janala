@@ -25,6 +25,8 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.os.ParcelFileDescriptor;
+import android.content.pm.ActivityInfo;
+import android.media.MediaMetadataRetriever;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -110,6 +112,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
         if (in.getStringExtra("lang") != null) lang = in.getStringExtra("lang");
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
         boolean live = url != null && url.contains(".m3u8");
+        // a video from this phone shot upright (camera, WhatsApp, reels): play it upright, filling the screen
+        if (!live && !isTv() && url != null && (url.startsWith("content://") || url.startsWith("file://") || url.startsWith("/"))) autoOrient(url);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -506,6 +510,39 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
         setControls(!on);
         showHud(on ? "Screen locked" : "Unlocked", 900);
     }
+
+    private boolean portrait = false;
+
+    /** reads the file's own size + rotation tag (Android's MediaMetadataRetriever, off the main thread) */
+    private void autoOrient(final String u) {
+        new Thread(() -> {
+            MediaMetadataRetriever r = new MediaMetadataRetriever();
+            try {
+                if (u.startsWith("content://")) r.setDataSource(this, Uri.parse(u));
+                else r.setDataSource(u.startsWith("file://") ? Uri.parse(u).getPath() : u);
+                int w = parse(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+                int h = parse(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+                int rot = parse(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
+                if (rot % 180 == 90) { int t = w; w = h; h = t; }
+                final boolean tall = w > 0 && h > w * 1.05;
+                if (tall) runOnUiThread(() -> { if (!isFinishing()) setPortrait(true); });
+            } catch (Exception ignored) {
+            } finally {
+                try { r.release(); } catch (Exception ignored) { }
+            }
+        }).start();
+    }
+
+    private static int parse(String s) {
+        try { return s == null ? 0 : Integer.parseInt(s.trim()); } catch (Exception e) { return 0; }
+    }
+
+    private void setPortrait(boolean on) {
+        portrait = on;
+        setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
+    @Override public void rotate() { setPortrait(!portrait); }
 
     private boolean isTv() {
         return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
