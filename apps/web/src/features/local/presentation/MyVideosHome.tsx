@@ -22,21 +22,11 @@ function fmt(s: number) {
   return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(x).padStart(2, '0');
 }
 
-export function MyVideosHome() {
+/** open-and-play helpers shared by the Home card and the website welcome screen */
+export function useLocalPlay() {
   const nav = useNavigate();
   const bn = useLang() === 'bn';
   const L = (en: string, b: string) => (bn ? b : en);
-  const list = useLocalVideos();
-  const progress = useStore((s) => s.progress);
-  const [tipDone, setTipDone] = useState(() => {
-    try {
-      return localStorage.getItem(TIP) === '1';
-    } catch {
-      return false;
-    }
-  });
-  if (!canPickFiles()) return null;
-
   const play = async (v: LocalVideo, file?: File) => {
     const mf = await mediaFileOf(v, file);
     if (!mf.url) return;
@@ -58,6 +48,24 @@ export function MyVideosHome() {
     if (r === 'notVideo') return toast(L('That is not a video file (mp4, mkv, avi …)', 'এটা ভিডিও ফাইল নয় (mp4, mkv, avi …)'), 'err');
     await play(r.video, r.file);
   };
+  return { play, again, open };
+}
+
+export function MyVideosHome() {
+  const nav = useNavigate();
+  const bn = useLang() === 'bn';
+  const L = (en: string, b: string) => (bn ? b : en);
+  const list = useLocalVideos();
+  const progress = useStore((s) => s.progress);
+  const [tipDone, setTipDone] = useState(() => {
+    try {
+      return localStorage.getItem(TIP) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const { again, open } = useLocalPlay();
+  if (!canPickFiles()) return null;
 
   if (list.length) {
     return (

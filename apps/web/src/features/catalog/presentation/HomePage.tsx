@@ -1,5 +1,5 @@
 import type { Title } from '@janala/core';
-import { Bookmark, BookmarkCheck, BookmarkPlus, FileVideo, Info, Laptop, Play, Plus, SlidersHorizontal } from 'lucide-react';
+import { Bookmark, BookmarkCheck, BookmarkPlus, FileVideo, Info, Play, Plus, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Logo } from '../../../components/Nav';
@@ -14,6 +14,7 @@ import { canBrowseServers } from '../../../lib/http';
 import { t, useLang } from '../../../lib/i18n';
 import { canPickFiles } from '../../../lib/localVideos';
 import { MyVideosHome } from '../../local/presentation/MyVideosHome';
+import { WebsiteWelcome } from './WebsiteWelcome';
 import { isOldEngine, isTV } from '../../../lib/platform';
 import { useStore } from '../../../lib/store';
 import { toggleList, useList } from '../../../lib/mylist';
@@ -323,22 +324,8 @@ export function Home() {
     return (withArt.length >= 3 ? withArt : [...withArt, ...pool.filter((x) => !x.meta?.backdrop)]).filter((x) => !x.tags.includes('CAM')).slice(0, 6);
   }, [allRows, homeHidden]);
 
-  if (!canBrowseServers())
-    return (
-      <Empty
-        icon={<Laptop className="h-8 w-8" />}
-        title={t('needApp')}
-        sub={t('needAppSub')}
-        action={
-          <div className="flex flex-col items-center gap-3">
-            <a className="mt-2 rounded-xl bg-white px-5 py-3 font-semibold text-black" href="https://github.com/shamim0183/janala/releases/latest">
-              Download
-            </a>
-            <MyVideosLink />
-          </div>
-        }
-      />
-    );
+  // the website without Janala Hub: two clear ways in (app / Hub in Bangladesh, own videos abroad)
+  if (!canBrowseServers()) return <WebsiteWelcome />;
   if (!allRows.length)
     return !ready || scanning ? (
       <PageLoader label={t('scanning')} />
