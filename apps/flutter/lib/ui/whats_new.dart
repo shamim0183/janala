@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.55';
+const kNewsId = 'next-0.5.56';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.55';
+const kVersion = '0.5.56';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,9 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('My videos: play any video on this phone or PC — movies you downloaded anywhere, camera videos, WhatsApp videos (Settings → My videos, or “Open with Janala”)', 'আমার ভিডিও: ফোন বা PC-র যেকোনো ভিডিও চালান — যেখান থেকেই নামানো সিনেমা, ক্যামেরার ভিডিও, WhatsApp-এর ভিডিও (Settings → আমার ভিডিও, বা “জানালা দিয়ে খুলুন”)'),
+      ('Abroad or no BDIX? Janala still plays your own videos', 'বিদেশে আছেন বা BDIX নেই? জানালা তবুও আপনার নিজের ভিডিও চালাবে'),
+      ('Your own subtitles on any video (.srt .ass .vtt), with timing −0.5 / +0.5 s and size', 'যেকোনো ভিডিওতে নিজের সাবটাইটেল (.srt .ass .vtt), সময় −০.৫ / +০.৫ সেকেন্ড আর মাপ ঠিক করার সুবিধাসহ'),
       ('Live TV shows only the channels that play on your internet: Janala quietly checks every channel on your ISP and hides the ones that don’t work (switch in Customize to see all)', 'লাইভ টিভিতে এখন শুধু আপনার ইন্টারনেটে চলা চ্যানেল: জানালা নিজে পেছনে আপনার ISP-তে প্রতিটা চ্যানেল যাচাই করে, যেগুলো চলে না সেগুলো লুকিয়ে ফেলে (Customize থেকে চাইলে সব দেখাতে পারবেন)'),
       ('Customize Home & Live TV: switch Home rows and Live TV categories on / off, and drag rows into your own order (e.g. Korean first) — on TV: OK on ⠿, move with ↑ ↓, OK again', 'হোম ও লাইভ টিভি সাজান: হোমের সারি আর লাইভ টিভির ক্যাটাগরি চালু/বন্ধ করুন, আর টেনে নিজের পছন্দমতো ক্রমে সাজান (যেমন কোরিয়ান সবার আগে) — TV-তে: ⠿ এ OK, ↑ ↓ দিয়ে সরান, আবার OK'),
       ('Release year and IMDb rating on every poster card', 'প্রতিটা পোস্টারে মুক্তির সাল আর IMDb রেটিং'),

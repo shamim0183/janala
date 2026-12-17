@@ -13,6 +13,8 @@ import '../../../sync/presentation/widgets/sync_widgets.dart';
 import '../widgets/share_janala.dart';
 import '../../../../ui/whats_new.dart';
 import 'customize_screen.dart';
+import '../../../local/data/local_videos.dart';
+import '../../../local/presentation/screens/local_videos_screen.dart';
 import '../../../wifi_hub/presentation/widgets/wifi_hub_card.dart';
 
 const telegram = 'https://t.me/+81JRX2cBNJFhNWM1';
@@ -106,6 +108,15 @@ class SettingsScreen extends StatelessWidget {
                 ],
                 value: BgMusic.level.value,
                 onPick: BgMusic.setLevel,
+              ),
+            if (LocalVideos.canPick)
+              ListTile(
+                leading: const Icon(Icons.video_file_rounded, color: amber),
+                title: Text(t('My videos (files on this device)', 'আমার ভিডিও (এই ডিভাইসের ফাইল)')),
+                subtitle: Text(t('Play a movie you downloaded anywhere, with your own subtitles', 'যেখান থেকেই নামানো সিনেমা চালান, নিজের সাবটাইটেলসহ'),
+                    style: const TextStyle(color: Colors.white60)),
+                trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+                onTap: () => LocalVideosScreen.open(context),
               ),
             ListTile(
               leading: const Icon(Icons.tune_rounded, color: amber),

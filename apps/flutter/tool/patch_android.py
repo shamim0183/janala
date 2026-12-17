@@ -44,6 +44,23 @@ if 'android:scheme="janala"' not in s:
         </activity>""", 1)
     man.write_text(s)
 
+# "Open with Janala" for video files (file managers, galleries, WhatsApp / Telegram downloads):
+# Android lists Janala as a video player; the file plays in Janala's own player (My videos)
+s = man.read_text()
+if 'android:mimeType="video/*"' not in s:
+    s = s.replace('</activity>', """            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content" android:mimeType="video/*"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="file" android:mimeType="video/*"/>
+            </intent-filter>
+        </activity>""", 1)
+    man.write_text(s)
+
 # launcher icons: made from the 1024px Janala artwork and kept in tool/res (the current app's
 # res folder only has Capacitor's placeholder — its real icons are generated at build time)
 for d in (app / 'tool/res').iterdir():
@@ -143,10 +160,44 @@ class MainActivity : FlutterActivity() {{
         }}
     }}
 
+    // "Open with Janala" on a video file: remembered until the Flutter side asks ("pendingVideo")
+    private var pendingVideo: HashMap<String, Any?>? = null
+
+    private fun captureVideoIntent(i: Intent?) {{
+        if (i?.action != Intent.ACTION_VIEW) return
+        val d = i.data ?: return
+        if (d.scheme != "content" && d.scheme != "file") return
+        val type = i.type ?: contentResolver.getType(d) ?: ""
+        if (!type.startsWith("video/")) return
+        var name: String? = null
+        var size: Long? = null
+        try {{
+            contentResolver.query(d, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)?.use {{ c ->
+                if (c.moveToFirst()) {{
+                    val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    val si = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    if (ni >= 0) name = c.getString(ni)
+                    if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
+                }}
+            }}
+        }} catch (_: Exception) {{}}
+        if (name == null) name = d.lastPathSegment
+        // keep reading it later (the Recent list) when the sender allows that
+        try {{
+            if ((i.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {{
+                contentResolver.takePersistableUriPermission(d, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }}
+        }} catch (_: Exception) {{}}
+        pendingVideo = hashMapOf("uri" to d.toString(), "name" to name, "size" to size)
+        i.data = null // handled: don't play it again after a rotation / restart
+    }}
+
     override fun onNewIntent(intent: Intent) {{
         super.onNewIntent(intent)
         setIntent(intent)
         capturePairIntent(intent)
+        captureVideoIntent(intent)
+        if (pendingVideo != null) ch?.invokeMethod("videoIntent", null)
     }}
 
     private fun isTv(): Boolean {{
@@ -231,6 +282,7 @@ class MainActivity : FlutterActivity() {{
     override fun configureFlutterEngine(engine: FlutterEngine) {{
         super.configureFlutterEngine(engine)
         capturePairIntent(intent)
+        captureVideoIntent(intent)
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "net.janala.next/update")
         ch = channel
         channel.setMethodCallHandler {{ call, result ->
@@ -239,6 +291,11 @@ class MainActivity : FlutterActivity() {{
                     val k = pendingPairKey
                     pendingPairKey = null
                     result.success(k)
+                }}
+                "pendingVideo" -> {{
+                    val v = pendingVideo
+                    pendingVideo = null
+                    result.success(v)
                 }}
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
                 "tv" -> result.success(isTv())

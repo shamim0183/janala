@@ -21,6 +21,8 @@ import 'features/settings/presentation/screens/settings_screen.dart';
 import 'ui/post_popup.dart';
 import 'features/sync/presentation/widgets/sync_widgets.dart';
 import 'ui/whats_new.dart';
+import 'features/local/data/local_videos.dart';
+import 'features/local/presentation/screens/local_videos_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -386,6 +388,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     SyncEngine.pairNotice.addListener(_onPairNotice);
     SyncEngine.supportDecision.addListener(_onSupportDecision);
     SyncEngine.feedbackReply.addListener(_onFeedbackReply);
+    // Android "Open with Janala" from a file manager / gallery / WhatsApp: play that video
+    LocalVideos.incoming.addListener(_onIncomingVideo);
+    LocalVideos.checkIncoming();
     // what's new in this update (once), then a quiet check for a newer version
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -414,6 +419,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       BgMusic.setAppBackgrounded(false);
       SyncEngine.checkDeepLink();
+      LocalVideos.checkIncoming();
       if (SyncEngine.paired.value) SyncEngine.pull();
     } else if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       BgMusic.setAppBackgrounded(true);
@@ -426,6 +432,15 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     return false;
   }
 
+  void _onIncomingVideo() {
+    final v = LocalVideos.incoming.value;
+    if (v == null) return;
+    LocalVideos.incoming.value = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) LocalVideosScreen.play(context, v);
+    });
+  }
+
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKeyActivity);
@@ -435,6 +450,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     SyncEngine.pairNotice.removeListener(_onPairNotice);
     SyncEngine.supportDecision.removeListener(_onSupportDecision);
     SyncEngine.feedbackReply.removeListener(_onFeedbackReply);
+    LocalVideos.incoming.removeListener(_onIncomingVideo);
     super.dispose();
   }
 

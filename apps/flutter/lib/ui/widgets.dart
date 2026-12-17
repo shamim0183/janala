@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import '../core/catalog.dart';
 import '../engine/engine.dart';
 import 'app.dart';
+import '../features/local/data/local_videos.dart';
+import '../features/local/presentation/screens/local_videos_screen.dart';
 import '../features/catalog/presentation/screens/title_screen.dart';
 
 /// Something you can tap on a phone, click on a PC, or pick with the TV remote's arrows + OK:
@@ -544,6 +546,17 @@ class EmptyHint extends StatelessWidget {
           if (!s.busy) ...[
             const SizedBox(height: 16),
             FilledButton.icon(onPressed: () => Engine.start(force: true), icon: const Icon(Icons.refresh), label: Text(t('Check again', 'আবার চেক করুন'))),
+            if (LocalVideos.canPick) ...[
+              const SizedBox(height: 22),
+              // abroad / no BDIX: Janala still plays the viewer's own movies
+              Text(t('Outside Bangladesh, or no BDIX here?', 'বাংলাদেশের বাইরে, বা এখানে BDIX নেই?'), style: const TextStyle(color: Colors.white54)),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => LocalVideosScreen.open(context),
+                icon: const Icon(Icons.video_file_rounded),
+                label: Text(t('Watch a video from this device', 'এই ডিভাইসের ভিডিও দেখুন')),
+              ),
+            ],
           ],
         ]),
       ),
