@@ -169,6 +169,11 @@ class AppState {
   /// in-app player (mpv) or an installed one (MX Player, VLC…)
   static String get player => Engine.prefs.getString('player') ?? 'app';
   static set player(String v) => Engine.prefs.setString('player', v);
+
+  /// Built-in player decoding: 'auto' (hardware, the default) or 'compat' (software). Some TV chips draw a
+  /// broken, blocky / striped picture with hardware decoding; 'compat' fixes that at the cost of a bit more CPU.
+  static String get decoder => Engine.prefs.getString('play:decoder') ?? 'auto';
+  static set decoder(String v) => Engine.prefs.setString('play:decoder', v);
 }
 
 /// the word in the chosen language

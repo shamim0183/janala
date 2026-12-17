@@ -328,11 +328,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await _setMpv('framedrop', 'vo');
     await _setMpv('video-sync', 'audio');
     await _setMpv('correct-pts', 'yes');
-    if (isAndroidApp) {
-      // Zero-copy MediaCodec first (huge win over CPU-copy on 2 GB projectors & 32-bit armv7 TVs), with safe fallback
-      await _setMpv('hwdec', 'mediacodec,mediacodec-copy,auto-safe');
-      await _setMpv('hwdec-codecs', 'all');
-    }
+    final compat = AppState.decoder == 'compat';
+    if (isAndroidApp) await _applyDecoder(compat);
     if (lite) {
       await _setMpv('audio-buffer', '0.3');
       // Lightweight GPU scalers & zero expensive shaders for Mali-450/G31 projector & TV box GPUs
@@ -346,9 +343,45 @@ class _PlayerScreenState extends State<PlayerScreen> {
       await _setMpv('interpolation', 'no');
       await _setMpv('sws-fast', 'yes');
       await _setMpv('hr-seek', 'no');
-      await _setMpv('vd-lavc-fast', 'yes');
-      await _setMpv('vd-lavc-skiploopfilter', 'nonref');
+      // shortcuts that trade picture quality for speed: never in compatibility mode, whose whole point is a clean picture
+      if (!compat) {
+        await _setMpv('vd-lavc-fast', 'yes');
+        await _setMpv('vd-lavc-skiploopfilter', 'nonref');
+      }
       await _setMpv('vd-lavc-threads', '4');
+    }
+  }
+
+  /// Android decoding. Phones: zero-copy MediaCodec first (smoothest). TVs / low-RAM boxes: zero-copy MediaCodec
+  /// drew a broken, blocky / striped picture on some TV chips (seen on Live TV since 0.5.54), so they get
+  /// media_kit's own safe default again (auto-safe, the usual codecs only). 'compat' = software decoding, the fix
+  /// for any TV that still shows a broken picture; it can be switched while playing.
+  Future<void> _applyDecoder(bool compat) async {
+    if (compat) {
+      await _setMpv('hwdec', 'no');
+    } else if (Engine.constrained) {
+      await _setMpv('hwdec', 'auto-safe');
+      await _setMpv('hwdec-codecs', 'h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1');
+    } else {
+      await _setMpv('hwdec', 'mediacodec,mediacodec-copy,auto-safe');
+      await _setMpv('hwdec-codecs', 'all');
+    }
+  }
+
+  Future<void> _setDecoder(bool compat) async {
+    AppState.decoder = compat ? 'compat' : 'auto';
+    await _applyDecoder(compat);
+    if (compat) {
+      await _setMpv('vd-lavc-fast', 'no');
+      await _setMpv('vd-lavc-skiploopfilter', 'default');
+    }
+    if (mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text(compat
+            ? t('Compatibility mode on: the picture is decoded in software.', 'কম্প্যাটিবিলিটি মোড চালু: ছবি এখন সফটওয়্যারে চলবে।')
+            : t('Compatibility mode off.', 'কম্প্যাটিবিলিটি মোড বন্ধ।')),
+        duration: const Duration(seconds: 3),
+      ));
     }
   }
 
@@ -747,6 +780,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
               },
             ),
           if (!item.live) _SubTuning(progressKey: item.progressKey, set: _setMpv),
+          if (isAndroidApp) ...[
+            ListTile(title: Text(t('Picture', 'ছবি'), style: const TextStyle(fontWeight: FontWeight.w800, color: amber))),
+            StatefulBuilder(
+              builder: (context, set) => SwitchListTile(
+                secondary: const Icon(Icons.healing_rounded, color: amber),
+                title: Text(t('Compatibility mode', 'কম্প্যাটিবিলিটি মোড')),
+                subtitle: Text(t('Turn on if the picture breaks up, flickers or shows coloured blocks', 'ছবি ভেঙে গেলে, ঝিরঝির করলে বা রঙিন ব্লক দেখালে চালু করুন'),
+                    style: const TextStyle(color: Colors.white60)),
+                activeThumbColor: bdGreen,
+                value: AppState.decoder == 'compat',
+                onChanged: (v) {
+                  set(() {});
+                  _setDecoder(v);
+                },
+              ),
+            ),
+          ],
         ]),
       ),
     );

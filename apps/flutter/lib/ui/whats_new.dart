@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.56';
+const kNewsId = 'next-0.5.57';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.56';
+const kVersion = '0.5.57';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Fixed: on some TVs Live TV and videos showed a broken, blocky picture. If a TV still shows it: Settings → Compatibility mode (or Audio / Subs while playing)', 'ঠিক করা হয়েছে: কিছু টিভিতে লাইভ টিভি আর ভিডিওর ছবি ভেঙে যাচ্ছিল। কোনো টিভিতে এখনো হলে: Settings → কম্প্যাটিবিলিটি মোড (বা চলার সময় অডিও / সাব থেকে)'),
       ('My videos: play any video on this phone or PC — movies you downloaded anywhere, camera videos, WhatsApp videos (Settings → My videos, or “Open with Janala”)', 'আমার ভিডিও: ফোন বা PC-র যেকোনো ভিডিও চালান — যেখান থেকেই নামানো সিনেমা, ক্যামেরার ভিডিও, WhatsApp-এর ভিডিও (Settings → আমার ভিডিও, বা “জানালা দিয়ে খুলুন”)'),
       ('Abroad or no BDIX? Janala still plays your own videos', 'বিদেশে আছেন বা BDIX নেই? জানালা তবুও আপনার নিজের ভিডিও চালাবে'),
       ('Your own subtitles on any video (.srt .ass .vtt), with timing −0.5 / +0.5 s and size', 'যেকোনো ভিডিওতে নিজের সাবটাইটেল (.srt .ass .vtt), সময় −০.৫ / +০.৫ সেকেন্ড আর মাপ ঠিক করার সুবিধাসহ'),

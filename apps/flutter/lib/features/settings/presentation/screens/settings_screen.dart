@@ -136,6 +136,20 @@ class SettingsScreen extends StatelessWidget {
                 onPick: (v) => set(() => AppState.player = v),
               ),
             ),
+            if (isAndroidApp)
+              StatefulBuilder(
+                builder: (context, set) => SwitchListTile(
+                  secondary: Icon(Icons.healing_rounded, color: AppState.decoder == 'compat' ? amber : Colors.white54),
+                  title: Text(t('Compatibility mode (built-in player)', 'কম্প্যাটিবিলিটি মোড (নিজস্ব প্লেয়ার)')),
+                  subtitle: Text(
+                      t('Turn on if videos or Live TV show a broken, flickering or blocky picture on this TV',
+                          'এই টিভিতে ভিডিও বা লাইভ টিভির ছবি ভেঙে গেলে, ঝিরঝির করলে বা ব্লক দেখালে চালু করুন'),
+                      style: const TextStyle(color: Colors.white60)),
+                  activeThumbColor: bdGreen,
+                  value: AppState.decoder == 'compat',
+                  onChanged: (v) => set(() => AppState.decoder = v ? 'compat' : 'auto'),
+                ),
+              ),
             if (Engine.tv) _Head(t('Default Video Quality (Android TV)', 'ডিফল্ট ভিডিও কোয়ালিটি (Android TV)')),
             if (Engine.tv)
               _Choice(
