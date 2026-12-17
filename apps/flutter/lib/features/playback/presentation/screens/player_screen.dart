@@ -591,12 +591,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// phones, films and own videos: the video's shape picks the way the phone turns, once per video;
   /// the rotate button can still change it
   bool _portraitVideo = false, _orientSet = false;
-  void _autoOrient() {
+  Future<void> _autoOrient() async {
     if (_orientSet || item.live || !_touch) return;
-    final w = player.state.width, h = player.state.height;
+    var w = player.state.width, h = player.state.height;
     if (w == null || h == null || w <= 0 || h <= 0) return;
     _orientSet = true;
-    if (h > w * 1.05) _setPortraitVideo(true);
+    // phone camera videos are often stored sideways with a 90° rotation tag: mpv turns the picture, so turn the size too
+    try {
+      final r = int.tryParse('${await (player.platform as dynamic).getProperty('video-params/rotate')}') ?? 0;
+      if (r % 180 == 90) (w, h) = (h, w);
+    } catch (_) {}
+    if (mounted && h > w * 1.05) _setPortraitVideo(true);
   }
 
   void _setPortraitVideo(bool v) {
