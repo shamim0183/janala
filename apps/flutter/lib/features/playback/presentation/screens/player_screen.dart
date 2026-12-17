@@ -399,6 +399,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ? [DeviceOrientation.portraitUp, DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
         : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     subs.addAll([
+      // phones: a tall video (camera / WhatsApp / reels) plays upright, a wide one sideways
+      player.stream.height.listen((_) => _autoOrient()),
       player.stream.position.listen((p) {
         final tick = p.inSeconds != pos.inSeconds;
         pos = p;
@@ -522,6 +524,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       dur = Duration.zero;
     });
     it.onStart?.call();
+    _orientSet = false; // the next video decides again (tall or wide)
     await _tuneMpv(live: it.live);
     await player.open(Media(it.file.url));
     // the viewer's own subtitle file (loaded earlier for this video) wins over one next to the file
@@ -583,6 +586,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
     hideT = Timer(const Duration(seconds: 4), () {
       if (mounted && playing) setState(() => ui = false);
     });
+  }
+
+  /// phones, films and own videos: the video's shape picks the way the phone turns, once per video;
+  /// the rotate button can still change it
+  bool _portraitVideo = false, _orientSet = false;
+  void _autoOrient() {
+    if (_orientSet || item.live || !_touch) return;
+    final w = player.state.width, h = player.state.height;
+    if (w == null || h == null || w <= 0 || h <= 0) return;
+    _orientSet = true;
+    if (h > w * 1.05) _setPortraitVideo(true);
+  }
+
+  void _setPortraitVideo(bool v) {
+    _portraitVideo = v;
+    SystemChrome.setPreferredOrientations(v ? [DeviceOrientation.portraitUp] : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    if (mounted) setState(() {});
   }
 
   /// Phones (Live TV): rotate to landscape full screen or back to portrait even when system auto-rotate is off
@@ -1360,6 +1380,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
         tooltip: t('Picture size', 'ছবির মাপ'),
         onTap: _nextMode,
       ),
+      if (_touch && !item.live)
+        _TvTopButton(
+          icon: Icons.screen_rotation_rounded,
+          tooltip: _portraitVideo ? t('Turn sideways', 'আড়াআড়ি করুন') : t('Turn upright', 'খাড়া করুন'),
+          onTap: () {
+            _orientSet = true;
+            _setPortraitVideo(!_portraitVideo);
+            _poke();
+          },
+        ),
       if (_touch && item.live && !portrait)
         _TvTopButton(
           icon: Icons.fullscreen_exit_rounded,
