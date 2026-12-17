@@ -7,6 +7,7 @@ import { PINNABLE_ROWS } from '@janala/core';
 import { Button, F, Zone } from '../../../components/ui';
 import { useLang } from '../../../lib/i18n';
 import { useStore } from '../../../lib/store';
+import { useList } from '../../../lib/mylist';
 import { applyOrder, resetHomeOrder, setHome, setLiveCats, useHomeHidden, useHomeOrder, useLiveHidden } from '../../../lib/viewPrefs';
 import { liveShowAll, setLiveShowAll, useHealthVersion } from '../../../lib/channelHealth';
 import { cleanLiveCategory } from '../../live_tv/domain/broadcasterRules';
@@ -33,17 +34,29 @@ const PINNED_TOP = new Set(['hero', 'live-matches']);
 /** ids of the Home rows the viewer can move, in Janala's default order */
 export const homeRowIds = () => HOME_SECTIONS.filter((x) => !PINNED_TOP.has(x.id)).map((x) => x.id);
 
+/** shown under a Home row that is switched on but has nothing in it yet, so it doesn't look broken */
+function emptyReason(id: string, L: (en: string, bn: string) => string) {
+  switch (id) {
+    case 'continue': return L('Empty for now · shows once you start watching something', 'এখন খালি · কিছু দেখা শুরু করলে এখানে আসবে');
+    case 'later': return L('Empty for now · tap + Watch later on a movie or series', 'এখন খালি · কোনো মুভি বা সিরিজে + "পরে দেখব" চাপুন');
+    case 'fav': return L('Empty for now · tap ♥ on a movie or series you love', 'এখন খালি · পছন্দের মুভি বা সিরিজে ♥ চাপুন');
+    case 'trending': return L('Empty for now · today’s trending titles aren’t on your servers yet', 'এখন খালি · আজকের ট্রেন্ডিং টাইটেলগুলো এখনো আপনার সার্ভারে আসেনি');
+    default: return L('Empty for now · nothing like this on your servers yet', 'এখন খালি · আপনার সার্ভারে এমন কিছু এখনো নেই');
+  }
+}
+
 const CAT_BN: Record<string, string> = {
   Sports: 'স্পোর্টস', Bangla: 'বাংলা', News: 'খবর', Movies: 'মুভি', Kids: 'কিডস', 'Hindi / India': 'হিন্দি / ইন্ডিয়া',
   English: 'ইংরেজি', Music: 'গান', Documentary: 'ডকুমেন্টারি', Islamic: 'ইসলামিক', Entertainment: 'বিনোদন', Other: 'অন্যান্য',
 };
 
-function Toggle({ on, onPress, label, sub }: { on: boolean; onPress: () => void; label: string; sub?: string }) {
+function Toggle({ on, onPress, label, sub, note }: { on: boolean; onPress: () => void; label: string; sub?: string; note?: string }) {
   return (
     <F onPress={onPress} className="flex w-full items-center gap-4 rounded-2xl bg-white/5 px-4 py-3 text-left hover:bg-white/10 [&.is-focused]:bg-white/15 [&.is-focused]:ring-[3px] [&.is-focused]:ring-white">
       <div className="flex-1">
         <div className="font-semibold">{label}</div>
         {sub && <div className="mt-0.5 text-sm text-white/50">{sub}</div>}
+        {!sub && note && <div className="mt-0.5 text-sm text-amber-400/90">{note}</div>}
       </div>
       <span className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? 'bg-bd-green' : 'bg-white/20'}`}>
         <span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${on ? 'left-6' : 'left-1'}`} />
@@ -66,6 +79,17 @@ export function CustomizePage() {
   const savedOrder = useHomeOrder();
   const rows = applyOrder(homeRowIds(), savedOrder); // as Home shows them now
   const byId = new Map(HOME_SECTIONS.map((x) => [x.id, x]));
+  // rows with something in them right now (Home leaves empty rows out)
+  const baseRows = useStore((s) => s.rows);
+  const ready = useStore((s) => s.ready);
+  const later = useList('later');
+  const favs = useList('fav');
+  const filled = useMemo(() => {
+    const f = new Set(baseRows.filter((r) => r.items.length > 0).map((r) => r.id));
+    if (later.length) f.add('later');
+    if (favs.length) f.add('fav');
+    return f;
+  }, [baseRows, later, favs]);
   return (
     <Zone className="mx-auto max-w-2xl space-y-3 px-4 pb-16 pt-6 md:pt-10">
       <div className="flex items-center gap-2">
@@ -100,6 +124,7 @@ export function CustomizePage() {
               on={on}
               label={bn ? r.bn : r.en}
               sub={picked ? L('↑ ↓ to move · OK to drop', '↑ ↓ দিয়ে সরান · OK চাপলে বসবে') : on ? undefined : L('Hidden on Home', 'হোম-এ লুকানো')}
+              note={on && ready && !filled.has(id) ? emptyReason(id, L) : undefined}
               onPress={() => setHome([id], homeHidden.has(id))}
             />
           );
