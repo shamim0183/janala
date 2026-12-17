@@ -17,6 +17,7 @@ import '../../../live_tv/domain/isp_channel_probe.dart' show cleanLiveCategory;
 List<(String, String, String)> homeSections() => [
       ('hero', 'Big banner at the top', 'উপরের বড় ব্যানার'),
       ('live-matches', 'Live football & cricket', 'লাইভ ফুটবল ও ক্রিকেট'),
+      ('my-videos', 'My videos (files on this device)', 'আমার ভিডিও (এই ডিভাইসের ফাইল)'),
       ('continue', 'Continue watching', 'আবার দেখুন'),
       ('later', 'Watch later', 'পরে দেখব'),
       ('fav', 'Favourites', 'পছন্দের'),
@@ -28,7 +29,7 @@ List<(String, String, String)> homeSections() => [
     ];
 
 /// Home sections that stay at the very top (banner, live matches): they can be hidden, not moved.
-const _pinnedTop = {'hero', 'live-matches'};
+const _pinnedTop = {'hero', 'live-matches', 'my-videos'};
 
 /// ids of the Home rows the user can move, in Janala's default order
 List<String> homeRowIds() => [for (final (id, _, _) in homeSections()) if (!_pinnedTop.contains(id)) id];
