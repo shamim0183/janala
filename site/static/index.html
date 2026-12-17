@@ -560,6 +560,38 @@
   .duo-acts{display:flex;gap:12px 18px;flex-wrap:wrap;margin-top:18px;align-items:center;justify-content:center}
   .duo-note{color:var(--muted);font-size:15px}
   @media (max-width:640px){.duo{padding-top:20px}.duo-film{border-radius:18px}.duo-snd{padding:11px 18px;font-size:15px}}
+
+  /* Janala Duo popup (once a day during the launch) */
+  .dpop{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:18px;background:#05050999;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .35s}
+  .dpop.on{opacity:1;pointer-events:auto}
+  .dpop-card{position:relative;width:min(760px,100%);max-height:calc(100vh - 36px);overflow:auto;border-radius:28px;background:linear-gradient(160deg,#14141c,#0a0a10);padding:20px 20px 22px;box-shadow:0 40px 120px -20px #000,0 0 80px -20px #16a34a66;transform:translateY(26px) scale(.96);transition:transform .5s cubic-bezier(.2,.9,.25,1.15)}
+  .dpop.on .dpop-card{transform:none}
+  .dpop-card::before{content:"";position:absolute;inset:0;border-radius:28px;padding:2px;background:linear-gradient(120deg,#22c55e,#f5b301,#f43f5e,#22c55e);background-size:300% 300%;animation:duoBorder 6s linear infinite;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+  .dpop-hearts{position:absolute;inset:0;overflow:hidden;border-radius:28px;pointer-events:none}
+  .dpop-hearts i{position:absolute;bottom:-30px;font-style:normal;font-size:18px;opacity:0;animation:dpHeart 7s ease-in infinite}
+  .dpop-hearts i:nth-child(1){left:6%;animation-delay:.3s}.dpop-hearts i:nth-child(2){left:22%;animation-delay:2.4s;font-size:14px}.dpop-hearts i:nth-child(3){left:78%;animation-delay:1.2s}.dpop-hearts i:nth-child(4){left:92%;animation-delay:3.8s;font-size:13px}
+  @keyframes dpHeart{10%{opacity:.55}100%{transform:translateY(-560px) rotate(18deg);opacity:0}}
+  .dpop-card>*:not(.dpop-hearts):not(.dpop-x){position:relative;z-index:1}
+  .dpop-x{position:absolute;right:14px;top:14px;z-index:3;width:40px;height:40px;border-radius:50%;border:1px solid #ffffff26;background:#ffffff10;color:#fff;font-size:22px;line-height:1;cursor:pointer}
+  .dpop-top{position:relative;display:flex;align-items:center;gap:12px;margin:2px 48px 14px 2px}
+  .dpop-top img{width:46px;height:46px;flex:none}
+  .dpop-top b{display:block;font:800 26px/1.1 'Baloo Da 2','Hind Siliguri',sans-serif}
+  .dpop-top small{display:block;color:var(--muted);font-size:15px;margin-top:3px}
+  .dpop-top .duo-new{margin:0 0 0 auto;flex:none}
+  .dpop-vid{position:relative;border-radius:18px;overflow:hidden;aspect-ratio:16/9;background:#000}
+  .dpop-vid video{display:block;width:100%;height:100%;object-fit:cover}
+  .dpop-vid .duo-snd{top:auto;bottom:14px;margin-top:0}
+  .dpop-chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+  .dpop-chips span{display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border-radius:999px;background:#ffffff0d;border:1px solid var(--line2);font-weight:600;font-size:14.5px}
+  .dpop-chips span i{width:8px;height:8px;border-radius:50%}
+  .dpop-price{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:10px 0 14px}
+  .dpop-price b{font:800 34px/1 'Baloo Da 2',sans-serif;color:var(--amber)}
+  .dpop-price span{color:var(--muted)}
+  .dpop-acts{display:grid;grid-template-columns:1fr auto;gap:10px}
+  .dpop-acts .btn{justify-content:center}
+  .dpop-more{background:#ffffff10;border:1px solid var(--line2);color:#fff}
+  .dpop-later{display:block;margin:12px auto 0;background:none;border:0;color:var(--dim);font:500 14px 'Hind Siliguri',sans-serif;cursor:pointer;text-decoration:underline}
+  @media (max-width:560px){.dpop{padding:10px}.dpop-card{padding:14px 14px 16px;border-radius:22px}.dpop-acts{grid-template-columns:1fr}.dpop-top b{font-size:22px}.dpop-top .duo-new{display:none}}
 </style>
 </head>
 <body class="no-js">
@@ -1252,6 +1284,12 @@
       ['.duo-new','<i></i>New'],
       ['.duo-head h2','Far apart, watching together: <span class="grad">Janala Duo</span>'],
       ['.duo-acts .btn.primary > span','Download Janala Next<small>Duo is only in Janala Next</small>'],
+      ['.dpop-top small','Far apart, watching together'],
+      ['.dpop-chips','<span><i style="background:#22c55e"></i>In sync</span><span><i style="background:#f5b301"></i>Voice call</span><span><i style="background:#f43f5e"></i>Video call</span><span><i style="background:#60a5fa"></i>Chat</span><span><i style="background:#a78bfa"></i>Friend joins free</span>'],
+      ['.dpop-price span','/month · first 3 movie nights free'],
+      ['#dpopGo span','Download Janala Next'],
+      ['#dpopMore','Watch the full story · 3 min'],
+      ['#dpopL','Don\'t show again'],
       ['.duo-note','First 3 movie nights free · then ৳49/month · your friend joins free'],
       ['.links a[href="#features"]','Features'],
       ['.links a[href="#how"]','How it Works'],
@@ -1513,8 +1551,67 @@
   if('IntersectionObserver' in window){new IntersectionObserver(function(es){es.forEach(function(e){
     if(!started)return;if(!e.isIntersecting){if(!v.paused){v.pause();v._auto=true}}else if(v._auto&&!userPaused&&!ended){v._auto=false;v.play().catch(function(){})}
   })},{threshold:.25}).observe(v)}
-  if(document.readyState==='complete')start();else window.addEventListener('load',start);
+  window.duoFilm={start:start,playWithSound:function(){userMuted=false;userPaused=false;ended=false;v.muted=false;v.play().catch(function(){});started=true;ui()}};
+  var go=function(){if(window.duoPopupShowing)return;start()};
+  if(document.readyState==='complete')setTimeout(go,0);else window.addEventListener('load',function(){setTimeout(go,0)});
   ui();
+})();
+</script>
+
+<div class="dpop" id="dpop" role="dialog" aria-modal="true" aria-labelledby="dpopT" hidden>
+  <div class="dpop-card">
+    <div class="dpop-hearts"><i>❤️</i><i>💚</i><i>❤️</i><i>💛</i></div>
+    <button class="dpop-x" id="dpopX" type="button" aria-label="বন্ধ করুন">×</button>
+    <div class="dpop-top">
+      <img src="/icon.svg" alt="" />
+      <div><b id="dpopT">জানালা Duo</b><small>দূরে থেকেও, একসাথে সিনেমা</small></div>
+      <span class="duo-new"><i></i>নতুন</span>
+    </div>
+    <div class="dpop-vid">
+      <video id="dpopV" src="/video/duo-short.mp4" poster="/video/duo-ad-poster.jpg" playsinline preload="none"></video>
+      <button class="duo-snd" id="dpopS" type="button" hidden>🔊 <span>শব্দসহ দেখুন</span></button>
+    </div>
+    <div class="dpop-chips">
+      <span><i style="background:#22c55e"></i>একসাথে চলে</span><span><i style="background:#f5b301"></i>ভয়েস কল</span><span><i style="background:#f43f5e"></i>ভিডিও কল</span><span><i style="background:#60a5fa"></i>চ্যাট</span><span><i style="background:#a78bfa"></i>বন্ধু ঢোকে ফ্রি</span>
+    </div>
+    <div class="dpop-price"><b>৳৪৯</b><span>/মাস · প্রথম ৩টা মুভি নাইট একদম ফ্রি</span></div>
+    <div class="dpop-acts">
+      <a class="btn primary" id="dpopGo" href="/download/next/Janala-Next-armv7.apk"><svg class="i"><use href="#i-down"/></svg><span>Janala Next নামান</span></a>
+      <button class="btn dpop-more" id="dpopMore" type="button">পুরো গল্প দেখুন · ৩ মিনিট</button>
+    </div>
+    <button class="dpop-later" id="dpopL" type="button">আর দেখাবেন না</button>
+  </div>
+</div>
+
+<script>
+/* Janala Duo launch popup: once a day per browser until the campaign ends; never again after "don't show"
+   or after the download button. Plays the 43-second cut; the top film waits until it closes. */
+(function(){
+  var END=Date.UTC(2027,0,6), KEY='janala:duoPop', p=document.getElementById('dpop');if(!p)return;
+  var today=new Date(Date.now()+6*3600e3).toISOString().slice(0,10), st={};
+  try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+  var show=Date.now()<END&&!st.off&&st.day!==today&&!/[?&]nopop/.test(location.search);
+  window.duoPopupShowing=show;if(!show)return;
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+  var v=document.getElementById('dpopV'),snd=document.getElementById('dpopS'),en=function(){return document.documentElement.lang==='en'},last=document.activeElement;
+  function ui(){snd.hidden=!v.muted;snd.querySelector('span').textContent=en()?'Watch with sound':'শব্দসহ দেখুন'}
+  function open(){p.hidden=false;requestAnimationFrame(function(){p.classList.add('on')});st.day=today;st.n=(st.n||0)+1;save();
+    document.getElementById('dpopX').focus({preventScroll:true});
+    if(!(navigator.connection&&navigator.connection.saveData)){v.preload='auto';v.muted=false;var pr=v.play();if(pr&&pr.catch)pr.catch(function(){v.muted=true;v.play().catch(function(){}).then(ui)}).then(ui)}
+  }
+  function close(after){p.classList.remove('on');v.pause();window.duoPopupShowing=false;
+    setTimeout(function(){p.hidden=true;if(after)after();else if(window.duoFilm){/* poster only: they just saw it */}},350);
+    try{last&&last.focus&&last.focus({preventScroll:true})}catch(e){}}
+  p.addEventListener('pointerdown',function(e){if(e.target===p){close();return}if(v.muted&&!e.target.closest('.dpop-x')){v.muted=false;if(v.paused)v.play().catch(function(){});ui()}});
+  snd.addEventListener('click',function(){v.muted=false;v.currentTime=v.ended?0:v.currentTime;v.play().catch(function(){});ui()});
+  v.addEventListener('click',function(){v.paused?v.play():v.pause()});v.addEventListener('volumechange',ui);
+  v.addEventListener('ended',function(){snd.hidden=false;snd.querySelector('span').textContent=en()?'Watch again':'আবার দেখুন';v.muted=true});
+  document.getElementById('dpopX').addEventListener('click',function(){close()});
+  document.getElementById('dpopL').addEventListener('click',function(){st.off=1;save();close()});
+  document.getElementById('dpopGo').addEventListener('click',function(){st.off=1;save()});
+  document.getElementById('dpopMore').addEventListener('click',function(){close(function(){var d=document.getElementById('duo');d&&d.scrollIntoView({behavior:'smooth',block:'start'});window.duoFilm&&window.duoFilm.playWithSound()})});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&p.classList.contains('on'))close()});
+  var t=function(){setTimeout(open,1200)};if(document.readyState==='complete')t();else window.addEventListener('load',t);
 })();
 </script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "0ed89caa2c18481298d5691068567d8c"}'></script><!-- End Cloudflare Web Analytics -->
