@@ -110,6 +110,7 @@ export function forget(id: string) {
 
 // ── picking ───────────────────────────────────────────────────────────────
 interface LocalFilesPlugin {
+  pendingVideo(): Promise<{ uri?: string; name?: string; size?: number }>;
   pickVideo(): Promise<{ uri: string; name: string; size?: number }>;
   pickSubtitle(): Promise<{ uri: string; name: string }>;
 }
@@ -203,4 +204,16 @@ export async function mediaFileOf(v: LocalVideo, file?: File): Promise<MediaFile
     if (s?.text) out.subs = [{ url: URL.createObjectURL(new Blob([s.text], { type: 'text/plain' })), label: s.name }];
   }
   return out;
+}
+
+/** Android "Open with Janala" from a file manager / WhatsApp / a gallery: the video waiting to play, or null */
+export async function takeIncomingVideo(): Promise<LocalVideo | null> {
+  if (!isAndroid()) return null;
+  try {
+    const r = await LocalFiles.pendingVideo();
+    if (!r?.uri) return null;
+    return remember({ id: idOf(r.uri), uri: r.uri, name: r.name || 'Video', size: r.size });
+  } catch {
+    return null; // an older app without this method
+  }
 }

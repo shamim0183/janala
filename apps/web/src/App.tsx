@@ -1,3 +1,4 @@
+import { mediaFileOf, niceName, progressKeyOf, takeIncomingVideo } from './lib/localVideos';
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Splash } from './components/AnimatedLogo';
@@ -36,6 +37,27 @@ const DownloadsPage = lazy(() => import('./features/downloads/presentation/Downl
 
 function Shell() {
   const nav = useNavigate();
+  // Android "Open with Janala" on a video: play it (at start, and when the app comes back to the front)
+  useEffect(() => {
+    let gone = false;
+    const check = async () => {
+      const v = await takeIncomingVideo();
+      if (!v || gone) return;
+      const mf = await mediaFileOf(v);
+      const { setPlayback } = await import('./features/playback/presentation/PlayerPage');
+      setPlayback({ file: mf, alternatives: [], title: niceName(v.name), label: niceName(v.name), progressKey: progressKeyOf(v.id) });
+      nav('/play');
+    };
+    void check();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void check();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      gone = true;
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [nav]);
   const loc = useLocation();
   const toast = useStore((s) => s.toast);
   const ready = useStore((s) => s.ready);
@@ -98,7 +120,7 @@ function Shell() {
       };
       // a page opened from another page (Customize from Settings, See all, a server's files, Downloads…):
       // RETURN goes back to where you came from. Only the side-menu pages send the remote to the menu first.
-      const menuPage = /^#\/(search|browse\/(movies|series)|live|mylist|servers|settings)?(\?.*)?$/.test(location.hash || '#/');
+      const menuPage = /^#\/(search|browse\/(movies|series)|live|mylist|myvideos|servers|settings)?(\?.*)?$/.test(location.hash || '#/');
       if (isTV() && !inMenu && !fullScreen && menuPage) {
         try {
           setFocus('NAV');

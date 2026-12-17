@@ -1,6 +1,7 @@
 package net.janala.app;
 
 import android.app.UiModeManager;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.os.Bundle;
@@ -17,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MatchNotifyPlugin.class);
         registerPlugin(QrScanPlugin.class);
         super.onCreate(savedInstanceState);
+        NativePlayerPlugin.captureVideoIntent(this, getIntent());
         // intro sound + auto-play next video without an extra tap
         WebSettings ws = this.bridge.getWebView().getSettings();
         ws.setMediaPlaybackRequiresUserGesture(false);
@@ -29,5 +31,12 @@ public class MainActivity extends BridgeActivity {
             ws.setUserAgentString(ws.getUserAgentString() + " Android TV");
             this.bridge.getWebView().reload();
         }
+    }
+
+    /** "Open with Janala" while the app is already running */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        NativePlayerPlugin.captureVideoIntent(this, intent);
     }
 }

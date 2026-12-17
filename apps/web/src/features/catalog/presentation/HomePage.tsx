@@ -13,6 +13,7 @@ import { directory, type FootballMatch } from '../../../lib/directory';
 import { canBrowseServers } from '../../../lib/http';
 import { t, useLang } from '../../../lib/i18n';
 import { canPickFiles } from '../../../lib/localVideos';
+import { MyVideosHome } from '../../local/presentation/MyVideosHome';
 import { isOldEngine, isTV } from '../../../lib/platform';
 import { useStore } from '../../../lib/store';
 import { toggleList, useList } from '../../../lib/mylist';
@@ -384,6 +385,17 @@ export function Home() {
               >
                 <Bookmark className="h-4 w-4 text-brand" />
               </button>
+              {canPickFiles() && (
+                <button
+                  type="button"
+                  onClick={() => nav('/myvideos')}
+                  title={t('myVideos')}
+                  aria-label={t('myVideos')}
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-ink-900 text-white transition active:scale-95"
+                >
+                  <FileVideo className="h-4 w-4 text-amber-400" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => nav('/customize')}
@@ -401,6 +413,8 @@ export function Home() {
       <div className="hidden md:block">{heroes.length > 0 && <Hero titles={heroes} />}</div>
       <div className="relative z-10 mt-5 md:-mt-32">
         {!homeHidden.has('live-matches') && <HomeLiveMatches />}
+        {/* "New: your own videos" once, then the viewer's own videos as a row (same as Janala Next) */}
+        {!homeHidden.has('my-videos') && <MyVideosHome />}
         {rows.map((r, idx) =>
           LITE && Math.abs(idx - activeRow) > 3 ? (
             <section key={r.id} className="row-section mb-6 md:mb-9" style={{ height: 290 }} aria-hidden="true" />

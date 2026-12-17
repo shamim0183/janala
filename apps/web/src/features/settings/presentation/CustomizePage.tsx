@@ -17,6 +17,7 @@ import { SortableHomeRows } from './SortableHomeRows';
 export const HOME_SECTIONS: { id: string; en: string; bn: string }[] = [
   { id: 'hero', en: 'Big banner at the top', bn: 'উপরের বড় ব্যানার' },
   { id: 'live-matches', en: 'Live football & cricket', bn: 'লাইভ ফুটবল ও ক্রিকেট' },
+  { id: 'my-videos', en: 'My videos (files on this device)', bn: 'আমার ভিডিও (এই ডিভাইসের ফাইল)' },
   { id: 'continue', en: 'Continue watching', bn: 'আবার দেখুন' },
   { id: 'later', en: 'Watch later', bn: 'পরে দেখব' },
   { id: 'fav', en: 'Favourites', bn: 'পছন্দের' },
@@ -29,7 +30,7 @@ export const HOME_SECTIONS: { id: string; en: string; bn: string }[] = [
 ];
 
 /** banner + live matches stay at the very top: they can be hidden, not moved */
-const PINNED_TOP = new Set(['hero', 'live-matches']);
+const PINNED_TOP = new Set(['hero', 'live-matches', 'my-videos']);
 /** ids of the Home rows the viewer can move, in Janala's default order */
 export const homeRowIds = () => HOME_SECTIONS.filter((x) => !PINNED_TOP.has(x.id)).map((x) => x.id);
 
