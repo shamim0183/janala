@@ -593,14 +593,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _portraitVideo = false, _orientSet = false;
   Future<void> _autoOrient() async {
     if (_orientSet || item.live || !_touch) return;
-    var w = player.state.width, h = player.state.height;
-    if (w == null || h == null || w <= 0 || h <= 0) return;
+    final pw = player.state.width, ph = player.state.height;
+    if (pw == null || ph == null || pw <= 0 || ph <= 0) return;
     _orientSet = true;
     // phone camera videos are often stored sideways with a 90° rotation tag: mpv turns the picture, so turn the size too
+    var rot = 0;
     try {
-      final r = int.tryParse('${await (player.platform as dynamic).getProperty('video-params/rotate')}') ?? 0;
-      if (r % 180 == 90) (w, h) = (h, w);
+      rot = int.tryParse('${await (player.platform as dynamic).getProperty('video-params/rotate')}') ?? 0;
     } catch (_) {}
+    final sideways = rot % 180 == 90;
+    final int w = sideways ? ph : pw, h = sideways ? pw : ph;
     if (mounted && h > w * 1.05) _setPortraitVideo(true);
   }
 
