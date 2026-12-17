@@ -42,3 +42,13 @@ Quick map of this public repo:
 - `flutter`: Janala Next (Flutter, `apps/flutter`). CI: `.github/workflows/flutter.yml`.
 - New APK = bump `apps/web/android/app/build.gradle` versionCode **and** `ANDROID_LEVEL` in `scripts/make-site.mjs`.
 - `apps/web/android/` is committed and is the source of truth for native code. Never copy older files over it.
+
+## Website domain: janalabd.cv (17 Dec 2026)
+
+- `site/wrangler.toml` serves the website on `janalabd.cv` and `www.janalabd.cv` (Cloudflare Worker custom domains, free SSL).
+  The domain must be an **Active zone on the same Cloudflare account** (nameservers at ola.cv → Cloudflare) **before** this deploys, or the deploy fails.
+- Public links (share link, README, SEO canonical/sitemap, install guides) now say `janalabd.cv`.
+- **Unchanged on purpose:** `janala.janala-bd.workers.dev` stays live and is still the update address for the web live update
+  (`apps/web/src/lib/version.ts`), the PC hub (`apps/hub/src/updater.ts`), Samsung/LG (`scripts/package-tv.mjs`) and update
+  manifests (`scripts/make-site.mjs`), so every installed app keeps updating. Backend APIs stay on their own workers.dev
+  addresses (CORS is `*`).
