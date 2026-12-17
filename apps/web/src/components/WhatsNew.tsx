@@ -6,7 +6,7 @@
  */
 import { Send, Sparkles } from 'lucide-react';
 import { getCurrentFocusKey, ROOT_FOCUS_KEY, setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { backGuard, openUrl } from '../lib/native';
 import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
@@ -134,6 +134,31 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
       }, 30);
     };
   }, [open]);
+  // TV remote: ▲ ▼ scroll the list first (the middle points can be read), and only at its top / bottom move to the
+  // buttons; ◀ ▶ switch English / বাংলা. Capture phase, before the spatial navigation sees the key.
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || !isTV()) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = listRef.current;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!el) return;
+        const down = e.key === 'ArrowDown';
+        const room = down ? el.scrollHeight - el.clientHeight - el.scrollTop : el.scrollTop;
+        if (room > 4) {
+          el.scrollBy({ top: (down ? 1 : -1) * Math.max(80, el.clientHeight * 0.4), behavior: 'smooth' });
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        setCardLang(e.key === 'ArrowRight' ? 'bn' : 'en');
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open]);
   function close() {
     setOpen(false);
     try {
@@ -179,7 +204,7 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
             </div>
           </div>
           {/* Scrollable middle list: always starts at top (OK button sits outside) */}
-          <div className="relative min-h-0 flex-1 overflow-y-auto px-5 py-3.5 sm:px-7">
+          <div ref={listRef} className="relative min-h-0 flex-1 overflow-y-auto px-5 py-3.5 sm:px-7">
             <div className="overflow-hidden">
               <ul key={cardLang} className={`space-y-1.5 ${slideDir === 'l' ? 'jl-slide-l' : slideDir === 'r' ? 'jl-slide-r' : ''}`}>
                 {(more ? POINTS : POINTS.slice(0, FIRST)).map(([en, b], i) => (
