@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-17b';
+const NEWS_ID = '2026-12-17c';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,9 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['My videos on Home and in the side menu, and “Open with Janala” when you tap a video in your phone’s files or WhatsApp', 'আমার ভিডিও এখন হোমে আর পাশের মেনুতে, আর ফোনের ফাইল বা WhatsApp-এ ভিডিও ট্যাপ করলে “জানালা দিয়ে খুলুন”'],
+  ['Videos shot upright (camera, WhatsApp, reels) play upright and fill the phone screen; the rotate button turns any video', 'খাড়া করে তোলা ভিডিও (ক্যামেরা, WhatsApp, রিলস) খাড়াভাবেই পুরো স্ক্রিনে চলবে; ঘোরানোর বাটন দিয়ে যেকোনো ভিডিও ঘোরাতে পারবেন'],
+  ['Customize: a row that is on but still empty now says why it isn’t on Home yet', 'Customize: কোনো সারি চালু কিন্তু খালি থাকলে এখন লেখা থাকে কেন সেটা হোমে নেই'],
   ['My videos: play any video on this phone or PC — movies you downloaded anywhere, camera videos, WhatsApp videos (Settings → My videos)', 'আমার ভিডিও: ফোন বা PC-র যেকোনো ভিডিও চালান — যেখান থেকেই নামানো সিনেমা, ক্যামেরার ভিডিও, WhatsApp-এর ভিডিও (Settings → আমার ভিডিও)'],
   ['Abroad or no BDIX? Janala still plays your own videos', 'বিদেশে আছেন বা BDIX নেই? জানালা তবুও আপনার নিজের ভিডিও চালাবে'],
   ['Add your own subtitle (.srt .ass .vtt) to your videos', 'নিজের ভিডিওতে নিজের সাবটাইটেল (.srt .ass .vtt) যোগ করুন'],
