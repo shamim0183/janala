@@ -17,6 +17,7 @@ import { HUB_LEVEL, installedWeb, updateWeb } from './updater';
 import { createHubDownloads } from './downloads';
 import { loadLibrary, resolveForAddon } from './library';
 import { shareShelf } from './shelf';
+import { createCustomStore, customPlayer, installedPlayers, launch, pickProgram } from './players';
 import { handleStremio, manifest, type HttpClient } from '../../../packages/core/src/index';
 import { homedir, networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -302,6 +303,44 @@ function send(res: ServerResponse, status: number, body: string, type = 'text/pl
 }
 
 const downloadsApi = createHubDownloads(LIB, safeTarget);
+const customProgram = createCustomStore(join(LIB, '..'));
+
+/**
+ * Other players on this PC (VLC, PotPlayer, MPC…), see players.ts. Only the browser on this computer, and only
+ * Janala's own page: loopback address + an Origin of this Hub (a site open in the same browser is refused).
+ */
+function ownPage(req: IncomingMessage): boolean {
+  const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  if (ip !== '127.0.0.1' && ip !== '::1') return false;
+  const origin = req.headers.origin;
+  if (!origin) return req.headers['x-janala'] === '1';
+  return origin === `http://localhost:${PORT}` || origin === `http://127.0.0.1:${PORT}` || origin === `http://[::1]:${PORT}`;
+}
+
+async function playersApi(req: IncomingMessage, res: ServerResponse, path: string) {
+  if (!ownPage(req) || req.headers['x-janala'] !== '1') return send(res, 403, 'Only Janala on this computer');
+  const json = (o: unknown) => send(res, 200, JSON.stringify(o), 'application/json');
+  const list = async (refresh = false) => {
+    const all = await installedPlayers(refresh);
+    const c = customPlayer(customProgram.get());
+    return { players: all.map(({ id, name }) => ({ id, name })), custom: c ? c.name : null };
+  };
+  if (req.method === 'GET' && (path === '' || path === 'again')) return json(await list(path === 'again'));
+  if (req.method === 'POST' && path === 'pick') {
+    const picked = await pickProgram('Janala: choose the player program');
+    if (picked) customProgram.set(picked);
+    return json({ ...(await list()), picked: !!picked });
+  }
+  if (req.method === 'POST' && path === 'play') {
+    const b = JSON.parse(await readBody(req)) as { player?: string; url?: string; title?: string; start?: number };
+    const id = String(b.player || '');
+    const p = id === 'custom' ? customPlayer(customProgram.get()) : (await installedPlayers()).find((x) => x.id === id) ?? null;
+    if (!p) return json({ ok: false, reason: 'missing' });
+    const ok = await launch(p, String(b.url || ''), Number(b.start) || 0, String(b.title || '').slice(0, 200));
+    return json({ ok, reason: ok ? undefined : 'failed', name: p.name });
+  }
+  send(res, 404, 'Not found');
+}
 
 const server = createServer(async (req, res) => {
   if (!isLocalClient(req)) return send(res, 403, 'Janala Hub only serves your local network');
@@ -311,6 +350,7 @@ const server = createServer(async (req, res) => {
     if (req.url?.startsWith('/downloads-api/')) return await downloadsApi(req, res, req.url.slice(14));
     if (req.url?.startsWith('/store/')) return await storeApi(req, res, req.url.slice(7));
     if (req.url?.startsWith('/stremio/')) return await stremio(req, res, req.url.slice(8));
+    if (req.url === '/players' || req.url?.startsWith('/players/')) return await playersApi(req, res, req.url.slice(9));
     if (req.method === 'POST' && req.url === '/hub-quit') {
       // a newer Janala on this PC asks the older one to step aside (loopback only)
       const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');

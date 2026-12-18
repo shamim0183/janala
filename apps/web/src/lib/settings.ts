@@ -24,6 +24,8 @@ export interface Settings {
   bgMusic: boolean;
   /** background theme music volume level: low / med / high */
   bgMusicVol: 'low' | 'med' | 'high';
+  /** PC app: 'app' = Janala's own player, or a player on this computer (vlc, potplayer, mpc-hc, …, custom) */
+  pcPlayer: string;
 }
 
 const DEFAULTS: Settings = {
@@ -41,6 +43,7 @@ const DEFAULTS: Settings = {
   tvLimit: 'fast',
   bgMusic: true,
   bgMusicVol: 'med',
+  pcPlayer: 'app',
   directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.janala-bd.workers.dev',
 };
 

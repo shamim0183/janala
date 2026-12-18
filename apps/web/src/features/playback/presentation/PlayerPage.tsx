@@ -17,6 +17,7 @@ import { settings } from '../../../lib/settings';
 import { toast, useStore } from '../../../lib/store';
 import { trackMinutes } from '../../../lib/usage';
 import { versions } from '../../../lib/quality';
+import { pcPlayerChosen, pcPlayerForButton, playInPcPlayer, type PcPlayer } from '../../../lib/pcPlayers';
 
 
 export interface Playback {
@@ -204,6 +205,11 @@ export function Player() {
   /** every version of this video (other qualities / servers), best first */
   const vers = useMemo(() => (pb ? versions(pb.file, pb.alternatives) : []), [pb]);
   const [native, setNative] = useState(false);
+  /** PC app: "Continue in VLC" (the chosen player, else the first one found on this computer) */
+  const [other, setOther] = useState<PcPlayer | null>(null);
+  useEffect(() => {
+    void pcPlayerForButton().then(setOther);
+  }, []);
   const [tracks, setTracks] = useState<Tracks | null>(null);
   const [online, setOnline] = useState<OnlineSub[]>([]);
   useEffect(() => {
@@ -268,6 +274,24 @@ export function Player() {
     }
     if (pb.file.format === 'web') {
       openExternal(pb.file.url, pb.title).then(() => nav(-1));
+    } else if (pcPlayerChosen()) {
+      // PC app: VLC / PotPlayer / MPC … chosen in Settings — that player plays it, from where it was left
+      setNative(true);
+      playInPcPlayer({ url: pb.file.url, title: pb.label || pb.title, startSec: startAt.current }).then((r) => {
+        const bn = settings.get().lang === 'bn';
+        if (r.ok) {
+          toast(bn ? `${r.name}-এ খোলা হয়েছে` : `Opened in ${r.name}`);
+          nav(-1);
+        } else {
+          toast(
+            r.reason === 'missing'
+              ? bn ? 'Settings-এ বাছা প্লেয়ারটা এই কম্পিউটারে নেই — জানালাতেই চালানো হচ্ছে' : 'The player chosen in Settings is not on this computer — playing in Janala'
+              : bn ? 'প্লেয়ারটা চালু হলো না — জানালাতেই চালানো হচ্ছে' : 'That player did not start — playing in Janala',
+            'err',
+          );
+          setNative(false);
+        }
+      });
     } else if (isAndroid() && settings.get().nativePlayer !== false) {
       // Android phone / TV: Janala's own ExoPlayer — plays MKV/HEVC and switches embedded audio & subtitles
       setNative(true);
@@ -586,9 +610,32 @@ export function Player() {
                   <span className="hidden md:inline">{t('subAudio')}</span>
                 </Button>
                 {next && <Button variant="glass" icon={<Shuffle className="h-4 w-4" />} onPress={failover} className="hidden text-sm sm:inline-flex">{t('tryNext')}</Button>}
-                <Button variant="glass" icon={<ExternalLink className="h-4 w-4" />} onPress={() => openExternal(file.url, pb.title)} className="text-sm">
-                  <span className="hidden sm:inline">VLC / MX</span>
-                </Button>
+                {other ? (
+                  <Button
+                    variant="glass"
+                    icon={<ExternalLink className="h-4 w-4" />}
+                    onPress={() => {
+                      // PC app: carry on in that player from this moment
+                      const at = v.current?.currentTime ?? 0;
+                      playInPcPlayer({ url: file.url, title: pb.label || pb.title, startSec: at, player: other.id }).then((r) => {
+                        const bn = settings.get().lang === 'bn';
+                        if (r.ok) {
+                          v.current?.pause();
+                          if (at > 3) saveProgress(pb.progressKey, { pos: at, dur: v.current?.duration || 0, at: Date.now(), label: pb.label }, true);
+                          toast(bn ? `${r.name}-এ খোলা হয়েছে` : `Opened in ${r.name}`);
+                          nav(-1);
+                        } else toast(bn ? 'প্লেয়ারটা চালু হলো না' : 'That player did not start', 'err');
+                      });
+                    }}
+                    className="text-sm"
+                  >
+                    <span className="hidden sm:inline">{other.name}</span>
+                  </Button>
+                ) : (
+                  <Button variant="glass" icon={<ExternalLink className="h-4 w-4" />} onPress={() => openExternal(file.url, pb.title)} className="text-sm">
+                    <span className="hidden sm:inline">VLC / MX</span>
+                  </Button>
+                )}
                 {/* a TV app already fills the screen; the browser's full-screen mode doesn't work there */}
                 {!isTV() && <Button variant="glass" className="px-3" icon={full ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />} onPress={toggleFull} />}
               </div>

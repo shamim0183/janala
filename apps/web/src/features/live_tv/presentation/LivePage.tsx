@@ -15,6 +15,7 @@ import { t, useLang } from '../../../lib/i18n';
 import { backGuard, cancelMatchNotify, immersive, playNative, scheduleMatchNotify } from '../../../lib/native';
 import { isAndroid, isTV } from '../../../lib/platform';
 import { search as findChannels } from '../../../lib/chanMatch';
+import { pcPlayerChosen, playInPcPlayer } from '../../../lib/pcPlayers';
 import { listenAll, voiceSupported } from '../../../lib/native';
 import { directory, type FootballMatch } from '../../../lib/directory';
 import { channelHostLabel, cleanLiveCategory } from '../domain/broadcasterRules';
@@ -583,6 +584,17 @@ export function Live() {
       const r = await playNative({ url: src, title: pick.name, engine: 'vlc', lang: bn ? 'bn' : 'en' });
       if (r !== null) return;
     }
+    // PC app: a player chosen in Settings (VLC, PotPlayer …) plays the channel; the page stays as it is
+    if (pcPlayerChosen()) {
+      const r = await playInPcPlayer({ url: src, title: pick.name });
+      if (attempt.current.n !== n) return;
+      if (r.ok) {
+        setPlay(null);
+        toast(bn ? `${pick.name} — ${r.name}-এ খোলা হয়েছে` : `${pick.name} — opened in ${r.name}`);
+        return;
+      }
+      toast(r.reason === 'missing' ? (bn ? 'Settings-এ বাছা প্লেয়ারটা এই কম্পিউটারে নেই — জানালাতেই চলছে' : 'The player chosen in Settings is not on this computer — playing in Janala') : bn ? 'প্লেয়ারটা চালু হলো না — জানালাতেই চলছে' : 'That player did not start — playing in Janala', 'err');
+    }
     setPlay({ src, n });
   };
 
@@ -617,6 +629,7 @@ export function Live() {
       /* ignore */
     }
     if (isAndroid() && !isTV()) return;
+    if (pcPlayerChosen()) return; // PC player chosen: nothing opens until a channel is picked
     let last: string | null = null;
     try {
       last = localStorage.getItem('janala:live-last');

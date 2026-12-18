@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-17c';
+const NEWS_ID = '2026-12-18a';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,8 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['PC app (Windows / Linux / Mac): play in your own player — VLC, PotPlayer, MPC-HC, MPC-BE, KMPlayer, mpv and more are found by themselves (Settings → Play videos with), or pick any program. In Janala’s player, one click continues in that player from the same moment', 'PC অ্যাপ (Windows / Linux / Mac): নিজের পছন্দের প্লেয়ারে চালান — VLC, PotPlayer, MPC-HC, MPC-BE, KMPlayer, mpv ইত্যাদি জানালা নিজেই খুঁজে নেয় (Settings → কোন প্লেয়ারে চলবে), বা যেকোনো প্রোগ্রাম বেছে দিন। জানালার প্লেয়ার থেকেও এক ক্লিকে একই জায়গা থেকে ওই প্লেয়ারে চালানো যায়'],
+  ['Old Samsung and LG TVs: the remote scrolls What’s new again, and the search box and Enter work everywhere', 'পুরনো Samsung আর LG TV: রিমোট দিয়ে আবার “নতুন যা এসেছে” স্ক্রল হয়, আর সার্চ বক্স ও Enter সব জায়গায় কাজ করে'],
   ['My videos on Home and in the side menu, and “Open with Janala” when you tap a video in your phone’s files or WhatsApp', 'আমার ভিডিও এখন হোমে আর পাশের মেনুতে, আর ফোনের ফাইল বা WhatsApp-এ ভিডিও ট্যাপ করলে “জানালা দিয়ে খুলুন”'],
   ['Videos shot upright (camera, WhatsApp, reels) play upright and fill the phone screen; the rotate button turns any video', 'খাড়া করে তোলা ভিডিও (ক্যামেরা, WhatsApp, রিলস) খাড়াভাবেই পুরো স্ক্রিনে চলবে; ঘোরানোর বাটন দিয়ে যেকোনো ভিডিও ঘোরাতে পারবেন'],
   ['Customize: a row that is on but still empty now says why it isn’t on Home yet', 'Customize: কোনো সারি চালু কিন্তু খালি থাকলে এখন লেখা থাকে কেন সেটা হোমে নেই'],
