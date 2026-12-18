@@ -34,7 +34,10 @@
 <meta name="twitter:description" content="আপনার ISP-র BDIX সার্ভারের মুভি, সিরিজ আর লাইভ টিভি এক অ্যাপে। ফ্রি, বিজ্ঞাপন নেই।" />
 <meta name="twitter:image" content="https://janalabd.cv/video/app-guide.jpg" />
 <meta name="twitter:image:alt" content="জানালা অ্যাপ — ফোন, টিভি আর PC-তে BDIX মুভি, সিরিজ ও লাইভ টিভি" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png" />
 <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -43,25 +46,45 @@
       "@type": "WebSite",
       "@id": "https://janalabd.cv/#website",
       "name": "জানালা (Janala)",
-      "alternateName": ["Janala", "Janala App", "Janala Next", "জানালা অ্যাপ"],
+      "alternateName": [
+        "Janala",
+        "Janala App",
+        "Janala Next",
+        "জানালা অ্যাপ"
+      ],
       "url": "https://janalabd.cv/",
-      "inLanguage": ["bn-BD", "en"],
-      "publisher": { "@id": "https://janalabd.cv/#org" }
+      "inLanguage": [
+        "bn-BD",
+        "en"
+      ],
+      "publisher": {
+        "@id": "https://janalabd.cv/#org"
+      }
     },
     {
       "@type": "Organization",
       "@id": "https://janalabd.cv/#org",
       "name": "Janala",
       "url": "https://janalabd.cv/",
-      "logo": "https://janalabd.cv/icon.svg",
-      "founder": { "@type": "Person", "name": "Md Shamim Hossain" },
-      "sameAs": ["https://github.com/shamim0183/janala", "https://t.me/+81JRX2cBNJFhNWM1"]
+      "logo": "https://janalabd.cv/logo-512.png",
+      "founder": {
+        "@type": "Person",
+        "name": "Md Shamim Hossain"
+      },
+      "sameAs": [
+        "https://github.com/shamim0183/janala",
+        "https://t.me/+81JRX2cBNJFhNWM1"
+      ]
     },
     {
       "@type": "SoftwareApplication",
       "@id": "https://janalabd.cv/#app",
       "name": "জানালা (Janala)",
-      "alternateName": ["Janala App", "Janala Next", "জানালা অ্যাপ"],
+      "alternateName": [
+        "Janala App",
+        "Janala Next",
+        "জানালা অ্যাপ"
+      ],
       "applicationCategory": "MultimediaApplication",
       "operatingSystem": "Android, Android TV, Windows, macOS, Linux, iOS, Tizen, webOS",
       "url": "https://janalabd.cv/",
@@ -69,7 +92,10 @@
       "installUrl": "https://janalabd.cv/#download",
       "image": "https://janalabd.cv/video/app-guide.jpg",
       "screenshot": "https://janalabd.cv/video/app-guide.jpg",
-      "inLanguage": ["bn", "en"],
+      "inLanguage": [
+        "bn",
+        "en"
+      ],
       "isAccessibleForFree": true,
       "description": "আপনার ISP-র BDIX FTP সার্ভারের মুভি, সিরিজ আর লাইভ টিভি এক অ্যাপে — ফ্রি, বিজ্ঞাপন ও লগইন ছাড়া। Free, ad-free BDIX movies, series and live TV for Android, Android TV, Samsung/LG TV, Windows, Mac, Linux and iPhone.",
       "featureList": [
@@ -80,9 +106,18 @@
         "Android TV, Samsung Tizen and LG webOS remote support",
         "Free, no ads, no login"
       ],
-      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BDT" },
-      "author": { "@type": "Person", "name": "Md Shamim Hossain" },
-      "publisher": { "@id": "https://janalabd.cv/#org" }
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "BDT"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Md Shamim Hossain"
+      },
+      "publisher": {
+        "@id": "https://janalabd.cv/#org"
+      }
     },
     {
       "@type": "FAQPage",
@@ -120,6 +155,19 @@
           }
         }
       ]
+    },
+    {
+      "@type": "VideoObject",
+      "name": "জানালা Duo — দূরে থেকেও, একসাথে সিনেমা",
+      "description": "Janala Duo: দুজন দূরে থেকেও একই মুহূর্তে একসাথে সিনেমা দেখুন, সাথে ভয়েস, ভিডিও আর চ্যাট। প্রথম ৩টা মুভি নাইট ফ্রি, তারপর মাসে ৳৪৯।",
+      "thumbnailUrl": "https://janalabd.cv/video/duo-ad-poster.jpg",
+      "contentUrl": "https://janalabd.cv/video/duo-ad.mp4",
+      "uploadDate": "2026-12-17",
+      "duration": "PT4M4S",
+      "inLanguage": "bn-BD",
+      "publisher": {
+        "@id": "https://janalabd.cv/#org"
+      }
     }
   ]
 }
@@ -490,6 +538,60 @@
   }
   @media (max-width:480px){.gh span{display:none}.gh{padding:8px 10px}.btn{width:100%;justify-content:center}.chip-srv{display:none}}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
+
+  /* Janala Duo launch film (top of page) */
+  .duo{padding:30px 0 6px;max-width:880px;margin:0 auto;text-align:center}
+  .duo-head{display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;margin-bottom:16px}
+  .duo-head h2{font-size:clamp(26px,3.4vw,40px);line-height:1.15}
+  .duo-head h2 .grad{background:linear-gradient(90deg,#4ade80,#f5b301);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .duo-new{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:#f43f5e1f;border:1px solid #f43f5e55;color:#fda4af;font-weight:700;font-size:14px;margin-bottom:8px}
+  .duo-new i{width:8px;height:8px;border-radius:50%;background:#f43f5e;box-shadow:0 0 0 0 #f43f5e99;animation:duoPing 1.6s infinite}
+  @keyframes duoPing{70%{box-shadow:0 0 0 10px #f43f5e00}100%{box-shadow:0 0 0 0 #f43f5e00}}
+  .duo-film{position:relative;border-radius:26px;overflow:hidden;background:#000;border:1px solid var(--line2);box-shadow:0 30px 90px -30px #16a34a88,0 0 0 1px #ffffff10;aspect-ratio:16/9}
+  .duo-film::before{content:"";position:absolute;inset:-2px;border-radius:28px;padding:2px;background:linear-gradient(120deg,#22c55e,#f5b301,#f43f5e,#22c55e);background-size:300% 300%;animation:duoBorder 8s linear infinite;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none;z-index:2;opacity:.7}
+  @keyframes duoBorder{to{background-position:300% 0}}
+  .duo-film video{display:block;width:100%;height:100%;object-fit:cover}
+  .duo-snd{position:absolute;left:50%;top:50%;margin-top:-26px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:10px;padding:13px 22px;border-radius:999px;border:0;cursor:pointer;font:700 17px 'Hind Siliguri',sans-serif;color:#05200f;background:#22c55e;box-shadow:0 10px 30px -6px #22c55eaa;animation:duoBob 2.2s ease-in-out infinite}
+  .duo-snd[hidden]{display:none}
+  @keyframes duoBob{50%{transform:translateX(-50%) translateY(-4px)}}
+  .duo-ctl{position:absolute;right:14px;bottom:14px;z-index:3;display:flex;gap:8px}
+  .duo-ctl button{width:42px;height:42px;border-radius:50%;border:1px solid #ffffff30;background:#07070aaa;color:#fff;cursor:pointer;display:grid;place-items:center;font-size:18px;backdrop-filter:blur(6px)}
+  .duo-ctl button:focus-visible,.duo-snd:focus-visible{outline:3px solid #f5b301;outline-offset:3px}
+  .duo-acts{display:flex;gap:12px 18px;flex-wrap:wrap;margin-top:18px;align-items:center;justify-content:center}
+  .duo-note{color:var(--muted);font-size:15px}
+  @media (max-width:640px){.duo{padding-top:20px}.duo-film{border-radius:18px}.duo-snd{padding:11px 18px;font-size:15px}}
+
+  /* Janala Duo popup (once a day during the launch) */
+  .dpop{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:18px;background:#05050999;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .35s}
+  .dpop.on{opacity:1;pointer-events:auto}
+  .dpop-card{position:relative;width:min(760px,100%);max-height:calc(100vh - 36px);overflow:auto;border-radius:28px;background:linear-gradient(160deg,#14141c,#0a0a10);padding:20px 20px 22px;box-shadow:0 40px 120px -20px #000,0 0 80px -20px #16a34a66;transform:translateY(26px) scale(.96);transition:transform .5s cubic-bezier(.2,.9,.25,1.15)}
+  .dpop.on .dpop-card{transform:none}
+  .dpop-card::before{content:"";position:absolute;inset:0;border-radius:28px;padding:2px;background:linear-gradient(120deg,#22c55e,#f5b301,#f43f5e,#22c55e);background-size:300% 300%;animation:duoBorder 6s linear infinite;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+  .dpop-hearts{position:absolute;inset:0;overflow:hidden;border-radius:28px;pointer-events:none}
+  .dpop-hearts i{position:absolute;bottom:-30px;font-style:normal;font-size:18px;opacity:0;animation:dpHeart 7s ease-in infinite}
+  .dpop-hearts i:nth-child(1){left:6%;animation-delay:.3s}.dpop-hearts i:nth-child(2){left:22%;animation-delay:2.4s;font-size:14px}.dpop-hearts i:nth-child(3){left:78%;animation-delay:1.2s}.dpop-hearts i:nth-child(4){left:92%;animation-delay:3.8s;font-size:13px}
+  @keyframes dpHeart{10%{opacity:.55}100%{transform:translateY(-560px) rotate(18deg);opacity:0}}
+  .dpop-card>*:not(.dpop-hearts):not(.dpop-x){position:relative;z-index:1}
+  .dpop-x{position:absolute;right:14px;top:14px;z-index:3;width:40px;height:40px;border-radius:50%;border:1px solid #ffffff26;background:#ffffff10;color:#fff;font-size:22px;line-height:1;cursor:pointer}
+  .dpop-top{position:relative;display:flex;align-items:center;gap:12px;margin:2px 48px 14px 2px}
+  .dpop-top img{width:46px;height:46px;flex:none}
+  .dpop-top b{display:block;font:800 26px/1.1 'Baloo Da 2','Hind Siliguri',sans-serif}
+  .dpop-top small{display:block;color:var(--muted);font-size:15px;margin-top:3px}
+  .dpop-top .duo-new{margin:0 0 0 auto;flex:none}
+  .dpop-vid{position:relative;border-radius:18px;overflow:hidden;aspect-ratio:16/9;background:#000}
+  .dpop-vid video{display:block;width:100%;height:100%;object-fit:cover}
+  .dpop-vid .duo-snd{top:auto;bottom:14px;margin-top:0}
+  .dpop-chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+  .dpop-chips span{display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border-radius:999px;background:#ffffff0d;border:1px solid var(--line2);font-weight:600;font-size:14.5px}
+  .dpop-chips span i{width:8px;height:8px;border-radius:50%}
+  .dpop-price{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:10px 0 14px}
+  .dpop-price b{font:800 34px/1 'Baloo Da 2',sans-serif;color:var(--amber)}
+  .dpop-price span{color:var(--muted)}
+  .dpop-acts{display:grid;grid-template-columns:1fr auto;gap:10px}
+  .dpop-acts .btn{justify-content:center}
+  .dpop-more{background:#ffffff10;border:1px solid var(--line2);color:#fff}
+  .dpop-later{display:block;margin:12px auto 0;background:none;border:0;color:var(--dim);font:500 14px 'Hind Siliguri',sans-serif;cursor:pointer;text-decoration:underline}
+  @media (max-width:560px){.dpop{padding:10px}.dpop-card{padding:14px 14px 16px;border-radius:22px}.dpop-acts{grid-template-columns:1fr}.dpop-top b{font-size:22px}.dpop-top .duo-new{display:none}}
 </style>
 </head>
 <body class="no-js">
@@ -550,6 +652,26 @@
 </nav>
 
 <main class="wrap">
+  <section class="duo" id="duo" aria-label="জানালা Duo">
+    <div class="duo-head">
+      <div>
+        <span class="duo-new"><i></i>নতুন</span>
+        <h2>দূরে থেকেও, একসাথে সিনেমা: <span class="grad">জানালা Duo</span></h2>
+      </div>
+    </div>
+    <div class="duo-film">
+      <video id="duoVid" src="/video/duo-ad.mp4" poster="/video/duo-ad-poster.jpg" playsinline preload="auto" aria-label="জানালা Duo বিজ্ঞাপন"></video>
+      <button class="duo-snd" id="duoSnd" type="button" hidden>🔊 <span>শব্দসহ দেখুন</span></button>
+      <div class="duo-ctl">
+        <button type="button" id="duoPlay" aria-label="চালান / থামান">❚❚</button>
+        <button type="button" id="duoMute" aria-label="শব্দ চালু / বন্ধ">🔊</button>
+      </div>
+    </div>
+    <div class="duo-acts">
+      <a class="btn primary" href="/download/next/Janala-Next-armv7.apk"><svg class="i"><use href="#i-down"/></svg><span>Janala Next নামান<small>Duo আছে শুধু Janala Next-এ</small></span></a>
+      <span class="duo-note">প্রথম ৩টা মুভি নাইট ফ্রি · তারপর মাসে ৳৪৯ · বন্ধু ঢোকে ফ্রি</span>
+    </div>
+  </section>
   <section class="hero">
     <div>
       <span class="pill rv"><b>ফ্রি</b><i class="dot"></i>বিজ্ঞাপনহীন · নিরাপদ · বাংলায়</span>
@@ -1159,6 +1281,16 @@
       ['.tgbar .short','Issues or ideas? Join our Telegram group'],
       ['.tgbar b','Join →'],
       ['nav.top .brand b','Janala'],
+      ['.duo-new','<i></i>New'],
+      ['.duo-head h2','Far apart, watching together: <span class="grad">Janala Duo</span>'],
+      ['.duo-acts .btn.primary > span','Download Janala Next<small>Duo is only in Janala Next</small>'],
+      ['.dpop-top small','Far apart, watching together'],
+      ['.dpop-chips','<span><i style="background:#22c55e"></i>In sync</span><span><i style="background:#f5b301"></i>Voice call</span><span><i style="background:#f43f5e"></i>Video call</span><span><i style="background:#60a5fa"></i>Chat</span><span><i style="background:#a78bfa"></i>Friend joins free</span>'],
+      ['.dpop-price span','/month · first 3 movie nights free'],
+      ['#dpopGo span','Download Janala Next'],
+      ['#dpopMore','Watch the full story · 4 min'],
+      ['#dpopL','Don\'t show again'],
+      ['.duo-note','First 3 movie nights free · then ৳49/month · your friend joins free'],
       ['.links a[href="#features"]','Features'],
       ['.links a[href="#how"]','How it Works'],
       ['.links a[href="#download"]','Download'],
@@ -1387,6 +1519,99 @@
     if(curLang==='en') applyLang('en');
   })();
 
+})();
+</script>
+
+<script>
+/* Janala Duo film: starts by itself. Browsers allow sound only after a tap/click/key,
+   so it tries with sound, falls back to muted and turns sound on at the first touch anywhere. */
+(function(){
+  var v=document.getElementById('duoVid');if(!v)return;
+  var snd=document.getElementById('duoSnd'),pb=document.getElementById('duoPlay'),mb=document.getElementById('duoMute');
+  var userMuted=false,userPaused=false,started=false,ended=false;
+  var en=function(){return document.documentElement.lang==='en'};
+  function ui(){pb.textContent=v.paused?'▶':'❚❚';mb.textContent=v.muted?'🔇':'🔊';snd.hidden=!(v.muted&&!userMuted&&!v.paused);
+    snd.querySelector('span').textContent=ended?(en()?'Watch again':'আবার দেখুন'):(en()?'Watch with sound':'শব্দসহ দেখুন');if(ended)snd.hidden=false}
+  function start(){
+    var save=navigator.connection&&navigator.connection.saveData;if(save){ui();return}
+    v.muted=false;var p=v.play();
+    if(p&&p.catch)p.catch(function(){v.muted=true;v.play().catch(function(){}).then(ui)}).then(ui);else ui();
+    started=true;
+  }
+  function unmute(){if(userMuted)return;if(v.muted){v.muted=false;if(v.paused&&!userPaused)v.play().catch(function(){});ui()}}
+  ['pointerdown','keydown','touchstart'].forEach(function(e){window.addEventListener(e,function h(ev){
+    if(ev.target&&ev.target.closest&&ev.target.closest('.duo-ctl'))return;
+    unmute();window.removeEventListener(e,h,true)},{capture:true,passive:true})});
+  snd.addEventListener('click',function(){if(ended){ended=false;v.currentTime=0}userMuted=false;userPaused=false;v.muted=false;v.play().catch(function(){});ui()});
+  pb.addEventListener('click',function(){if(v.paused){userPaused=false;if(ended){ended=false;v.currentTime=0}v.play().catch(function(){})}else{userPaused=true;v.pause()}ui()});
+  mb.addEventListener('click',function(){v.muted=!v.muted;userMuted=v.muted;if(!v.muted&&v.paused&&!userPaused)v.play().catch(function(){});ui()});
+  v.addEventListener('play',ui);v.addEventListener('pause',ui);v.addEventListener('volumechange',ui);
+  v.addEventListener('ended',function(){ended=true;ui()});
+  v.addEventListener('click',function(){pb.click()});
+  if('IntersectionObserver' in window){new IntersectionObserver(function(es){es.forEach(function(e){
+    if(!started)return;if(!e.isIntersecting){if(!v.paused){v.pause();v._auto=true}}else if(v._auto&&!userPaused&&!ended){v._auto=false;v.play().catch(function(){})}
+  })},{threshold:.25}).observe(v)}
+  window.duoFilm={start:start,playWithSound:function(){userMuted=false;userPaused=false;ended=false;v.muted=false;v.play().catch(function(){});started=true;ui()}};
+  var go=function(){if(window.duoPopupShowing)return;start()};
+  if(document.readyState==='complete')setTimeout(go,0);else window.addEventListener('load',function(){setTimeout(go,0)});
+  ui();
+})();
+</script>
+
+<div class="dpop" id="dpop" role="dialog" aria-modal="true" aria-labelledby="dpopT" hidden>
+  <div class="dpop-card">
+    <div class="dpop-hearts"><i>❤️</i><i>💚</i><i>❤️</i><i>💛</i></div>
+    <button class="dpop-x" id="dpopX" type="button" aria-label="বন্ধ করুন">×</button>
+    <div class="dpop-top">
+      <img src="/icon.svg" alt="" />
+      <div><b id="dpopT">জানালা Duo</b><small>দূরে থেকেও, একসাথে সিনেমা</small></div>
+      <span class="duo-new"><i></i>নতুন</span>
+    </div>
+    <div class="dpop-vid">
+      <video id="dpopV" src="/video/duo-short.mp4" poster="/video/duo-ad-poster.jpg" playsinline preload="none"></video>
+      <button class="duo-snd" id="dpopS" type="button" hidden>🔊 <span>শব্দসহ দেখুন</span></button>
+    </div>
+    <div class="dpop-chips">
+      <span><i style="background:#22c55e"></i>একসাথে চলে</span><span><i style="background:#f5b301"></i>ভয়েস কল</span><span><i style="background:#f43f5e"></i>ভিডিও কল</span><span><i style="background:#60a5fa"></i>চ্যাট</span><span><i style="background:#a78bfa"></i>বন্ধু ঢোকে ফ্রি</span>
+    </div>
+    <div class="dpop-price"><b>৳৪৯</b><span>/মাস · প্রথম ৩টা মুভি নাইট একদম ফ্রি</span></div>
+    <div class="dpop-acts">
+      <a class="btn primary" id="dpopGo" href="/download/next/Janala-Next-armv7.apk"><svg class="i"><use href="#i-down"/></svg><span>Janala Next নামান</span></a>
+      <button class="btn dpop-more" id="dpopMore" type="button">পুরো গল্প দেখুন · ৪ মিনিট</button>
+    </div>
+    <button class="dpop-later" id="dpopL" type="button">আর দেখাবেন না</button>
+  </div>
+</div>
+
+<script>
+/* Janala Duo launch popup: once a day per browser until the campaign ends; never again after "don't show"
+   or after the download button. Plays the 43-second cut; the top film waits until it closes. */
+(function(){
+  var END=Date.UTC(2027,0,6), KEY='janala:duoPop', p=document.getElementById('dpop');if(!p)return;
+  var today=new Date(Date.now()+6*3600e3).toISOString().slice(0,10), st={};
+  try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+  var show=Date.now()<END&&!st.off&&st.day!==today&&!/[?&]nopop/.test(location.search);
+  window.duoPopupShowing=show;if(!show)return;
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+  var v=document.getElementById('dpopV'),snd=document.getElementById('dpopS'),en=function(){return document.documentElement.lang==='en'},last=document.activeElement;
+  function ui(){snd.hidden=!v.muted;snd.querySelector('span').textContent=en()?'Watch with sound':'শব্দসহ দেখুন'}
+  function open(){p.hidden=false;requestAnimationFrame(function(){p.classList.add('on')});st.day=today;st.n=(st.n||0)+1;save();
+    document.getElementById('dpopX').focus({preventScroll:true});
+    if(!(navigator.connection&&navigator.connection.saveData)){v.preload='auto';v.muted=false;var pr=v.play();if(pr&&pr.catch)pr.catch(function(){v.muted=true;v.play().catch(function(){}).then(ui)}).then(ui)}
+  }
+  function close(after){p.classList.remove('on');v.pause();window.duoPopupShowing=false;
+    setTimeout(function(){p.hidden=true;if(after)after();else if(window.duoFilm){/* poster only: they just saw it */}},350);
+    try{last&&last.focus&&last.focus({preventScroll:true})}catch(e){}}
+  p.addEventListener('pointerdown',function(e){if(e.target===p){close();return}if(v.muted&&!e.target.closest('.dpop-x')){v.muted=false;if(v.paused)v.play().catch(function(){});ui()}});
+  snd.addEventListener('click',function(){v.muted=false;v.currentTime=v.ended?0:v.currentTime;v.play().catch(function(){});ui()});
+  v.addEventListener('click',function(){v.paused?v.play():v.pause()});v.addEventListener('volumechange',ui);
+  v.addEventListener('ended',function(){snd.hidden=false;snd.querySelector('span').textContent=en()?'Watch again':'আবার দেখুন';v.muted=true});
+  document.getElementById('dpopX').addEventListener('click',function(){close()});
+  document.getElementById('dpopL').addEventListener('click',function(){st.off=1;save();close()});
+  document.getElementById('dpopGo').addEventListener('click',function(){st.off=1;save()});
+  document.getElementById('dpopMore').addEventListener('click',function(){close(function(){var d=document.getElementById('duo');d&&d.scrollIntoView({behavior:'smooth',block:'start'});window.duoFilm&&window.duoFilm.playWithSound()})});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&p.classList.contains('on'))close()});
+  var t=function(){setTimeout(open,1200)};if(document.readyState==='complete')t();else window.addEventListener('load',t);
 })();
 </script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "0ed89caa2c18481298d5691068567d8c"}'></script><!-- End Cloudflare Web Analytics -->
