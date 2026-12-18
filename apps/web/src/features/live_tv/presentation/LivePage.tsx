@@ -1018,8 +1018,25 @@ export function Live() {
           )}
         </div>
         <div className="hidden flex-col justify-end gap-3 lg:flex">
-          <h1 className="text-3xl font-black md:text-4xl">{t('live')}</h1>
-          <p className="text-white/50">{channels.length} channels · CH+ / CH−</p>
+          {/* the channel that is playing, its logo and name (the page itself is Live TV already) */}
+          {cur ? (
+            <>
+              <span className="flex items-center gap-2 text-sm font-semibold uppercase tracking-widest text-white/50">
+                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-brand" /> {bn ? 'এখন চলছে' : 'Now playing'}
+              </span>
+              {realLogo(cur, stamps) && (
+                <div className="flex h-16 w-28 items-center justify-center overflow-hidden rounded-xl bg-white">
+                  <ChannelLogo c={cur} />
+                </div>
+              )}
+              <h1 className="text-3xl font-black leading-tight md:text-4xl">{cur.name}</h1>
+            </>
+          ) : (
+            <h1 className="text-3xl font-black md:text-4xl">{t('live')}</h1>
+          )}
+          <p className="text-white/50">
+            {t('live')} · {channels.length} {bn ? 'চ্যানেল' : 'channels'} · CH+ / CH−
+          </p>
         </div>
       </div>
       )}
