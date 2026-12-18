@@ -584,9 +584,186 @@ class SupportPopup {
   }
 }
 
+/// Animated payment receipt for an approved Janala Duo Pass (shown once, when the app learns of the approval).
+/// A ticket slides up, the tick draws itself, then the lines appear one by one.
+Future<void> showDuoReceipt(BuildContext context, SupportReceipt rc) => showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'receipt',
+      barrierColor: Colors.black.withValues(alpha: 0.82),
+      transitionDuration: const Duration(milliseconds: 420),
+      transitionBuilder: (_, a, __, child) => FadeTransition(
+        opacity: a,
+        child: SlideTransition(
+          position: Tween(begin: const Offset(0, 0.12), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
+          child: child,
+        ),
+      ),
+      pageBuilder: (ctx, _, __) => Center(child: _DuoReceiptCard(rc: rc)),
+    );
+
+class _DuoReceiptCard extends StatelessWidget {
+  const _DuoReceiptCard({required this.rc});
+  final SupportReceipt rc;
+
+  static const _mlab = {'bkash': 'bKash', 'bank_qr': 'Bank BanglaQR', 'nagad': 'Nagad', 'bmac': 'BMAC'};
+
+  String _date(int ms) {
+    if (ms <= 0) return '—';
+    final d = DateTime.fromMillisecondsSinceEpoch(ms);
+    const mEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const mBn = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
+    final bn = AppState.lang.value == 'bn';
+    final s = '${d.day} ${bn ? mBn[d.month - 1] : mEn[d.month - 1]} ${d.year}';
+    return bn ? s.replaceAllMapped(RegExp(r'\d'), (m) => '০১২৩৪৫৬৭৮৯'[int.parse(m[0]!)]) : s;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final until = SyncEngine.supporterUntil.value;
+    final rows = <(String, String)>[
+      (t('Receipt no.', 'রসিদ নং'), rc.number),
+      (t('Plan', 'প্যাকেজ'), t('Janala Duo Pass · ${rc.days > 0 ? '${rc.days} days' : 'Lifetime'}', 'জানালা Duo Pass · ${rc.days > 0 ? '${rc.days} দিন' : 'লাইফটাইম'}')),
+      (t('Amount', 'টাকা'), rc.amount > 0 ? '৳${rc.amount}' : '—'),
+      (t('Paid with', 'পেমেন্ট'), _mlab[rc.method] ?? rc.method),
+      if (rc.trxLast4.isNotEmpty) ('TrxID', '•••• ${rc.trxLast4}'),
+      (t('Paid on', 'পেমেন্টের তারিখ'), _date(rc.paidAt)),
+      (t('Pass valid until', 'পাস চলবে'), until == 0 ? t('Lifetime', 'লাইফটাইম') : _date(until)),
+    ];
+    return Material(
+      color: Colors.transparent,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1B1F2B), Color(0xFF141621)]),
+                border: Border.all(color: amber.withValues(alpha: 0.45)),
+                boxShadow: [BoxShadow(color: amber.withValues(alpha: 0.18), blurRadius: 40, spreadRadius: 2)],
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(height: 5, decoration: const BoxDecoration(borderRadius: BorderRadius.vertical(top: Radius.circular(22)), gradient: LinearGradient(colors: [brand, amber, bdGreen]))),
+                const SizedBox(height: 18),
+                // the tick draws itself
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 900),
+                  curve: Curves.easeOutBack,
+                  builder: (_, v, __) => Transform.scale(
+                    scale: 0.6 + 0.4 * v.clamp(0, 1.2),
+                    child: Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: bdGreen.withValues(alpha: 0.16 * v.clamp(0, 1)), border: Border.all(color: bdGreen.withValues(alpha: v.clamp(0, 1)), width: 2.5)),
+                      child: CustomPaint(painter: _TickPainter(v.clamp(0, 1).toDouble())),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(t('Payment received', 'পেমেন্ট পেয়েছি'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 3),
+                Text(t('Your Duo Pass is on. Enjoy movie nights together!', 'আপনার Duo Pass চালু। একসাথে মুভি নাইট উপভোগ করুন!'),
+                    textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                const SizedBox(height: 14),
+                // perforation: a ticket's tear line
+                Row(children: [
+                  Container(width: 12, height: 24, decoration: const BoxDecoration(color: Colors.black, borderRadius: BorderRadius.horizontal(right: Radius.circular(12)))),
+                  Expanded(child: LayoutBuilder(builder: (_, c) => Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: List.generate((c.maxWidth / 10).floor(), (_) => Container(width: 5, height: 1.5, color: Colors.white24))))),
+                  Container(width: 12, height: 24, decoration: const BoxDecoration(color: Colors.black, borderRadius: BorderRadius.horizontal(left: Radius.circular(12)))),
+                ]),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+                  child: Column(children: [
+                    for (var i = 0; i < rows.length; i++)
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: 1),
+                        duration: Duration(milliseconds: 380 + i * 110),
+                        curve: Curves.easeOut,
+                        builder: (_, v, child) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, 8 * (1 - v)), child: child)),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Row(children: [
+                            Text(rows[i].$1, style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(rows[i].$2,
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    fontFamily: i == 0 || rows[i].$1 == 'TrxID' ? 'monospace' : null,
+                                    color: rows[i].$1 == t('Pass valid until', 'পাস চলবে') ? bdGreen : Colors.white,
+                                  )),
+                            ),
+                          ]),
+                        ),
+                      ),
+                  ]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                  child: Row(children: [
+                    const Icon(Icons.verified_rounded, color: bdGreen, size: 16),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text(t('Verified by Janala · keep a screenshot as your receipt', 'জানালা যাচাই করেছে · রসিদ হিসেবে স্ক্রিনশট রেখে দিন'), style: const TextStyle(color: Colors.white38, fontSize: 11.5))),
+                  ]),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                autofocus: true,
+                style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(t('Great!', 'দারুণ!'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _TickPainter extends CustomPainter {
+  _TickPainter(this.p);
+  final double p;
+  @override
+  void paint(Canvas c, Size s) {
+    final path = Path()
+      ..moveTo(s.width * 0.28, s.height * 0.52)
+      ..lineTo(s.width * 0.44, s.height * 0.67)
+      ..lineTo(s.width * 0.73, s.height * 0.36);
+    final m = path.computeMetrics().first;
+    c.drawPath(
+      m.extractPath(0, m.length * p),
+      Paint()
+        ..color = bdGreen
+        ..strokeWidth = 4.5
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TickPainter o) => o.p != p;
+}
+
 /// Shown automatically once when Admin Approves (heartwarming celebration) or Rejects (dignified fake-TrxID warning).
 Future<void> showSupportDecisionDialog(BuildContext context, String status, {int amount = 0, String name = ''}) async {
   final approved = status == 'approved';
+  // a Duo Pass payment approved: the animated receipt instead of the "thank you for supporting" card
+  final rc = SyncEngine.decisionReceipt.value;
+  if (approved && rc != null && rc.duo) {
+    await showDuoReceipt(context, rc);
+    return;
+  }
   final cleanName = name.trim();
   await showDialog<void>(
     context: context,
@@ -1274,6 +1451,7 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
       amount: _amtCtrl.text,
       wallName: _nameCtrl.text,
       proofImg: _proofImg,
+      purpose: widget.duo ? 'duo' : 'support',
     );
     if (!mounted) return;
     setState(() => _sending = false);
