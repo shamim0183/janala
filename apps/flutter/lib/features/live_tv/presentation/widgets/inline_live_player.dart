@@ -1,5 +1,5 @@
 /// Live TV's small player, like Normal Janala: a channel plays in a box at the top of the Live TV page and the
-/// channel list stays under it. It grows only when the viewer asks (full-screen button, double-tap, OK on the
+/// channel list stays under it (PC: a big picture with the channel's logo and name beside it, as in Normal). It grows only when the viewer asks (full-screen button, double-tap, OK on the
 /// picture with the remote, or picking the channel that is already playing).
 library;
 
