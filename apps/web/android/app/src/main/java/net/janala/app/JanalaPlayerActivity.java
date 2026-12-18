@@ -474,6 +474,19 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host {
         } catch (Throwable ignored) { }
     }
 
+    private boolean portrait = false;
+
+    /** phones: turn upright ↔ sideways (same button as the VLC player) */
+
+    @Override public void rotate() {
+
+        portrait = !portrait;
+
+        setRequestedOrientation(portrait ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+
+    }
+
+
     @Override public void pip() { enterPip(); }
 
     @Override protected void onUserLeaveHint() {

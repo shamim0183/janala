@@ -1,8 +1,9 @@
-import { Bookmark, Clapperboard, Heart, Home, Radio, Search, Server, Settings, Tv } from 'lucide-react';
+import { Bookmark, Clapperboard, FileVideo, Heart, Home, Radio, Search, Server, Settings, Tv } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { t, useLang, type TKey } from '../lib/i18n';
 import { useStore } from '../lib/store';
+import { canPickFiles } from '../lib/localVideos';
 import { triggerSupportPopupPreview } from '../features/sync/presentation/SyncPanels';
 import { F, Zone } from './ui';
 
@@ -13,6 +14,8 @@ const ITEMS: { to: string; icon: typeof Home; label: TKey }[] = [
   { to: '/browse/series', icon: Tv, label: 'series' },
   { to: '/live', icon: Radio, label: 'live' },
   { to: '/mylist', icon: Bookmark, label: 'myList' },
+  // the viewer's own files (movies, camera / WhatsApp videos); not on Samsung / LG (no file picker)
+  { to: '/myvideos', icon: FileVideo, label: 'myVideos' },
   { to: '/servers', icon: Server, label: 'servers' },
   { to: '/settings', icon: Settings, label: 'settings' },
 ];
@@ -108,7 +111,7 @@ export function SideNav() {
       <div className="mb-6">
         <Logo small />
       </div>
-      {ITEMS.map(({ to, icon: Icon, label }) => {
+      {ITEMS.filter((i) => i.to !== '/myvideos' || canPickFiles()).map(({ to, icon: Icon, label }) => {
         const active = to === '/' ? pathname === '/' : pathname.startsWith(to);
         return (
           <F
@@ -165,7 +168,8 @@ export function BottomNav() {
   const { pathname } = useLocation();
   const sig = useIpSignal();
   // phones: My List lives on Home as rows (8 icons would be too tight); Settings one tap away
-  const items = ITEMS.filter((i) => i.to !== '/mylist');
+  // (My videos: a button in the phone Home header instead)
+  const items = ITEMS.filter((i) => i.to !== '/mylist' && i.to !== '/myvideos');
   return (
     <>
       {/* background work (server search, reading titles) runs quietly: the floating bubble on every

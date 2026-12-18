@@ -15,6 +15,7 @@ import { showWhatsNew } from '../../../components/WhatsNew';
 import { ShareJanalaCard } from '../../../components/ShareJanala';
 import { LinkDevicesCard, SupportThemesCard } from '../../sync/presentation/SyncPanels';
 import { settings } from '../../../lib/settings';
+import { listPcPlayers, pcPlayersSupported, pickPcPlayer, type PcPlayers } from '../../../lib/pcPlayers';
 import { deviceCode } from '../../../lib/directory';
 
 function Toggle({ on, onPress, label, sub }: { on: boolean; onPress: () => void; label: string; sub?: string }) {
@@ -119,6 +120,71 @@ function ConnectionCheck() {
             <span className={res[c.name] === null ? 'text-white/40' : res[c.name] ? 'text-bd-green' : 'text-red-400'}>{res[c.name] === null ? '…' : res[c.name] ? '✓ OK' : '✗'}</span>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/** PC app: Janala's own player, a player found on this computer, or a program picked in the PC's dialog */
+function PcPlayerPicker({ bn }: { bn: boolean }) {
+  const s = useSyncExternalStore(settings.subscribe, settings.get);
+  const [list, setList] = useState<PcPlayers | null>(null);
+  const [busy, setBusy] = useState(false);
+  const L = (en: string, b: string) => (bn ? b : en);
+  const load = (again = false) => {
+    setBusy(true);
+    listPcPlayers(again)
+      .then(setList)
+      .catch(() => setList({ players: [], custom: null }))
+      .finally(() => setBusy(false));
+  };
+  useEffect(() => load(), []);
+  const choice = s.pcPlayer || 'app';
+  const options: [string, string][] = [
+    ['app', L('Janala (built in)', 'জানালা (নিজস্ব)')],
+    ...(list?.players ?? []).map((p) => [p.id, p.name] as [string, string]),
+    ...(list?.custom ? [['custom', list.custom] as [string, string]] : []),
+  ];
+  const shown = options.some(([id]) => id === choice) ? choice : list ? 'app' : choice;
+  return (
+    <div className="space-y-2 pl-1">
+      <p className="text-sm text-white/60">{L('Play videos with', 'কোন প্লেয়ারে চলবে')}</p>
+      <div className="flex flex-wrap gap-3">
+        {options.map(([id, name]) => (
+          <Button key={id} variant={shown === id ? 'primary' : 'glass'} className="text-sm" onPress={() => settings.set({ pcPlayer: id })}>
+            {shown === id ? '✓ ' : ''}
+            {name}
+          </Button>
+        ))}
+      </div>
+      <p className="text-xs text-white/45">
+        {busy && !list
+          ? L('Looking for players on this computer…', 'এই কম্পিউটারে প্লেয়ার খোঁজা হচ্ছে…')
+          : list && !list.players.length && !list.custom
+            ? L('No other player found (VLC, PotPlayer, MPC-HC, mpv …). Install one, or choose its program.', 'অন্য কোনো প্লেয়ার পাওয়া যায়নি (VLC, PotPlayer, MPC-HC, mpv …)। একটা ইনস্টল করুন, বা প্রোগ্রামটা বেছে দিন।')
+            : L('Movies, episodes and Live TV open in the player you pick. Continue watching keeps your place only in Janala’s own player.', 'মুভি, পর্ব আর লাইভ টিভি আপনার বাছা প্লেয়ারে খুলবে। কোথায় থেমেছিলেন সেটা শুধু জানালার নিজস্ব প্লেয়ারে মনে থাকে।')}
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <Button
+          variant="glass"
+          className="text-sm"
+          onPress={() => {
+            setBusy(true);
+            toast(L('Choose the player program in the window on your PC', 'PC-তে খোলা জানালা থেকে প্লেয়ারের প্রোগ্রামটা বেছে নিন'));
+            pickPcPlayer()
+              .then((r) => {
+                setList(r);
+                if (r.picked) settings.set({ pcPlayer: 'custom' });
+              })
+              .catch(() => toast(L('Could not open the chooser', 'বাছার জানালা খোলা গেল না'), 'err'))
+              .finally(() => setBusy(false));
+          }}
+        >
+          {L('Choose another player…', 'অন্য প্লেয়ার বেছে নিন…')}
+        </Button>
+        <Button variant="glass" className="text-sm" onPress={() => !busy && load(true)}>
+          {L('Look again', 'আবার খুঁজুন')}
+        </Button>
       </div>
     </div>
   );
@@ -390,6 +456,7 @@ export function SettingsPage() {
             </div>
           </div>
         )}
+        {pcPlayersSupported() && <PcPlayerPicker bn={lang === 'bn'} />}
         {isAndroid() && (
           <div className="space-y-2 pl-1">
             <p className="text-sm text-white/60">{lang === 'bn' ? 'কোন প্লেয়ারে চলবে' : 'Play videos with'}</p>

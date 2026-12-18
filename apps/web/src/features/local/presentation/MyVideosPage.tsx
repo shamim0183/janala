@@ -103,8 +103,8 @@ export function MyVideosPage() {
             <span className="block text-lg font-black text-white">{L('Open a video from this device', 'এই ডিভাইস থেকে ভিডিও খুলুন')}</span>
             <span className="mt-1 block text-sm leading-snug text-white/70">
               {L(
-                'mp4, mkv, avi, mov … downloaded anywhere. Plays in Janala with your own subtitles. Nothing is uploaded.',
-                'mp4, mkv, avi, mov … যেখান থেকেই নামানো হোক। জানালাতেই চলবে, নিজের সাবটাইটেলসহ। কোথাও আপলোড হয় না।',
+                'mp4, mkv, avi, mov … downloaded anywhere. Plays in Janala with your own subtitles. Nothing is uploaded. Tall videos play upright.',
+                'mp4, mkv, avi, mov … যেখান থেকেই নামানো হোক। জানালাতেই চলবে, নিজের সাবটাইটেলসহ। কোথাও আপলোড হয় না। খাড়া ভিডিও খাড়াভাবেই চলবে।',
               )}
             </span>
           </span>
