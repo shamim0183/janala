@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Live TV: a channel now plays in a small player at the top and the channel list stays under it, like Normal Janala. Full screen only when you ask: the full-screen button, double-tap, OK on the picture, or pick the same channel again', 'লাইভ টিভি: চ্যানেল এখন উপরে ছোট প্লেয়ারে চলে, নিচে চ্যানেলের তালিকা থেকেই যায়, Normal জানালার মতো। বড় হবে শুধু আপনি চাইলে: ফুল স্ক্রিন বোতাম, দুইবার চাপ, ছবিতে OK, বা একই চ্যানেল আবার বাছলে'),
       ('Phone videos shot upright (camera, WhatsApp, reels) now play upright and fill the screen; the rotate button turns any video', 'খাড়া করে তোলা ভিডিও (ক্যামেরা, WhatsApp, রিলস) এখন খাড়াভাবেই পুরো স্ক্রিনে চলবে; ঘোরানোর বাটন দিয়ে যেকোনো ভিডিও ঘোরাতে পারবেন'),
       ('Customize: a row that is on but empty (Continue watching, Watch later, Favourites, Trending) now says why it isn’t on Home yet', 'Customize: কোনো সারি চালু থাকলেও খালি হলে (আবার দেখুন, পরে দেখব, পছন্দের, ট্রেন্ডিং) এখন লেখা থাকে কেন সেটা হোমে নেই'),
       ('Fixed: on some TVs Live TV and videos showed a broken, blocky picture. If a TV still shows it: Settings → Compatibility mode (or Audio / Subs while playing)', 'ঠিক করা হয়েছে: কিছু টিভিতে লাইভ টিভি আর ভিডিওর ছবি ভেঙে যাচ্ছিল। কোনো টিভিতে এখনো হলে: Settings → কম্প্যাটিবিলিটি মোড (বা চলার সময় অডিও / সাব থেকে)'),

@@ -376,6 +376,12 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
   int tab = 0;
+
+  void _goTab(int i) {
+    setState(() => tab = i);
+    AppState.tab.value = i;
+  }
+
   final _pages = const [HomeScreen(), BrowseScreen(type: 'movie'), BrowseScreen(type: 'series'), LiveScreen(), SearchScreen(), SettingsScreen()];
 
   @override
@@ -588,7 +594,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         // Back on another tab goes Home first, then leaves the app
         canPop: tab == 0,
         onPopInvokedWithResult: (did, _) {
-          if (!did) setState(() => tab = 0);
+          if (!did) _goTab(0);
         },
         child: LayoutBuilder(builder: (context, box) {
           final items = [
@@ -620,7 +626,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                 _SideRail(
                   selected: tab,
                   items: items,
-                  onSelect: (i) => setState(() => tab = i),
+                  onSelect: (i) => _goTab(i),
                   onSupport: () => SupportPopup.show(context),
                   // add-ons (e.g. private test builds) can put one more item above Support here
                   extra: null,
@@ -636,7 +642,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
               selectedIndex: tab,
               height: 66,
               labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-              onDestinationSelected: (i) => setState(() => tab = i),
+              onDestinationSelected: (i) => _goTab(i),
               destinations: [
                 for (final (o, f, l) in items)
                   NavigationDestination(icon: Icon(o), selectedIcon: Icon(f), label: l),

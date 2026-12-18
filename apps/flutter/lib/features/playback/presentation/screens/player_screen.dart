@@ -101,6 +101,71 @@ const _external = {
   'vlc': ['org.videolan.vlc'],
 };
 
+/// One libmpv property, ignored where the platform has no such option.
+Future<void> setMpvProperty(Player player, String k, String v) async {
+  try {
+    await (player.platform as dynamic).setProperty(k, v);
+  } catch (_) {}
+}
+
+/// Tune libmpv for silky-smooth, zero play-pause stutter playback on 2 GB RAM Android 13 projectors,
+/// 32-bit armv7 Android TV boxes, and mobile/PC. Every property is wrapped safely in try/catch.
+Future<void> tuneMpvPlayer(Player player, {bool live = false}) async {
+  if (kIsWeb) return;
+  final lite = Engine.constrained;
+  await setMpvProperty(player, 'volume-max', '150');
+  await setMpvProperty(player, 'cache', 'yes');
+  await setMpvProperty(player, 'cache-pause', 'yes');
+  await setMpvProperty(player, 'cache-pause-initial', live ? 'no' : 'yes');
+  // Critical fix for continuous play→pause→play micro-stutter on Wi-Fi / armv7 TV & 2 GB projectors:
+  // after any buffer dip, wait until 3 full seconds of video are buffered before resuming.
+  await setMpvProperty(player, 'cache-pause-wait', live ? '1' : (lite ? '3' : '2'));
+  await setMpvProperty(player, 'demuxer-readahead-secs', live ? '8' : (lite ? '20' : '30'));
+  await setMpvProperty(player, 'demuxer-max-back-bytes', lite ? '6291456' : '16777216');
+  await setMpvProperty(player, 'stream-lavf-o', 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=3');
+  await setMpvProperty(player, 'framedrop', 'vo');
+  await setMpvProperty(player, 'video-sync', 'audio');
+  await setMpvProperty(player, 'correct-pts', 'yes');
+  final compat = AppState.decoder == 'compat';
+  if (isAndroidApp) await applyMpvDecoder(player, compat);
+  if (lite) {
+    await setMpvProperty(player, 'audio-buffer', '0.3');
+    // Lightweight GPU scalers & zero expensive shaders for Mali-450/G31 projector & TV box GPUs
+    await setMpvProperty(player, 'scale', 'bilinear');
+    await setMpvProperty(player, 'cscale', 'bilinear');
+    await setMpvProperty(player, 'dscale', 'bilinear');
+    await setMpvProperty(player, 'deband', 'no');
+    await setMpvProperty(player, 'dither-depth', 'no');
+    await setMpvProperty(player, 'correct-downscaling', 'no');
+    await setMpvProperty(player, 'sigmoid-upscaling', 'no');
+    await setMpvProperty(player, 'interpolation', 'no');
+    await setMpvProperty(player, 'sws-fast', 'yes');
+    await setMpvProperty(player, 'hr-seek', 'no');
+    // shortcuts that trade picture quality for speed: never in compatibility mode, whose whole point is a clean picture
+    if (!compat) {
+      await setMpvProperty(player, 'vd-lavc-fast', 'yes');
+      await setMpvProperty(player, 'vd-lavc-skiploopfilter', 'nonref');
+    }
+    await setMpvProperty(player, 'vd-lavc-threads', '4');
+  }
+}
+
+/// Android decoding. Phones: zero-copy MediaCodec first (smoothest). TVs / low-RAM boxes: zero-copy MediaCodec
+/// drew a broken, blocky / striped picture on some TV chips (seen on Live TV since 0.5.54), so they get
+/// media_kit's own safe default again (auto-safe, the usual codecs only). 'compat' = software decoding, the fix
+/// for any TV that still shows a broken picture; it can be switched while playing.
+Future<void> applyMpvDecoder(Player player, bool compat) async {
+  if (compat) {
+    await setMpvProperty(player, 'hwdec', 'no');
+  } else if (Engine.constrained) {
+    await setMpvProperty(player, 'hwdec', 'auto-safe');
+    await setMpvProperty(player, 'hwdec-codecs', 'h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1');
+  } else {
+    await setMpvProperty(player, 'hwdec', 'mediacodec,mediacodec-copy,auto-safe');
+    await setMpvProperty(player, 'hwdec-codecs', 'all');
+  }
+}
+
 /// Play in the app, or in MX Player / VLC when the viewer chose that in Settings.
 Future<void> playFile(BuildContext context, PlayItem item) async {
   final choice = AppState.player;
@@ -123,6 +188,9 @@ Future<void> playFile(BuildContext context, PlayItem item) async {
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key, required this.item});
   final PlayItem item;
+
+  /// the live channel last playing here ('live:<id>'): Live TV's small player goes on with it after full screen
+  static String? lastLiveKey;
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
@@ -304,69 +372,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (!isDesktop) _topFit,
       ].where((n) => n.context != null && n.canRequestFocus).toList();
 
-  Future<void> _setMpv(String k, String v) async {
-    try {
-      await (player.platform as dynamic).setProperty(k, v);
-    } catch (_) {}
-  }
+  Future<void> _setMpv(String k, String v) => setMpvProperty(player, k, v);
 
-  /// Tune libmpv for silky-smooth, zero play-pause stutter playback on 2 GB RAM Android 13 projectors,
-  /// 32-bit armv7 Android TV boxes, and mobile/PC. Every property is wrapped safely in try/catch.
-  Future<void> _tuneMpv({bool live = false}) async {
-    if (kIsWeb) return;
-    final lite = Engine.constrained;
-    await _setMpv('volume-max', '150');
-    await _setMpv('cache', 'yes');
-    await _setMpv('cache-pause', 'yes');
-    await _setMpv('cache-pause-initial', live ? 'no' : 'yes');
-    // Critical fix for continuous play→pause→play micro-stutter on Wi-Fi / armv7 TV & 2 GB projectors:
-    // after any buffer dip, wait until 3 full seconds of video are buffered before resuming.
-    await _setMpv('cache-pause-wait', live ? '1' : (lite ? '3' : '2'));
-    await _setMpv('demuxer-readahead-secs', live ? '8' : (lite ? '20' : '30'));
-    await _setMpv('demuxer-max-back-bytes', lite ? '6291456' : '16777216');
-    await _setMpv('stream-lavf-o', 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=3');
-    await _setMpv('framedrop', 'vo');
-    await _setMpv('video-sync', 'audio');
-    await _setMpv('correct-pts', 'yes');
-    final compat = AppState.decoder == 'compat';
-    if (isAndroidApp) await _applyDecoder(compat);
-    if (lite) {
-      await _setMpv('audio-buffer', '0.3');
-      // Lightweight GPU scalers & zero expensive shaders for Mali-450/G31 projector & TV box GPUs
-      await _setMpv('scale', 'bilinear');
-      await _setMpv('cscale', 'bilinear');
-      await _setMpv('dscale', 'bilinear');
-      await _setMpv('deband', 'no');
-      await _setMpv('dither-depth', 'no');
-      await _setMpv('correct-downscaling', 'no');
-      await _setMpv('sigmoid-upscaling', 'no');
-      await _setMpv('interpolation', 'no');
-      await _setMpv('sws-fast', 'yes');
-      await _setMpv('hr-seek', 'no');
-      // shortcuts that trade picture quality for speed: never in compatibility mode, whose whole point is a clean picture
-      if (!compat) {
-        await _setMpv('vd-lavc-fast', 'yes');
-        await _setMpv('vd-lavc-skiploopfilter', 'nonref');
-      }
-      await _setMpv('vd-lavc-threads', '4');
-    }
-  }
+  Future<void> _tuneMpv({bool live = false}) => tuneMpvPlayer(player, live: live);
 
-  /// Android decoding. Phones: zero-copy MediaCodec first (smoothest). TVs / low-RAM boxes: zero-copy MediaCodec
-  /// drew a broken, blocky / striped picture on some TV chips (seen on Live TV since 0.5.54), so they get
-  /// media_kit's own safe default again (auto-safe, the usual codecs only). 'compat' = software decoding, the fix
-  /// for any TV that still shows a broken picture; it can be switched while playing.
-  Future<void> _applyDecoder(bool compat) async {
-    if (compat) {
-      await _setMpv('hwdec', 'no');
-    } else if (Engine.constrained) {
-      await _setMpv('hwdec', 'auto-safe');
-      await _setMpv('hwdec-codecs', 'h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1');
-    } else {
-      await _setMpv('hwdec', 'mediacodec,mediacodec-copy,auto-safe');
-      await _setMpv('hwdec-codecs', 'all');
-    }
-  }
+  Future<void> _applyDecoder(bool compat) => applyMpvDecoder(player, compat);
 
   Future<void> _setDecoder(bool compat) async {
     AppState.decoder = compat ? 'compat' : 'auto';
@@ -524,6 +534,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       dur = Duration.zero;
     });
     it.onStart?.call();
+    if (it.live) PlayerScreen.lastLiveKey = it.titleKey;
     _orientSet = false; // the next video decides again (tall or wide)
     await _tuneMpv(live: it.live);
     await player.open(Media(it.file.url));

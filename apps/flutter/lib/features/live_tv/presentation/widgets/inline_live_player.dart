@@ -1,0 +1,294 @@
+/// Live TV's small player, like Normal Janala: a channel plays in a box at the top of the Live TV page and the
+/// channel list stays under it. It grows only when the viewer asks (full-screen button, double-tap, OK on the
+/// picture with the remote, or picking the channel that is already playing).
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart' hide Title;
+import 'package:flutter/services.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+
+import '../../../../core/types.dart';
+import '../../../../engine/bg_music.dart';
+import '../../../../engine/engine.dart';
+import '../../../../ui/app.dart';
+import '../../../playback/presentation/screens/player_screen.dart';
+
+class InlineLivePlayer extends StatefulWidget {
+  const InlineLivePlayer({super.key, required this.channel, required this.onFullScreen, required this.onClose});
+  final Channel channel;
+  final VoidCallback onFullScreen;
+  final VoidCallback onClose;
+
+  @override
+  State<InlineLivePlayer> createState() => _InlineLivePlayerState();
+}
+
+class _InlineLivePlayerState extends State<InlineLivePlayer> {
+  final player = Player(
+    configuration: PlayerConfiguration(
+      bufferSize: (Engine.constrained ? 16 : 32) * 1024 * 1024,
+      title: 'Janala',
+    ),
+  );
+  late final vc = VideoController(
+    player,
+    configuration: const VideoControllerConfiguration(
+      enableHardwareAcceleration: true,
+      androidAttachSurfaceAfterVideoParameters: false,
+    ),
+  );
+  final subs = <StreamSubscription>[];
+  late final AppLifecycleListener _life;
+  final _box = FocusNode(debugLabel: 'live-inline');
+  bool loading = true;
+  bool failed = false;
+  bool muted = false;
+  bool boxLit = false;
+  int _seq = 0;
+
+  bool get _onLiveTab => AppState.tab.value == 3;
+
+  @override
+  void initState() {
+    super.initState();
+    BgMusic.setVideoActive(true);
+    Engine.setPlaybackActive(true);
+    subs.addAll([
+      player.stream.buffering.listen((v) {
+        if (mounted && v != loading && !failed) setState(() => loading = v);
+      }),
+      player.stream.width.listen((w) {
+        if (mounted && (w ?? 0) > 0 && loading) setState(() => loading = false);
+      }),
+      player.stream.error.listen((_) {
+        // same as the big player: a channel that doesn't play here is left out of Live TV on this internet
+        unawaited(Engine.channelFailed(widget.channel.id));
+        if (mounted) {
+          setState(() {
+            failed = true;
+            loading = false;
+          });
+        }
+      }),
+    ]);
+    // another tab, or the app in the background: no sound from a picture nobody sees
+    AppState.tab.addListener(_onTab);
+    _life = AppLifecycleListener(
+      onHide: () => player.pause(),
+      onShow: () {
+        if (_onLiveTab && !failed) player.play();
+      },
+    );
+    _open();
+  }
+
+  void _onTab() {
+    if (_onLiveTab) {
+      if (!failed) player.play();
+    } else {
+      player.pause();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant InlineLivePlayer old) {
+    super.didUpdateWidget(old);
+    if (old.channel.id != widget.channel.id) _open();
+  }
+
+  Future<void> _open() async {
+    final n = ++_seq;
+    loading = true;
+    failed = false;
+    if (n > 1) setState(() {}); // the first open runs from initState, before the first build
+    try {
+      // session tokens on live panels last minutes: always ask right before playing
+      final url = await Engine.channelUrl(widget.channel);
+      if (!mounted || n != _seq) return;
+      await tuneMpvPlayer(player, live: true);
+      if (!mounted || n != _seq) return;
+      await player.open(Media(url), play: _onLiveTab);
+      await player.setVolume(muted ? 0 : 100);
+    } catch (_) {
+      if (mounted && n == _seq) {
+        setState(() {
+          failed = true;
+          loading = false;
+        });
+      }
+    }
+  }
+
+  void _toggleMute() {
+    setState(() => muted = !muted);
+    player.setVolume(muted ? 0 : 100);
+  }
+
+  @override
+  void dispose() {
+    AppState.tab.removeListener(_onTab);
+    _life.dispose();
+    for (final s in subs) {
+      s.cancel();
+    }
+    BgMusic.setVideoActive(false);
+    Engine.setPlaybackActive(false);
+    player.dispose();
+    _box.dispose();
+    super.dispose();
+  }
+
+  Widget _round(IconData icon, String tip, VoidCallback onTap) => Tooltip(
+        message: tip,
+        child: Material(
+          color: Colors.black54,
+          shape: const CircleBorder(),
+          child: IconButton(
+            onPressed: onTap,
+            icon: Icon(icon, color: Colors.white, size: 20),
+            visualDensity: VisualDensity.compact,
+            focusColor: Colors.white24,
+          ),
+        ),
+      );
+
+  Widget _picture() {
+    return FocusableActionDetector(
+      focusNode: _box,
+      mouseCursor: SystemMouseCursors.click,
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.keyF): ActivateIntent(),
+      },
+      actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onFullScreen())},
+      onShowFocusHighlight: (v) {
+        if (mounted) setState(() => boxLit = v);
+      },
+      child: GestureDetector(
+        onDoubleTap: widget.onFullScreen,
+        child: Container(
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: boxLit ? Colors.white : Colors.white12, width: boxLit ? 3 : 1),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: ColoredBox(
+              color: Colors.black,
+              child: Stack(fit: StackFit.expand, children: [
+                Video(controller: vc, controls: NoVideoControls, fit: BoxFit.contain),
+                if (loading && !failed) const Center(child: SizedBox(width: 30, height: 30, child: CircularProgressIndicator(strokeWidth: 2.5, color: brand))),
+                if (failed)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text(
+                          t('This channel is not playing right now', 'এই চ্যানেলটা এখন চলছে না'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 8),
+                        FilledButton.icon(
+                          onPressed: _open,
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: Text(t('Try again', 'আবার চেষ্টা করুন')),
+                          style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white),
+                        ),
+                      ]),
+                    ),
+                  ),
+                Positioned(
+                  left: 8,
+                  top: 8,
+                  right: 56,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Container(width: 7, height: 7, decoration: const BoxDecoration(color: brand, shape: BoxShape.circle)),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(widget.channel.name,
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+                Positioned(top: 4, right: 4, child: _round(Icons.close_rounded, t('Close', 'বন্ধ করুন'), widget.onClose)),
+                Positioned(
+                  right: 6,
+                  bottom: 6,
+                  child: Row(children: [
+                    _round(muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, muted ? t('Sound on', 'শব্দ চালু') : t('Mute', 'শব্দ বন্ধ'), _toggleMute),
+                    const SizedBox(width: 6),
+                    _round(Icons.fullscreen_rounded, t('Full screen', 'ফুল স্ক্রিন'), widget.onFullScreen),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screenH = MediaQuery.sizeOf(context).height;
+    return LayoutBuilder(builder: (context, c) {
+      final w = c.maxWidth - 24;
+      final wide = w >= 700;
+      // phones: the full width; TV / PC / landscape: a box of about 40% of the screen height, details beside it
+      var h = w * 9 / 16;
+      final cap = screenH * (wide ? 0.42 : 0.36);
+      if (h > cap) h = cap;
+      final pw = h * 16 / 9;
+      final pic = SizedBox(width: pw, height: h, child: _picture());
+      if (!wide) return Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 4), child: Center(child: pic));
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          pic,
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const SizedBox(height: 6),
+              Text(t('Now playing', 'এখন চলছে'), style: const TextStyle(color: Colors.white54, fontSize: 13)),
+              const SizedBox(height: 4),
+              Text(widget.channel.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 14),
+              Wrap(spacing: 10, runSpacing: 10, children: [
+                FilledButton.icon(
+                  onPressed: widget.onFullScreen,
+                  icon: const Icon(Icons.fullscreen_rounded),
+                  label: Text(t('Full screen', 'ফুল স্ক্রিন')),
+                  style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white),
+                ),
+                OutlinedButton.icon(
+                  onPressed: widget.onClose,
+                  icon: const Icon(Icons.stop_rounded),
+                  label: Text(t('Stop', 'বন্ধ করুন')),
+                  style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              Text(
+                AppState.tv
+                    ? t('OK on the picture or the button for full screen', 'ফুল স্ক্রিনের জন্য ছবিতে বা বোতামে OK চাপুন')
+                    : t('Double-tap the picture for full screen', 'ফুল স্ক্রিনের জন্য ছবিতে দুইবার চাপুন'),
+                style: const TextStyle(color: Colors.white38, fontSize: 12),
+              ),
+            ]),
+          ),
+        ]),
+      );
+    });
+  }
+}

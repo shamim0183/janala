@@ -129,6 +129,8 @@ class AppState {
   static final lang = ValueNotifier<String>('en');
   /// Default video quality preference on Android TV: '1080p' (default, smooth on 2 GB RAM TVs), '4k', or '720p'
   static final tvQuality = ValueNotifier<String>('1080p');
+  /// the bottom-bar / side-menu tab now on screen (3 = Live TV): Live TV's small player pauses on other tabs
+  static final tab = ValueNotifier<int>(0);
 
   static void load() {
     lang.value = Engine.prefs.getString('lang') ?? 'en'; // English unless the viewer picks বাংলা

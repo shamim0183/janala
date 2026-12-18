@@ -17,6 +17,7 @@ import '../providers/live_tv_providers.dart';
 import '../score_only_dialog.dart';
 import '../../../../ui/app.dart';
 import '../widgets/channel_search.dart';
+import '../widgets/inline_live_player.dart';
 import 'football_screen.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
 import '../../../../ui/widgets.dart';
@@ -40,6 +41,12 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
   Set<String> _favKeys = {};
   Timer? _fbT;
   int _probeSeq = 0;
+
+  /// the channel in the small player at the top (like Normal Janala); null = none
+  Channel? _cur;
+  /// true while the full-screen player is open: the small one is taken down so only one plays
+  bool _fullOpen = false;
+  List<Channel> _allChannels = const [];
 
   void _toggleFav(Channel c) {
     final k = _chanKey(c);
@@ -191,10 +198,48 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     await _play(ch);
   }
 
+  /// Picking a channel plays it in the small player at the top; the list stays. Picking the channel that is
+  /// already playing (OK twice on TV, a second tap on the phone) opens it full screen.
+  /// MX Player / VLC chosen in Settings (Android): those open as before.
   Future<void> _play(Channel c) async {
-    final url = await Engine.channelUrl(c);
+    final external = isAndroidApp && AppState.player != 'app';
+    if (external) return _openFull(c);
+    if (_cur?.id == c.id) return _openFull(c);
+    setState(() => _cur = c);
+  }
+
+  /// the big player, only when the viewer asks for it
+  Future<void> _openFull(Channel c) async {
+    if (_fullOpen) return;
+    setState(() => _fullOpen = true);
+    await WidgetsBinding.instance.endOfFrame; // the small player is gone before the big one starts
     if (!mounted) return;
-    await playFile(context, PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true, liveGroup: group.isNotEmpty ? group : null));
+    try {
+      final url = await Engine.channelUrl(c);
+      if (!mounted) return;
+      PlayerScreen.lastLiveKey = null;
+      await playFile(context, PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true, liveGroup: group.isNotEmpty ? group : null));
+    } finally {
+      if (mounted) {
+        // back from full screen: the small player goes on with the channel last watched there
+        final k = PlayerScreen.lastLiveKey;
+        final id = k != null && k.startsWith('live:') ? k.substring(5) : null;
+        Channel? last;
+        if (id != null) {
+          for (final x in _allChannels) {
+            if (x.id == id) {
+              last = x;
+              break;
+            }
+          }
+        }
+        final external = isAndroidApp && AppState.player != 'app';
+        setState(() {
+          _fullOpen = false;
+          if (!external) _cur = last ?? c;
+        });
+      }
+    }
   }
 
   @override
@@ -204,6 +249,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
       listenable: Listenable.merge([AppState.lang, ViewPrefs.homeHidden, ViewPrefs.liveHidden]),
       builder: (context, _) {
         final (all, groupedByKey) = _dedupe(ViewPrefs.liveChannels(liveState.channels));
+        _allChannels = liveState.channels;
         final groups = <String, int>{};
         for (final c in all) {
           final g = cleanLiveCategory(c.category);
@@ -231,7 +277,15 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
           backgroundColor: bg,
           body: SafeArea(
             bottom: false,
-            child: CustomScrollView(slivers: [
+            child: Column(children: [
+              if (_cur != null && !_fullOpen)
+                InlineLivePlayer(
+                  channel: _cur!,
+                  onFullScreen: () => _openFull(_cur!),
+                  onClose: () => setState(() => _cur = null),
+                ),
+              Expanded(
+                child: CustomScrollView(slivers: [
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
@@ -471,6 +525,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                         (_, i) => _ChannelTile(
                           c: list[i],
                           isFav: _favKeys.contains(_chanKey(list[i])),
+                          playing: !_fullOpen && _cur?.id == list[i].id,
                           onTap: () => _play(list[i]),
                           onToggleFav: () => _toggleFav(list[i]),
                         ),
@@ -480,6 +535,8 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                   ),
               ],
             ]),
+              ),
+            ]),
           ),
         );
       },
@@ -488,8 +545,10 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
 }
 
 class _ChannelTile extends StatelessWidget {
-  const _ChannelTile({required this.c, required this.onTap, required this.isFav, required this.onToggleFav});
+  const _ChannelTile({required this.c, required this.onTap, required this.isFav, required this.onToggleFav, this.playing = false});
   final Channel c;
+  /// now in the small player at the top
+  final bool playing;
   final VoidCallback onTap;
   final bool isFav;
   final VoidCallback onToggleFav;
@@ -497,7 +556,10 @@ class _ChannelTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: ink800,
-      borderRadius: BorderRadius.circular(12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: playing ? const BorderSide(color: brand, width: 2) : BorderSide.none,
+      ),
       clipBehavior: Clip.antiAlias,
       child: Stack(fit: StackFit.expand, children: [
         InkWell(
