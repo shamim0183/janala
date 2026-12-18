@@ -17,6 +17,7 @@ import { settings } from '../../../lib/settings';
 import { toast, useStore } from '../../../lib/store';
 import { trackMinutes } from '../../../lib/usage';
 import { versions } from '../../../lib/quality';
+import { OpenInPlayer } from '../../../components/OpenInPlayer';
 import { pcPlayerChosen, pcPlayerForButton, playInPcPlayer, type PcPlayer } from '../../../lib/pcPlayers';
 
 
@@ -518,9 +519,7 @@ export function Player() {
             <h2 className="mt-4 text-2xl font-bold">{t('playError')}</h2>
             <p className="mt-2 text-white/60">HEVC / MKV / AC3 — {t('openExternal')}</p>
             <div className="mt-6 flex flex-col gap-3">
-              <Button autoFocus icon={<ExternalLink className="h-5 w-5" />} onPress={() => openExternal(file.url, pb.title)}>
-                {t('openExternal')}
-              </Button>
+              <OpenInPlayer autoFocus url={file.url} title={pb.label || pb.title} startSec={startAt.current} onOpened={() => nav(-1)} />
               <Button variant="glass" onPress={() => nav(-1)}>
                 {t('back')}
               </Button>

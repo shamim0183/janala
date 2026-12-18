@@ -1,5 +1,5 @@
 import type { Episode, MediaFile } from '@janala/core';
-import { ArrowLeft, Bookmark, BookmarkCheck, ExternalLink, Film, Heart, Play, Server, X, Zap } from 'lucide-react';
+import { ArrowLeft, Bookmark, BookmarkCheck, Film, Heart, Play, Server, X, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { norm } from '@janala/core';
@@ -7,9 +7,9 @@ import { Poster } from './TitleCard';
 import { Button, Chip, Empty, F, Spinner, Zone } from '../../../components/ui';
 import { ensureMeta, resolveTitle, type SourceOption } from '../../../lib/engine';
 import { t, useLang } from '../../../lib/i18n';
-import { openExternal } from '../../../lib/native';
 import { isTV } from '../../../lib/platform';
 import { DownloadButton } from '../../downloads/presentation/DownloadButton';
+import { OpenInPlayer } from '../../../components/OpenInPlayer';
 import { setPlayback, type Playback } from '../../playback/presentation/PlayerPage';
 import { BackdropMotion } from './BackdropMotion';
 import { useStore } from '../../../lib/store';
@@ -237,9 +237,11 @@ export function TitlePage() {
                 );
               })()}
               {cur?.files[0] && (
-                <Button variant="glass" icon={<ExternalLink className="h-5 w-5" />} onPress={() => openExternal(cur.files[0].url, title.title)}>
-                  {t('openExternal')}
-                </Button>
+                <OpenInPlayer
+                  url={cur.files[0].url}
+                  title={title.title}
+                  startSec={progress[toPlayback(cur.files[0], title.title, []).progressKey]?.pos ?? 0}
+                />
               )}
             </div>
 
