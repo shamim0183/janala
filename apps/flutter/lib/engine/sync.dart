@@ -70,6 +70,13 @@ class SyncEngine {
   static final supportDecision = ValueNotifier<(int, String, int, String)?>(null);
   /// details of the newest approved / rejected payment (purpose, method, last 4 of the TrxID…): the receipt
   static final decisionReceipt = ValueNotifier<SupportReceipt?>(null);
+  /// a note from the admin (e.g. "renew your Duo Pass"), shown once: (id, kind, bn, en)
+  static final adminNotice = ValueNotifier<(int, String, String, String)?>(null);
+  static void dismissAdminNotice() {
+    final n = adminNotice.value;
+    if (n != null) Engine.prefs.setInt('sync:notice-seen', n.$1);
+    adminNotice.value = null;
+  }
   static final feedbackReply = ValueNotifier<(int, String, String, int, String)?>(null);
   static final deviceBanned = ValueNotifier<String?>(null);
   static final pairPin = ValueNotifier<String>('');
@@ -455,6 +462,13 @@ class SyncEngine {
     if (name.isNotEmpty && name != supporterName.value) {
       supporterName.value = name;
       Engine.prefs.setString('sync:supporter-name', name);
+    }
+    final note = body['notice'];
+    if (note is Map) {
+      final nid = (note['id'] as num?)?.toInt() ?? 0;
+      if (nid > (Engine.prefs.getInt('sync:notice-seen') ?? 0)) {
+        adminNotice.value = (nid, '${note['kind'] ?? 'renew'}', '${note['bn'] ?? ''}', '${note['en'] ?? ''}');
+      }
     }
     final dec = body['lastDecision'];
     if (dec is Map) {

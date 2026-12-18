@@ -1369,7 +1369,147 @@ class _SupportSubmitCard extends StatefulWidget {
   final bool compact;
   final VoidCallback? onSubmitted;
 
-  /// Janala Duo Pass checkout: the amount is fixed (৳[duoPrice]), Duo wording, no wall name, no theme popup
+  /// "Your Duo Pass ends in 2 days 5 hours" with a live clock and a Renew button. Shown when the admin sends a
+/// reminder, and by the app itself once a day during the pass's last 3 days. [message] may hold {name}/{days}.
+Future<void> showRenewReminder(BuildContext context, {String? message, int price = 49}) => showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'renew',
+      barrierColor: Colors.black.withValues(alpha: 0.8),
+      transitionDuration: const Duration(milliseconds: 380),
+      transitionBuilder: (_, a, __, child) => FadeTransition(
+        opacity: a,
+        child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)), child: child),
+      ),
+      pageBuilder: (ctx, _, __) => Center(child: _RenewCard(message: message, price: price)),
+    );
+
+class _RenewCard extends StatefulWidget {
+  const _RenewCard({this.message, required this.price});
+  final String? message;
+  final int price;
+  @override
+  State<_RenewCard> createState() => _RenewCardState();
+}
+
+class _RenewCardState extends State<_RenewCard> {
+  Timer? _tick;
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  static String _bnNum(String s) => s.replaceAllMapped(RegExp(r'\d'), (m) => '০১২৩৪৫৬৭৮৯'[int.parse(m[0]!)]);
+
+  /// "2 days 5 h" / "২ দিন ৫ ঘণ্টা"
+  static String left(int ms) {
+    final bn = AppState.lang.value == 'bn';
+    if (ms <= 0) return bn ? 'আজই শেষ' : 'ends today';
+    final d = ms ~/ 86400000, h = (ms % 86400000) ~/ 3600000;
+    final s = d > 0 ? (bn ? '$d দিন${h > 0 ? ' $h ঘণ্টা' : ''}' : '$d day${d == 1 ? '' : 's'}${h > 0 ? ' $h h' : ''}') : (bn ? '${h < 1 ? 1 : h} ঘণ্টা' : '${h < 1 ? 1 : h} h');
+    return bn ? _bnNum(s) : s;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final until = SyncEngine.supporterUntil.value;
+    final ms = until - DateTime.now().millisecondsSinceEpoch;
+    final d = Duration(milliseconds: ms < 0 ? 0 : ms);
+    final clock = '${d.inDays}d ${(d.inHours % 24).toString().padLeft(2, '0')}:${(d.inMinutes % 60).toString().padLeft(2, '0')}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+    final name = SyncEngine.supporterName.value.trim();
+    var msg = (widget.message ?? '').trim();
+    if (msg.isEmpty) {
+      msg = t('{name}, your Janala Duo Pass ends in {days}. Renew in one tap and keep the movie nights going ❤️',
+          '{name}, আপনার জানালা Duo Pass-এর মেয়াদ আর {days} বাকি। এক ট্যাপে রিনিউ করে বন্ধুদের সাথে মুভি নাইট চালিয়ে যান ❤️');
+    }
+    msg = msg.replaceAll('{name}', name.isEmpty ? t('Hi', 'প্রিয় বন্ধু') : name).replaceAll('{days}', left(ms)).replaceAll(RegExp(r'^,\s*'), '');
+    return Material(
+      color: Colors.transparent,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Container(
+          margin: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: const Color(0xFF151824),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: amber.withValues(alpha: 0.4)),
+            boxShadow: [BoxShadow(color: amber.withValues(alpha: 0.15), blurRadius: 40)],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(height: 5, decoration: const BoxDecoration(gradient: LinearGradient(colors: [brand, amber, bdGreen]))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+              child: Column(children: [
+                const Text('🎬', style: TextStyle(fontSize: 30)),
+                const SizedBox(height: 4),
+                Text(t('Janala Duo Pass', 'জানালা Duo Pass'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 8),
+                Text(ms > 0 ? t('${left(ms)} left', 'আর ${left(ms)}') : t('Your pass has ended', 'আপনার পাসের মেয়াদ শেষ'),
+                    style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: amber)),
+                if (ms > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(clock, style: const TextStyle(fontFamily: 'monospace', color: Colors.white54, fontSize: 13, letterSpacing: 1)),
+                  ),
+                const SizedBox(height: 10),
+                Text(msg, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 13.5, height: 1.45)),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    autofocus: true,
+                    style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DuoPassPage(price: widget.price)));
+                    },
+                    child: Text(t('Renew Duo Pass · ৳${widget.price}', 'Duo Pass রিনিউ করুন · ৳${widget.price}'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44), foregroundColor: Colors.white60),
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(t('Later', 'পরে')),
+                  ),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The app's own reminder: once a day during the pass's last 3 days (not Lifetime, not a 24 h trial pass)
+Future<void> maybeAutoRenewReminder(BuildContext context, {int price = 49}) async {
+  if (!SyncEngine.isSupporterActive) return;
+  final until = SyncEngine.supporterUntil.value;
+  if (until == 0) return;
+  final left = until - DateTime.now().millisecondsSinceEpoch;
+  if (left <= 0 || left > 3 * 86400000 || left < 0) return;
+  // the first 24 h after a payment is the waiting-for-verification pass: no "renew" while that is pending
+  if (SyncEngine.pendingRequest.value) return;
+  final today = DateTime.now().toIso8601String().substring(0, 10);
+  if (Engine.prefs.getString('renew-reminded') == today) return;
+  await Engine.prefs.setString('renew-reminded', today);
+  if (context.mounted) await showRenewReminder(context, price: price);
+}
+
+/// Janala Duo Pass checkout: the amount is fixed (৳[duoPrice]), Duo wording, no wall name, no theme popup
   final int? duoPrice;
   bool get duo => duoPrice != null;
 

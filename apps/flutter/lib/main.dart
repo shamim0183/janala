@@ -388,6 +388,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     Engine.ispChangePrompt.addListener(_onIspChangePrompt);
     SyncEngine.pairNotice.addListener(_onPairNotice);
     SyncEngine.supportDecision.addListener(_onSupportDecision);
+    SyncEngine.adminNotice.addListener(_onAdminNotice);
     SyncEngine.feedbackReply.addListener(_onFeedbackReply);
     // Android "Open with Janala" from a file manager / gallery / WhatsApp: play that video
     LocalVideos.incoming.addListener(_onIncomingVideo);
@@ -398,6 +399,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         if (SyncEngine.pairNotice.value != null) _onPairNotice();
         if (Engine.ispChangePrompt.value != null) _onIspChangePrompt();
         if (SyncEngine.supportDecision.value != null) _onSupportDecision();
+        if (SyncEngine.adminNotice.value != null) _onAdminNotice();
+        // the pass's last 3 days: a gentle "renew" once a day (after the start-up popups)
+        Future<void>.delayed(const Duration(seconds: 8), () {
+          if (mounted && SyncEngine.adminNotice.value == null) maybeAutoRenewReminder(context);
+        });
         if (SyncEngine.feedbackReply.value != null) _onFeedbackReply();
         WhatsNew.run(context).then((_) {
           if (!mounted) return;
@@ -450,6 +456,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     Engine.ispChangePrompt.removeListener(_onIspChangePrompt);
     SyncEngine.pairNotice.removeListener(_onPairNotice);
     SyncEngine.supportDecision.removeListener(_onSupportDecision);
+    SyncEngine.adminNotice.removeListener(_onAdminNotice);
     SyncEngine.feedbackReply.removeListener(_onFeedbackReply);
     LocalVideos.incoming.removeListener(_onIncomingVideo);
     super.dispose();
@@ -465,6 +472,21 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     } finally {
       _decDialogOpen = false;
       SyncEngine.dismissSupportDecision();
+    }
+  }
+
+  bool _noticeOpen = false;
+  /// a note from the admin (renew reminder): once, with the live time left and a Renew button
+  Future<void> _onAdminNotice() async {
+    final n = SyncEngine.adminNotice.value;
+    if (!mounted || n == null || _noticeOpen) return;
+    _noticeOpen = true;
+    try {
+      final msg = AppState.lang.value == 'bn' ? (n.$3.isNotEmpty ? n.$3 : n.$4) : (n.$4.isNotEmpty ? n.$4 : n.$3);
+      await showRenewReminder(context, message: msg);
+    } finally {
+      _noticeOpen = false;
+      SyncEngine.dismissAdminNotice();
     }
   }
 
