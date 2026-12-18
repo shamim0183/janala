@@ -376,6 +376,7 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
   int tab = 0;
+  static final Object _liveTabMusicHold = Object();
   final _pages = const [HomeScreen(), BrowseScreen(type: 'movie'), BrowseScreen(type: 'series'), LiveScreen(), SearchScreen(), SettingsScreen()];
 
   @override
@@ -584,7 +585,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     // Live TV's small player pauses on other tabs; every tab change (here or from add-ons) passes through build
     if (AppState.tab.value != tab) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => AppState.tab.value = tab);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        AppState.tab.value = tab;
+        // like Normal Janala: no theme music on the Live TV page at all
+        BgMusic.hold(_liveTabMusicHold, tab == 3);
+      });
     }
     return ListenableBuilder(
       listenable: Listenable.merge([AppState.lang, AppTheme.current]),
