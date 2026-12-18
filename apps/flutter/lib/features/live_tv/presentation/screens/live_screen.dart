@@ -19,6 +19,7 @@ import '../../../../ui/app.dart';
 import '../widgets/channel_search.dart';
 import '../widgets/inline_live_player.dart';
 import 'football_screen.dart';
+import '../../../playback/data/external_players.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
 import '../../../../ui/widgets.dart';
 
@@ -198,11 +199,13 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     await _play(ch);
   }
 
+  /// MX Player / VLC (Android) or a PC player (VLC, PotPlayer …) chosen in Settings: channels open there
+  bool get _externalPlayer => (isAndroidApp && AppState.player != 'app') || ExternalPlayers.useExternal;
+
   /// Picking a channel plays it in the small player at the top; the list stays. Picking the channel that is
   /// already playing (OK twice on TV, a second tap on the phone) opens it full screen.
-  /// MX Player / VLC chosen in Settings (Android): those open as before.
   Future<void> _play(Channel c) async {
-    final external = isAndroidApp && AppState.player != 'app';
+    final external = _externalPlayer;
     if (external) return _openFull(c);
     if (_cur?.id == c.id) return _openFull(c);
     setState(() => _cur = c);
@@ -233,7 +236,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
             }
           }
         }
-        final external = isAndroidApp && AppState.player != 'app';
+        final external = _externalPlayer;
         setState(() {
           _fullOpen = false;
           if (!external) _cur = last ?? c;

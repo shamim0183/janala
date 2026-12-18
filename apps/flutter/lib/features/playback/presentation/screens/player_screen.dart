@@ -21,6 +21,7 @@ import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
 import '../../../live_tv/presentation/widgets/live_guide.dart';
 import '../../../local/data/local_videos.dart';
+import '../../data/external_players.dart';
 import '../../../../ui/widgets.dart';
 
 class PlayItem {
@@ -181,8 +182,37 @@ Future<void> playFile(BuildContext context, PlayItem item) async {
     }
     if (context.mounted) toast(context, t('That player is not installed — playing here instead', 'ওই প্লেয়ারটা ইনস্টল নেই — এখানেই চালানো হচ্ছে'));
   }
+  // PC: VLC / PotPlayer / MPC / mpv … when the viewer chose one in Settings → Player
+  if (ExternalPlayers.useExternal) {
+    if (await openInExternalPlayer(context, item)) return;
+  }
   if (!context.mounted) return;
   await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen(item: item)));
+}
+
+/// Hand [item] to the PC player chosen in Settings (or [player]), from where it was left (films) or [at].
+/// false = that player isn't on this computer any more / didn't start: the caller plays it in Janala.
+Future<bool> openInExternalPlayer(BuildContext context, PlayItem item, {ExternalPlayer? player, int? at}) async {
+  final p = player ?? await ExternalPlayers.resolve();
+  if (p == null) {
+    if (context.mounted) {
+      toast(context, t('The player chosen in Settings is not on this computer — playing in Janala', 'Settings-এ বাছা প্লেয়ারটা এই কম্পিউটারে নেই — জানালাতেই চালানো হচ্ছে'));
+    }
+    return false;
+  }
+  final start = item.live
+      ? 0
+      : at ??
+          (LocalVideos.isLocalKey(item.titleKey) ? LocalVideos.pos(item.titleKey) : Progress.pos(item.progressKey, legacyUrl: item.file.url));
+  final ok = await ExternalPlayers.launch(p, item.file.url, startSec: start, title: item.title);
+  if (!context.mounted) return ok;
+  if (ok) {
+    item.onStart?.call();
+    toast(context, t('Opened in ${p.name}', '${p.name}-এ খোলা হয়েছে'));
+  } else {
+    toast(context, t('${p.name} did not start — playing in Janala', '${p.name} চালু হলো না — জানালাতেই চালানো হচ্ছে'));
+  }
+  return ok;
 }
 
 class PlayerScreen extends StatefulWidget {
@@ -382,6 +412,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _applyDecoder(bool compat) => applyMpvDecoder(player, compat);
 
+  /// PC: the player from Settings, else the first one installed (VLC, PotPlayer …) — the "Continue in …" button
+  ExternalPlayer? _otherPlayer;
+  Future<void> _findOtherPlayer() async {
+    if (!ExternalPlayers.supported) return;
+    final p = await ExternalPlayers.resolve() ?? (await ExternalPlayers.installed()).firstOrNull;
+    if (mounted && p != null) setState(() => _otherPlayer = p);
+  }
+
+  /// carry on in the other player from this moment and close Janala's player
+  Future<void> _handOver() async {
+    final p = _otherPlayer;
+    if (p == null) return;
+    final at = item.live ? 0 : pos.inSeconds;
+    player.pause();
+    _save(flush: true);
+    final ok = await openInExternalPlayer(context, item, player: p, at: at);
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).maybePop();
+    } else {
+      player.play();
+    }
+  }
+
   Future<void> _setDecoder(bool compat) async {
     AppState.decoder = compat ? 'compat' : 'auto';
     await _applyDecoder(compat);
@@ -403,6 +457,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     PlayerScreen.open.value++;
+    unawaited(_findOtherPlayer());
     BgMusic.setVideoActive(true);
     Engine.setPlaybackActive(true);
     if (_vol > 0) _lastNonZeroVol = _vol;
@@ -1348,6 +1403,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 }
               },
             ),
+          if (_otherPlayer != null) _PcButton(icon: Icons.open_in_new_rounded, label: _otherPlayer!.name, tooltip: t('Continue in ${_otherPlayer!.name}', '${_otherPlayer!.name}-এ চালান'), onTap: _handOver),
           _PcButton(icon: full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, tooltip: t('Full screen (F)', 'পুরো স্ক্রিন (F)'), onTap: () => _fullScreen()),
         ]),
       ]),
@@ -1366,6 +1422,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           tooltip: t('Picture size', 'ছবির মাপ'),
           onTap: _nextMode,
         ),
+        if (_otherPlayer != null)
+          _PcButton(icon: Icons.open_in_new_rounded, label: _otherPlayer!.name, tooltip: t('Watch in ${_otherPlayer!.name}', '${_otherPlayer!.name}-এ দেখুন'), onTap: _handOver),
         _PcButton(
           icon: full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
           tooltip: t('Full screen (F)', 'পুরো স্ক্রিন (F)'),
