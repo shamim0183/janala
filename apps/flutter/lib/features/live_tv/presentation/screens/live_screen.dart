@@ -12,12 +12,15 @@ import '../../../../engine/engine.dart';
 import '../../../../engine/channel_health.dart';
 import '../../../../ui/view_prefs.dart';
 import '../../data/isp_channel_prober.dart';
+import '../../domain/channel_logo.dart';
 import '../../domain/isp_channel_probe.dart';
 import '../providers/live_tv_providers.dart';
 import '../score_only_dialog.dart';
 import '../../../../ui/app.dart';
 import '../widgets/channel_search.dart';
+import '../widgets/inline_live_player.dart';
 import 'football_screen.dart';
+import '../../../playback/data/external_players.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
 import '../../../../ui/widgets.dart';
 
@@ -40,6 +43,12 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
   Set<String> _favKeys = {};
   Timer? _fbT;
   int _probeSeq = 0;
+
+  /// the channel in the small player at the top (like Normal Janala); null = none
+  Channel? _cur;
+  /// true while the full-screen player is open: the small one is taken down so only one plays
+  bool _fullOpen = false;
+  List<Channel> _allChannels = const [];
 
   void _toggleFav(Channel c) {
     final k = _chanKey(c);
@@ -79,11 +88,16 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
       grouped.putIfAbsent(_chanKey(c), () => <Channel>[]).add(c);
     }
     final out = <Channel>[];
+    // counted on the full channel list (kept between builds, so this runs once per list)
+    final generic = genericLogos(_allChannels.isNotEmpty ? _allChannels : raw);
     for (final e in grouped.entries) {
       if (_deadKeys.contains(e.key)) continue;
       final list = e.value;
       final picked = _livePick[e.key] ?? list.firstWhere((x) => !_leadNumRe.hasMatch(x.name), orElse: () => list.first);
-      out.add(picked);
+      // a playlist's stamp ("IPTV NETWORK" on every channel) is no logo: another copy's own logo, else the name
+      final shown = withBestLogo(picked, list, generic);
+      _tileLogo[e.key] = shown.logo;
+      out.add(shown);
     }
     return (out, grouped);
   }
@@ -191,10 +205,54 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     await _play(ch);
   }
 
+  /// the logo its tile shows (taken from another copy of the channel when this one has only a stamp)
+  final Map<String, String?> _tileLogo = {};
+  String? _shownLogo(Channel c) => _tileLogo[_chanKey(c)];
+
+  /// MX Player / VLC (Android) or a PC player (VLC, PotPlayer …) chosen in Settings: channels open there
+  bool get _externalPlayer => (isAndroidApp && AppState.player != 'app') || ExternalPlayers.useExternal;
+
+  /// Picking a channel plays it in the small player at the top; the list stays. Picking the channel that is
+  /// already playing (OK twice on TV, a second tap on the phone) opens it full screen.
   Future<void> _play(Channel c) async {
-    final url = await Engine.channelUrl(c);
+    final external = _externalPlayer;
+    if (external) return _openFull(c);
+    if (_cur?.id == c.id) return _openFull(c);
+    setState(() => _cur = c);
+  }
+
+  /// the big player, only when the viewer asks for it
+  Future<void> _openFull(Channel c) async {
+    if (_fullOpen) return;
+    setState(() => _fullOpen = true);
+    await WidgetsBinding.instance.endOfFrame; // the small player is gone before the big one starts
     if (!mounted) return;
-    await playFile(context, PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true, liveGroup: group.isNotEmpty ? group : null));
+    try {
+      final url = await Engine.channelUrl(c);
+      if (!mounted) return;
+      PlayerScreen.lastLiveKey = null;
+      await playFile(context, PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true, liveGroup: group.isNotEmpty ? group : null));
+    } finally {
+      if (mounted) {
+        // back from full screen: the small player goes on with the channel last watched there
+        final k = PlayerScreen.lastLiveKey;
+        final id = k != null && k.startsWith('live:') ? k.substring(5) : null;
+        Channel? last;
+        if (id != null) {
+          for (final x in _allChannels) {
+            if (x.id == id) {
+              last = x;
+              break;
+            }
+          }
+        }
+        final external = _externalPlayer;
+        setState(() {
+          _fullOpen = false;
+          if (!external) _cur = last ?? c;
+        });
+      }
+    }
   }
 
   @override
@@ -203,6 +261,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([AppState.lang, ViewPrefs.homeHidden, ViewPrefs.liveHidden]),
       builder: (context, _) {
+        _allChannels = liveState.channels;
         final (all, groupedByKey) = _dedupe(ViewPrefs.liveChannels(liveState.channels));
         final groups = <String, int>{};
         for (final c in all) {
@@ -231,7 +290,17 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
           backgroundColor: bg,
           body: SafeArea(
             bottom: false,
-            child: CustomScrollView(slivers: [
+            child: Column(children: [
+              if (_cur != null && !_fullOpen)
+                InlineLivePlayer(
+                  channel: _cur!,
+                  logo: realLogo(_cur!, genericLogos(_allChannels)) ?? _shownLogo(_cur!),
+                  channelCount: all.length,
+                  onFullScreen: () => _openFull(_cur!),
+                  onClose: () => setState(() => _cur = null),
+                ),
+              Expanded(
+                child: CustomScrollView(slivers: [
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
@@ -471,6 +540,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                         (_, i) => _ChannelTile(
                           c: list[i],
                           isFav: _favKeys.contains(_chanKey(list[i])),
+                          playing: !_fullOpen && _cur?.id == list[i].id,
                           onTap: () => _play(list[i]),
                           onToggleFav: () => _toggleFav(list[i]),
                         ),
@@ -480,6 +550,8 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                   ),
               ],
             ]),
+              ),
+            ]),
           ),
         );
       },
@@ -488,8 +560,10 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
 }
 
 class _ChannelTile extends StatelessWidget {
-  const _ChannelTile({required this.c, required this.onTap, required this.isFav, required this.onToggleFav});
+  const _ChannelTile({required this.c, required this.onTap, required this.isFav, required this.onToggleFav, this.playing = false});
   final Channel c;
+  /// now in the small player at the top
+  final bool playing;
   final VoidCallback onTap;
   final bool isFav;
   final VoidCallback onToggleFav;
@@ -497,7 +571,10 @@ class _ChannelTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: ink800,
-      borderRadius: BorderRadius.circular(12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: playing ? const BorderSide(color: brand, width: 2) : BorderSide.none,
+      ),
       clipBehavior: Clip.antiAlias,
       child: Stack(fit: StackFit.expand, children: [
         InkWell(
@@ -508,7 +585,7 @@ class _ChannelTile extends StatelessWidget {
             child: Column(children: [
               Expanded(
                 child: c.logo == null
-                    ? const Icon(Icons.live_tv_rounded, size: 36, color: Colors.white38)
+                    ? _NameLogo(name: c.name)
                     : CachedNetworkImage(imageUrl: c.logo!, fit: BoxFit.contain, errorWidget: (_, __, ___) => const Icon(Icons.live_tv_rounded, size: 36, color: Colors.white38)),
               ),
               const SizedBox(height: 6),
@@ -584,4 +661,34 @@ class LiveCheckStrip extends StatelessWidget {
           );
         },
       );
+}
+
+/// a channel with no logo of its own: its name, big and clear, on a tinted tile (like Normal Janala)
+class _NameLogo extends StatelessWidget {
+  const _NameLogo({required this.name});
+  final String name;
+  @override
+  Widget build(BuildContext context) {
+    final n = tileName(name);
+    // a steady colour per channel, so tiles are told apart at a glance
+    final hue = (n.codeUnits.fold<int>(0, (a, b) => (a * 31 + b) & 0xffff) % 360).toDouble();
+    return Container(
+      width: double.infinity,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(9),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [HSLColor.fromAHSL(1, hue, 0.45, 0.30).toColor(), HSLColor.fromAHSL(1, (hue + 40) % 360, 0.45, 0.18).toColor()],
+        ),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.live_tv_rounded, size: 18, color: Colors.white60),
+        const SizedBox(height: 4),
+        Text(n, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, height: 1.15)),
+      ]),
+    );
+  }
 }

@@ -13,6 +13,7 @@ import '../../../../engine/engine.dart';
 import '../../../../ui/app.dart';
 import '../../../../ui/view_prefs.dart';
 import 'channel_search.dart';
+import '../../domain/channel_logo.dart';
 import '../../../../ui/widgets.dart';
 
 class LiveGuide extends StatefulWidget {
@@ -285,9 +286,15 @@ class _Tile extends StatelessWidget {
   final VoidCallback? onToggleFav;
   @override
   Widget build(BuildContext context) {
-    final logo = c.logo == null
-        ? const Icon(Icons.live_tv_rounded, size: 30, color: Colors.black38)
-        : CachedNetworkImage(imageUrl: c.logo!, fit: BoxFit.contain, errorWidget: (_, __, ___) => const Icon(Icons.live_tv_rounded, size: 30, color: Colors.black38));
+    // a playlist's stamp ("IPTV NETWORK" on every channel) is no logo: the channel's name instead
+    final own = realLogo(c, genericLogos(Engine.channels.value));
+    final logo = own == null
+        ? Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(tileName(c.name),
+                maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black87, fontSize: 12.5, fontWeight: FontWeight.w900, height: 1.1)),
+          )
+        : CachedNetworkImage(imageUrl: own, fit: BoxFit.contain, errorWidget: (_, __, ___) => const Icon(Icons.live_tv_rounded, size: 30, color: Colors.black38));
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(

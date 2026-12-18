@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.56';
+const kNewsId = 'next-0.5.57';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.56';
+const kVersion = '0.5.57';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,11 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('PC (Windows / Linux / Mac): play in your own player — VLC, PotPlayer, MPC-HC, MPC-BE, KMPlayer, mpv and more are found by themselves (Settings → Player), or pick any program. Inside Janala’s player, one click continues in that player from the same moment', 'PC (Windows / Linux / Mac): নিজের পছন্দের প্লেয়ারে চালান — VLC, PotPlayer, MPC-HC, MPC-BE, KMPlayer, mpv ইত্যাদি জানালা নিজেই খুঁজে নেয় (Settings → প্লেয়ার), বা যেকোনো প্রোগ্রাম বেছে দিন। জানালার প্লেয়ার থেকেও এক ক্লিকে একই জায়গা থেকে ওই প্লেয়ারে চালানো যায়'),
+      ('Live TV: a channel now plays in a small player at the top and the channel list stays under it, like Normal Janala. Full screen only when you ask: the full-screen button, double-tap, OK on the picture, or pick the same channel again', 'লাইভ টিভি: চ্যানেল এখন উপরে ছোট প্লেয়ারে চলে, নিচে চ্যানেলের তালিকা থেকেই যায়, Normal জানালার মতো। বড় হবে শুধু আপনি চাইলে: ফুল স্ক্রিন বোতাম, দুইবার চাপ, ছবিতে OK, বা একই চ্যানেল আবার বাছলে'),
+      ('Phone videos shot upright (camera, WhatsApp, reels) now play upright and fill the screen; the rotate button turns any video', 'খাড়া করে তোলা ভিডিও (ক্যামেরা, WhatsApp, রিলস) এখন খাড়াভাবেই পুরো স্ক্রিনে চলবে; ঘোরানোর বাটন দিয়ে যেকোনো ভিডিও ঘোরাতে পারবেন'),
+      ('Customize: a row that is on but empty (Continue watching, Watch later, Favourites, Trending) now says why it isn’t on Home yet', 'Customize: কোনো সারি চালু থাকলেও খালি হলে (আবার দেখুন, পরে দেখব, পছন্দের, ট্রেন্ডিং) এখন লেখা থাকে কেন সেটা হোমে নেই'),
+      ('Fixed: on some TVs Live TV and videos showed a broken, blocky picture. If a TV still shows it: Settings → Compatibility mode (or Audio / Subs while playing)', 'ঠিক করা হয়েছে: কিছু টিভিতে লাইভ টিভি আর ভিডিওর ছবি ভেঙে যাচ্ছিল। কোনো টিভিতে এখনো হলে: Settings → কম্প্যাটিবিলিটি মোড (বা চলার সময় অডিও / সাব থেকে)'),
       ('My videos: play any video on this phone or PC — movies you downloaded anywhere, camera videos, WhatsApp videos (Settings → My videos, or “Open with Janala”)', 'আমার ভিডিও: ফোন বা PC-র যেকোনো ভিডিও চালান — যেখান থেকেই নামানো সিনেমা, ক্যামেরার ভিডিও, WhatsApp-এর ভিডিও (Settings → আমার ভিডিও, বা “জানালা দিয়ে খুলুন”)'),
       ('Abroad or no BDIX? Janala still plays your own videos', 'বিদেশে আছেন বা BDIX নেই? জানালা তবুও আপনার নিজের ভিডিও চালাবে'),
       ('Your own subtitles on any video (.srt .ass .vtt), with timing −0.5 / +0.5 s and size', 'যেকোনো ভিডিওতে নিজের সাবটাইটেল (.srt .ass .vtt), সময় −০.৫ / +০.৫ সেকেন্ড আর মাপ ঠিক করার সুবিধাসহ'),
@@ -401,7 +406,37 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
   @override
   void dispose() {
     _a.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  /// TV remote / keyboard: the card holds the focus (nothing behind it moves).
+  /// ▲▼ scroll, ◀▶ English / বাংলা, OK = "See more", then close. Back closes (the dialog's own pop).
+  final _scroll = ScrollController();
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.arrowUp) {
+      if (_scroll.hasClients) {
+        final p = _scroll.position;
+        final step = p.viewportDimension * 0.4 * (k == LogicalKeyboardKey.arrowDown ? 1 : -1);
+        _scroll.animateTo((p.pixels + step).clamp(0.0, p.maxScrollExtent), duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic);
+      }
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
+      setState(() => _bn = k == LogicalKeyboardKey.arrowRight);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.gameButtonA) {
+      if (!_more && _points.length > _first) {
+        setState(() => _more = true);
+      } else {
+        Navigator.of(context).maybePop();
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   /// the first few points show; the rest open with "See more" (a short card, not a wall of text)
@@ -420,7 +455,10 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
   @override
   Widget build(BuildContext context) {
     final w = MediaQuery.of(context).size.width;
-    return Center(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: Center(
       child: Material(
         color: Colors.transparent,
         child: Container(
@@ -490,6 +528,7 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
             ),
             Flexible(
               child: SingleChildScrollView(
+                controller: _scroll,
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   ClipRect(
@@ -598,6 +637,15 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
                       ),
                     ),
                   ),
+                  if (Engine.tv) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _L('Remote: ▲ ▼ read · ◀ ▶ English / বাংলা · OK ${!_more && _points.length > _first ? 'see more' : 'close'}',
+                          'রিমোট: ▲ ▼ পড়ুন · ◀ ▶ English / বাংলা · OK ${!_more && _points.length > _first ? 'আরও দেখুন' : 'বন্ধ'}'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontFamily: _bn ? 'HindSiliguri' : 'Inter', color: Colors.white54, fontSize: 12.5),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
@@ -613,6 +661,7 @@ class _NewsCardState extends State<_NewsCard> with SingleTickerProviderStateMixi
           ]),
         ),
       ),
+    ),
     );
   }
 }

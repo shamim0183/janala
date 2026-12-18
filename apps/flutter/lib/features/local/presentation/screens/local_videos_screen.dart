@@ -123,8 +123,8 @@ class _OpenCardState extends State<_OpenCard> {
                 Text(t('Open a video from this device', 'এই ডিভাইস থেকে ভিডিও খুলুন'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 4),
                 Text(
-                  t('mp4, mkv, avi, mov … downloaded anywhere. Plays in Janala with your own subtitles. Nothing is uploaded.',
-                      'mp4, mkv, avi, mov … যেখান থেকেই নামানো হোক। জানালাতেই চলবে, নিজের সাবটাইটেলসহ। কোথাও আপলোড হয় না।'),
+                  t('mp4, mkv, avi, mov … downloaded anywhere. Plays in Janala with your own subtitles. Nothing is uploaded. Tall videos play upright.',
+                      'mp4, mkv, avi, mov … যেখান থেকেই নামানো হোক। জানালাতেই চলবে, নিজের সাবটাইটেলসহ। কোথাও আপলোড হয় না। খাড়া ভিডিও খাড়াভাবেই চলবে।'),
                   style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.35),
                 ),
               ]),

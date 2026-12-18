@@ -71,6 +71,15 @@ class ViewPrefs {
   static ValueNotifier<List<String>>? _order;
 
   /// Home row ids in the order the user wants them (empty = Janala's default order).
+  /// Home rows that have something in them right now (set by Home). Customize uses it to say why a row that is
+  /// switched on still isn't on Home ("empty for now"). null until Home has been built once.
+  static final ValueNotifier<Set<String>?> homeFilled = ValueNotifier(null);
+  static void reportHomeFilled(Set<String> ids) {
+    final old = homeFilled.value;
+    if (old != null && old.length == ids.length && old.containsAll(ids)) return;
+    homeFilled.value = ids;
+  }
+
   static ValueNotifier<List<String>> get homeOrder => _order ??= ValueNotifier(Engine.prefs.getStringList(_orderKey) ?? const <String>[]);
 
   /// [ids] (default order) sorted by the user's order. Rows the user never moved keep their default place

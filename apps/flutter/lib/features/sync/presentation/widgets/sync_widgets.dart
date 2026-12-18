@@ -11,6 +11,7 @@ import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../engine/engine.dart';
 import '../../../../engine/sync.dart';
 import '../providers/sync_providers.dart';
 import '../screens/qr_scanner_screen.dart';
@@ -584,9 +585,186 @@ class SupportPopup {
   }
 }
 
+/// Animated payment receipt for an approved Janala Duo Pass (shown once, when the app learns of the approval).
+/// A ticket slides up, the tick draws itself, then the lines appear one by one.
+Future<void> showDuoReceipt(BuildContext context, SupportReceipt rc) => showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'receipt',
+      barrierColor: Colors.black.withValues(alpha: 0.82),
+      transitionDuration: const Duration(milliseconds: 420),
+      transitionBuilder: (_, a, __, child) => FadeTransition(
+        opacity: a,
+        child: SlideTransition(
+          position: Tween(begin: const Offset(0, 0.12), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
+          child: child,
+        ),
+      ),
+      pageBuilder: (ctx, _, __) => Center(child: _DuoReceiptCard(rc: rc)),
+    );
+
+class _DuoReceiptCard extends StatelessWidget {
+  const _DuoReceiptCard({required this.rc});
+  final SupportReceipt rc;
+
+  static const _mlab = {'bkash': 'bKash', 'bank_qr': 'Bank BanglaQR', 'nagad': 'Nagad', 'bmac': 'BMAC'};
+
+  String _date(int ms) {
+    if (ms <= 0) return '—';
+    final d = DateTime.fromMillisecondsSinceEpoch(ms);
+    const mEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const mBn = ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
+    final bn = AppState.lang.value == 'bn';
+    final s = '${d.day} ${bn ? mBn[d.month - 1] : mEn[d.month - 1]} ${d.year}';
+    return bn ? s.replaceAllMapped(RegExp(r'\d'), (m) => '০১২৩৪৫৬৭৮৯'[int.parse(m[0]!)]) : s;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final until = SyncEngine.supporterUntil.value;
+    final rows = <(String, String)>[
+      (t('Receipt no.', 'রসিদ নং'), rc.number),
+      (t('Plan', 'প্যাকেজ'), t('Janala Duo Pass · ${rc.days > 0 ? '${rc.days} days' : 'Lifetime'}', 'জানালা Duo Pass · ${rc.days > 0 ? '${rc.days} দিন' : 'লাইফটাইম'}')),
+      (t('Amount', 'টাকা'), rc.amount > 0 ? '৳${rc.amount}' : '—'),
+      (t('Paid with', 'পেমেন্ট'), _mlab[rc.method] ?? rc.method),
+      if (rc.trxLast4.isNotEmpty) ('TrxID', '•••• ${rc.trxLast4}'),
+      (t('Paid on', 'পেমেন্টের তারিখ'), _date(rc.paidAt)),
+      (t('Pass valid until', 'পাস চলবে'), until == 0 ? t('Lifetime', 'লাইফটাইম') : _date(until)),
+    ];
+    return Material(
+      color: Colors.transparent,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1B1F2B), Color(0xFF141621)]),
+                border: Border.all(color: amber.withValues(alpha: 0.45)),
+                boxShadow: [BoxShadow(color: amber.withValues(alpha: 0.18), blurRadius: 40, spreadRadius: 2)],
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(height: 5, decoration: const BoxDecoration(borderRadius: BorderRadius.vertical(top: Radius.circular(22)), gradient: LinearGradient(colors: [brand, amber, bdGreen]))),
+                const SizedBox(height: 18),
+                // the tick draws itself
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 900),
+                  curve: Curves.easeOutBack,
+                  builder: (_, v, __) => Transform.scale(
+                    scale: 0.6 + 0.4 * v.clamp(0, 1.2),
+                    child: Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: bdGreen.withValues(alpha: 0.16 * v.clamp(0, 1)), border: Border.all(color: bdGreen.withValues(alpha: v.clamp(0, 1)), width: 2.5)),
+                      child: CustomPaint(painter: _TickPainter(v.clamp(0, 1).toDouble())),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(t('Payment received', 'পেমেন্ট পেয়েছি'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 3),
+                Text(t('Your Duo Pass is on. Enjoy movie nights together!', 'আপনার Duo Pass চালু। একসাথে মুভি নাইট উপভোগ করুন!'),
+                    textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                const SizedBox(height: 14),
+                // perforation: a ticket's tear line
+                Row(children: [
+                  Container(width: 12, height: 24, decoration: const BoxDecoration(color: Colors.black, borderRadius: BorderRadius.horizontal(right: Radius.circular(12)))),
+                  Expanded(child: LayoutBuilder(builder: (_, c) => Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: List.generate((c.maxWidth / 10).floor(), (_) => Container(width: 5, height: 1.5, color: Colors.white24))))),
+                  Container(width: 12, height: 24, decoration: const BoxDecoration(color: Colors.black, borderRadius: BorderRadius.horizontal(left: Radius.circular(12)))),
+                ]),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+                  child: Column(children: [
+                    for (var i = 0; i < rows.length; i++)
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: 1),
+                        duration: Duration(milliseconds: 380 + i * 110),
+                        curve: Curves.easeOut,
+                        builder: (_, v, child) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, 8 * (1 - v)), child: child)),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Row(children: [
+                            Text(rows[i].$1, style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(rows[i].$2,
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    fontFamily: i == 0 || rows[i].$1 == 'TrxID' ? 'monospace' : null,
+                                    color: rows[i].$1 == t('Pass valid until', 'পাস চলবে') ? bdGreen : Colors.white,
+                                  )),
+                            ),
+                          ]),
+                        ),
+                      ),
+                  ]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                  child: Row(children: [
+                    const Icon(Icons.verified_rounded, color: bdGreen, size: 16),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text(t('Verified by Janala · keep a screenshot as your receipt', 'জানালা যাচাই করেছে · রসিদ হিসেবে স্ক্রিনশট রেখে দিন'), style: const TextStyle(color: Colors.white38, fontSize: 11.5))),
+                  ]),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                autofocus: true,
+                style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(t('Great!', 'দারুণ!'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _TickPainter extends CustomPainter {
+  _TickPainter(this.p);
+  final double p;
+  @override
+  void paint(Canvas c, Size s) {
+    final path = Path()
+      ..moveTo(s.width * 0.28, s.height * 0.52)
+      ..lineTo(s.width * 0.44, s.height * 0.67)
+      ..lineTo(s.width * 0.73, s.height * 0.36);
+    final m = path.computeMetrics().first;
+    c.drawPath(
+      m.extractPath(0, m.length * p),
+      Paint()
+        ..color = bdGreen
+        ..strokeWidth = 4.5
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TickPainter o) => o.p != p;
+}
+
 /// Shown automatically once when Admin Approves (heartwarming celebration) or Rejects (dignified fake-TrxID warning).
 Future<void> showSupportDecisionDialog(BuildContext context, String status, {int amount = 0, String name = ''}) async {
   final approved = status == 'approved';
+  // a Duo Pass payment approved: the animated receipt instead of the "thank you for supporting" card
+  final rc = SyncEngine.decisionReceipt.value;
+  if (approved && rc != null && rc.duo) {
+    await showDuoReceipt(context, rc);
+    return;
+  }
   final cleanName = name.trim();
   await showDialog<void>(
     context: context,
@@ -1186,11 +1364,155 @@ Widget _supportPitchText() {
   );
 }
 
+/// "Your Duo Pass ends in 2 days 5 hours" with a live clock and a Renew button. Shown when the admin sends a
+/// reminder, and by the app itself once a day during the pass's last 3 days. [message] may hold {name}/{days}.
+Future<void> showRenewReminder(BuildContext context, {String? message, int price = 49}) => showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'renew',
+      barrierColor: Colors.black.withValues(alpha: 0.8),
+      transitionDuration: const Duration(milliseconds: 380),
+      transitionBuilder: (_, a, __, child) => FadeTransition(
+        opacity: a,
+        child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)), child: child),
+      ),
+      pageBuilder: (ctx, _, __) => Center(child: _RenewCard(message: message, price: price)),
+    );
+
+class _RenewCard extends StatefulWidget {
+  const _RenewCard({this.message, required this.price});
+  final String? message;
+  final int price;
+  @override
+  State<_RenewCard> createState() => _RenewCardState();
+}
+
+class _RenewCardState extends State<_RenewCard> {
+  Timer? _tick;
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  static String _bnNum(String s) => s.replaceAllMapped(RegExp(r'\d'), (m) => '০১২৩৪৫৬৭৮৯'[int.parse(m[0]!)]);
+
+  /// "2 days 5 h" / "২ দিন ৫ ঘণ্টা"
+  static String left(int ms) {
+    final bn = AppState.lang.value == 'bn';
+    if (ms <= 0) return bn ? 'আজই শেষ' : 'ends today';
+    final d = ms ~/ 86400000, h = (ms % 86400000) ~/ 3600000;
+    final s = d > 0 ? (bn ? '$d দিন${h > 0 ? ' $h ঘণ্টা' : ''}' : '$d day${d == 1 ? '' : 's'}${h > 0 ? ' $h h' : ''}') : (bn ? '${h < 1 ? 1 : h} ঘণ্টা' : '${h < 1 ? 1 : h} h');
+    return bn ? _bnNum(s) : s;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final until = SyncEngine.supporterUntil.value;
+    final ms = until - DateTime.now().millisecondsSinceEpoch;
+    final d = Duration(milliseconds: ms < 0 ? 0 : ms);
+    final clock = '${d.inDays}d ${(d.inHours % 24).toString().padLeft(2, '0')}:${(d.inMinutes % 60).toString().padLeft(2, '0')}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+    final name = SyncEngine.supporterName.value.trim();
+    var msg = (widget.message ?? '').trim();
+    if (msg.isEmpty) {
+      msg = t('{name}, your Janala Duo Pass ends in {days}. Renew in one tap and keep the movie nights going ❤️',
+          '{name}, আপনার জানালা Duo Pass-এর মেয়াদ আর {days} বাকি। এক ট্যাপে রিনিউ করে বন্ধুদের সাথে মুভি নাইট চালিয়ে যান ❤️');
+    }
+    msg = msg.replaceAll('{name}', name.isEmpty ? t('Hi', 'প্রিয় বন্ধু') : name).replaceAll('{days}', left(ms)).replaceAll(RegExp(r'^,\s*'), '');
+    return Material(
+      color: Colors.transparent,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Container(
+          margin: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: const Color(0xFF151824),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: amber.withValues(alpha: 0.4)),
+            boxShadow: [BoxShadow(color: amber.withValues(alpha: 0.15), blurRadius: 40)],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(height: 5, decoration: const BoxDecoration(gradient: LinearGradient(colors: [brand, amber, bdGreen]))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+              child: Column(children: [
+                const Text('🎬', style: TextStyle(fontSize: 30)),
+                const SizedBox(height: 4),
+                Text(t('Janala Duo Pass', 'জানালা Duo Pass'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 8),
+                Text(ms > 0 ? t('${left(ms)} left', 'আর ${left(ms)}') : t('Your pass has ended', 'আপনার পাসের মেয়াদ শেষ'),
+                    style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: amber)),
+                if (ms > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(clock, style: const TextStyle(fontFamily: 'monospace', color: Colors.white54, fontSize: 13, letterSpacing: 1)),
+                  ),
+                const SizedBox(height: 10),
+                Text(msg, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 13.5, height: 1.45)),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    autofocus: true,
+                    style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DuoPassPage(price: widget.price)));
+                    },
+                    child: Text(t('Renew Duo Pass · ৳${widget.price}', 'Duo Pass রিনিউ করুন · ৳${widget.price}'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44), foregroundColor: Colors.white60),
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(t('Later', 'পরে')),
+                  ),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The app's own reminder: once a day during the pass's last 3 days (not Lifetime, not a 24 h trial pass)
+Future<void> maybeAutoRenewReminder(BuildContext context, {int price = 49}) async {
+  if (!SyncEngine.isSupporterActive) return;
+  final until = SyncEngine.supporterUntil.value;
+  if (until == 0) return;
+  final left = until - DateTime.now().millisecondsSinceEpoch;
+  if (left <= 0 || left > 3 * 86400000 || left < 0) return;
+  // the first 24 h after a payment is the waiting-for-verification pass: no "renew" while that is pending
+  if (SyncEngine.pendingRequest.value) return;
+  final today = DateTime.now().toIso8601String().substring(0, 10);
+  if (Engine.prefs.getString('renew-reminded') == today) return;
+  await Engine.prefs.setString('renew-reminded', today);
+  if (context.mounted) await showRenewReminder(context, price: price);
+}
+
 /// Reusable in-app TrxID / last-4 submission card (auto-links device room so Admin 1-click approve unlocks everywhere).
 class _SupportSubmitCard extends StatefulWidget {
-  const _SupportSubmitCard({this.compact = false, this.onSubmitted});
+  const _SupportSubmitCard({this.compact = false, this.onSubmitted, this.duoPrice});
   final bool compact;
   final VoidCallback? onSubmitted;
+
+  /// Janala Duo Pass checkout: the amount is fixed (৳[duoPrice]), Duo wording, no wall name, no theme popup
+  final int? duoPrice;
+  bool get duo => duoPrice != null;
 
   @override
   State<_SupportSubmitCard> createState() => _SupportSubmitCardState();
@@ -1199,7 +1521,7 @@ class _SupportSubmitCard extends StatefulWidget {
 class _SupportSubmitCardState extends State<_SupportSubmitCard> {
   late String _method = (SyncEngine.supportInfo.value?.hasBankQr ?? false) ? 'bank_qr' : 'bkash';
   final _trxCtrl = TextEditingController();
-  final _amtCtrl = TextEditingController();
+  late final _amtCtrl = TextEditingController(text: widget.duo ? '${widget.duoPrice}' : '');
   final _nameCtrl = TextEditingController();
   bool _sending = false;
   bool _checking = false;
@@ -1270,18 +1592,19 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
       amount: _amtCtrl.text,
       wallName: _nameCtrl.text,
       proofImg: _proofImg,
+      purpose: widget.duo ? 'duo' : 'support',
     );
     if (!mounted) return;
     setState(() => _sending = false);
     toast(context, msg);
     if (ok) {
       _trxCtrl.clear();
-      _amtCtrl.clear();
+      if (!widget.duo) _amtCtrl.clear();
       _proofImg = '';
       _proofPreview = null;
       _forceForm = false;
       widget.onSubmitted?.call();
-      if (mounted) {
+      if (mounted && !widget.duo) {
         unawaited(SupporterThankYou.show(context));
       }
     }
@@ -1306,7 +1629,9 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
     await SyncEngine.pull(force: true);
     if (!mounted) return;
     setState(() => _checking = false);
-    if (SyncEngine.isSupporterActive) {
+    if (SyncEngine.isSupporterActive && widget.duo) {
+      toast(context, t('Your Duo Pass is on ✨', 'আপনার Duo Pass চালু আছে ✨'));
+    } else if (SyncEngine.isSupporterActive) {
       toast(context, t('Verified! Supporter badge & 5 themes are now active ✨', 'ভেরিফাইড! Supporter ব্যাজ ও ৫টি থিম আনলক হয়েছে ✨'));
     } else {
       toast(context, t('Still pending verification — usually approved shortly.', 'এখনো ভেরিফিকেশন অপেক্ষায় — শীঘ্রই অ্যাপ্রুভ হয়ে যাবে।'));
@@ -1339,7 +1664,12 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
               ]),
               const SizedBox(height: 6),
               Text(
-                t(
+                widget.duo
+                    ? t(
+                        'We got your payment details. We check them (usually within a few hours); then your Duo Pass runs for a full month on all your linked devices.',
+                        'আপনার পেমেন্টের তথ্য পৌঁছে গেছে। আমরা যাচাই করছি (সাধারণত কয়েক ঘণ্টার মধ্যে)। তারপর আপনার সব লিংক করা ডিভাইসে পুরো এক মাস Duo Pass চলবে।',
+                      )
+                    : t(
                   'Your TrxID was received! Once approved, this popup stays hidden for 30 days & all 5 themes unlock automatically across your linked devices.',
                   'আপনার TrxID পৌঁছে গেছে! অ্যাপ্রুভ হলেই ৩০ দিন কোনো পপআপ আসবে না, আর সব লিংকড ডিভাইসে ৫টি থিম অটো আনলক হবে।',
                 ),
@@ -1371,11 +1701,16 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
             border: Border.all(color: accent.withValues(alpha: 0.32)),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(t('Verify Your Support (Auto-Unlock)', 'সাপোর্ট ভেরিফাই করুন (অটো-আনলক)'),
+            Text(widget.duo ? t('How did you pay? Send us the proof', 'কীভাবে পাঠালেন? প্রমাণটা দিন') : t('Verify Your Support (Auto-Unlock)', 'সাপোর্ট ভেরিফাই করুন (অটো-আনলক)'),
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: widget.compact ? 14 : 15)),
             const SizedBox(height: 4),
             Text(
-              t(
+              widget.duo
+                  ? t(
+                      'Pick how you paid, then type the TrxID / bank reference from the payment SMS or app — or just attach a screenshot of the payment.',
+                      'কীভাবে টাকা পাঠিয়েছেন সেটা বাছুন। তারপর পেমেন্টের SMS বা অ্যাপ থেকে TrxID / ব্যাংক রেফারেন্স লিখুন, অথবা শুধু পেমেন্টের স্ক্রিনশট দিন।',
+                    )
+                  : t(
                 'Enter your Bank Ref / bKash TrxID or attach a payment screenshot — all 5 themes unlock automatically once verified.',
                 'ব্যাংক রেফারেন্স / bKash TrxID দিন অথবা পেমেন্ট স্ক্রিনশট অ্যাটাচ করুন — ভেরিফাই হলেই ৫টি প্রিমিয়াম থিম অটো আনলক হবে।',
               ),
@@ -1477,7 +1812,7 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
               ]),
             ],
             const SizedBox(height: 8),
-            Row(children: [
+            if (!widget.duo) Row(children: [
               Expanded(
                 flex: 2,
                 child: TextField(
@@ -1518,7 +1853,7 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
                 icon: _sending
                     ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : const Icon(Icons.check_circle_outline_rounded, size: 18),
-                label: Text(t('Submit for Verification', 'ভেরিফিকেশনের জন্য পাঠান'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                label: Text(widget.duo ? t('Activate Duo Pass', 'Duo Pass চালু করুন') : t('Submit for Verification', 'ভেরিফিকেশনের জন্য পাঠান'), style: const TextStyle(fontWeight: FontWeight.w800)),
               ),
             ),
             Center(
@@ -1694,6 +2029,185 @@ class _ThemeMiniCard extends StatelessWidget {
           ]),
         ]),
       ),
+    );
+  }
+}
+
+/// Janala Duo Pass checkout — opened by "Get Duo Pass" in Janala Together.
+/// One clear page: what you get → 1. pay ৳price (Bank BanglaQR or bKash) → 2. send the TrxID / screenshot →
+/// the pass starts. Same payment details and admin approval as Support (Admin → Support requests → Approve).
+class DuoPassPage extends StatefulWidget {
+  const DuoPassPage({super.key, this.price = 49});
+  final int price;
+  @override
+  State<DuoPassPage> createState() => _DuoPassPageState();
+}
+
+class _DuoPassPageState extends State<DuoPassPage> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(SyncEngine.fetchSupportInfo());
+    unawaited(SyncEngine.pull(force: true));
+  }
+
+  Future<void> _afterSubmit() async {
+    await SyncEngine.pull(force: true);
+    if (!mounted) return;
+    final on = SyncEngine.isSupporterActive;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface800,
+        icon: Icon(on ? Icons.celebration_rounded : Icons.hourglass_top_rounded, color: on ? bdGreen : amber, size: 40),
+        title: Text(on ? t('Duo Pass is on!', 'Duo Pass চালু হয়েছে!') : t('Payment details sent', 'পেমেন্টের তথ্য পাঠানো হয়েছে'), textAlign: TextAlign.center),
+        content: Text(
+          on
+              ? t('You can host movie nights now. We check your payment shortly; after that the pass runs for the whole month.',
+                  'এখনই মুভি নাইট হোস্ট করতে পারবেন। আমরা শীঘ্রই পেমেন্ট যাচাই করব, তারপর পুরো মাস পাস চলবে।')
+              : t('We check it shortly (usually within a few hours). Duo Pass turns on by itself — you will see it here and in Janala Together.',
+                  'আমরা শীঘ্রই যাচাই করব (সাধারণত কয়েক ঘণ্টার মধ্যে)। Duo Pass নিজে থেকেই চালু হবে — এখানে আর জানালা একসাথে-তে দেখতে পাবেন।'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70, height: 1.45),
+        ),
+        actions: [
+          FilledButton(
+            autofocus: true,
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(on ? t('Start a movie night', 'মুভি নাইট শুরু করুন') : t('OK', 'ঠিক আছে')),
+          ),
+        ],
+      ),
+    );
+    if (mounted && on) Navigator.of(context).maybePop();
+  }
+
+  Widget _step(int n, String title, String sub) => Padding(
+        padding: const EdgeInsets.only(top: 22, bottom: 10),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: AppTheme.accent, shape: BoxShape.circle),
+            child: Text('$n', style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.white)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900)),
+              if (sub.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(sub, style: const TextStyle(color: Colors.white60, fontSize: 12.5, height: 1.45)),
+              ],
+            ]),
+          ),
+        ]),
+      );
+
+  Widget _perk(IconData i, String text) => Padding(
+        padding: const EdgeInsets.only(top: 7),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(i, size: 17, color: amber),
+          const SizedBox(width: 9),
+          Expanded(child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 13.5, height: 1.35))),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final price = widget.price;
+    final bnPrice = '$price'.replaceAllMapped(RegExp(r'\d'), (m) => '০১২৩৪৫৬৭৮৯'[int.parse(m[0]!)]);
+    return ListenableBuilder(
+      listenable: Listenable.merge([AppState.lang, AppTheme.current, SyncEngine.supporter, SyncEngine.supporterUntil, SyncEngine.pendingRequest, SyncEngine.supportInfo]),
+      builder: (context, _) {
+        final info = SyncEngine.supportInfo.value;
+        final active = SyncEngine.isSupporterActive;
+        final days = SyncEngine.supporterDaysLeft;
+        final hasPay = info != null && (info.bkash.isNotEmpty || info.hasQr || info.hasBankQr);
+        return Scaffold(
+          backgroundColor: AppTheme.surfaceBg,
+          appBar: AppBar(backgroundColor: AppTheme.surfaceBg, title: Text(t('Janala Duo Pass', 'জানালা Duo Pass'))),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 40), children: [
+                // what you get
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: LinearGradient(colors: [AppTheme.accent.withValues(alpha: 0.30), amber.withValues(alpha: 0.16)]),
+                    border: Border.all(color: amber.withValues(alpha: 0.35)),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Text(t('৳$price', '৳$bnPrice'), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, height: 1)),
+                      const SizedBox(width: 6),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(t('/ month · launch offer', '/ মাস · লঞ্চ অফার'), style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+                      ),
+                    ]),
+                    const SizedBox(height: 6),
+                    _perk(Icons.groups_rounded, t('Host movie nights for up to 3 people (you + 2 friends)', 'সর্বোচ্চ ৩ জনের মুভি নাইট হোস্ট করুন (আপনি + ২ বন্ধু)')),
+                    _perk(Icons.card_giftcard_rounded, t('Friends join free — only the host needs the pass', 'বন্ধুরা ফ্রি যোগ দেয় — পাস শুধু হোস্টের লাগে')),
+                    _perk(Icons.devices_rounded, t('Works on up to 4 of your linked devices, on any internet', 'আপনার লিংক করা সর্বোচ্চ ৪টা ডিভাইসে, যেকোনো ইন্টারনেটে চলে')),
+                  ]),
+                ),
+                if (active) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: bdGreen.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14), border: Border.all(color: bdGreen.withValues(alpha: 0.4))),
+                    child: Row(children: [
+                      const Icon(Icons.verified_rounded, color: bdGreen),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          days == null
+                              ? t('Your Duo Pass is on.', 'আপনার Duo Pass চালু আছে।')
+                              : t('Your Duo Pass is on — $days days left. Pay again any time to add a month.', 'আপনার Duo Pass চালু আছে — আরও $days দিন। আরেক মাস যোগ করতে যেকোনো সময় আবার পেমেন্ট করতে পারেন।'),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ],
+                _step(
+                  1,
+                  t('Send ৳$price', '৳$bnPrice পাঠান'),
+                  info?.hasBankQr ?? false
+                      ? t('Bank BanglaQR: scan it with your bank app, bKash, Nagad or Rocket and pay ৳$price. Or bKash: Send Money ৳$price to the number below.',
+                          'ব্যাংক BanglaQR: আপনার ব্যাংক অ্যাপ, বিকাশ, নগদ বা রকেট দিয়ে স্ক্যান করে ৳$bnPrice দিন। অথবা বিকাশ: নিচের নম্বরে ৳$bnPrice Send Money করুন।')
+                      : t('bKash: Send Money ৳$price to the number below (or scan the QR).', 'বিকাশ: নিচের নম্বরে ৳$bnPrice Send Money করুন (বা QR স্ক্যান করুন)।'),
+                ),
+                if (info != null && hasPay)
+                  _DualSupportQrCard(hasBankQr: info.hasBankQr, hasBkashQr: info.hasQr, bkashNumber: info.bkash, qrSize: 190)
+                else
+                  const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+                _step(
+                  2,
+                  t('Send us the proof', 'প্রমাণটা পাঠান'),
+                  t('The TrxID / bank reference from the payment message, or a screenshot.', 'পেমেন্টের মেসেজ থেকে TrxID / ব্যাংক রেফারেন্স, অথবা একটা স্ক্রিনশট।'),
+                ),
+                _SupportSubmitCard(duoPrice: price, onSubmitted: () => unawaited(_afterSubmit())),
+                _step(
+                  3,
+                  t('Watch together', 'একসাথে দেখুন'),
+                  t('The first time, the pass starts at once for 24 hours while we check. After we approve it (usually within a few hours) it runs for the whole month. No need to keep this page open.',
+                      'প্রথমবার পাঠালে যাচাইয়ের সময়টুকুতে সাথে সাথে ২৪ ঘণ্টার জন্য পাস চালু হয়ে যায়। আমরা অ্যাপ্রুভ করলে (সাধারণত কয়েক ঘণ্টার মধ্যে) পুরো মাস চলবে। এই পেজ খুলে রাখার দরকার নেই।'),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  t('Problem with payment? Tell us on Telegram from Settings → Support / Feedback.', 'পেমেন্টে সমস্যা? Settings → Support / Feedback থেকে Telegram-এ জানান।'),
+                  style: const TextStyle(color: Colors.white38, fontSize: 12),
+                ),
+              ]),
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -1,6 +1,8 @@
 /// Settings: language, which player, servers on this internet (check again / turn off), Telegram.
 library;
 
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart' hide Title;
 
 import '../../../../core/types.dart';
@@ -14,6 +16,7 @@ import '../widgets/share_janala.dart';
 import '../../../../ui/whats_new.dart';
 import 'customize_screen.dart';
 import '../../../local/data/local_videos.dart';
+import '../../../playback/data/external_players.dart';
 import '../../../local/presentation/screens/local_videos_screen.dart';
 import '../../../wifi_hub/presentation/widgets/wifi_hub_card.dart';
 
@@ -136,6 +139,22 @@ class SettingsScreen extends StatelessWidget {
                 onPick: (v) => set(() => AppState.player = v),
               ),
             ),
+            if (ExternalPlayers.supported) _Head(t('Player', 'প্লেয়ার')),
+            if (ExternalPlayers.supported) const _PcPlayerPicker(),
+            if (isAndroidApp)
+              StatefulBuilder(
+                builder: (context, set) => SwitchListTile(
+                  secondary: Icon(Icons.healing_rounded, color: AppState.decoder == 'compat' ? amber : Colors.white54),
+                  title: Text(t('Compatibility mode (built-in player)', 'কম্প্যাটিবিলিটি মোড (নিজস্ব প্লেয়ার)')),
+                  subtitle: Text(
+                      t('Turn on if videos or Live TV show a broken, flickering or blocky picture on this TV',
+                          'এই টিভিতে ভিডিও বা লাইভ টিভির ছবি ভেঙে গেলে, ঝিরঝির করলে বা ব্লক দেখালে চালু করুন'),
+                      style: const TextStyle(color: Colors.white60)),
+                  activeThumbColor: bdGreen,
+                  value: AppState.decoder == 'compat',
+                  onChanged: (v) => set(() => AppState.decoder = v ? 'compat' : 'auto'),
+                ),
+              ),
             if (Engine.tv) _Head(t('Default Video Quality (Android TV)', 'ডিফল্ট ভিডিও কোয়ালিটি (Android TV)')),
             if (Engine.tv)
               _Choice(
@@ -230,6 +249,95 @@ class _Head extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Padding(padding: const EdgeInsets.fromLTRB(16, 22, 16, 6), child: Text(text, style: const TextStyle(color: amber, fontWeight: FontWeight.w800, fontSize: 13, letterSpacing: 0.5)));
+}
+
+/// PC: Janala's own player, or a player installed on this computer (found by itself), or any program picked here.
+class _PcPlayerPicker extends StatefulWidget {
+  const _PcPlayerPicker();
+  @override
+  State<_PcPlayerPicker> createState() => _PcPlayerPickerState();
+}
+
+class _PcPlayerPickerState extends State<_PcPlayerPicker> {
+  List<ExternalPlayer> found = const [];
+  bool looking = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _look();
+  }
+
+  Future<void> _look({bool again = false}) async {
+    setState(() => looking = true);
+    final l = await ExternalPlayers.installed(refresh: again);
+    if (mounted) setState(() {
+      found = l;
+      looking = false;
+    });
+  }
+
+  Future<void> _pickProgram() async {
+    try {
+      final f = await FilePicker.pickFile(
+        dialogTitle: t('Choose the player program', 'প্লেয়ারের প্রোগ্রামটা বেছে নিন'),
+        type: Platform.isWindows ? FileType.custom : FileType.any,
+        allowedExtensions: Platform.isWindows ? const ['exe'] : null,
+      );
+      final path = f?.path;
+      if (path == null || path.isEmpty) return;
+      ExternalPlayers.customPath = path;
+      ExternalPlayers.choice = 'custom';
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) toast(context, t('Could not open the file chooser', 'ফাইল বাছার জানালা খোলা গেল না'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final custom = ExternalPlayers.customPath;
+    final customName = custom?.split(RegExp(r'[\\/]')).last;
+    final options = <(String, String)>[
+      ('app', t('Janala (built in)', 'জানালা (নিজস্ব)')),
+      for (final p in found) (p.id, p.name),
+      if (custom != null) ('custom', customName ?? t('My player', 'আমার প্লেয়ার')),
+    ];
+    final choice = ExternalPlayers.choice;
+    // a choice whose player was removed shows as Janala (playing falls back to Janala and says so)
+    final shown = options.any((o) => o.$1 == choice) ? choice : 'app';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _Choice(options: options, value: shown, onPick: (v) => setState(() => ExternalPlayers.choice = v)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+        child: Text(
+          looking
+              ? t('Looking for players on this computer…', 'এই কম্পিউটারে প্লেয়ার খোঁজা হচ্ছে…')
+              : found.isEmpty
+                  ? t('No other player found (VLC, PotPlayer, MPC-HC, mpv …). Install one, or choose its program below.',
+                      'অন্য কোনো প্লেয়ার পাওয়া যায়নি (VLC, PotPlayer, MPC-HC, mpv …)। একটা ইনস্টল করুন, বা নিচে থেকে প্রোগ্রামটা বেছে দিন।')
+                  : t('Movies, episodes and Live TV open in the player you pick. Continue watching keeps your place only in Janala’s own player.',
+                      'মুভি, পর্ব আর লাইভ টিভি আপনার বাছা প্লেয়ারে খুলবে। কোথায় থেমেছিলেন সেটা শুধু জানালার নিজস্ব প্লেয়ারে মনে থাকে।'),
+          style: const TextStyle(color: Colors.white60, fontSize: 12.5),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 2, 16, 4),
+        child: Wrap(spacing: 4, children: [
+          TextButton.icon(
+            onPressed: _pickProgram,
+            icon: const Icon(Icons.folder_open_rounded, size: 18),
+            label: Text(t('Choose another player…', 'অন্য প্লেয়ার বেছে নিন…')),
+          ),
+          TextButton.icon(
+            onPressed: looking ? null : () => _look(again: true),
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: Text(t('Look again', 'আবার খুঁজুন')),
+          ),
+        ]),
+      ),
+    ]);
+  }
 }
 
 class _Choice extends StatelessWidget {

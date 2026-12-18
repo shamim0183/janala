@@ -9,6 +9,7 @@ import '../../../../core/catalog.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
 import '../../../../ui/app.dart';
+import '../../../playback/data/external_players.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
 import '../../../downloads/presentation/widgets/download_button.dart';
 import '../../../../ui/widgets.dart';
@@ -288,6 +289,18 @@ class _TitlePageState extends State<TitlePage> {
                       ),
                     ),
                   ],
+                  // PC: open the film in VLC / PotPlayer / … (the chosen player, else the first one found)
+                  if (ExternalPlayers.supported && files.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    _OpenInPlayerButton(
+                      item: () => PlayItem(
+                        title: s.name,
+                        file: files.first.$2,
+                        alternatives: _files().map((x) => x.$2).where((x) => x.url != files.first.$2.url).toList(),
+                        titleKey: s.key,
+                      ),
+                    ),
+                  ],
                   if (m?.overview != null) ...[
                     const SizedBox(height: 16),
                     Text(m!.overview!, style: const TextStyle(color: Colors.white70, height: 1.5)),
@@ -542,6 +555,55 @@ class _FocusableTileState extends State<_FocusableTile> {
           },
           onTap: widget.onTap,
         ),
+      ),
+    );
+  }
+}
+
+/// PC: "Open in VLC" (the player chosen in Settings, else the first one found on this computer), from the saved place.
+class _OpenInPlayerButton extends StatefulWidget {
+  const _OpenInPlayerButton({required this.item});
+  final PlayItem Function() item;
+  @override
+  State<_OpenInPlayerButton> createState() => _OpenInPlayerButtonState();
+}
+
+class _OpenInPlayerButtonState extends State<_OpenInPlayerButton> {
+  ExternalPlayer? p;
+  bool looked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      final x = await ExternalPlayers.resolve() ?? (await ExternalPlayers.installed()).firstOrNull;
+      if (mounted) setState(() {
+        p = x;
+        looked = true;
+      });
+    }();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!looked) return const SizedBox.shrink();
+    final name = p?.name;
+    return SizedBox(
+      width: double.infinity,
+      height: 44,
+      child: OutlinedButton.icon(
+        style: JFocus.secondary(),
+        onPressed: () async {
+          if (p == null) {
+            toast(context, t('No other player found on this computer — install VLC or PotPlayer, or choose its program in Settings → Player',
+                'এই কম্পিউটারে অন্য কোনো প্লেয়ার পাওয়া যায়নি — VLC বা PotPlayer ইনস্টল করুন, বা Settings → প্লেয়ার থেকে প্রোগ্রামটা বেছে দিন'));
+            return;
+          }
+          await openInExternalPlayer(context, widget.item(), player: p);
+        },
+        icon: const Icon(Icons.open_in_new_rounded, size: 19),
+        label: Text(name != null ? t('Open in $name', '$name-এ খুলুন') : t('Open in another player', 'অন্য প্লেয়ারে খুলুন'),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
       ),
     );
   }

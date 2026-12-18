@@ -109,7 +109,19 @@ class BgMusic {
   }
 
   /// Called by PlayerScreen when playback (movie, series, or Live TV) starts or ends.
-  static void setVideoActive(bool active) {
+  static void setVideoActive(bool active) => hold(_playerHolder, active);
+
+  /// Every picture that is playing keeps the music quiet (the big player, Live TV's small player…): the music
+  /// comes back only when none is left, so one player stopping never restarts it under another.
+  static final _holders = <Object>{};
+  static final Object _playerHolder = Object();
+  static void hold(Object who, bool playing) {
+    if (playing) {
+      _holders.add(who);
+    } else {
+      _holders.remove(who);
+    }
+    final active = _holders.isNotEmpty;
     if (_videoActive == active) return;
     _videoActive = active;
     if (!active) {

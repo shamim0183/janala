@@ -21,6 +21,7 @@ import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
 import '../../../live_tv/presentation/widgets/live_guide.dart';
 import '../../../local/data/local_videos.dart';
+import '../../data/external_players.dart';
 import '../../../../ui/widgets.dart';
 
 class PlayItem {
@@ -101,6 +102,71 @@ const _external = {
   'vlc': ['org.videolan.vlc'],
 };
 
+/// One libmpv property, ignored where the platform has no such option.
+Future<void> setMpvProperty(Player player, String k, String v) async {
+  try {
+    await (player.platform as dynamic).setProperty(k, v);
+  } catch (_) {}
+}
+
+/// Tune libmpv for silky-smooth, zero play-pause stutter playback on 2 GB RAM Android 13 projectors,
+/// 32-bit armv7 Android TV boxes, and mobile/PC. Every property is wrapped safely in try/catch.
+Future<void> tuneMpvPlayer(Player player, {bool live = false}) async {
+  if (kIsWeb) return;
+  final lite = Engine.constrained;
+  await setMpvProperty(player, 'volume-max', '150');
+  await setMpvProperty(player, 'cache', 'yes');
+  await setMpvProperty(player, 'cache-pause', 'yes');
+  await setMpvProperty(player, 'cache-pause-initial', live ? 'no' : 'yes');
+  // Critical fix for continuous play→pause→play micro-stutter on Wi-Fi / armv7 TV & 2 GB projectors:
+  // after any buffer dip, wait until 3 full seconds of video are buffered before resuming.
+  await setMpvProperty(player, 'cache-pause-wait', live ? '1' : (lite ? '3' : '2'));
+  await setMpvProperty(player, 'demuxer-readahead-secs', live ? '8' : (lite ? '20' : '30'));
+  await setMpvProperty(player, 'demuxer-max-back-bytes', lite ? '6291456' : '16777216');
+  await setMpvProperty(player, 'stream-lavf-o', 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=3');
+  await setMpvProperty(player, 'framedrop', 'vo');
+  await setMpvProperty(player, 'video-sync', 'audio');
+  await setMpvProperty(player, 'correct-pts', 'yes');
+  final compat = AppState.decoder == 'compat';
+  if (isAndroidApp) await applyMpvDecoder(player, compat);
+  if (lite) {
+    await setMpvProperty(player, 'audio-buffer', '0.3');
+    // Lightweight GPU scalers & zero expensive shaders for Mali-450/G31 projector & TV box GPUs
+    await setMpvProperty(player, 'scale', 'bilinear');
+    await setMpvProperty(player, 'cscale', 'bilinear');
+    await setMpvProperty(player, 'dscale', 'bilinear');
+    await setMpvProperty(player, 'deband', 'no');
+    await setMpvProperty(player, 'dither-depth', 'no');
+    await setMpvProperty(player, 'correct-downscaling', 'no');
+    await setMpvProperty(player, 'sigmoid-upscaling', 'no');
+    await setMpvProperty(player, 'interpolation', 'no');
+    await setMpvProperty(player, 'sws-fast', 'yes');
+    await setMpvProperty(player, 'hr-seek', 'no');
+    // shortcuts that trade picture quality for speed: never in compatibility mode, whose whole point is a clean picture
+    if (!compat) {
+      await setMpvProperty(player, 'vd-lavc-fast', 'yes');
+      await setMpvProperty(player, 'vd-lavc-skiploopfilter', 'nonref');
+    }
+    await setMpvProperty(player, 'vd-lavc-threads', '4');
+  }
+}
+
+/// Android decoding. Phones: zero-copy MediaCodec first (smoothest). TVs / low-RAM boxes: zero-copy MediaCodec
+/// drew a broken, blocky / striped picture on some TV chips (seen on Live TV since 0.5.54), so they get
+/// media_kit's own safe default again (auto-safe, the usual codecs only). 'compat' = software decoding, the fix
+/// for any TV that still shows a broken picture; it can be switched while playing.
+Future<void> applyMpvDecoder(Player player, bool compat) async {
+  if (compat) {
+    await setMpvProperty(player, 'hwdec', 'no');
+  } else if (Engine.constrained) {
+    await setMpvProperty(player, 'hwdec', 'auto-safe');
+    await setMpvProperty(player, 'hwdec-codecs', 'h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1');
+  } else {
+    await setMpvProperty(player, 'hwdec', 'mediacodec,mediacodec-copy,auto-safe');
+    await setMpvProperty(player, 'hwdec-codecs', 'all');
+  }
+}
+
 /// Play in the app, or in MX Player / VLC when the viewer chose that in Settings.
 Future<void> playFile(BuildContext context, PlayItem item) async {
   final choice = AppState.player;
@@ -116,13 +182,49 @@ Future<void> playFile(BuildContext context, PlayItem item) async {
     }
     if (context.mounted) toast(context, t('That player is not installed — playing here instead', 'ওই প্লেয়ারটা ইনস্টল নেই — এখানেই চালানো হচ্ছে'));
   }
+  // PC: VLC / PotPlayer / MPC / mpv … when the viewer chose one in Settings → Player
+  if (ExternalPlayers.useExternal) {
+    if (await openInExternalPlayer(context, item)) return;
+  }
   if (!context.mounted) return;
   await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen(item: item)));
+}
+
+/// Hand [item] to the PC player chosen in Settings (or [player]), from where it was left (films) or [at].
+/// false = that player isn't on this computer any more / didn't start: the caller plays it in Janala.
+Future<bool> openInExternalPlayer(BuildContext context, PlayItem item, {ExternalPlayer? player, int? at}) async {
+  final p = player ?? await ExternalPlayers.resolve();
+  if (p == null) {
+    if (context.mounted) {
+      toast(context, t('The player chosen in Settings is not on this computer — playing in Janala', 'Settings-এ বাছা প্লেয়ারটা এই কম্পিউটারে নেই — জানালাতেই চালানো হচ্ছে'));
+    }
+    return false;
+  }
+  final start = item.live
+      ? 0
+      : at ??
+          (LocalVideos.isLocalKey(item.titleKey) ? LocalVideos.pos(item.titleKey) : Progress.pos(item.progressKey, legacyUrl: item.file.url));
+  final ok = await ExternalPlayers.launch(p, item.file.url, startSec: start, title: item.title);
+  if (!context.mounted) return ok;
+  if (ok) {
+    item.onStart?.call();
+    toast(context, t('Opened in ${p.name}', '${p.name}-এ খোলা হয়েছে'));
+  } else {
+    toast(context, t('${p.name} did not start — playing in Janala', '${p.name} চালু হলো না — জানালাতেই চালানো হচ্ছে'));
+  }
+  return ok;
 }
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key, required this.item});
   final PlayItem item;
+
+  /// the live channel last playing here ('live:<id>'): Live TV's small player goes on with it after full screen
+  static String? lastLiveKey;
+
+  /// big players open right now: Live TV's small player stays quiet while one is on screen (e.g. a Watch Party
+  /// or "Open with Janala" video opened over Live TV), so two never play at once
+  static final open = ValueNotifier<int>(0);
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
@@ -304,57 +406,59 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (!isDesktop) _topFit,
       ].where((n) => n.context != null && n.canRequestFocus).toList();
 
-  Future<void> _setMpv(String k, String v) async {
-    try {
-      await (player.platform as dynamic).setProperty(k, v);
-    } catch (_) {}
+  Future<void> _setMpv(String k, String v) => setMpvProperty(player, k, v);
+
+  Future<void> _tuneMpv({bool live = false}) => tuneMpvPlayer(player, live: live);
+
+  Future<void> _applyDecoder(bool compat) => applyMpvDecoder(player, compat);
+
+  /// PC: the player from Settings, else the first one installed (VLC, PotPlayer …) — the "Continue in …" button
+  ExternalPlayer? _otherPlayer;
+  Future<void> _findOtherPlayer() async {
+    if (!ExternalPlayers.supported) return;
+    final p = await ExternalPlayers.resolve() ?? (await ExternalPlayers.installed()).firstOrNull;
+    if (mounted && p != null) setState(() => _otherPlayer = p);
   }
 
-  /// Tune libmpv for silky-smooth, zero play-pause stutter playback on 2 GB RAM Android 13 projectors,
-  /// 32-bit armv7 Android TV boxes, and mobile/PC. Every property is wrapped safely in try/catch.
-  Future<void> _tuneMpv({bool live = false}) async {
-    if (kIsWeb) return;
-    final lite = Engine.constrained;
-    await _setMpv('volume-max', '150');
-    await _setMpv('cache', 'yes');
-    await _setMpv('cache-pause', 'yes');
-    await _setMpv('cache-pause-initial', live ? 'no' : 'yes');
-    // Critical fix for continuous play→pause→play micro-stutter on Wi-Fi / armv7 TV & 2 GB projectors:
-    // after any buffer dip, wait until 3 full seconds of video are buffered before resuming.
-    await _setMpv('cache-pause-wait', live ? '1' : (lite ? '3' : '2'));
-    await _setMpv('demuxer-readahead-secs', live ? '8' : (lite ? '20' : '30'));
-    await _setMpv('demuxer-max-back-bytes', lite ? '6291456' : '16777216');
-    await _setMpv('stream-lavf-o', 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=3');
-    await _setMpv('framedrop', 'vo');
-    await _setMpv('video-sync', 'audio');
-    await _setMpv('correct-pts', 'yes');
-    if (isAndroidApp) {
-      // Zero-copy MediaCodec first (huge win over CPU-copy on 2 GB projectors & 32-bit armv7 TVs), with safe fallback
-      await _setMpv('hwdec', 'mediacodec,mediacodec-copy,auto-safe');
-      await _setMpv('hwdec-codecs', 'all');
+  /// carry on in the other player from this moment and close Janala's player
+  Future<void> _handOver() async {
+    final p = _otherPlayer;
+    if (p == null) return;
+    final at = item.live ? 0 : pos.inSeconds;
+    // keep the place first (written as one line on purpose: Together's build script looks for the
+    // `_save(flush: true);` line in dispose and must not find this one first)
+    player.pause(); _save(flush: true);
+    final ok = await openInExternalPlayer(context, item, player: p, at: at);
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).maybePop();
+    } else {
+      player.play();
     }
-    if (lite) {
-      await _setMpv('audio-buffer', '0.3');
-      // Lightweight GPU scalers & zero expensive shaders for Mali-450/G31 projector & TV box GPUs
-      await _setMpv('scale', 'bilinear');
-      await _setMpv('cscale', 'bilinear');
-      await _setMpv('dscale', 'bilinear');
-      await _setMpv('deband', 'no');
-      await _setMpv('dither-depth', 'no');
-      await _setMpv('correct-downscaling', 'no');
-      await _setMpv('sigmoid-upscaling', 'no');
-      await _setMpv('interpolation', 'no');
-      await _setMpv('sws-fast', 'yes');
-      await _setMpv('hr-seek', 'no');
-      await _setMpv('vd-lavc-fast', 'yes');
-      await _setMpv('vd-lavc-skiploopfilter', 'nonref');
-      await _setMpv('vd-lavc-threads', '4');
+  }
+
+  Future<void> _setDecoder(bool compat) async {
+    AppState.decoder = compat ? 'compat' : 'auto';
+    await _applyDecoder(compat);
+    if (compat) {
+      await _setMpv('vd-lavc-fast', 'no');
+      await _setMpv('vd-lavc-skiploopfilter', 'default');
+    }
+    if (mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text(compat
+            ? t('Compatibility mode on: the picture is decoded in software.', 'কম্প্যাটিবিলিটি মোড চালু: ছবি এখন সফটওয়্যারে চলবে।')
+            : t('Compatibility mode off.', 'কম্প্যাটিবিলিটি মোড বন্ধ।')),
+        duration: const Duration(seconds: 3),
+      ));
     }
   }
 
   @override
   void initState() {
     super.initState();
+    PlayerScreen.open.value++;
+    unawaited(_findOtherPlayer());
     BgMusic.setVideoActive(true);
     Engine.setPlaybackActive(true);
     if (_vol > 0) _lastNonZeroVol = _vol;
@@ -366,6 +470,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ? [DeviceOrientation.portraitUp, DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
         : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     subs.addAll([
+      // phones: a tall video (camera / WhatsApp / reels) plays upright, a wide one sideways
+      player.stream.height.listen((_) => _autoOrient()),
       player.stream.position.listen((p) {
         final tick = p.inSeconds != pos.inSeconds;
         pos = p;
@@ -448,6 +554,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    PlayerScreen.open.value--;
     BgMusic.setVideoActive(false);
     Engine.setPlaybackActive(false);
     _save(flush: true);
@@ -489,6 +596,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       dur = Duration.zero;
     });
     it.onStart?.call();
+    if (it.live) PlayerScreen.lastLiveKey = it.titleKey;
+    _orientSet = false; // the next video decides again (tall or wide)
     await _tuneMpv(live: it.live);
     await player.open(Media(it.file.url));
     // the viewer's own subtitle file (loaded earlier for this video) wins over one next to the file
@@ -550,6 +659,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
     hideT = Timer(const Duration(seconds: 4), () {
       if (mounted && playing) setState(() => ui = false);
     });
+  }
+
+  /// phones, films and own videos: the video's shape picks the way the phone turns, once per video;
+  /// the rotate button can still change it
+  bool _portraitVideo = false, _orientSet = false;
+  Future<void> _autoOrient() async {
+    if (_orientSet || item.live || !_touch) return;
+    final pw = player.state.width, ph = player.state.height;
+    if (pw == null || ph == null || pw <= 0 || ph <= 0) return;
+    _orientSet = true;
+    // phone camera videos are often stored sideways with a 90° rotation tag: mpv turns the picture, so turn the size too
+    var rot = 0;
+    try {
+      rot = int.tryParse('${await (player.platform as dynamic).getProperty('video-params/rotate')}') ?? 0;
+    } catch (_) {}
+    final sideways = rot % 180 == 90;
+    final int w = sideways ? ph : pw, h = sideways ? pw : ph;
+    if (mounted && h > w * 1.05) _setPortraitVideo(true);
+  }
+
+  void _setPortraitVideo(bool v) {
+    _portraitVideo = v;
+    SystemChrome.setPreferredOrientations(v ? [DeviceOrientation.portraitUp] : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    if (mounted) setState(() {});
   }
 
   /// Phones (Live TV): rotate to landscape full screen or back to portrait even when system auto-rotate is off
@@ -747,6 +880,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
               },
             ),
           if (!item.live) _SubTuning(progressKey: item.progressKey, set: _setMpv),
+          if (isAndroidApp) ...[
+            ListTile(title: Text(t('Picture', 'ছবি'), style: const TextStyle(fontWeight: FontWeight.w800, color: amber))),
+            StatefulBuilder(
+              builder: (context, set) => SwitchListTile(
+                secondary: const Icon(Icons.healing_rounded, color: amber),
+                title: Text(t('Compatibility mode', 'কম্প্যাটিবিলিটি মোড')),
+                subtitle: Text(t('Turn on if the picture breaks up, flickers or shows coloured blocks', 'ছবি ভেঙে গেলে, ঝিরঝির করলে বা রঙিন ব্লক দেখালে চালু করুন'),
+                    style: const TextStyle(color: Colors.white60)),
+                activeThumbColor: bdGreen,
+                value: AppState.decoder == 'compat',
+                onChanged: (v) {
+                  set(() {});
+                  _setDecoder(v);
+                },
+              ),
+            ),
+          ],
         ]),
       ),
     );
@@ -1254,6 +1404,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 }
               },
             ),
+          if (_otherPlayer != null) _PcButton(icon: Icons.open_in_new_rounded, label: _otherPlayer!.name, tooltip: t('Continue in ${_otherPlayer!.name}', '${_otherPlayer!.name}-এ চালান'), onTap: _handOver),
           _PcButton(icon: full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, tooltip: t('Full screen (F)', 'পুরো স্ক্রিন (F)'), onTap: () => _fullScreen()),
         ]),
       ]),
@@ -1272,6 +1423,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           tooltip: t('Picture size', 'ছবির মাপ'),
           onTap: _nextMode,
         ),
+        if (_otherPlayer != null)
+          _PcButton(icon: Icons.open_in_new_rounded, label: _otherPlayer!.name, tooltip: t('Watch in ${_otherPlayer!.name}', '${_otherPlayer!.name}-এ দেখুন'), onTap: _handOver),
         _PcButton(
           icon: full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
           tooltip: t('Full screen (F)', 'পুরো স্ক্রিন (F)'),
@@ -1310,6 +1463,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
         tooltip: t('Picture size', 'ছবির মাপ'),
         onTap: _nextMode,
       ),
+      if (_touch && !item.live)
+        _TvTopButton(
+          icon: Icons.screen_rotation_rounded,
+          tooltip: _portraitVideo ? t('Turn sideways', 'আড়াআড়ি করুন') : t('Turn upright', 'খাড়া করুন'),
+          onTap: () {
+            _orientSet = true;
+            _setPortraitVideo(!_portraitVideo);
+            _poke();
+          },
+        ),
       if (_touch && item.live && !portrait)
         _TvTopButton(
           icon: Icons.fullscreen_exit_rounded,

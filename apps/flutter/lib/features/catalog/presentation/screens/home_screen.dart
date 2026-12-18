@@ -26,6 +26,9 @@ import '../../../sync/presentation/widgets/sync_widgets.dart';
 import '../../../settings/presentation/widgets/share_janala.dart';
 import '../../../downloads/presentation/widgets/download_button.dart';
 import '../../../../ui/widgets.dart';
+import '../../../local/data/local_videos.dart';
+import '../../../local/presentation/screens/local_videos_screen.dart';
+import '../../../local/presentation/widgets/my_videos_home.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -40,11 +43,15 @@ class HomeScreen extends ConsumerWidget {
         final cat = catalogState.titles;
         // the user's own Home: rows they switched off in "Customize Home" are left out
         // …and in the order the user set there (e.g. Korean first)
+        final built = buildRows(cat, continueKeys: playbackState.continueKeys, lists: [
+          ('later', 'Watch later', 'পরে দেখব', playbackState.watchLaterKeys),
+          ('fav', 'Favourites', 'পছন্দের', playbackState.favouriteKeys),
+        ]);
+        // tell Customize which rows have something in them (after this frame: never notify during build)
+        final filled = {for (final s in built) if (s.items.isNotEmpty) s.id};
+        WidgetsBinding.instance.addPostFrameCallback((_) => ViewPrefs.reportHomeFilled(filled));
         final shelves = sortByOrder<Shelf>(
-          buildRows(cat, continueKeys: playbackState.continueKeys, lists: [
-            ('later', 'Watch later', 'পরে দেখব', playbackState.watchLaterKeys),
-            ('fav', 'Favourites', 'পছন্দের', playbackState.favouriteKeys),
-          ]).where((s) => ViewPrefs.showsHome(s.id)).toList(),
+          built.where((s) => ViewPrefs.showsHome(s.id)).toList(),
           (s) => s.id,
           ViewPrefs.orderedIds(homeRowIds()),
         );
@@ -91,6 +98,16 @@ class HomeScreen extends ConsumerWidget {
                   onPressed: () => ShareJanala.show(context),
                 ),
                 const DownloadsAppBarAction(),
+                // My videos: the viewer's own files (movies, camera / WhatsApp videos)
+                if (LocalVideos.canPick)
+                  IconButton(
+                    tooltip: t('My videos (files on this device)', 'আমার ভিডিও (এই ডিভাইসের ফাইল)'),
+                    icon: const Icon(Icons.video_file_outlined, size: 21),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                    onPressed: () => LocalVideosScreen.open(context),
+                  ),
                 // choose which rows Home shows (and Live TV categories)
                 IconButton(
                   tooltip: t('Customize Home', 'হোম সাজান'),
@@ -114,6 +131,8 @@ class HomeScreen extends ConsumerWidget {
             ),
             const SliverToBoxAdapter(child: StatusStrip()),
             const SliverToBoxAdapter(child: SupporterNudgeCard()),
+            // "New: your own videos" once, then the viewer's own videos as a row
+            const SliverToBoxAdapter(child: MyVideosHome()),
             if (cat.isEmpty)
               const SliverFillRemaining(hasScrollBody: false, child: Center(child: EmptyHint()))
             else ...[

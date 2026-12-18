@@ -68,6 +68,15 @@ class SyncEngine {
   static final lastSyncAt = ValueNotifier<int>(0);
   static final supportInfo = ValueNotifier<SupportPublicInfo?>(null);
   static final supportDecision = ValueNotifier<(int, String, int, String)?>(null);
+  /// details of the newest approved / rejected payment (purpose, method, last 4 of the TrxID…): the receipt
+  static final decisionReceipt = ValueNotifier<SupportReceipt?>(null);
+  /// a note from the admin (e.g. "renew your Duo Pass"), shown once: (id, kind, bn, en)
+  static final adminNotice = ValueNotifier<(int, String, String, String)?>(null);
+  static void dismissAdminNotice() {
+    final n = adminNotice.value;
+    if (n != null) Engine.prefs.setInt('sync:notice-seen', n.$1);
+    adminNotice.value = null;
+  }
   static final feedbackReply = ValueNotifier<(int, String, String, int, String)?>(null);
   static final deviceBanned = ValueNotifier<String?>(null);
   static final pairPin = ValueNotifier<String>('');
@@ -454,6 +463,13 @@ class SyncEngine {
       supporterName.value = name;
       Engine.prefs.setString('sync:supporter-name', name);
     }
+    final note = body['notice'];
+    if (note is Map) {
+      final nid = (note['id'] as num?)?.toInt() ?? 0;
+      if (nid > (Engine.prefs.getInt('sync:notice-seen') ?? 0)) {
+        adminNotice.value = (nid, '${note['kind'] ?? 'renew'}', '${note['bn'] ?? ''}', '${note['en'] ?? ''}');
+      }
+    }
     final dec = body['lastDecision'];
     if (dec is Map) {
       final id = (dec['id'] as num?)?.toInt() ?? 0;
@@ -462,6 +478,16 @@ class SyncEngine {
       final decName = '${dec['name'] ?? ''}'.trim();
       final seen = Engine.prefs.getInt('sync:dec-seen') ?? 0;
       if (id > seen && (status == 'approved' || status == 'rejected')) {
+        decisionReceipt.value = SupportReceipt(
+          id: id,
+          purpose: '${dec['purpose'] ?? 'support'}',
+          method: '${dec['method'] ?? ''}',
+          trxLast4: '${dec['trxId'] ?? ''}',
+          amount: amount,
+          days: (dec['days'] as num?)?.toInt() ?? 30,
+          paidAt: (dec['paidAt'] as num?)?.toInt() ?? 0,
+          decidedAt: (dec['at'] as num?)?.toInt() ?? 0,
+        );
         supportDecision.value = (id, status, amount, decName.isNotEmpty ? decName : supporterName.value);
       }
     }
@@ -641,6 +667,7 @@ class SyncEngine {
     String amount = '',
     String wallName = '',
     String proofImg = '',
+    String purpose = 'support',
   }) async {
     final cleanTrx = trxId.trim().toUpperCase().replaceAll(RegExp(r'\s+'), '');
     final cleanProof = proofImg.trim();
@@ -688,6 +715,8 @@ class SyncEngine {
               'dev': deviceId,
               'deviceModel': devModel,
               if (cleanProof.isNotEmpty) 'proofImg': cleanProof,
+              // 'duo' = Janala Duo Pass checkout: the admin sees a Duo badge, the app shows a Duo receipt
+              'purpose': purpose,
             }),
           )
           .timeout(const Duration(seconds: 12));
@@ -776,4 +805,24 @@ class SyncEngine {
     Engine.prefs.setInt('supporter:nudge-at', DateTime.now().millisecondsSinceEpoch);
     Engine.changed.value++;
   }
+}
+
+/// A payment the admin decided on, as the app's receipt shows it. Only the last 4 of the TrxID are known here.
+class SupportReceipt {
+  const SupportReceipt({
+    required this.id,
+    required this.purpose,
+    required this.method,
+    required this.trxLast4,
+    required this.amount,
+    required this.days,
+    required this.paidAt,
+    required this.decidedAt,
+  });
+  final int id, amount, days, paidAt, decidedAt;
+  final String purpose, method, trxLast4;
+  bool get duo => purpose == 'duo';
+
+  /// e.g. JD-000123 (Duo) / JS-000123 (support)
+  String get number => '${duo ? 'JD' : 'JS'}-${id.toString().padLeft(6, '0')}';
 }

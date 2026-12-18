@@ -72,6 +72,9 @@ class _PostCard extends StatelessWidget {
         final rawBodyBn = '${p['body_bn'] ?? ''}'.trim();
         final title = (bn && rawTitleBn.isNotEmpty) ? rawTitleBn : '${p['title'] ?? ''}';
         final body = (bn && rawBodyBn.isNotEmpty) ? rawBodyBn : '${p['body'] ?? ''}';
+        // the buttons speak the post's language: a post written in Bangla gets "পরে", not "Later"
+        final postBn = bn || RegExp(r'[\u0980-\u09FF]').hasMatch('$title $body');
+        String tp(String en, String b) => postBn ? b : en;
         return Dialog(
           backgroundColor: ink900,
           insetPadding: const EdgeInsets.all(18),
@@ -124,31 +127,62 @@ class _PostCard extends StatelessWidget {
                       TextButton.icon(
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: copy));
-                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t('Copied', 'কপি হয়েছে'))));
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tp('Copied', 'কপি হয়েছে'))));
                         },
                         icon: const Icon(Icons.copy_rounded, size: 18),
-                        label: Text(t('Copy', 'কপি')),
+                        label: Text(tp('Copy', 'কপি')),
                       ),
                     ]),
                   ),
                 const SizedBox(height: 18),
                 if (link != null && link.isNotEmpty) ...[
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                    onPressed: () {
-                      Posts._event(id, 'click');
-                      Navigator.of(context).pop();
-                      openUrl(link);
-                    },
-                    icon: const Icon(Icons.open_in_new_rounded, size: 20),
-                    label: Text(button?.isNotEmpty == true ? button! : t('Open', 'খুলুন'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: brand,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.fromHeight(52),
+                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: () {
+                        Posts._event(id, 'click');
+                        Navigator.of(context).pop();
+                        openUrl(link);
+                      },
+                      icon: const Icon(Icons.open_in_new_rounded, size: 19),
+                      // a long label wraps onto two centred lines instead of squeezing the icon
+                      label: Text(
+                        button?.isNotEmpty == true ? button! : tp('Open', 'খুলুন'),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, height: 1.3),
+                      ),
+                    ),
                   ),
-                  TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(t('Later', 'পরে'), style: const TextStyle(color: Colors.white60))),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
+                        foregroundColor: Colors.white70,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Colors.white12)),
+                      ),
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(tp('Later', 'পরে'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                    ),
+                  ),
                 ] else
-                  FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(t('OK', 'ঠিক আছে'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(tp('OK', 'ঠিক আছে'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    ),
                   ),
               ]),
             ),

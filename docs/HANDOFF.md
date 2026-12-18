@@ -66,3 +66,14 @@ Read this first in a new Claude chat.
    - Voice: 2019 Samsung gives apps no remote mic (VoiceInteraction API is 2021+). Only the Samsung keyboard's own mic (hold 🎤) works; the search page says so. User wants better Bangla/Hindi voice — Android TV stick is the real fix; phone-mic relay was declined (mom has no phone).
    - Open: covers missing on TV (suspect old TLS roots; https→http fallback added + Settings → Connection check — get the user's result). TV app has no auto-update yet (reinstall .wgt each time).
 3. Retry official Stremio publish; watch stremio-addons.net review.
+
+## Next 0.5.57: broken / blocky picture on some TVs (17 Dec 2026)
+
+- Report: a TV running Janala Next TV showed a broken, striped, blocky picture on Live TV (the whole video area garbled).
+- Cause (most likely): 0.5.54 (#86) set `hwdec=mediacodec,mediacodec-copy,auto-safe` + `hwdec-codecs=all` for every Android
+  device. Zero-copy MediaCodec through media_kit's `vo=gpu` and MediaCodec for every codec (incl. interlaced broadcast) is not
+  reliable on some TV chips.
+- Fix: TVs / low-RAM boxes (`Engine.constrained`) are back on media_kit's own default (`auto-safe`, usual codecs only); phones keep
+  zero-copy. New **Compatibility mode** (pref `play:decoder` = `compat` → `hwdec=no`, no lavc speed shortcuts) in Settings → Player
+  and in the player's Audio / Subs sheet (switches while playing).
+- 0.5.57 also: phones turn upright for a tall video (`_autoOrient()` on `player.stream.height`, once per video; films/wide stay landscape) + rotate button (`Icons.screen_rotation_rounded`) on phones; TV/PC unchanged. Includes #105 (My videos on Home). Customize never marks `my-videos` empty (it is a card, not a shelf).

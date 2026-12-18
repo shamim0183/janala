@@ -129,6 +129,8 @@ class AppState {
   static final lang = ValueNotifier<String>('en');
   /// Default video quality preference on Android TV: '1080p' (default, smooth on 2 GB RAM TVs), '4k', or '720p'
   static final tvQuality = ValueNotifier<String>('1080p');
+  /// the bottom-bar / side-menu tab now on screen (3 = Live TV): Live TV's small player pauses on other tabs
+  static final tab = ValueNotifier<int>(0);
 
   static void load() {
     lang.value = Engine.prefs.getString('lang') ?? 'en'; // English unless the viewer picks বাংলা
@@ -169,6 +171,11 @@ class AppState {
   /// in-app player (mpv) or an installed one (MX Player, VLC…)
   static String get player => Engine.prefs.getString('player') ?? 'app';
   static set player(String v) => Engine.prefs.setString('player', v);
+
+  /// Built-in player decoding: 'auto' (hardware, the default) or 'compat' (software). Some TV chips draw a
+  /// broken, blocky / striped picture with hardware decoding; 'compat' fixes that at the cost of a bit more CPU.
+  static String get decoder => Engine.prefs.getString('play:decoder') ?? 'auto';
+  static set decoder(String v) => Engine.prefs.setString('play:decoder', v);
 }
 
 /// the word in the chosen language
