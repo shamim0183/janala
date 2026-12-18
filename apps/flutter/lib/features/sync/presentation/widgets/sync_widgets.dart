@@ -1188,9 +1188,13 @@ Widget _supportPitchText() {
 
 /// Reusable in-app TrxID / last-4 submission card (auto-links device room so Admin 1-click approve unlocks everywhere).
 class _SupportSubmitCard extends StatefulWidget {
-  const _SupportSubmitCard({this.compact = false, this.onSubmitted});
+  const _SupportSubmitCard({this.compact = false, this.onSubmitted, this.duoPrice});
   final bool compact;
   final VoidCallback? onSubmitted;
+
+  /// Janala Duo Pass checkout: the amount is fixed (৳[duoPrice]), Duo wording, no wall name, no theme popup
+  final int? duoPrice;
+  bool get duo => duoPrice != null;
 
   @override
   State<_SupportSubmitCard> createState() => _SupportSubmitCardState();
@@ -1199,7 +1203,7 @@ class _SupportSubmitCard extends StatefulWidget {
 class _SupportSubmitCardState extends State<_SupportSubmitCard> {
   late String _method = (SyncEngine.supportInfo.value?.hasBankQr ?? false) ? 'bank_qr' : 'bkash';
   final _trxCtrl = TextEditingController();
-  final _amtCtrl = TextEditingController();
+  late final _amtCtrl = TextEditingController(text: widget.duo ? '${widget.duoPrice}' : '');
   final _nameCtrl = TextEditingController();
   bool _sending = false;
   bool _checking = false;
@@ -1276,12 +1280,12 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
     toast(context, msg);
     if (ok) {
       _trxCtrl.clear();
-      _amtCtrl.clear();
+      if (!widget.duo) _amtCtrl.clear();
       _proofImg = '';
       _proofPreview = null;
       _forceForm = false;
       widget.onSubmitted?.call();
-      if (mounted) {
+      if (mounted && !widget.duo) {
         unawaited(SupporterThankYou.show(context));
       }
     }
@@ -1306,7 +1310,9 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
     await SyncEngine.pull(force: true);
     if (!mounted) return;
     setState(() => _checking = false);
-    if (SyncEngine.isSupporterActive) {
+    if (SyncEngine.isSupporterActive && widget.duo) {
+      toast(context, t('Your Duo Pass is on ✨', 'আপনার Duo Pass চালু আছে ✨'));
+    } else if (SyncEngine.isSupporterActive) {
       toast(context, t('Verified! Supporter badge & 5 themes are now active ✨', 'ভেরিফাইড! Supporter ব্যাজ ও ৫টি থিম আনলক হয়েছে ✨'));
     } else {
       toast(context, t('Still pending verification — usually approved shortly.', 'এখনো ভেরিফিকেশন অপেক্ষায় — শীঘ্রই অ্যাপ্রুভ হয়ে যাবে।'));
@@ -1339,7 +1345,12 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
               ]),
               const SizedBox(height: 6),
               Text(
-                t(
+                widget.duo
+                    ? t(
+                        'We got your payment details. We check them (usually within a few hours); then your Duo Pass runs for a full month on all your linked devices.',
+                        'আপনার পেমেন্টের তথ্য পৌঁছে গেছে। আমরা যাচাই করছি (সাধারণত কয়েক ঘণ্টার মধ্যে)। তারপর আপনার সব লিংক করা ডিভাইসে পুরো এক মাস Duo Pass চলবে।',
+                      )
+                    : t(
                   'Your TrxID was received! Once approved, this popup stays hidden for 30 days & all 5 themes unlock automatically across your linked devices.',
                   'আপনার TrxID পৌঁছে গেছে! অ্যাপ্রুভ হলেই ৩০ দিন কোনো পপআপ আসবে না, আর সব লিংকড ডিভাইসে ৫টি থিম অটো আনলক হবে।',
                 ),
@@ -1371,11 +1382,16 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
             border: Border.all(color: accent.withValues(alpha: 0.32)),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(t('Verify Your Support (Auto-Unlock)', 'সাপোর্ট ভেরিফাই করুন (অটো-আনলক)'),
+            Text(widget.duo ? t('How did you pay? Send us the proof', 'কীভাবে পাঠালেন? প্রমাণটা দিন') : t('Verify Your Support (Auto-Unlock)', 'সাপোর্ট ভেরিফাই করুন (অটো-আনলক)'),
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: widget.compact ? 14 : 15)),
             const SizedBox(height: 4),
             Text(
-              t(
+              widget.duo
+                  ? t(
+                      'Pick how you paid, then type the TrxID / bank reference from the payment SMS or app — or just attach a screenshot of the payment.',
+                      'কীভাবে টাকা পাঠিয়েছেন সেটা বাছুন। তারপর পেমেন্টের SMS বা অ্যাপ থেকে TrxID / ব্যাংক রেফারেন্স লিখুন, অথবা শুধু পেমেন্টের স্ক্রিনশট দিন।',
+                    )
+                  : t(
                 'Enter your Bank Ref / bKash TrxID or attach a payment screenshot — all 5 themes unlock automatically once verified.',
                 'ব্যাংক রেফারেন্স / bKash TrxID দিন অথবা পেমেন্ট স্ক্রিনশট অ্যাটাচ করুন — ভেরিফাই হলেই ৫টি প্রিমিয়াম থিম অটো আনলক হবে।',
               ),
@@ -1477,7 +1493,7 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
               ]),
             ],
             const SizedBox(height: 8),
-            Row(children: [
+            if (!widget.duo) Row(children: [
               Expanded(
                 flex: 2,
                 child: TextField(
@@ -1518,7 +1534,7 @@ class _SupportSubmitCardState extends State<_SupportSubmitCard> {
                 icon: _sending
                     ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : const Icon(Icons.check_circle_outline_rounded, size: 18),
-                label: Text(t('Submit for Verification', 'ভেরিফিকেশনের জন্য পাঠান'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                label: Text(widget.duo ? t('Activate Duo Pass', 'Duo Pass চালু করুন') : t('Submit for Verification', 'ভেরিফিকেশনের জন্য পাঠান'), style: const TextStyle(fontWeight: FontWeight.w800)),
               ),
             ),
             Center(
@@ -1694,6 +1710,185 @@ class _ThemeMiniCard extends StatelessWidget {
           ]),
         ]),
       ),
+    );
+  }
+}
+
+/// Janala Duo Pass checkout — opened by "Get Duo Pass" in Janala Together.
+/// One clear page: what you get → 1. pay ৳price (Bank BanglaQR or bKash) → 2. send the TrxID / screenshot →
+/// the pass starts. Same payment details and admin approval as Support (Admin → Support requests → Approve).
+class DuoPassPage extends StatefulWidget {
+  const DuoPassPage({super.key, this.price = 49});
+  final int price;
+  @override
+  State<DuoPassPage> createState() => _DuoPassPageState();
+}
+
+class _DuoPassPageState extends State<DuoPassPage> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(SyncEngine.fetchSupportInfo());
+    unawaited(SyncEngine.pull(force: true));
+  }
+
+  Future<void> _afterSubmit() async {
+    await SyncEngine.pull(force: true);
+    if (!mounted) return;
+    final on = SyncEngine.isSupporterActive;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface800,
+        icon: Icon(on ? Icons.celebration_rounded : Icons.hourglass_top_rounded, color: on ? bdGreen : amber, size: 40),
+        title: Text(on ? t('Duo Pass is on!', 'Duo Pass চালু হয়েছে!') : t('Payment details sent', 'পেমেন্টের তথ্য পাঠানো হয়েছে'), textAlign: TextAlign.center),
+        content: Text(
+          on
+              ? t('You can host movie nights now. We check your payment shortly; after that the pass runs for the whole month.',
+                  'এখনই মুভি নাইট হোস্ট করতে পারবেন। আমরা শীঘ্রই পেমেন্ট যাচাই করব, তারপর পুরো মাস পাস চলবে।')
+              : t('We check it shortly (usually within a few hours). Duo Pass turns on by itself — you will see it here and in Janala Together.',
+                  'আমরা শীঘ্রই যাচাই করব (সাধারণত কয়েক ঘণ্টার মধ্যে)। Duo Pass নিজে থেকেই চালু হবে — এখানে আর জানালা একসাথে-তে দেখতে পাবেন।'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70, height: 1.45),
+        ),
+        actions: [
+          FilledButton(
+            autofocus: true,
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(on ? t('Start a movie night', 'মুভি নাইট শুরু করুন') : t('OK', 'ঠিক আছে')),
+          ),
+        ],
+      ),
+    );
+    if (mounted && on) Navigator.of(context).maybePop();
+  }
+
+  Widget _step(int n, String title, String sub) => Padding(
+        padding: const EdgeInsets.only(top: 22, bottom: 10),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: AppTheme.accent, shape: BoxShape.circle),
+            child: Text('$n', style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.white)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900)),
+              if (sub.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(sub, style: const TextStyle(color: Colors.white60, fontSize: 12.5, height: 1.45)),
+              ],
+            ]),
+          ),
+        ]),
+      );
+
+  Widget _perk(IconData i, String text) => Padding(
+        padding: const EdgeInsets.only(top: 7),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(i, size: 17, color: amber),
+          const SizedBox(width: 9),
+          Expanded(child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 13.5, height: 1.35))),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final price = widget.price;
+    final bnPrice = '$price'.replaceAllMapped(RegExp(r'\d'), (m) => '০১২৩৪৫৬৭৮৯'[int.parse(m[0]!)]);
+    return ListenableBuilder(
+      listenable: Listenable.merge([AppState.lang, AppTheme.current, SyncEngine.supporter, SyncEngine.supporterUntil, SyncEngine.pendingRequest, SyncEngine.supportInfo]),
+      builder: (context, _) {
+        final info = SyncEngine.supportInfo.value;
+        final active = SyncEngine.isSupporterActive;
+        final days = SyncEngine.supporterDaysLeft;
+        final hasPay = info != null && (info.bkash.isNotEmpty || info.hasQr || info.hasBankQr);
+        return Scaffold(
+          backgroundColor: AppTheme.surfaceBg,
+          appBar: AppBar(backgroundColor: AppTheme.surfaceBg, title: Text(t('Janala Duo Pass', 'জানালা Duo Pass'))),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 40), children: [
+                // what you get
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: LinearGradient(colors: [AppTheme.accent.withValues(alpha: 0.30), amber.withValues(alpha: 0.16)]),
+                    border: Border.all(color: amber.withValues(alpha: 0.35)),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Text(t('৳$price', '৳$bnPrice'), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, height: 1)),
+                      const SizedBox(width: 6),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(t('/ month · launch offer', '/ মাস · লঞ্চ অফার'), style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+                      ),
+                    ]),
+                    const SizedBox(height: 6),
+                    _perk(Icons.groups_rounded, t('Host movie nights for up to 3 people (you + 2 friends)', 'সর্বোচ্চ ৩ জনের মুভি নাইট হোস্ট করুন (আপনি + ২ বন্ধু)')),
+                    _perk(Icons.card_giftcard_rounded, t('Friends join free — only the host needs the pass', 'বন্ধুরা ফ্রি যোগ দেয় — পাস শুধু হোস্টের লাগে')),
+                    _perk(Icons.devices_rounded, t('Works on up to 4 of your linked devices, on any internet', 'আপনার লিংক করা সর্বোচ্চ ৪টা ডিভাইসে, যেকোনো ইন্টারনেটে চলে')),
+                  ]),
+                ),
+                if (active) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: bdGreen.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14), border: Border.all(color: bdGreen.withValues(alpha: 0.4))),
+                    child: Row(children: [
+                      const Icon(Icons.verified_rounded, color: bdGreen),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          days == null
+                              ? t('Your Duo Pass is on.', 'আপনার Duo Pass চালু আছে।')
+                              : t('Your Duo Pass is on — $days days left. Pay again any time to add a month.', 'আপনার Duo Pass চালু আছে — আরও $days দিন। আরেক মাস যোগ করতে যেকোনো সময় আবার পেমেন্ট করতে পারেন।'),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ],
+                _step(
+                  1,
+                  t('Send ৳$price', '৳$bnPrice পাঠান'),
+                  info?.hasBankQr ?? false
+                      ? t('Bank BanglaQR: scan it with your bank app, bKash, Nagad or Rocket and pay ৳$price. Or bKash: Send Money ৳$price to the number below.',
+                          'ব্যাংক BanglaQR: আপনার ব্যাংক অ্যাপ, বিকাশ, নগদ বা রকেট দিয়ে স্ক্যান করে ৳$bnPrice দিন। অথবা বিকাশ: নিচের নম্বরে ৳$bnPrice Send Money করুন।')
+                      : t('bKash: Send Money ৳$price to the number below (or scan the QR).', 'বিকাশ: নিচের নম্বরে ৳$bnPrice Send Money করুন (বা QR স্ক্যান করুন)।'),
+                ),
+                if (info != null && hasPay)
+                  _DualSupportQrCard(hasBankQr: info.hasBankQr, hasBkashQr: info.hasQr, bkashNumber: info.bkash, qrSize: 190)
+                else
+                  const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+                _step(
+                  2,
+                  t('Send us the proof', 'প্রমাণটা পাঠান'),
+                  t('The TrxID / bank reference from the payment message, or a screenshot.', 'পেমেন্টের মেসেজ থেকে TrxID / ব্যাংক রেফারেন্স, অথবা একটা স্ক্রিনশট।'),
+                ),
+                _SupportSubmitCard(duoPrice: price, onSubmitted: () => unawaited(_afterSubmit())),
+                _step(
+                  3,
+                  t('Watch together', 'একসাথে দেখুন'),
+                  t('The first time, the pass starts at once for 24 hours while we check. After we approve it (usually within a few hours) it runs for the whole month. No need to keep this page open.',
+                      'প্রথমবার পাঠালে যাচাইয়ের সময়টুকুতে সাথে সাথে ২৪ ঘণ্টার জন্য পাস চালু হয়ে যায়। আমরা অ্যাপ্রুভ করলে (সাধারণত কয়েক ঘণ্টার মধ্যে) পুরো মাস চলবে। এই পেজ খুলে রাখার দরকার নেই।'),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  t('Problem with payment? Tell us on Telegram from Settings → Support / Feedback.', 'পেমেন্টে সমস্যা? Settings → Support / Feedback থেকে Telegram-এ জানান।'),
+                  style: const TextStyle(color: Colors.white38, fontSize: 12),
+                ),
+              ]),
+            ),
+          ),
+        );
+      },
     );
   }
 }
