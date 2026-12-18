@@ -16,6 +16,7 @@ import { backGuard, cancelMatchNotify, immersive, playNative, scheduleMatchNotif
 import { isAndroid, isTV } from '../../../lib/platform';
 import { search as findChannels } from '../../../lib/chanMatch';
 import { pcPlayerChosen, playInPcPlayer } from '../../../lib/pcPlayers';
+import { genericLogos, realLogo } from '../../../lib/channelLogo';
 import { listenAll, voiceSupported } from '../../../lib/native';
 import { directory, type FootballMatch } from '../../../lib/directory';
 import { channelHostLabel, cleanLiveCategory } from '../domain/broadcasterRules';
@@ -306,6 +307,8 @@ export function Live() {
     }
     return g;
   }, [all, rank]);
+  // logo pictures that are one playlist's stamp on many channels (counted once per channel list)
+  const stamps = useMemo(() => genericLogos(all), [all]);
   const channels = useMemo(
     () =>
       [...groups.entries()]
@@ -314,12 +317,13 @@ export function Live() {
           const picked = livePick[k] ?? l[0];
           // Use the cleanest display name & logo from the group while keeping the verified working URL
           const cleanNamed = l.find((x) => !hasLeadingNum(x.name)) ?? picked;
-          const withLogo = picked.logo ? picked : l.find((x) => x.logo);
-          if (cleanNamed.name === picked.name && (!withLogo || withLogo.logo === picked.logo)) return picked;
-          return { ...picked, name: cleanNamed.name, logo: withLogo?.logo ?? picked.logo };
+          // a playlist's stamp ("IPTV NETWORK" on every channel) is no logo: another copy's own logo, else the name
+          const own = realLogo(picked, stamps) ?? l.map((x) => realLogo(x, stamps)).find(Boolean);
+          if (cleanNamed.name === picked.name && own === picked.logo) return picked;
+          return { ...picked, name: cleanNamed.name, logo: own };
         })
         .sort((a, b) => (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
-    [groups, rank, deadKeys, livePick],
+    [groups, rank, deadKeys, livePick, stamps],
   );
   const cats = useMemo(() => {
     const counts = new Map<string, number>();
