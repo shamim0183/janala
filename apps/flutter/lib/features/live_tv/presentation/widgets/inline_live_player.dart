@@ -46,6 +46,8 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   bool loading = true;
   bool failed = false;
   bool muted = false;
+  /// sound 0–100, remembered (Normal Janala's live player has the same bar)
+  double vol = (Engine.prefs.getDouble('live-inline-vol') ?? 100).clamp(0, 100).toDouble();
   bool boxLit = false;
   int _seq = 0;
 
@@ -55,9 +57,10 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   @override
   void initState() {
     super.initState();
-    BgMusic.setVideoActive(true);
     Engine.setPlaybackActive(true);
     subs.addAll([
+      // the theme music stays quiet exactly while this small player plays (paused on another tab → music may return)
+      player.stream.playing.listen((v) => BgMusic.hold(this, v)),
       player.stream.buffering.listen((v) {
         if (mounted && v != loading && !failed) setState(() => loading = v);
       }),
@@ -113,7 +116,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
       await tuneMpvPlayer(player, live: true);
       if (!mounted || n != _seq) return;
       await player.open(Media(url), play: _onLiveTab);
-      await player.setVolume(muted ? 0 : 100);
+      await player.setVolume(muted ? 0 : vol);
     } catch (_) {
       if (mounted && n == _seq) {
         setState(() {
@@ -125,8 +128,48 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   }
 
   void _toggleMute() {
-    setState(() => muted = !muted);
-    player.setVolume(muted ? 0 : 100);
+    setState(() {
+      muted = !muted;
+      if (!muted && vol < 5) vol = 60; // unmuting a bar that was pulled to zero
+    });
+    player.setVolume(muted ? 0 : vol);
+  }
+
+  void _setVol(double v) {
+    setState(() {
+      vol = v;
+      muted = v < 1;
+    });
+    player.setVolume(v);
+    Engine.prefs.setDouble('live-inline-vol', v);
+  }
+
+  /// mute + sound bar (TV: the remote's own volume keys, so only mute)
+  Widget _soundBar() {
+    final icon = muted || vol < 1 ? Icons.volume_off_rounded : (vol < 50 ? Icons.volume_down_rounded : Icons.volume_up_rounded);
+    final mute = _round(icon, muted ? t('Sound on', 'শব্দ চালু') : t('Mute', 'শব্দ বন্ধ'), _toggleMute);
+    if (AppState.tv) return mute;
+    return Container(
+      padding: const EdgeInsets.only(right: 10),
+      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(99)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        mute,
+        SizedBox(
+          width: 96,
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+              activeTrackColor: Colors.white,
+              inactiveTrackColor: Colors.white24,
+              thumbColor: Colors.white,
+            ),
+            child: Slider(value: muted ? 0 : vol, min: 0, max: 100, onChanged: _setVol),
+          ),
+        ),
+      ]),
+    );
   }
 
   @override
@@ -137,7 +180,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
     for (final s in subs) {
       s.cancel();
     }
-    BgMusic.setVideoActive(false);
+    BgMusic.hold(this, false);
     Engine.setPlaybackActive(false);
     player.dispose();
     _box.dispose();
@@ -229,7 +272,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
                   right: 6,
                   bottom: 6,
                   child: Row(children: [
-                    _round(muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, muted ? t('Sound on', 'শব্দ চালু') : t('Mute', 'শব্দ বন্ধ'), _toggleMute),
+                    _soundBar(),
                     const SizedBox(width: 6),
                     _round(Icons.fullscreen_rounded, t('Full screen', 'ফুল স্ক্রিন'), widget.onFullScreen),
                   ]),

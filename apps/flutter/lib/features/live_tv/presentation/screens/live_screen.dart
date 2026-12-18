@@ -12,6 +12,7 @@ import '../../../../engine/engine.dart';
 import '../../../../engine/channel_health.dart';
 import '../../../../ui/view_prefs.dart';
 import '../../data/isp_channel_prober.dart';
+import '../../domain/channel_logo.dart';
 import '../../domain/isp_channel_probe.dart';
 import '../providers/live_tv_providers.dart';
 import '../score_only_dialog.dart';
@@ -87,11 +88,14 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
       grouped.putIfAbsent(_chanKey(c), () => <Channel>[]).add(c);
     }
     final out = <Channel>[];
+    // counted on the full channel list (kept between builds, so this runs once per list)
+    final generic = genericLogos(_allChannels.isNotEmpty ? _allChannels : raw);
     for (final e in grouped.entries) {
       if (_deadKeys.contains(e.key)) continue;
       final list = e.value;
       final picked = _livePick[e.key] ?? list.firstWhere((x) => !_leadNumRe.hasMatch(x.name), orElse: () => list.first);
-      out.add(picked);
+      // a playlist's stamp ("IPTV NETWORK" on every channel) is no logo: another copy's own logo, else the name
+      out.add(withBestLogo(picked, list, generic));
     }
     return (out, grouped);
   }
@@ -251,8 +255,8 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([AppState.lang, ViewPrefs.homeHidden, ViewPrefs.liveHidden]),
       builder: (context, _) {
-        final (all, groupedByKey) = _dedupe(ViewPrefs.liveChannels(liveState.channels));
         _allChannels = liveState.channels;
+        final (all, groupedByKey) = _dedupe(ViewPrefs.liveChannels(liveState.channels));
         final groups = <String, int>{};
         for (final c in all) {
           final g = cleanLiveCategory(c.category);
@@ -573,7 +577,7 @@ class _ChannelTile extends StatelessWidget {
             child: Column(children: [
               Expanded(
                 child: c.logo == null
-                    ? const Icon(Icons.live_tv_rounded, size: 36, color: Colors.white38)
+                    ? _NameLogo(name: c.name)
                     : CachedNetworkImage(imageUrl: c.logo!, fit: BoxFit.contain, errorWidget: (_, __, ___) => const Icon(Icons.live_tv_rounded, size: 36, color: Colors.white38)),
               ),
               const SizedBox(height: 6),
@@ -649,4 +653,34 @@ class LiveCheckStrip extends StatelessWidget {
           );
         },
       );
+}
+
+/// a channel with no logo of its own: its name, big and clear, on a tinted tile (like Normal Janala)
+class _NameLogo extends StatelessWidget {
+  const _NameLogo({required this.name});
+  final String name;
+  @override
+  Widget build(BuildContext context) {
+    final n = tileName(name);
+    // a steady colour per channel, so tiles are told apart at a glance
+    final hue = (n.codeUnits.fold<int>(0, (a, b) => (a * 31 + b) & 0xffff) % 360).toDouble();
+    return Container(
+      width: double.infinity,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(9),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [HSLColor.fromAHSL(1, hue, 0.45, 0.30).toColor(), HSLColor.fromAHSL(1, (hue + 40) % 360, 0.45, 0.18).toColor()],
+        ),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.live_tv_rounded, size: 18, color: Colors.white60),
+        const SizedBox(height: 4),
+        Text(n, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, height: 1.15)),
+      ]),
+    );
+  }
 }
