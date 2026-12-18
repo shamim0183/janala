@@ -49,7 +49,8 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   bool boxLit = false;
   int _seq = 0;
 
-  bool get _onLiveTab => AppState.tab.value == 3;
+  /// on screen: the Live TV tab, with no big player over it
+  bool get _onLiveTab => AppState.tab.value == 3 && PlayerScreen.open.value == 0;
 
   @override
   void initState() {
@@ -76,6 +77,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
     ]);
     // another tab, or the app in the background: no sound from a picture nobody sees
     AppState.tab.addListener(_onTab);
+    PlayerScreen.open.addListener(_onTab);
     _life = AppLifecycleListener(
       onHide: () => player.pause(),
       onShow: () {
@@ -130,6 +132,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   @override
   void dispose() {
     AppState.tab.removeListener(_onTab);
+    PlayerScreen.open.removeListener(_onTab);
     _life.dispose();
     for (final s in subs) {
       s.cancel();

@@ -191,6 +191,10 @@ class PlayerScreen extends StatefulWidget {
 
   /// the live channel last playing here ('live:<id>'): Live TV's small player goes on with it after full screen
   static String? lastLiveKey;
+
+  /// big players open right now: Live TV's small player stays quiet while one is on screen (e.g. a Watch Party
+  /// or "Open with Janala" video opened over Live TV), so two never play at once
+  static final open = ValueNotifier<int>(0);
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
@@ -398,6 +402,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    PlayerScreen.open.value++;
     BgMusic.setVideoActive(true);
     Engine.setPlaybackActive(true);
     if (_vol > 0) _lastNonZeroVol = _vol;
@@ -493,6 +498,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    PlayerScreen.open.value--;
     BgMusic.setVideoActive(false);
     Engine.setPlaybackActive(false);
     _save(flush: true);
