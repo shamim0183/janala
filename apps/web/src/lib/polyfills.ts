@@ -168,3 +168,49 @@ if (typeof window !== 'undefined' && typeof window.fetch !== 'function') {
     });
   };
 }
+
+// 4. KeyboardEvent.key (Chrome < 51: LG webOS 3.x / 4, Samsung Tizen 3, old Android TV WebViews).
+// Without it every `e.key === 'ArrowDown'` check is dead on those TVs (What's new scroll, search box, Enter).
+if (typeof KeyboardEvent !== 'undefined' && !('key' in KeyboardEvent.prototype)) {
+  const names: Record<number, string> = {
+    8: 'Backspace', 9: 'Tab', 13: 'Enter', 27: 'Escape', 32: ' ', 33: 'PageUp', 34: 'PageDown', 35: 'End', 36: 'Home',
+    37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 46: 'Delete',
+    // TV remotes: Samsung RETURN / LG BACK, channel up / down
+    10009: 'XF86Back', 461: 'GoBack', 427: 'ChannelUp', 428: 'ChannelDown',
+  };
+  try {
+    Object.defineProperty(KeyboardEvent.prototype, 'key', {
+      configurable: true,
+      get(this: KeyboardEvent) {
+        const c = this.keyCode || this.which;
+        if (names[c]) return names[c];
+        if (c >= 48 && c <= 90) {
+          const ch = String.fromCharCode(c);
+          return this.shiftKey ? ch : ch.toLowerCase();
+        }
+        return 'Unidentified';
+      },
+    });
+  } catch {
+    /* read-only on this engine */
+  }
+}
+
+// 5. Element.scrollBy / scrollTo (Chrome < 61: every LG webOS before 5, Samsung Tizen 3 / 4)
+if (typeof Element !== 'undefined') {
+  const ep = Element.prototype as Element & { scrollBy?: unknown; scrollTo?: unknown };
+  if (typeof ep.scrollBy !== 'function') {
+    ep.scrollBy = function (this: Element, a?: number | ScrollToOptions, b?: number) {
+      const o = typeof a === 'object' && a ? a : { left: a as number | undefined, top: b };
+      if (o.top) this.scrollTop += o.top;
+      if (o.left) this.scrollLeft += o.left;
+    };
+  }
+  if (typeof ep.scrollTo !== 'function') {
+    ep.scrollTo = function (this: Element, a?: number | ScrollToOptions, b?: number) {
+      const o = typeof a === 'object' && a ? a : { left: a as number | undefined, top: b };
+      if (o.top !== undefined) this.scrollTop = o.top;
+      if (o.left !== undefined) this.scrollLeft = o.left;
+    };
+  }
+}
