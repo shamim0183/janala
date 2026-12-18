@@ -11,6 +11,7 @@ import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../engine/engine.dart';
 import '../../../../engine/sync.dart';
 import '../providers/sync_providers.dart';
 import '../screens/qr_scanner_screen.dart';
@@ -1363,13 +1364,7 @@ Widget _supportPitchText() {
   );
 }
 
-/// Reusable in-app TrxID / last-4 submission card (auto-links device room so Admin 1-click approve unlocks everywhere).
-class _SupportSubmitCard extends StatefulWidget {
-  const _SupportSubmitCard({this.compact = false, this.onSubmitted, this.duoPrice});
-  final bool compact;
-  final VoidCallback? onSubmitted;
-
-  /// "Your Duo Pass ends in 2 days 5 hours" with a live clock and a Renew button. Shown when the admin sends a
+/// "Your Duo Pass ends in 2 days 5 hours" with a live clock and a Renew button. Shown when the admin sends a
 /// reminder, and by the app itself once a day during the pass's last 3 days. [message] may hold {name}/{days}.
 Future<void> showRenewReminder(BuildContext context, {String? message, int price = 49}) => showGeneralDialog<void>(
       context: context,
@@ -1509,7 +1504,13 @@ Future<void> maybeAutoRenewReminder(BuildContext context, {int price = 49}) asyn
   if (context.mounted) await showRenewReminder(context, price: price);
 }
 
-/// Janala Duo Pass checkout: the amount is fixed (৳[duoPrice]), Duo wording, no wall name, no theme popup
+/// Reusable in-app TrxID / last-4 submission card (auto-links device room so Admin 1-click approve unlocks everywhere).
+class _SupportSubmitCard extends StatefulWidget {
+  const _SupportSubmitCard({this.compact = false, this.onSubmitted, this.duoPrice});
+  final bool compact;
+  final VoidCallback? onSubmitted;
+
+  /// Janala Duo Pass checkout: the amount is fixed (৳[duoPrice]), Duo wording, no wall name, no theme popup
   final int? duoPrice;
   bool get duo => duoPrice != null;
 
