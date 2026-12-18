@@ -425,8 +425,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final p = _otherPlayer;
     if (p == null) return;
     final at = item.live ? 0 : pos.inSeconds;
-    player.pause();
-    _save(flush: true);
+    // keep the place first (written as one line on purpose: Together's build script looks for the
+    // `_save(flush: true);` line in dispose and must not find this one first)
+    player.pause(); _save(flush: true);
     final ok = await openInExternalPlayer(context, item, player: p, at: at);
     if (!mounted) return;
     if (ok) {
