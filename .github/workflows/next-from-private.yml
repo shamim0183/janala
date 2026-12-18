@@ -1,0 +1,77 @@
+# Signs and publishes a Janala Next build made by the owner's private build (same app, package
+# net.janala.janala_next, plus extra private features). The private repo never sees the Janala key: it hands over
+# the files; this workflow signs the APKs with the key this repo already has, so they install as a normal update.
+#
+# Run by hand: Actions → "Janala Next from private build" → Run workflow.
+#   publish = false (default): signed files as an artifact only, for the owner to test.
+#   publish = true:            also uploads them to the next-beta release (next.json last → apps see the update).
+# Needs the secret PRIVATE_BUILDS_TOKEN: a fine-grained token for repo shamim0183/janala-server, "Contents: Read-only".
+name: Janala Next from private build
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish to next-beta (every Janala Next app gets it as an update)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: next-from-private
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the private build
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_BUILDS_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::error::secret PRIVATE_BUILDS_TOKEN is missing"; exit 1; fi
+          mkdir -p out
+          gh release download next-live-candidate -R shamim0183/janala-server -D out --clobber
+          ls -la out
+          cat out/next.json
+      - name: Not older than what users have
+        run: |
+          live=$(curl -sfL https://github.com/shamim0183/janala/releases/download/next-beta/next.json | python3 -c 'import json,sys; print(json.load(sys.stdin).get("build", 0))' || echo 0)
+          new=$(python3 -c 'import json; print(json.load(open("out/next.json"))["build"])')
+          echo "live $live, this $new"
+          if [ "$new" -le "$live" ]; then echo "::error::build $new is not newer than the live $live — run the private build again"; exit 1; fi
+      - name: Sign with the Janala key
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_B64" ]; then echo "::error::no Janala key secret"; exit 1; fi
+          trap 'rm -f "$RUNNER_TEMP/janala.jks"' EXIT
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/janala.jks"
+          AS="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          for f in out/*.apk; do
+            "$AS" sign --ks "$RUNNER_TEMP/janala.jks" --ks-key-alias janala --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEYSTORE_PASSWORD "$f"
+          done
+          "$AS" verify --print-certs out/Janala-Next-arm64.apk | tee certs.txt | head -3
+          grep -qi 'SHA-256 digest: 8e249322' certs.txt || { echo "::error::not the live Janala key"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: janala-next-signed
+          path: |
+            out/*.apk
+            out/Janala-Next-Windows.zip
+            out/Janala-Next-iOS.ipa
+            out/next.json
+          retention-days: 14
+      - name: Publish to next-beta (next.json last)
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files="out/*.apk out/Janala-Next-Windows.zip"
+          [ -f out/Janala-Next-iOS.ipa ] && files="$files out/Janala-Next-iOS.ipa"   # iOS is optional in the private build
+          gh release upload next-beta -R ${{ github.repository }} --clobber $files
+          gh release upload next-beta -R ${{ github.repository }} --clobber out/next.json
+          echo "published build $(python3 -c 'import json; print(json.load(open("out/next.json"))["build"])')"
