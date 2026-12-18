@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="bn">
+<html lang="bn" class="duo-off"><!-- Duo hidden until Janala Next with Duo is live: remove class="duo-off" (and set duoVid preload="auto") to show it -->
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -539,6 +539,7 @@
   @media (max-width:480px){.gh span{display:none}.gh{padding:8px 10px}.btn{width:100%;justify-content:center}.chip-srv{display:none}}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
 
+  .duo-off #duo,.duo-off #dpop{display:none!important}
   /* Janala Duo launch film (top of page) */
   .duo{padding:30px 0 6px;max-width:880px;margin:0 auto;text-align:center}
   .duo-head{display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;margin-bottom:16px}
@@ -660,7 +661,7 @@
       </div>
     </div>
     <div class="duo-film">
-      <video id="duoVid" src="/video/duo-ad.mp4" poster="/video/duo-ad-poster.jpg" playsinline preload="auto" aria-label="জানালা Duo বিজ্ঞাপন"></video>
+      <video id="duoVid" src="/video/duo-ad.mp4" poster="/video/duo-ad-poster.jpg" playsinline preload="none" aria-label="জানালা Duo বিজ্ঞাপন"></video>
       <button class="duo-snd" id="duoSnd" type="button" hidden>🔊 <span>শব্দসহ দেখুন</span></button>
       <div class="duo-ctl">
         <button type="button" id="duoPlay" aria-label="চালান / থামান">❚❚</button>
@@ -1526,7 +1527,7 @@
 /* Janala Duo film: starts by itself. Browsers allow sound only after a tap/click/key,
    so it tries with sound, falls back to muted and turns sound on at the first touch anywhere. */
 (function(){
-  var v=document.getElementById('duoVid');if(!v)return;
+  var v=document.getElementById('duoVid');if(!v||document.documentElement.classList.contains('duo-off'))return;
   var snd=document.getElementById('duoSnd'),pb=document.getElementById('duoPlay'),mb=document.getElementById('duoMute');
   var userMuted=false,userPaused=false,started=false,ended=false;
   var en=function(){return document.documentElement.lang==='en'};
@@ -1587,7 +1588,7 @@
 /* Janala Duo launch popup: once a day per browser until the campaign ends; never again after "don't show"
    or after the download button. Plays the 43-second cut; the top film waits until it closes. */
 (function(){
-  var END=Date.UTC(2027,0,6), KEY='janala:duoPop', p=document.getElementById('dpop');if(!p)return;
+  var END=Date.UTC(2027,0,6), KEY='janala:duoPop', p=document.getElementById('dpop');if(!p||document.documentElement.classList.contains('duo-off'))return;
   var today=new Date(Date.now()+6*3600e3).toISOString().slice(0,10), st={};
   try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
   var show=Date.now()<END&&!st.off&&st.day!==today&&!/[?&]nopop/.test(location.search);
