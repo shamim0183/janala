@@ -95,7 +95,9 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
       final list = e.value;
       final picked = _livePick[e.key] ?? list.firstWhere((x) => !_leadNumRe.hasMatch(x.name), orElse: () => list.first);
       // a playlist's stamp ("IPTV NETWORK" on every channel) is no logo: another copy's own logo, else the name
-      out.add(withBestLogo(picked, list, generic));
+      final shown = withBestLogo(picked, list, generic);
+      _tileLogo[e.key] = shown.logo;
+      out.add(shown);
     }
     return (out, grouped);
   }
@@ -203,6 +205,10 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     await _play(ch);
   }
 
+  /// the logo its tile shows (taken from another copy of the channel when this one has only a stamp)
+  final Map<String, String?> _tileLogo = {};
+  String? _shownLogo(Channel c) => _tileLogo[_chanKey(c)];
+
   /// MX Player / VLC (Android) or a PC player (VLC, PotPlayer …) chosen in Settings: channels open there
   bool get _externalPlayer => (isAndroidApp && AppState.player != 'app') || ExternalPlayers.useExternal;
 
@@ -288,6 +294,8 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
               if (_cur != null && !_fullOpen)
                 InlineLivePlayer(
                   channel: _cur!,
+                  logo: realLogo(_cur!, genericLogos(_allChannels)) ?? _shownLogo(_cur!),
+                  channelCount: all.length,
                   onFullScreen: () => _openFull(_cur!),
                   onClose: () => setState(() => _cur = null),
                 ),

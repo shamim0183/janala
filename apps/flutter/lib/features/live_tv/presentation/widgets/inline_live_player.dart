@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -17,8 +18,12 @@ import '../../../../ui/app.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
 
 class InlineLivePlayer extends StatefulWidget {
-  const InlineLivePlayer({super.key, required this.channel, required this.onFullScreen, required this.onClose});
+  const InlineLivePlayer({super.key, required this.channel, required this.onFullScreen, required this.onClose, this.logo, this.channelCount = 0});
   final Channel channel;
+
+  /// the channel's own logo (not a playlist stamp), shown beside the picture on wide screens
+  final String? logo;
+  final int channelCount;
   final VoidCallback onFullScreen;
   final VoidCallback onClose;
 
@@ -168,6 +173,10 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
             child: Slider(value: muted ? 0 : vol, min: 0, max: 100, onChanged: _setVol),
           ),
         ),
+        SizedBox(
+          width: 36,
+          child: Text('${(muted ? 0 : vol).round()}%', textAlign: TextAlign.right, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white70)),
+        ),
       ]),
     );
   }
@@ -292,10 +301,15 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
       final w = c.maxWidth - 24;
       final wide = w >= 700;
       // phones: the full width; TV / PC / landscape: a box of about 40% of the screen height, details beside it
-      var h = w * 9 / 16;
-      final cap = screenH * (wide ? 0.42 : 0.36);
-      if (h > cap) h = cap;
-      final pw = h * 16 / 9;
+      // phones: the full width; PC / TV: a big picture of about 62% of the width (Normal Janala's layout),
+      // never taller than about half the screen so the channels stay in view
+      var pw = wide ? w * 0.62 : w;
+      var h = pw * 9 / 16;
+      final cap = screenH * (wide ? 0.52 : 0.36);
+      if (h > cap) {
+        h = cap;
+        pw = h * 16 / 9;
+      }
       final pic = SizedBox(width: pw, height: h, child: _picture());
       if (!wide) return Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 4), child: Center(child: pic));
       return Padding(
@@ -306,9 +320,28 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const SizedBox(height: 6),
-              Text(t('Now playing', 'এখন চলছে'), style: const TextStyle(color: Colors.white54, fontSize: 13)),
+              Row(children: [
+                Container(width: 9, height: 9, decoration: const BoxDecoration(color: brand, shape: BoxShape.circle)),
+                const SizedBox(width: 8),
+                Text(t('NOW PLAYING', 'এখন চলছে'), style: const TextStyle(color: Colors.white54, fontSize: 12.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+              ]),
+              if (widget.logo != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: 112,
+                  height: 64,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                  child: CachedNetworkImage(imageUrl: widget.logo!, fit: BoxFit.contain, errorWidget: (_, __, ___) => const Icon(Icons.live_tv_rounded, color: Colors.black38)),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Text(widget.channel.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, height: 1.15)),
               const SizedBox(height: 4),
-              Text(widget.channel.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+              Text(
+                widget.channelCount > 0 ? t('Live TV · ${widget.channelCount} channels', 'লাইভ টিভি · ${widget.channelCount}টি চ্যানেল') : t('Live TV', 'লাইভ টিভি'),
+                style: const TextStyle(color: Colors.white54, fontSize: 13.5),
+              ),
               const SizedBox(height: 14),
               Wrap(spacing: 10, runSpacing: 10, children: [
                 FilledButton.icon(
