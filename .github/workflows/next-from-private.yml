@@ -70,6 +70,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload next-beta -R ${{ github.repository }} --clobber out/*.apk out/Janala-Next-Windows.zip out/Janala-Next-iOS.ipa
+          files="out/*.apk out/Janala-Next-Windows.zip"
+          [ -f out/Janala-Next-iOS.ipa ] && files="$files out/Janala-Next-iOS.ipa"   # iOS is optional in the private build
+          gh release upload next-beta -R ${{ github.repository }} --clobber $files
           gh release upload next-beta -R ${{ github.repository }} --clobber out/next.json
           echo "published build $(python3 -c 'import json; print(json.load(open("out/next.json"))["build"])')"
