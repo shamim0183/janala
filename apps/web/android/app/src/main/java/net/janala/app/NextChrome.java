@@ -56,6 +56,8 @@ final class NextChrome {
         void locked(boolean on);
         /** Picture-in-Picture (phones only) */
         void pip();
+        /** phones, films / own videos: turn upright ↔ sideways */
+        default void rotate() {}
     }
 
     interface Pick { void run(int which); }
@@ -122,6 +124,11 @@ final class NextChrome {
                 ImageView pipBtn = icon(R.drawable.ic_p_pip, 24, "Picture-in-picture", v -> host.pip());
                 pipBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
                 top.addView(pipBtn);
+            }
+            if (!live) {
+                ImageView rotBtn = icon(R.drawable.ic_p_rotate, 24, L("ঘোরান", "Rotate"), v -> { host.rotate(); host.touched(); });
+                rotBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+                top.addView(rotBtn);
             }
             ImageView lockBtn = icon(R.drawable.ic_p_lock, 24, "Lock screen", v -> lock());
             lockBtn.setPadding(dp(8), dp(8), dp(8), dp(8));

@@ -6,13 +6,13 @@
  */
 import { Send, Sparkles } from 'lucide-react';
 import { getCurrentFocusKey, ROOT_FOCUS_KEY, setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { backGuard, openUrl } from '../lib/native';
 import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-17b';
+const NEWS_ID = '2026-12-18a';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,11 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['PC app (Windows / Linux / Mac): play in your own player — VLC, PotPlayer, MPC-HC, MPC-BE, KMPlayer, mpv and more are found by themselves (Settings → Play videos with), or pick any program. In Janala’s player, one click continues in that player from the same moment', 'PC অ্যাপ (Windows / Linux / Mac): নিজের পছন্দের প্লেয়ারে চালান — VLC, PotPlayer, MPC-HC, MPC-BE, KMPlayer, mpv ইত্যাদি জানালা নিজেই খুঁজে নেয় (Settings → কোন প্লেয়ারে চলবে), বা যেকোনো প্রোগ্রাম বেছে দিন। জানালার প্লেয়ার থেকেও এক ক্লিকে একই জায়গা থেকে ওই প্লেয়ারে চালানো যায়'],
+  ['Old Samsung and LG TVs: the remote scrolls What’s new again, and the search box and Enter work everywhere', 'পুরনো Samsung আর LG TV: রিমোট দিয়ে আবার “নতুন যা এসেছে” স্ক্রল হয়, আর সার্চ বক্স ও Enter সব জায়গায় কাজ করে'],
+  ['My videos on Home and in the side menu, and “Open with Janala” when you tap a video in your phone’s files or WhatsApp', 'আমার ভিডিও এখন হোমে আর পাশের মেনুতে, আর ফোনের ফাইল বা WhatsApp-এ ভিডিও ট্যাপ করলে “জানালা দিয়ে খুলুন”'],
+  ['Videos shot upright (camera, WhatsApp, reels) play upright and fill the phone screen; the rotate button turns any video', 'খাড়া করে তোলা ভিডিও (ক্যামেরা, WhatsApp, রিলস) খাড়াভাবেই পুরো স্ক্রিনে চলবে; ঘোরানোর বাটন দিয়ে যেকোনো ভিডিও ঘোরাতে পারবেন'],
+  ['Customize: a row that is on but still empty now says why it isn’t on Home yet', 'Customize: কোনো সারি চালু কিন্তু খালি থাকলে এখন লেখা থাকে কেন সেটা হোমে নেই'],
   ['My videos: play any video on this phone or PC — movies you downloaded anywhere, camera videos, WhatsApp videos (Settings → My videos)', 'আমার ভিডিও: ফোন বা PC-র যেকোনো ভিডিও চালান — যেখান থেকেই নামানো সিনেমা, ক্যামেরার ভিডিও, WhatsApp-এর ভিডিও (Settings → আমার ভিডিও)'],
   ['Abroad or no BDIX? Janala still plays your own videos', 'বিদেশে আছেন বা BDIX নেই? জানালা তবুও আপনার নিজের ভিডিও চালাবে'],
   ['Add your own subtitle (.srt .ass .vtt) to your videos', 'নিজের ভিডিওতে নিজের সাবটাইটেল (.srt .ass .vtt) যোগ করুন'],
@@ -131,6 +136,31 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
       }, 30);
     };
   }, [open]);
+  // TV remote: ▲ ▼ scroll the list first (the middle points can be read), and only at its top / bottom move to the
+  // buttons; ◀ ▶ switch English / বাংলা. Capture phase, before the spatial navigation sees the key.
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || !isTV()) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = listRef.current;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!el) return;
+        const down = e.key === 'ArrowDown';
+        const room = down ? el.scrollHeight - el.clientHeight - el.scrollTop : el.scrollTop;
+        if (room > 4) {
+          el.scrollBy({ top: (down ? 1 : -1) * Math.max(80, el.clientHeight * 0.4), behavior: 'smooth' });
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        setCardLang(e.key === 'ArrowRight' ? 'bn' : 'en');
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open]);
   function close() {
     setOpen(false);
     try {
@@ -176,7 +206,7 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
             </div>
           </div>
           {/* Scrollable middle list: always starts at top (OK button sits outside) */}
-          <div className="relative min-h-0 flex-1 overflow-y-auto px-5 py-3.5 sm:px-7">
+          <div ref={listRef} className="relative min-h-0 flex-1 overflow-y-auto px-5 py-3.5 sm:px-7">
             <div className="overflow-hidden">
               <ul key={cardLang} className={`space-y-1.5 ${slideDir === 'l' ? 'jl-slide-l' : slideDir === 'r' ? 'jl-slide-r' : ''}`}>
                 {(more ? POINTS : POINTS.slice(0, FIRST)).map(([en, b], i) => (

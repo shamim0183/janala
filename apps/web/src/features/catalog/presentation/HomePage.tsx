@@ -1,5 +1,5 @@
 import type { Title } from '@janala/core';
-import { Bookmark, BookmarkCheck, BookmarkPlus, FileVideo, Info, Laptop, Play, Plus, SlidersHorizontal } from 'lucide-react';
+import { Bookmark, BookmarkCheck, BookmarkPlus, FileVideo, Info, Play, Plus, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Logo } from '../../../components/Nav';
@@ -13,6 +13,8 @@ import { directory, type FootballMatch } from '../../../lib/directory';
 import { canBrowseServers } from '../../../lib/http';
 import { t, useLang } from '../../../lib/i18n';
 import { canPickFiles } from '../../../lib/localVideos';
+import { MyVideosHome } from '../../local/presentation/MyVideosHome';
+import { WebsiteWelcome } from './WebsiteWelcome';
 import { isOldEngine, isTV } from '../../../lib/platform';
 import { useStore } from '../../../lib/store';
 import { toggleList, useList } from '../../../lib/mylist';
@@ -322,22 +324,8 @@ export function Home() {
     return (withArt.length >= 3 ? withArt : [...withArt, ...pool.filter((x) => !x.meta?.backdrop)]).filter((x) => !x.tags.includes('CAM')).slice(0, 6);
   }, [allRows, homeHidden]);
 
-  if (!canBrowseServers())
-    return (
-      <Empty
-        icon={<Laptop className="h-8 w-8" />}
-        title={t('needApp')}
-        sub={t('needAppSub')}
-        action={
-          <div className="flex flex-col items-center gap-3">
-            <a className="mt-2 rounded-xl bg-white px-5 py-3 font-semibold text-black" href="https://github.com/shamim0183/janala/releases/latest">
-              Download
-            </a>
-            <MyVideosLink />
-          </div>
-        }
-      />
-    );
+  // the website without Janala Hub: two clear ways in (app / Hub in Bangladesh, own videos abroad)
+  if (!canBrowseServers()) return <WebsiteWelcome />;
   if (!allRows.length)
     return !ready || scanning ? (
       <PageLoader label={t('scanning')} />
@@ -384,6 +372,17 @@ export function Home() {
               >
                 <Bookmark className="h-4 w-4 text-brand" />
               </button>
+              {canPickFiles() && (
+                <button
+                  type="button"
+                  onClick={() => nav('/myvideos')}
+                  title={t('myVideos')}
+                  aria-label={t('myVideos')}
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-ink-900 text-white transition active:scale-95"
+                >
+                  <FileVideo className="h-4 w-4 text-amber-400" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => nav('/customize')}
@@ -401,6 +400,8 @@ export function Home() {
       <div className="hidden md:block">{heroes.length > 0 && <Hero titles={heroes} />}</div>
       <div className="relative z-10 mt-5 md:-mt-32">
         {!homeHidden.has('live-matches') && <HomeLiveMatches />}
+        {/* "New: your own videos" once, then the viewer's own videos as a row (same as Janala Next) */}
+        {!homeHidden.has('my-videos') && <MyVideosHome />}
         {rows.map((r, idx) =>
           LITE && Math.abs(idx - activeRow) > 3 ? (
             <section key={r.id} className="row-section mb-6 md:mb-9" style={{ height: 290 }} aria-hidden="true" />

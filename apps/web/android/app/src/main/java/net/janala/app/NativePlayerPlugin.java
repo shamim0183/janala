@@ -161,6 +161,47 @@ public class NativePlayerPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    // ── My videos: "Open with Janala" from another app ──────────────────────────────────
+    /** a video another app asked us to open; kept until the web app takes it ("pendingVideo") */
+    private static volatile JSObject pendingVideo;
+
+    static void captureVideoIntent(android.app.Activity a, Intent i) {
+        if (i == null || !Intent.ACTION_VIEW.equals(i.getAction())) return;
+        Uri u = i.getData();
+        if (u == null || !("content".equals(u.getScheme()) || "file".equals(u.getScheme()))) return;
+        String type = i.getType() != null ? i.getType() : a.getContentResolver().getType(u);
+        if (type == null || !type.startsWith("video/")) return;
+        try {
+            if ((i.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+                a.getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+        } catch (Exception ignored) {
+        }
+        String name = null;
+        Long size = null;
+        try (Cursor c = a.getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME), si = c.getColumnIndex(OpenableColumns.SIZE);
+                if (ni >= 0) name = c.getString(ni);
+                if (si >= 0 && !c.isNull(si)) size = c.getLong(si);
+            }
+        } catch (Exception ignored) {
+        }
+        JSObject v = new JSObject();
+        v.put("uri", u.toString());
+        v.put("name", name != null ? name : (u.getLastPathSegment() != null ? u.getLastPathSegment() : "Video"));
+        if (size != null) v.put("size", size);
+        pendingVideo = v;
+        i.setData(null); // handled: not again after a rotation
+    }
+
+    @PluginMethod
+    public void pendingVideo(PluginCall call) {
+        JSObject v = pendingVideo;
+        pendingVideo = null;
+        call.resolve(v != null ? v : new JSObject());
+    }
+
     // ── My videos: pick a video / subtitle from this phone ───────────────────────────────
     /** the system picker for a video: no copy (content:// + a lasting read grant) */
     @PluginMethod

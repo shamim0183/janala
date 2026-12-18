@@ -48,6 +48,18 @@
                 <data android:scheme="janala" android:host="pair" />
             </intent-filter>
 
+            <!-- "Open with Janala" for video files (file managers, WhatsApp / Telegram, galleries): My videos -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="file" android:mimeType="video/*" />
+            </intent-filter>
+
         </activity>
         <activity
             android:name=".PortraitCaptureActivity"

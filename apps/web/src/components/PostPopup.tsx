@@ -100,6 +100,8 @@ export function PostPopup({ hidden }: { hidden?: boolean }) {
     setQr('');
   }
   if (!post || hidden) return null;
+  // the buttons speak the post's language: a post written in Bangla gets “পরে”, not “Later”
+  const pbn = bn || /[\u0980-\u09FF]/.test(`${post.title ?? ''} ${post.body ?? ''}`);
   const go = () => {
     directory.postEvent(post.id, 'click');
     if (post.link) openUrl(post.link);
@@ -108,7 +110,7 @@ export function PostPopup({ hidden }: { hidden?: boolean }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(post.copy ?? '');
-      toast(bn ? 'কপি হয়েছে' : 'Copied');
+      toast(pbn ? 'কপি হয়েছে' : 'Copied');
     } catch {
       /* ignore */
     }
@@ -156,7 +158,7 @@ export function PostPopup({ hidden }: { hidden?: boolean }) {
                 {!tv && (
                   <button type="button" onClick={copy} className="ml-3 flex items-center rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold active:scale-95">
                     <Copy className="mr-1.5 h-4 w-4" />
-                    {bn ? 'কপি' : 'Copy'}
+                    {pbn ? 'কপি' : 'Copy'}
                   </button>
                 )}
               </div>
@@ -172,16 +174,16 @@ export function PostPopup({ hidden }: { hidden?: boolean }) {
               {post.link && !tv ? (
                 <>
                   <Button autoFocus focusKey="POST_OK" variant="danger" icon={<ExternalLink className="h-5 w-5" />} onPress={go} className="w-full justify-center text-base font-bold">
-                    {post.button || (bn ? 'খুলুন' : 'Open')}
+                    {post.button || (pbn ? 'খুলুন' : 'Open')}
                   </Button>
                   <button type="button" onClick={close} className="mt-3 w-full py-2 text-sm font-semibold text-white/60">
-                    {bn ? 'পরে' : 'Later'}
+                    {pbn ? 'পরে' : 'Later'}
                   </button>
                 </>
               ) : (
                 <div className="flex justify-center">
                   <Button autoFocus focusKey="POST_OK" variant="danger" onPress={close} className={(tv ? 'min-w-[12rem] px-10' : 'w-full') + ' justify-center text-base font-bold'}>
-                    {bn ? 'ঠিক আছে' : 'OK'}
+                    {pbn ? 'ঠিক আছে' : 'OK'}
                   </Button>
                 </div>
               )}

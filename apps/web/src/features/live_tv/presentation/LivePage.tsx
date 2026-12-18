@@ -15,6 +15,8 @@ import { t, useLang } from '../../../lib/i18n';
 import { backGuard, cancelMatchNotify, immersive, playNative, scheduleMatchNotify } from '../../../lib/native';
 import { isAndroid, isTV } from '../../../lib/platform';
 import { search as findChannels } from '../../../lib/chanMatch';
+import { pcPlayerChosen, playInPcPlayer } from '../../../lib/pcPlayers';
+import { genericLogos, realLogo } from '../../../lib/channelLogo';
 import { listenAll, voiceSupported } from '../../../lib/native';
 import { directory, type FootballMatch } from '../../../lib/directory';
 import { channelHostLabel, cleanLiveCategory } from '../domain/broadcasterRules';
@@ -305,6 +307,8 @@ export function Live() {
     }
     return g;
   }, [all, rank]);
+  // logo pictures that are one playlist's stamp on many channels (counted once per channel list)
+  const stamps = useMemo(() => genericLogos(all), [all]);
   const channels = useMemo(
     () =>
       [...groups.entries()]
@@ -313,12 +317,13 @@ export function Live() {
           const picked = livePick[k] ?? l[0];
           // Use the cleanest display name & logo from the group while keeping the verified working URL
           const cleanNamed = l.find((x) => !hasLeadingNum(x.name)) ?? picked;
-          const withLogo = picked.logo ? picked : l.find((x) => x.logo);
-          if (cleanNamed.name === picked.name && (!withLogo || withLogo.logo === picked.logo)) return picked;
-          return { ...picked, name: cleanNamed.name, logo: withLogo?.logo ?? picked.logo };
+          // a playlist's stamp ("IPTV NETWORK" on every channel) is no logo: another copy's own logo, else the name
+          const own = realLogo(picked, stamps) ?? l.map((x) => realLogo(x, stamps)).find(Boolean);
+          if (cleanNamed.name === picked.name && own === picked.logo) return picked;
+          return { ...picked, name: cleanNamed.name, logo: own };
         })
         .sort((a, b) => (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
-    [groups, rank, deadKeys, livePick],
+    [groups, rank, deadKeys, livePick, stamps],
   );
   const cats = useMemo(() => {
     const counts = new Map<string, number>();
@@ -583,6 +588,17 @@ export function Live() {
       const r = await playNative({ url: src, title: pick.name, engine: 'vlc', lang: bn ? 'bn' : 'en' });
       if (r !== null) return;
     }
+    // PC app: a player chosen in Settings (VLC, PotPlayer …) plays the channel; the page stays as it is
+    if (pcPlayerChosen()) {
+      const r = await playInPcPlayer({ url: src, title: pick.name });
+      if (attempt.current.n !== n) return;
+      if (r.ok) {
+        setPlay(null);
+        toast(bn ? `${pick.name} — ${r.name}-এ খোলা হয়েছে` : `${pick.name} — opened in ${r.name}`);
+        return;
+      }
+      toast(r.reason === 'missing' ? (bn ? 'Settings-এ বাছা প্লেয়ারটা এই কম্পিউটারে নেই — জানালাতেই চলছে' : 'The player chosen in Settings is not on this computer — playing in Janala') : bn ? 'প্লেয়ারটা চালু হলো না — জানালাতেই চলছে' : 'That player did not start — playing in Janala', 'err');
+    }
     setPlay({ src, n });
   };
 
@@ -617,6 +633,7 @@ export function Live() {
       /* ignore */
     }
     if (isAndroid() && !isTV()) return;
+    if (pcPlayerChosen()) return; // PC player chosen: nothing opens until a channel is picked
     let last: string | null = null;
     try {
       last = localStorage.getItem('janala:live-last');
@@ -1001,8 +1018,25 @@ export function Live() {
           )}
         </div>
         <div className="hidden flex-col justify-end gap-3 lg:flex">
-          <h1 className="text-3xl font-black md:text-4xl">{t('live')}</h1>
-          <p className="text-white/50">{channels.length} channels · CH+ / CH−</p>
+          {/* the channel that is playing, its logo and name (the page itself is Live TV already) */}
+          {cur ? (
+            <>
+              <span className="flex items-center gap-2 text-sm font-semibold uppercase tracking-widest text-white/50">
+                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-brand" /> {bn ? 'এখন চলছে' : 'Now playing'}
+              </span>
+              {realLogo(cur, stamps) && (
+                <div className="flex h-16 w-28 items-center justify-center overflow-hidden rounded-xl bg-white">
+                  <ChannelLogo c={cur} />
+                </div>
+              )}
+              <h1 className="text-3xl font-black leading-tight md:text-4xl">{cur.name}</h1>
+            </>
+          ) : (
+            <h1 className="text-3xl font-black md:text-4xl">{t('live')}</h1>
+          )}
+          <p className="text-white/50">
+            {t('live')} · {channels.length} {bn ? 'চ্যানেল' : 'channels'} · CH+ / CH−
+          </p>
         </div>
       </div>
       )}
