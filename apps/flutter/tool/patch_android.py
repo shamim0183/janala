@@ -147,6 +147,11 @@ import java.io.File
 class MainActivity : FlutterActivity() {{
     private var ch: MethodChannel? = null
     private var pipAllowed = false
+    // PiP window shape from the player's picture size (#40); Android allows 1:2.39 … 2.39:1
+    private var pipRatio = Rational(16, 9)
+    private fun takeRatio(r: Double?) {{
+        if (r != null && r > 0) pipRatio = Rational(Math.round(r.coerceIn(0.419, 2.389) * 1000).toInt(), 1000)
+    }}
     private var pendingPairKey: String? = null
 
     private fun capturePairIntent(i: Intent?) {{
@@ -232,7 +237,7 @@ class MainActivity : FlutterActivity() {{
             try {{
                 setPictureInPictureParams(
                     PictureInPictureParams.Builder()
-                        .setAspectRatio(Rational(16, 9))
+                        .setAspectRatio(pipRatio)
                         .setAutoEnterEnabled(pipAllowed)
                         .build()
                 )
@@ -245,7 +250,7 @@ class MainActivity : FlutterActivity() {{
         return try {{
             enterPictureInPictureMode(
                 PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
+                    .setAspectRatio(pipRatio)
                     .build()
             )
         }} catch (_: Exception) {{
@@ -303,10 +308,14 @@ class MainActivity : FlutterActivity() {{
                 "pipSupported" -> result.success(canPip())
                 "pipAllow" -> {{
                     pipAllowed = call.argument<Boolean>("on") == true
+                    takeRatio(call.argument<Double>("ratio"))
                     updateAutoPip()
                     result.success(true)
                 }}
-                "pipEnter" -> result.success(enterPip())
+                "pipEnter" -> {{
+                    takeRatio(call.argument<Double>("ratio"))
+                    result.success(enterPip())
+                }}
                 "scheduleMatch" -> {{
                     val id = call.argument<String>("id") ?: ""
                     val title = call.argument<String>("title") ?: "Match starting soon"

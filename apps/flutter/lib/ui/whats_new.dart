@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.59';
+const kNewsId = 'next-0.5.60';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.59';
+const kVersion = '0.5.60';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,7 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
-      ('Picture-in-picture: opening another video now pauses the one in the small window, so two never play together', 'ছোট উইন্ডো (PiP): ছোট উইন্ডোতে একটা চলার সময় আরেকটা ভিডিও খুললে এখন আগেরটা থেমে যায়, দুটো একসাথে বাজে না'),
+      ('Picture-in-picture: the small window keeps the picture size you chose (Fit / Crop / Stretch / 16:9 / 4:3), so nothing looks stretched; and opening another video pauses the one in the small window', 'ছোট উইন্ডো (PiP): ছোট উইন্ডো এখন প্লেয়ারে বাছাই করা মাপ (Fit / Crop / Stretch / 16:9 / 4:3) মানে, টানা টানা দেখায় না; আর একটা চলার সময় আরেকটা ভিডিও খুললে আগেরটা থেমে যায়'),
       ('Series: finished episodes show a ✓ and “Watched”, half-watched ones show how many minutes are left, and each season shows “3 / 8 episodes watched” with a bar per episode', 'সিরিজ: শেষ করা পর্বে ✓ আর "দেখা হয়েছে", অর্ধেক দেখা পর্বে কত মিনিট বাকি, আর প্রতিটা সিজনে "৩ / ৮ পর্ব দেখা হয়েছে" সাথে প্রতি পর্বের দাগ'),
       ('Share Janala now sends the janalabd.cv link', 'জানালা শেয়ার করলে এখন janalabd.cv লিংক যায়'),
       ('PC (Windows / Linux / Mac): play in your own player — VLC, PotPlayer, MPC-HC, MPC-BE, KMPlayer, mpv and more are found by themselves (Settings → Player), or pick any program. Inside Janala’s player, one click continues in that player from the same moment', 'PC (Windows / Linux / Mac): নিজের পছন্দের প্লেয়ারে চালান — VLC, PotPlayer, MPC-HC, MPC-BE, KMPlayer, mpv ইত্যাদি জানালা নিজেই খুঁজে নেয় (Settings → প্লেয়ার), বা যেকোনো প্রোগ্রাম বেছে দিন। জানালার প্লেয়ার থেকেও এক ক্লিকে একই জায়গা থেকে ওই প্লেয়ারে চালানো যায়'),
