@@ -47,6 +47,8 @@ public class NativePlayerPlugin extends Plugin {
         boolean exo = "exo".equals(engine);
         Intent i = new Intent(getContext(), exo ? JanalaPlayerActivity.class : JanalaVlcActivity.class);
         i.putExtra("url", url);
+        // which video this is (the app's progress key): the viewer's own subtitle is kept per video (#91)
+        i.putExtra("key", call.getString("key", url));
         i.putExtra("title", call.getString("title", ""));
         i.putExtra("hasNext", Boolean.TRUE.equals(call.getBoolean("hasNext", false)));
         i.putExtra("lang", call.getString("lang", "en"));
