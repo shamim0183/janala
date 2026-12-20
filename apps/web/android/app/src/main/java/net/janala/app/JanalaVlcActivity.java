@@ -340,8 +340,10 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     private TextView skipBtn;
     private long[] chStarts = new long[0];
     private String[] chNames = new String[0];
-    private long[] introWin = null;
-    private boolean skipUsed = false;
+    /** recap / intro windows {start, end, kind} at the start, and where the end credits begin (-1 = none) */
+    private java.util.List<long[]> skipWins = new ArrayList<>();
+    private long creditsAt = -1;
+    private int skipShownFor = -2, skipUsedMask = 0;
 
     private void loadChapters() {
         if (mp == null || chStarts.length > 0) return;
@@ -353,26 +355,42 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             for (int i = 0; i < ch.length; i++) { st[i] = ch[i].timeOffset; nm[i] = ch[i].name; }
             chStarts = st;
             chNames = nm;
-            introWin = Chapters.intro(st, nm, lengthMs);
+            skipWins = Chapters.skips(st, nm, lengthMs);
+            creditsAt = Chapters.credits(st, nm, lengthMs);
             chrome.setChapters(st, lengthMs);
         } catch (Throwable ignored) { }
     }
 
+    /** Netflix-style: "Skip recap" / "Skip intro" inside one, "Next episode" in the end credits (never by itself) */
     private void updateSkip() {
         if (skipBtn == null) return;
-        boolean in = introWin != null && !skipUsed && lastTimeMs >= introWin[0] && lastTimeMs < introWin[1] - 1500 && !inPip();
-        int want = in ? View.VISIBLE : View.GONE;
-        if (skipBtn.getVisibility() == want) return;
-        skipBtn.setVisibility(want);
-        // TV: OK skips while the controls are hidden (never skips by itself)
-        if (in && isTv() && chrome.view.getVisibility() != View.VISIBLE) skipBtn.requestFocus();
+        if (chStarts.length > 1) { int c = Chapters.current(chStarts, lastTimeMs); chrome.setChapterName(c >= 0 && chNames[c] != null ? chNames[c].trim() : ""); }
+        int show = -1; // index in skipWins, or -3 = next episode
+        for (int i = 0; i < skipWins.size(); i++) {
+            long[] w = skipWins.get(i);
+            if ((skipUsedMask & (1 << i)) == 0 && lastTimeMs >= w[0] && lastTimeMs < w[1] - 1500) show = i;
+        }
+        if (show < 0 && hasNext && creditsAt > 0 && lastTimeMs >= creditsAt && (skipUsedMask & (1 << 30)) == 0) show = -3;
+        if (inPip()) show = -1;
+        if (show == skipShownFor) return;
+        skipShownFor = show;
+        if (show == -1) { skipBtn.setVisibility(View.GONE); return; }
+        skipBtn.setText(show == -3 ? L("পরের পর্ব ⏭", "Next episode ⏭")
+                : skipWins.get(show)[2] == Chapters.RECAP ? L("রিক্যাপ বাদ দিন ⏭", "Skip recap ⏭") : L("ইন্ট্রো বাদ দিন ⏭", "Skip intro ⏭"));
+        skipBtn.setVisibility(View.VISIBLE);
+        // TV: OK presses it while the controls are hidden
+        if (isTv() && chrome.view.getVisibility() != View.VISIBLE) skipBtn.requestFocus();
     }
 
     @Override public void skipIntro() {
-        if (mp == null || introWin == null) return;
-        skipUsed = true;
-        mp.setTime(introWin[1]);
-        lastTimeMs = introWin[1];
+        if (mp == null) return;
+        int i = skipShownFor;
+        if (i == -3) { skipUsedMask |= 1 << 30; next(); return; }
+        if (i < 0 || i >= skipWins.size()) return;
+        skipUsedMask |= 1 << i;
+        long to = skipWins.get(i)[1];
+        mp.setTime(to);
+        lastTimeMs = to;
         updateSkip();
     }
 
@@ -838,7 +856,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         ui.postDelayed(() -> { if (mp != null && scaleIdx >= 0) mp.setVideoScale(SCALES[scaleIdx]); }, 250);
         if (isInPip) {
             ui.removeCallbacks(hideControls);
-            if (skipBtn != null) skipBtn.setVisibility(View.GONE);
+            if (skipBtn != null) { skipBtn.setVisibility(View.GONE); skipShownFor = -2; }
             chrome.view.setVisibility(View.GONE);
             chrome.lockLayer.setVisibility(View.GONE);
             hud.setVisibility(View.GONE);

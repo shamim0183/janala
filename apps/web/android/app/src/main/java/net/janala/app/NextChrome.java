@@ -286,6 +286,9 @@ final class NextChrome {
         bar.invalidate();
     }
     private boolean ticksSet = false;
+    /** the chapter playing now, shown next to the time like YouTube ("" = none) */
+    private String chapterName = "";
+    void setChapterName(String n) { chapterName = n == null ? "" : (n.length() > 28 ? n.substring(0, 27) + "…" : n); }
 
     /** the loading ring sits on the video, outside the controls, so it shows while they are hidden */
     ProgressBar ring() { return ring; }
@@ -334,7 +337,7 @@ final class NextChrome {
     void setTime(long nowMs, long lenMs) {
         if (lenMs > 0) lengthMs = lenMs;
         if (!dragging) {
-            time.setText(lengthMs > 0 ? fmt(nowMs) + " / " + fmt(lengthMs) : fmt(nowMs));
+            time.setText((lengthMs > 0 ? fmt(nowMs) + " / " + fmt(lengthMs) : fmt(nowMs)) + (chapterName.isEmpty() ? "" : "  ·  " + chapterName));
             if (lengthMs > 0) bar.setProgress((int) (1000L * nowMs / lengthMs));
         }
     }
