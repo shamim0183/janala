@@ -176,6 +176,11 @@ class AppState {
   /// broken, blocky / striped picture with hardware decoding; 'compat' fixes that at the cost of a bit more CPU.
   static String get decoder => Engine.prefs.getString('play:decoder') ?? 'auto';
   static set decoder(String v) => Engine.prefs.setString('play:decoder', v);
+
+  /// the window-opening tune on the splash screen (Settings, like Normal Janala; #120)
+  static const introSoundKey = 'ui:intro-sound';
+  static bool get introSound => Engine.prefs.getBool(introSoundKey) ?? true;
+  static set introSound(bool v) => Engine.prefs.setBool(introSoundKey, v);
 }
 
 /// the word in the chosen language

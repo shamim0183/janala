@@ -16,6 +16,17 @@ class Store {
     }
   }
 
+  /// same as the app version; the browser preview has no background isolates
+  static Future<T?> readParsed<T>(String name, T Function(dynamic json) parse) async {
+    final j = await read(name);
+    if (j == null) return null;
+    try {
+      return parse(j);
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> write(String name, Object? data) async {
     try {
       await _p.setString('store:$name', jsonEncode(data));

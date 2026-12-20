@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.60';
+const kNewsId = 'next-0.5.61';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.60';
+const kVersion = '0.5.61';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,10 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Subtitles: press and hold them, then drag up or down (handy over burned-in text); the spot is remembered. On TV: ▲ / ▼ in the Subtitles menu', 'সাবটাইটেল: চেপে ধরে উপরে-নিচে টেনে সরান (ভিডিওর ভেতরের লেখার উপর পড়লে কাজে লাগে), জায়গা মনে থাকে। টিভিতে: সাবটাইটেল মেনুতে ▲ / ▼'),
+      ('Audio and Subtitles now have their own buttons in the player', 'প্লেয়ারে অডিও আর সাবটাইটেলের এখন আলাদা বোতাম'),
+      ('Settings → Intro sound: turn off the sound when the app opens', 'সেটিংস → শুরুর সাউন্ড: অ্যাপ খোলার শব্দ বন্ধ করা যায়'),
+      ('Smoother while servers load: big title lists are read and saved in the background', 'সার্ভার লোড হওয়ার সময় আরও মসৃণ: বড় লিস্ট এখন পেছনে পড়া ও সেভ হয়'),
       ('Picture-in-picture: the small window keeps the picture size you chose (Fit / Crop / Stretch / 16:9 / 4:3), so nothing looks stretched; and opening another video pauses the one in the small window', 'ছোট উইন্ডো (PiP): ছোট উইন্ডো এখন প্লেয়ারে বাছাই করা মাপ (Fit / Crop / Stretch / 16:9 / 4:3) মানে, টানা টানা দেখায় না; আর একটা চলার সময় আরেকটা ভিডিও খুললে আগেরটা থেমে যায়'),
       ('Series: finished episodes show a ✓ and “Watched”, half-watched ones show how many minutes are left, and each season shows “3 / 8 episodes watched” with a bar per episode', 'সিরিজ: শেষ করা পর্বে ✓ আর "দেখা হয়েছে", অর্ধেক দেখা পর্বে কত মিনিট বাকি, আর প্রতিটা সিজনে "৩ / ৮ পর্ব দেখা হয়েছে" সাথে প্রতি পর্বের দাগ'),
       ('Share Janala now sends the janalabd.cv link', 'জানালা শেয়ার করলে এখন janalabd.cv লিংক যায়'),

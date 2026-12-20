@@ -205,6 +205,10 @@ class LocalVideos {
   static double get subScale => Engine.prefs.getDouble('local:subscale') ?? 1.0;
   static set subScale(double v) => Engine.prefs.setDouble('local:subscale', v);
 
+  /// subtitle position for every video: share of the picture height above the normal place (#120)
+  static double get subLift => Engine.prefs.getDouble('play:sublift') ?? 0;
+  static set subLift(double v) => Engine.prefs.setDouble('play:sublift', v);
+
   // ── picking ────────────────────────────────────────────────────────────────
   static bool get canPick => !kIsWeb;
 

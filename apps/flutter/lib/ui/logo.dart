@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 
@@ -188,12 +189,7 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
       if (s == AnimationStatus.completed) _maybeDone();
     });
     widget.ready.addListener(_maybeDone);
-    // the intro tune (quietly skipped if audio can't start)
-    try {
-      tune = Player();
-      tune!.setVolume(70);
-      tune!.open(Media('asset:///assets/intro.mp3'));
-    } catch (_) {}
+    _playTune();
     // Safety fallback: never stay frozen on splash even on weird GPU/audio drivers
     Future<void>.delayed(const Duration(milliseconds: 4500), () {
       if (mounted && !finished) {
@@ -207,6 +203,18 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
     if (finished || !c.isCompleted || !widget.ready.value) return;
     finished = true;
     widget.onDone();
+  }
+
+  /// the intro tune (quietly skipped if audio can't start, or switched off in Settings: #120). The settings may
+  /// not be loaded yet on the splash screen, so it reads the saved switch itself.
+  Future<void> _playTune() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (!(p.getBool(AppState.introSoundKey) ?? true) || !mounted || finished) return;
+      tune = Player();
+      await tune!.setVolume(70);
+      await tune!.open(Media('asset:///assets/intro.mp3'));
+    } catch (_) {}
   }
 
   @override

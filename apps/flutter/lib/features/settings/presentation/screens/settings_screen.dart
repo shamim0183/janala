@@ -88,6 +88,16 @@ class SettingsScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage())),
             ),
+            StatefulBuilder(
+              builder: (context, set) => SwitchListTile(
+                secondary: Icon(AppState.introSound ? Icons.music_note_rounded : Icons.music_off_rounded, color: AppState.introSound ? amber : Colors.white54),
+                title: Text(t('Intro sound', 'শুরুর সাউন্ড')),
+                subtitle: Text(t('The window-opening sound when the app starts', 'অ্যাপ খোলার সময় জানালা খোলার শব্দ'), style: const TextStyle(color: Colors.white60)),
+                activeThumbColor: bdGreen,
+                value: AppState.introSound,
+                onChanged: (v) => set(() => AppState.introSound = v),
+              ),
+            ),
             SwitchListTile(
               secondary: Icon(BgMusic.enabled.value ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: BgMusic.enabled.value ? amber : Colors.white54),
               title: Text(t('Background Theme Music', 'ব্যাকগ্রাউন্ড থিম মিউজিক')),

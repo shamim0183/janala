@@ -23,6 +23,7 @@ import '../../../live_tv/presentation/widgets/live_guide.dart';
 import '../../../local/data/local_videos.dart';
 import '../../data/external_players.dart';
 import '../../domain/pip_shape.dart';
+import '../../domain/sub_position.dart';
 import '../../../../ui/widgets.dart';
 
 class PlayItem {
@@ -282,9 +283,50 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _poke();
   }
 
+  // subtitle position (#120): press and drag the subtitles, or ▲ / ▼ in the Subtitles sheet; kept for every video
+  double _subLift = LocalVideos.subLift;
+  double? _liftFromY, _liftFrom;
+
+  void _setSubLift(double v, {bool save = true}) {
+    final l = v.clamp(0.0, subLiftMax).toDouble();
+    if (mounted) setState(() => _subLift = l);
+    unawaited(_setMpv('sub-pos', '${mpvSubPos(l)}')); // when mpv draws the subtitles itself
+    if (save) LocalVideos.subLift = l;
+  }
+
+  void _liftStart(Offset p, double h) {
+    if (!onSubtitles(p.dy, h, _subLift)) return;
+    hideT?.cancel();
+    _liftFromY = p.dy;
+    _liftFrom = _subLift;
+    HapticFeedback.selectionClick();
+    _flash(t('Drag the subtitles up or down', 'সাবটাইটেল উপরে-নিচে টানুন'));
+  }
+
+  void _liftMove(Offset p, double h) {
+    if (_liftFromY == null) return;
+    _setSubLift(liftAfterDrag(_liftFrom!, _liftFromY!, p.dy, h), save: false);
+  }
+
+  void _liftEnd() {
+    if (_liftFromY == null) return;
+    _liftFromY = null;
+    LocalVideos.subLift = _subLift;
+    _flash(t('Subtitle position saved', 'সাবটাইটেলের জায়গা মনে রাখা হলো'));
+  }
+
   Widget _video() {
     final v = RepaintBoundary(
-      child: Video(controller: vc, controls: NoVideoControls, fit: mode == 0 ? BoxFit.contain : mode == 1 ? BoxFit.cover : BoxFit.fill),
+      child: LayoutBuilder(
+        builder: (context, box) => Video(
+          controller: vc,
+          controls: NoVideoControls,
+          fit: mode == 0 ? BoxFit.contain : mode == 1 ? BoxFit.cover : BoxFit.fill,
+          subtitleViewConfiguration: SubtitleViewConfiguration(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, subBottomPx(_subLift, box.maxHeight.isFinite ? box.maxHeight : 0)),
+          ),
+        ),
+      ),
     );
     final ratio = mode == 3 ? 16 / 9 : mode == 4 ? 4 / 3 : null;
     return ratio == null ? v : Center(child: AspectRatio(aspectRatio: ratio, child: v));
@@ -404,6 +446,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _top = FocusNode(debugLabel: 'player-top');
   final _topVol = FocusNode(debugLabel: 'player-vol');
   final _topQual = FocusNode(debugLabel: 'player-qual');
+  final _topAudio = FocusNode(debugLabel: 'player-audio');
   final _topSubs = FocusNode(debugLabel: 'player-subs');
   final _topFit = FocusNode(debugLabel: 'player-fit');
   final _guide = FocusNode(debugLabel: 'player-guide');
@@ -413,6 +456,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   List<FocusNode> get _optNodes => [
         if (!isDesktop) _topVol,
         if (!item.live && !isDesktop) _topQual,
+        if (!isDesktop) _topAudio,
         if (!isDesktop) _topSubs,
         if (!isDesktop) _topFit,
       ].where((n) => n.context != null && n.canRequestFocus).toList();
@@ -617,6 +661,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _top.dispose();
     _topVol.dispose();
     _topQual.dispose();
+    _topAudio.dispose();
     _topSubs.dispose();
     _topFit.dispose();
     _guide.dispose();
@@ -649,6 +694,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (it.live) return;
     await _setMpv('sub-delay', LocalVideos.subDelay(it.progressKey).toStringAsFixed(2));
     await _setMpv('sub-scale', LocalVideos.subScale.toStringAsFixed(2));
+    await _setMpv('sub-pos', '${mpvSubPos(_subLift)}');
     // a file on this device keeps its place here only (not in Continue watching / sync)
     final p = at != null
         ? at.inSeconds
@@ -856,7 +902,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _flash(qualityOf(pick) ?? t('Quality changed', 'কোয়ালিটি বদলেছে'));
   }
 
-  Future<void> _tracks() async {
+  /// audio and subtitles have their own buttons now (#120): one sheet each
+  Future<void> _audioTracks() => _tracks(audioPart: true, subsPart: false);
+  Future<void> _subTracks() => _tracks(audioPart: false, subsPart: true);
+
+  Future<void> _tracks({bool audioPart = true, bool subsPart = true}) async {
     final tr = player.state.tracks;
     final audio = tr.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
     final text = tr.subtitle.where((s) => s.id != 'auto').toList();
@@ -868,7 +918,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
       showDragHandle: true,
       builder: (_) => SafeArea(
         child: ListView(shrinkWrap: true, children: [
-          if (audio.length > 1) ...[
+          if (audioPart && audio.length <= 1)
+            ListTile(
+              title: Text(t('Audio', 'অডিও'), style: const TextStyle(fontWeight: FontWeight.w800, color: amber)),
+              subtitle: Text(
+                audio.isEmpty
+                    ? t('This video has one audio track', 'এই ভিডিওতে একটাই অডিও')
+                    : t('Only one audio track: ${_trackName(audio.first.title, audio.first.language, 'Audio 1')}',
+                        'একটাই অডিও: ${_trackName(audio.first.title, audio.first.language, 'অডিও ১')}'),
+                style: const TextStyle(color: Colors.white60),
+              ),
+            ),
+          if (audioPart && audio.length > 1) ...[
             ListTile(title: Text(t('Audio', 'অডিও'), style: const TextStyle(fontWeight: FontWeight.w800, color: amber))),
             for (final (i, a) in audio.indexed)
               ListTile(
@@ -880,6 +941,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             },
               ),
           ],
+          if (subsPart) ...[
           ListTile(title: Text(t('Subtitles', 'সাবটাইটেল'), style: const TextStyle(fontWeight: FontWeight.w800, color: amber))),
           ListTile(
             title: Text(t('Off', 'বন্ধ')),
@@ -919,8 +981,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 _loadMySubtitle();
               },
             ),
-          if (!item.live) _SubTuning(progressKey: item.progressKey, set: _setMpv),
-          if (isAndroidApp) ...[
+          if (!item.live) _SubTuning(progressKey: item.progressKey, set: _setMpv, lift: _subLift, onLift: _setSubLift),
+          ],
+          if (audioPart && isAndroidApp) ...[
             ListTile(title: Text(t('Picture', 'ছবি'), style: const TextStyle(fontWeight: FontWeight.w800, color: amber))),
             StatefulBuilder(
               builder: (context, set) => SwitchListTile(
@@ -1429,7 +1492,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
           const Spacer(),
           _PcButton(label: '${rate == rate.roundToDouble() ? rate.round() : rate}×', tooltip: t('Speed', 'স্পিড'), onTap: _speed),
           _PcButton(icon: Icons.hd_outlined, label: qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'), onTap: _quality),
-          _PcButton(icon: Icons.subtitles_outlined, label: t('Subtitles / Audio', 'সাবটাইটেল / অডিও'), onTap: _tracks),
+          _PcButton(icon: Icons.audiotrack_rounded, label: t('Audio', 'অডিও'), onTap: _audioTracks),
+          _PcButton(icon: Icons.subtitles_outlined, label: t('Subtitles', 'সাবটাইটেল'), onTap: _subTracks),
           const SizedBox(width: 8),
           _PcButton(icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded, label: _modeNames[mode], tooltip: t('Picture size: Fit, Crop, Stretch, 16:9, 4:3', 'ছবির মাপ'), onTap: _nextMode),
           if (hasNext)
@@ -1490,11 +1554,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
           onTap: _quality,
         ),
       _TvTopButton(
+        focusNode: _topAudio,
+        icon: Icons.audiotrack_rounded,
+        label: Engine.tv ? t('Audio', 'অডিও') : null,
+        tooltip: t('Audio', 'অডিও'),
+        onTap: _audioTracks,
+      ),
+      _TvTopButton(
         focusNode: _topSubs,
         icon: Icons.subtitles_outlined,
-        label: Engine.tv ? t('Audio / Subs', 'অডিও / সাব') : null,
-        tooltip: t('Audio & subtitles', 'অডিও ও সাবটাইটেল'),
-        onTap: _tracks,
+        label: Engine.tv ? t('Subtitles', 'সাবটাইটেল') : null,
+        tooltip: t('Subtitles', 'সাবটাইটেল'),
+        onTap: _subTracks,
       ),
       _TvTopButton(
         focusNode: _topFit,
@@ -1542,6 +1613,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 _poke();
               },
               onDoubleTap: () => _fullScreen(),
+              // hold the mouse on the subtitles and drag them up or down (#120)
+              onLongPressStart: (d) => _liftStart(d.localPosition, context.size?.height ?? 0),
+              onLongPressMoveUpdate: (d) => _liftMove(d.localPosition, context.size?.height ?? 0),
+              onLongPressEnd: (_) => _liftEnd(),
             ),
           )
         else if (locked)
@@ -1555,6 +1630,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   onVerticalDragStart: _touch ? (_) => _swipeBegin(left) : null,
                   onVerticalDragUpdate: _touch ? (d) => _swipeMove(left, d, box.maxHeight) : null,
                   onVerticalDragEnd: _touch ? (_) => _swipeStart = null : null,
+                  // press and hold the subtitles, then drag them up or down (#120)
+                  onLongPressStart: (d) => _liftStart(d.localPosition, box.maxHeight),
+                  onLongPressMoveUpdate: (d) => _liftMove(d.localPosition, box.maxHeight),
+                  onLongPressEnd: (_) => _liftEnd(),
                 );
             return Row(children: [Expanded(child: side(true)), Expanded(child: side(false))]);
           }),
@@ -1936,9 +2015,11 @@ class _Round extends StatelessWidget {
 /// in the Audio & subtitles sheet: subtitle timing (−0.5 s / +0.5 s, kept per video) and size (all videos).
 /// Plain buttons in a row, so a TV remote reaches them with ← → and touch / mouse just tap.
 class _SubTuning extends StatefulWidget {
-  const _SubTuning({required this.progressKey, required this.set});
+  const _SubTuning({required this.progressKey, required this.set, required this.lift, required this.onLift});
   final String progressKey;
   final Future<void> Function(String, String) set;
+  final double lift;
+  final void Function(double) onLift;
   @override
   State<_SubTuning> createState() => _SubTuningState();
 }
@@ -1946,6 +2027,12 @@ class _SubTuning extends StatefulWidget {
 class _SubTuningState extends State<_SubTuning> {
   late double delay = LocalVideos.subDelay(widget.progressKey);
   late double scale = LocalVideos.subScale;
+  late double lift = widget.lift;
+
+  void _lift(double v) {
+    setState(() => lift = v);
+    widget.onLift(v);
+  }
 
   void _delay(double v) {
     setState(() => delay = double.parse(v.clamp(-30.0, 30.0).toStringAsFixed(1)));
@@ -2007,6 +2094,21 @@ class _SubTuningState extends State<_SubTuning> {
             child: Text('${bnNum((scale * 100).round())}%', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
           ),
           _btn('A+', () => _scale(scale + 0.1), tip: t('Bigger', 'বড়')),
+        ]),
+        const SizedBox(height: 12),
+        // with the remote (or mouse): the same as pressing and dragging the subtitles on the picture (#120)
+        Text(t('Subtitle position', 'সাবটাইটেলের জায়গা'), style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+        Text(t('Or press and hold the subtitles and drag them', 'অথবা সাবটাইটেল চেপে ধরে টেনে সরান'), style: const TextStyle(color: Colors.white38, fontSize: 12)),
+        const SizedBox(height: 6),
+        Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 6, children: [
+          _btn('▼', () => _lift(liftStep(lift, false)), tip: t('Lower', 'নিচে')),
+          Container(
+            constraints: const BoxConstraints(minWidth: 64),
+            alignment: Alignment.center,
+            child: Text(lift == 0 ? t('Bottom', 'নিচে') : '+${bnNum((lift * 100).round())}%', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+          ),
+          _btn('▲', () => _lift(liftStep(lift, true)), tip: t('Higher', 'উপরে')),
+          if (lift != 0) _btn(t('Reset', 'আগের মতো'), () => _lift(0)),
         ]),
       ]),
     );
