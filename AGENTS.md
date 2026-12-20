@@ -18,6 +18,24 @@ ships to every user within minutes** (website, live updates, release files). So:
 Start by reading the project guide. The full one is in the owner's private repo
 `shamim0183/janala-server` → `docs/JANALA-PROJECT-GUIDE.md`. In this repo: `docs/HANDOFF.md`.
 
+## Save tokens: Graphify code map (4 seconds, no API key)
+
+```
+pip install graphifyy      # once per machine / session
+graphify update .          # at session start and after big changes (graphify-out/ is git-ignored, so it is always fresh)
+graphify def NAME          # where NAME is defined (file:line)
+graphify callers NAME      # every call site
+graphify outline FILE      # a file's symbols + line numbers (~15x smaller than reading the file)
+graphify affected NAME     # what a change could break
+```
+Use these before opening whole files; then read only the lines you need.
+
+## When a task is done
+1. Update `janala-server/docs/SESSION_HANDOFF.md` (live versions, open PRs, next steps; under 60 lines) and the part of
+   `docs/JANALA-PROJECT-GUIDE.md` the change touches.
+2. Run `graphify update .` in every repo you changed.
+3. If a working rule changed, update the private `shamim0183/ai-playbook` (`skills/token-efficient-workflow`).
+
 ## Going back if something breaks (rollback)
 
 - **Known-good snapshots** are kept as branches named `stable/<date>-normal` / `-next` / `-server`
