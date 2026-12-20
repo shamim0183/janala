@@ -25,6 +25,7 @@ import '../../data/external_players.dart';
 import '../../domain/pip_shape.dart';
 import '../../domain/sub_position.dart';
 import '../../domain/lang_prefs.dart';
+import '../../domain/chapters.dart';
 import '../../../../ui/widgets.dart';
 
 class PlayItem {
@@ -450,6 +451,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _topAudio = FocusNode(debugLabel: 'player-audio');
   final _topSubs = FocusNode(debugLabel: 'player-subs');
   final _topFit = FocusNode(debugLabel: 'player-fit');
+  final _topChap = FocusNode(debugLabel: 'player-chapters');
+  final _skipNode = FocusNode(debugLabel: 'player-skip-intro');
   final _guide = FocusNode(debugLabel: 'player-guide');
 
   /// the option buttons (volume · quality · audio/subs · picture size): a row at the BOTTOM, right side,
@@ -459,6 +462,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (!item.live && !isDesktop) _topQual,
         if (!isDesktop) _topAudio,
         if (!isDesktop) _topSubs,
+        if (!isDesktop && _chapters.length >= 2) _topChap,
         if (!isDesktop) _topFit,
       ].where((n) => n.context != null && n.canRequestFocus).toList();
 
@@ -579,7 +583,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (_langChecked || item.live || tr.audio.where((a) => a.id != 'auto' && a.id != 'no').isEmpty) return;
         _langChecked = true;
         unawaited(Future.delayed(const Duration(milliseconds: 400), _avoidBlockedLangs));
+        unawaited(Future.delayed(const Duration(milliseconds: 1500), _loadChapters));
       }),
+      // "Skip intro" follows the picture (plan 12)
+      player.stream.position.map((p) => p.inSeconds).distinct().listen((_) => _updateSkip()),
       player.stream.error.listen((e) {
         // a live channel that doesn't play here: leave it out of Live TV on this internet
         final k = item.titleKey;
@@ -686,6 +693,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _topAudio.dispose();
     _topSubs.dispose();
     _topFit.dispose();
+    _topChap.dispose();
+    _skipNode.dispose();
     _guide.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations([]);
@@ -706,6 +715,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await _tuneMpv(live: it.live);
     // the viewer's audio / subtitle language order (#16); empty = mpv's own choice, as before
     _langChecked = false;
+    _chapters = const [];
+    _skips = const [];
+    _credits = null;
+    _skipFor = -1;
+    _skipDone.clear();
     await _setMpv('alang', it.live ? '' : mpvLangList(AppState.audioLangs));
     await _setMpv('slang', it.live ? '' : mpvLangList(AppState.subLangs));
     await player.open(Media(it.file.url));
@@ -776,6 +790,124 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// phones, films and own videos: the video's shape picks the way the phone turns, once per video;
   /// the rotate button can still change it
   bool _portraitVideo = false, _orientSet = false;
+
+  // ── chapters + Skip intro (plan 12): read once, after the video plays; any error → nothing shows ──
+  List<Chapter> _chapters = const [];
+  List<SkipWindow> _skips = const [];
+  Duration? _credits;
+  /// which button shows: index in _skips, -3 = next episode, -1 = none; used ones never come back
+  int _skipFor = -1;
+  final Set<int> _skipDone = {};
+  bool get _skipShown => _skipFor != -1;
+
+  Future<void> _loadChapters() async {
+    if (!mounted || item.live) return;
+    try {
+      final pf = player.platform as dynamic;
+      final n = int.tryParse('${await pf.getProperty('chapter-list/count')}') ?? 0;
+      if (n < 2) return;
+      final l = <Chapter>[];
+      for (var i = 0; i < n && i < 200; i++) {
+        final sec = double.tryParse('${await pf.getProperty('chapter-list/$i/time')}');
+        if (sec == null) continue;
+        final title = '${await pf.getProperty('chapter-list/$i/title')}';
+        l.add(Chapter(Duration(milliseconds: (sec * 1000).round()), title == 'null' ? '' : title));
+      }
+      l.sort((a, b) => a.start.compareTo(b.start));
+      if (!mounted || l.length < 2) return;
+      setState(() {
+        _chapters = l;
+        _skips = skipWindows(l, dur);
+        _credits = creditsStart(l, dur);
+      });
+    } catch (_) {}
+  }
+
+  /// Netflix-style: "Skip recap" / "Skip intro" inside one, "Next episode" in the end credits (never by itself)
+  void _updateSkip() {
+    var show = -1;
+    for (var i = 0; i < _skips.length; i++) {
+      final w = _skips[i];
+      if (!_skipDone.contains(i) && pos >= w.start && pos < w.end - const Duration(milliseconds: 1500)) show = i;
+    }
+    final c = _credits;
+    if (show < 0 && item.next != null && c != null && pos >= c && !_skipDone.contains(-3)) show = -3;
+    if (show == _skipFor || !mounted) return;
+    setState(() => _skipFor = show);
+    // TV: OK presses it while the controls are hidden
+    if (show != -1 && Engine.tv && !ui) WidgetsBinding.instance.addPostFrameCallback((_) => _skipNode.requestFocus());
+  }
+
+  String get _skipLabel => _skipFor == -3
+      ? t('Next episode', 'পরের পর্ব')
+      : (_skipFor >= 0 && _skipFor < _skips.length && _skips[_skipFor].kind == ChapterKind.recap)
+          ? t('Skip recap', 'রিক্যাপ বাদ দিন')
+          : t('Skip intro', 'ইন্ট্রো বাদ দিন');
+
+  /// the chapter playing now, next to the time like YouTube ('' = none)
+  String get _chapName {
+    if (_chapters.length < 2) return '';
+    final i = currentChapter(_chapters, pos);
+    final n = i < 0 ? '' : _chapters[i].title.trim();
+    return n.isEmpty ? '' : '  ·  ${n.length > 28 ? '${n.substring(0, 27)}…' : n}';
+  }
+
+  void _skipIntro() {
+    final i = _skipFor;
+    if (i == -1) return;
+    _skipDone.add(i);
+    setState(() => _skipFor = -1);
+    _me.requestFocus();
+    if (i == -3) {
+      final n = item.next?.call();
+      if (n != null) {
+        _save();
+        _open(n);
+      }
+      return;
+    }
+    if (i >= 0 && i < _skips.length) player.seek(_skips[i].end);
+  }
+
+  Future<void> _chapterSheet() async {
+    hideT?.cancel();
+    final cur = currentChapter(_chapters, pos);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF16161F),
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.7),
+          child: ListView(shrinkWrap: true, children: [
+            ListTile(title: Text(t('Chapters', 'চ্যাপ্টার'), style: const TextStyle(fontWeight: FontWeight.w800, color: amber))),
+            for (var i = 0; i < _chapters.length; i++)
+              ListTile(
+                autofocus: i == (cur < 0 ? 0 : cur),
+                title: Text('${bnNum(i + 1)}. ${_chapters[i].title.trim().isEmpty ? t('Chapter ${i + 1}', 'চ্যাপ্টার ${bnNum(i + 1)}') : _chapters[i].title.trim()}  ·  ${fmtTime(_chapters[i].start.inSeconds)}'),
+                trailing: i == cur ? const Icon(Icons.check, color: brand) : null,
+                onTap: () {
+                  player.seek(_chapters[i].start);
+                  Navigator.pop(ctx);
+                },
+              ),
+          ]),
+        ),
+      ),
+    );
+    _poke();
+  }
+
+  /// small marks on a seek bar at each chapter start (`inset` = the slider's thumb radius)
+  Widget _withMarks(Widget slider, double inset) {
+    if (_chapters.length < 2 || dur <= Duration.zero) return slider;
+    return Stack(alignment: Alignment.center, children: [
+      slider,
+      Positioned.fill(
+        child: IgnorePointer(child: CustomPaint(painter: _MarksPainter([for (final ch in _chapters) ch.start.inMilliseconds / dur.inMilliseconds], inset))),
+      ),
+    ]);
+  }
 
   // ── blocked languages (#16) ──
   bool _langChecked = false;
@@ -1400,6 +1532,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
           final arrow = k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown;
           final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
           final wasUp = ui;
+          if (ok && !wasUp && _skipShown) {
+            _skipIntro();
+            return KeyEventResult.handled;
+          }
           if (arrow || ok) _poke();
           // the remote is on a button / channel: let it move and press there
           final primary = FocusManager.instance.primaryFocus;
@@ -1511,6 +1647,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        _withMarks(
         SliderTheme(
           data: SliderTheme.of(context).copyWith(trackHeight: 4, activeTrackColor: AppTheme.accent, thumbColor: Colors.white, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7)),
           child: Slider(
@@ -1523,7 +1660,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               _poke();
             },
           ),
-        ),
+        ), 7),
         const SizedBox(height: 10),
         Row(children: [
           IconButton(tooltip: t('Back 10 s', '১০ সে পিছনে'), icon: const Icon(Icons.replay_10_rounded, size: 28), onPressed: () => _jump(-10)),
@@ -1543,7 +1680,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           const SizedBox(width: 6),
           IconButton(tooltip: t('Forward 10 s', '১০ সে সামনে'), icon: const Icon(Icons.forward_10_rounded, size: 28), onPressed: () => _jump(10)),
           const SizedBox(width: 14),
-          Text('${fmtTime(shown)} / ${fmtTime(dur.inSeconds)}', style: const TextStyle(fontSize: 14, color: Colors.white70, fontFeatures: [FontFeature.tabularFigures()])),
+          Text('${fmtTime(shown)} / ${fmtTime(dur.inSeconds)}$_chapName', style: const TextStyle(fontSize: 14, color: Colors.white70, fontFeatures: [FontFeature.tabularFigures()])),
           const SizedBox(width: 14),
           _pcVolumeControl(),
           const Spacer(),
@@ -1551,6 +1688,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _PcButton(icon: Icons.hd_outlined, label: qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'), onTap: _quality),
           _PcButton(icon: Icons.audiotrack_rounded, label: t('Audio', 'অডিও'), onTap: _audioTracks),
           _PcButton(icon: Icons.subtitles_outlined, label: t('Subtitles', 'সাবটাইটেল'), onTap: _subTracks),
+          if (_chapters.length >= 2) _PcButton(icon: Icons.list_rounded, label: t('Chapters', 'চ্যাপ্টার'), onTap: _chapterSheet),
           const SizedBox(width: 8),
           _PcButton(icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded, label: _modeNames[mode], tooltip: t('Picture size: Fit, Crop, Stretch, 16:9, 4:3', 'ছবির মাপ'), onTap: _nextMode),
           if (hasNext)
@@ -1624,6 +1762,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
         tooltip: t('Subtitles', 'সাবটাইটেল'),
         onTap: _subTracks,
       ),
+      if (_chapters.length >= 2)
+        _TvTopButton(
+          focusNode: _topChap,
+          icon: Icons.list_rounded,
+          label: Engine.tv ? t('Chapters', 'চ্যাপ্টার') : null,
+          tooltip: t('Chapters', 'চ্যাপ্টার'),
+          onTap: _chapterSheet,
+        ),
       _TvTopButton(
         focusNode: _topFit,
         icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded,
@@ -1730,6 +1876,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     Flexible(child: Text(_err!, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
                   ]),
                 ),
+              ),
+            ),
+          ),
+        if (_skipShown && !locked)
+          Align(
+            alignment: Alignment.bottomRight,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 28, bottom: 130),
+              child: FilledButton.icon(
+                focusNode: _skipNode,
+                style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14)),
+                onPressed: _skipIntro,
+                icon: const Icon(Icons.skip_next_rounded),
+                label: Text(_skipLabel, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
               ),
             ),
           ),
@@ -1847,11 +2007,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         ),
                         const SizedBox(height: 4),
                         Row(children: [
-                          Text(fmtTime(drag != null ? (drag! * dur.inSeconds).round() : pos.inSeconds), style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
+                          Text('${fmtTime(drag != null ? (drag! * dur.inSeconds).round() : pos.inSeconds)}${MediaQuery.of(context).size.width >= 600 ? _chapName : ''}', style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                           Expanded(
                             child: ExcludeFocus(
                               excluding: Engine.tv,
-                              child: SliderTheme(
+                              child: _withMarks(SliderTheme(
                                 data: SliderTheme.of(context).copyWith(trackHeight: 3.5, activeTrackColor: AppTheme.accent, thumbColor: AppTheme.accent, inactiveTrackColor: Colors.white24, overlayShape: SliderComponentShape.noOverlay),
                                 child: Slider(
                                   value: p.clamp(0.0, 1.0),
@@ -1863,7 +2023,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                     _poke();
                                   },
                                 ),
-                              ),
+                              ), 10),
                             ),
                           ),
                           Text(fmtTime(dur.inSeconds), style: const TextStyle(fontSize: 13, color: Colors.white70)),
@@ -2170,4 +2330,24 @@ class _SubTuningState extends State<_SubTuning> {
       ]),
     );
   }
+}
+
+/// chapter marks on the seek bar (plan 12)
+class _MarksPainter extends CustomPainter {
+  _MarksPainter(this.at, this.inset);
+  final List<double> at;
+  final double inset;
+  @override
+  void paint(Canvas c, Size size) {
+    final paint = Paint()..color = Colors.white.withValues(alpha: 0.8);
+    final w = size.width - inset * 2;
+    for (final f in at) {
+      if (f <= 0 || f >= 1) continue;
+      final x = inset + w * f;
+      c.drawRect(Rect.fromLTWH(x - 1, size.height / 2 - 4, 2, 8), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarksPainter old) => old.at != at || old.inset != inset;
 }
