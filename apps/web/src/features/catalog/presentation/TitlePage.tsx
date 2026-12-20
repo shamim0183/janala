@@ -12,7 +12,7 @@ import { DownloadButton } from '../../downloads/presentation/DownloadButton';
 import { OpenInPlayer } from '../../../components/OpenInPlayer';
 import { setPlayback, type Playback } from '../../playback/presentation/PlayerPage';
 import { BackdropMotion } from './BackdropMotion';
-import { useStore } from '../../../lib/store';
+import { useStore, isWatched, resumeAt, watchedRatio } from '../../../lib/store';
 import { pauseBgMusic, resumeBgMusic } from '../../../lib/bgMusic';
 import { toggleList, useList } from '../../../lib/mylist';
 
@@ -147,6 +147,22 @@ export function TitlePage() {
     if (all.length) play(all[0], title.title, all.slice(1));
   };
   const firstEp = cur?.episodes?.[0];
+  // what this device has watched of the series: per season "x of y episodes", and the episode to watch next
+  const epProg = (se: number, ep: number) => progress[`${title.key}|${se}x${ep}`];
+  const seasonEps = (se: number) => [...new Set((cur?.episodes ?? []).filter((e) => e.season === se).map((e) => e.episode))].sort((a, b) => a - b);
+  const seasonStat = (se: number) => {
+    const eps = seasonEps(se);
+    return { total: eps.length, seen: eps.filter((ep) => isWatched(epProg(se, ep))).length, eps };
+  };
+  // up next = the first unwatched episode after the last one touched in this season (or the half-watched one)
+  const upNext = (se: number): number | undefined => {
+    const eps = seasonEps(se);
+    let lastAt = 0, idx = -1;
+    eps.forEach((ep, i) => { const p = epProg(se, ep); if (p && p.at > lastAt) { lastAt = p.at; idx = i; } });
+    if (idx < 0) return undefined;
+    if (!isWatched(epProg(se, eps[idx]))) return eps[idx];
+    return eps.slice(idx + 1).find((ep) => !isWatched(epProg(se, ep)));
+  };
   const resumeEntry = Object.entries(progress).filter(([k]) => k.startsWith(title.key + '|')).sort((a, b) => b[1].at - a[1].at)[0];
 
   return (
@@ -240,7 +256,7 @@ export function TitlePage() {
                 <OpenInPlayer
                   url={cur.files[0].url}
                   title={title.title}
-                  startSec={progress[toPlayback(cur.files[0], title.title, []).progressKey]?.pos ?? 0}
+                  startSec={resumeAt(progress[toPlayback(cur.files[0], title.title, []).progressKey])}
                 />
               )}
             </div>
@@ -293,27 +309,69 @@ export function TitlePage() {
                     {seasons.map((s) => (
                       <Chip key={s} active={s === curSeason} onPress={() => setSeason(s)}>
                         {t('season')} {s}
+                        {(() => { const st = seasonStat(s); return st.seen ? <span className="ml-1.5 opacity-70">{st.seen === st.total ? '✓' : `${st.seen}/${st.total}`}</span> : null; })()}
                       </Chip>
                     ))}
                   </Zone>
                 )}
+                {(() => {
+                  const st = seasonStat(curSeason);
+                  if (!st.total) return null;
+                  return (
+                    <div className="mt-4 rounded-xl bg-white/[0.04] px-4 py-3">
+                      <div className="flex items-baseline justify-between gap-3 text-sm">
+                        <span className="font-semibold">
+                          {st.seen === st.total ? t('seasonDone') : `${st.seen} / ${st.total} ${t('episodesWatched')}`}
+                        </span>
+                        <span className="text-xs text-white/50">{Math.round((st.seen / st.total) * 100)}%</span>
+                      </div>
+                      {/* one segment per episode: full = watched, part-filled = how far you got */}
+                      <div className="mt-2.5 flex gap-[3px]" aria-hidden>
+                        {st.eps.map((ep) => {
+                          const r = watchedRatio(epProg(curSeason, ep));
+                          return (
+                            <span key={ep} className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+                              <span className="block h-full rounded-full bg-brand" style={{ width: `${isWatched(epProg(curSeason, ep)) ? 100 : r * 100}%` }} />
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
                 <Zone className="mt-3 grid gap-2 sm:grid-cols-2">
                   {cur.episodes
                     .filter((e) => e.season === curSeason)
                     .map((e) => {
                       const p = progress[`${title.key}|${e.season}x${e.episode}`];
+                      const seen = isWatched(p), part = watchedRatio(p), next = !seen && e.episode === upNext(curSeason);
+                      const left = p && p.dur > 0 && !seen ? Math.max(1, Math.round((p.dur - p.pos) / 60)) : 0;
                       return (
                         <F
                           key={e.season + 'x' + e.episode + e.files[0]?.url}
                           onPress={() => { const ef = epFiles(e); play(ef[0] ?? e.files[0], `S${e.season} E${e.episode}`, ef.slice(1), e); }}
                           className="relative flex items-center gap-3 overflow-hidden rounded-xl bg-white/5 px-4 py-3 text-left hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black"
                         >
-                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-black/40 text-sm font-bold">{e.episode}</span>
-                          <span className="min-w-0 flex-1 truncate text-sm">
-                            {t('episode')} {e.episode}
-                            {e.title && norm(e.title) !== norm(title.title) && !/^(episode|ep)\s*\d+$/i.test(e.title) ? <span className="opacity-60"> · {e.title}</span> : null}
+                          <span
+                            className={
+                              'grid h-9 w-9 shrink-0 place-items-center rounded-lg text-sm font-bold ' +
+                              (seen ? 'bg-brand text-white' : part > 0 ? 'bg-black/40 ring-2 ring-brand' : next ? 'bg-black/40 ring-2 ring-white/70' : 'bg-black/40')
+                            }
+                          >
+                            {seen ? '✓' : e.episode}
                           </span>
-                          {p && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-brand" style={{ width: `${(p.pos / p.dur) * 100}%` }} />}
+                          <span className="min-w-0 flex-1">
+                            <span className={'block truncate text-sm' + (seen ? ' opacity-60' : '')}>
+                              {t('episode')} {e.episode}
+                              {e.title && norm(e.title) !== norm(title.title) && !/^(episode|ep)\s*\d+$/i.test(e.title) ? <span className="opacity-60"> · {e.title}</span> : null}
+                            </span>
+                            {(seen || left > 0 || next) && (
+                              <span className={'block text-[11px] ' + (seen ? 'text-brand [.is-focused_&]:text-black/60' : 'text-white/55 [.is-focused_&]:text-black/60')}>
+                                {seen ? t('watched') : left > 0 ? `${Math.round(part * 100)}% · ${left} ${t('minLeft')}` : t('upNext')}
+                              </span>
+                            )}
+                          </span>
+                          {part > 0 && <span className="absolute bottom-0 left-0 h-1 bg-brand" style={{ width: `${Math.max(4, part * 100)}%` }} />}
                         </F>
                       );
                     })}

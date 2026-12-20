@@ -4,19 +4,22 @@ import { Button } from './ui';
 import { useLang } from '../lib/i18n';
 import { openUrl } from '../lib/native';
 
-export const JANALA_SHARE_URL = 'https://janalabd.cv';
+import { siteLink } from '../lib/siteLink';
+
+/** janalabd.cv, or Cloudflare's workers.dev address if the domain ever stops answering (see lib/siteLink) */
+export const shareUrl = (): string => siteLink();
 
 export function buildShareText(bn: boolean): string {
   return bn
-    ? `🎬 জানালা (Janala) — বাংলাদেশের সব BDIX মুভি, সিরিজ আর লাইভ টিভি একদম ফ্রি ও বিজ্ঞাপনমুক্ত! (মোবাইল, পিসি, টিভি ও iPhone)\nডাউনলোড লিংক: ${JANALA_SHARE_URL}`
-    : `🎬 Janala — Free & ad-free BDIX movies, series & Live TV for Android, PC, Samsung/LG TV & iPhone!\nDownload: ${JANALA_SHARE_URL}`;
+    ? `🎬 জানালা (Janala) — বাংলাদেশের সব BDIX মুভি, সিরিজ আর লাইভ টিভি একদম ফ্রি ও বিজ্ঞাপনমুক্ত! (মোবাইল, পিসি, টিভি ও iPhone)\nডাউনলোড লিংক: ${shareUrl()}`
+    : `🎬 Janala — Free & ad-free BDIX movies, series & Live TV for Android, PC, Samsung/LG TV & iPhone!\nDownload: ${shareUrl()}`;
 }
 
 export async function triggerNativeShare(bn: boolean): Promise<boolean> {
   const text = buildShareText(bn);
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {
-      await navigator.share({ title: 'Janala — Free BDIX Movies & Live TV', text, url: JANALA_SHARE_URL });
+      await navigator.share({ title: 'Janala — Free BDIX Movies & Live TV', text, url: shareUrl() });
       return true;
     } catch {
       return false;
@@ -32,7 +35,7 @@ export function ShareJanalaModal({ open, onClose }: { open: boolean; onClose: ()
 
   const text = buildShareText(bn);
   const encodedText = encodeURIComponent(text);
-  const encodedUrl = encodeURIComponent(JANALA_SHARE_URL);
+  const encodedUrl = encodeURIComponent(shareUrl());
 
   const copyLink = () => {
     navigator.clipboard?.writeText(text).catch(() => {});

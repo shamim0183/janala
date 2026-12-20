@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-18a';
+const NEWS_ID = '2026-12-20a';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,9 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Series: episodes you finished now show a ✓ and “Watched”, half-watched ones show how many minutes are left, and each season shows “3 / 8 episodes watched” with a bar per episode — also when MX Player or VLC played it', 'সিরিজ: শেষ করা পর্বে এখন ✓ আর "দেখা হয়েছে", অর্ধেক দেখা পর্বে কত মিনিট বাকি, আর প্রতিটা সিজনে "৩ / ৮ পর্ব দেখা হয়েছে" সাথে প্রতি পর্বের দাগ — MX Player বা VLC-তে দেখলেও'],
+  ['A finished episode or movie starts from the beginning when you play it again', 'শেষ করা পর্ব বা মুভি আবার চালালে এখন শুরু থেকে চলে'],
+  ['Share Janala now sends the janalabd.cv link', 'জানালা শেয়ার করলে এখন janalabd.cv লিংক যায়'],
   ['PC app (Windows / Linux / Mac): play in your own player — VLC, PotPlayer, MPC-HC, MPC-BE, KMPlayer, mpv and more are found by themselves (Settings → Play videos with), or pick any program. In Janala’s player, one click continues in that player from the same moment', 'PC অ্যাপ (Windows / Linux / Mac): নিজের পছন্দের প্লেয়ারে চালান — VLC, PotPlayer, MPC-HC, MPC-BE, KMPlayer, mpv ইত্যাদি জানালা নিজেই খুঁজে নেয় (Settings → কোন প্লেয়ারে চলবে), বা যেকোনো প্রোগ্রাম বেছে দিন। জানালার প্লেয়ার থেকেও এক ক্লিকে একই জায়গা থেকে ওই প্লেয়ারে চালানো যায়'],
   ['Old Samsung and LG TVs: the remote scrolls What’s new again, and the search box and Enter work everywhere', 'পুরনো Samsung আর LG TV: রিমোট দিয়ে আবার “নতুন যা এসেছে” স্ক্রল হয়, আর সার্চ বক্স ও Enter সব জায়গায় কাজ করে'],
   ['My videos on Home and in the side menu, and “Open with Janala” when you tap a video in your phone’s files or WhatsApp', 'আমার ভিডিও এখন হোমে আর পাশের মেনুতে, আর ফোনের ফাইল বা WhatsApp-এ ভিডিও ট্যাপ করলে “জানালা দিয়ে খুলুন”'],

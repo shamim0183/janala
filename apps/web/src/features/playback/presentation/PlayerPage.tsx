@@ -8,13 +8,13 @@ import { Button, F, Zone } from '../../../components/ui';
 import { Video, type Track, type Tracks } from './Video';
 import { AvMovie, canAvPlay, type VideoLike } from './AvMovie';
 import { GestureLayer } from './GestureLayer';
-import { saveProgress } from '../../../lib/engine';
+import { saveProgress, markWatched } from '../../../lib/engine';
 import { tEn as t, useLang } from '../../../lib/i18n';
 import { openExternal, playNative } from '../../../lib/native';
 import { onlineSubs, type OnlineSub } from '../../../lib/onlineSubs';
 import { isAndroid, isTV } from '../../../lib/platform';
 import { settings } from '../../../lib/settings';
-import { toast, useStore } from '../../../lib/store';
+import { toast, useStore, resumeAt } from '../../../lib/store';
 import { trackMinutes } from '../../../lib/usage';
 import { versions } from '../../../lib/quality';
 import { OpenInPlayer } from '../../../components/OpenInPlayer';
@@ -239,7 +239,7 @@ export function Player() {
   /** how long ← / → has been held (for bigger jumps) */
   const heldRef = useRef(0);
   barShownRef.current = ui || !playing || menu || speedMenu || qMenu;
-  const startAt = useRef(pb ? useStore.getState().progress[pb.progressKey]?.pos ?? 0 : 0);
+  const startAt = useRef(pb ? resumeAt(useStore.getState().progress[pb.progressKey]) : 0);
   const last = useRef<{ pos: number; dur: number } | null>(null);
 
   // Remember where you stopped: every 5 s, when paused, and the moment you leave the player.
@@ -317,7 +317,9 @@ export function Player() {
             toast('MX Player / VLC is not installed — playing in Janala', 'err');
             return run(p, extra, from, 'vlc');
           }
-          if (r.position > 3) saveProgress(p.progressKey, { pos: r.position, dur: r.duration, at: Date.now(), label: p.label }, true);
+          // played to the end (or "Next Ep." near the end) → fully watched; otherwise remember where it stopped
+          if (r.reason === 'ended' || (r.reason === 'next' && r.duration > 0 && r.position >= r.duration * 0.9)) markWatched(p.progressKey, r.position, r.duration, p.label);
+          else if (r.position > 3) saveProgress(p.progressKey, { pos: r.position, dur: r.duration, at: Date.now(), label: p.label }, true);
           // another quality picked inside the player → reopen that version from the same moment
           const qm = /^quality:(\d+)$/.exec(r.reason ?? '');
           const pick = qm ? versions(p.file, p.alternatives)[+qm[1]] : undefined;
@@ -444,7 +446,11 @@ export function Player() {
           autoSub={autoSub}
           onTracks={setTracks}
           onError={failover}
-          onEnded={() => nav(-1)}
+          onEnded={() => {
+            // reached the end: saved as fully watched when the player closes
+            if (last.current) last.current = { pos: last.current.dur, dur: last.current.dur };
+            nav(-1);
+          }}
           onState={(p) => {
             setPlaying(p);
             setFlash({ id: Date.now(), playing: p });

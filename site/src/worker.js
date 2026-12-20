@@ -2,9 +2,20 @@
 // that aren't a file — big downloads stored in parts (see scripts/make-site.mjs) are joined here.
 const TYPES = { apk: 'application/vnd.android.package-archive', zip: 'application/zip' };
 
+// The link the apps put in "Share Janala". The apps read it from the workers.dev address (Cloudflare's,
+// never expires) and only use it after checking it answers as Janala, so if janalabd.cv ever lapses they
+// fall back to workers.dev by themselves. To switch by hand, change SHARE_URL here and merge.
+const SHARE_URL = 'https://janalabd.cv';
+const FALLBACK_URL = 'https://janala.janala-bd.workers.dev';
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === '/site.json') {
+      return new Response(JSON.stringify({ app: 'janala', share: SHARE_URL, fallback: FALLBACK_URL }), {
+        headers: { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=600' },
+      });
+    }
     if (url.pathname === '/download/next/next.json') {
       const r = await fetch('https://github.com/shamim0183/janala/releases/download/next-beta/next.json', {
         cf: { cacheTtl: 180, cacheEverything: true },

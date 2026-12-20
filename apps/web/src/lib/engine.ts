@@ -962,6 +962,13 @@ export function saveProgress(key: string, p: Progress, flush = false) {
   else progressTimer = setTimeout(write, 1500);
 }
 
+/** The video played to its end: remember it as fully watched even when the player didn't say where it stopped
+ *  (MX Player / VLC often report 0 at the end) or how long it was. */
+export function markWatched(key: string, pos: number, dur: number, label?: string) {
+  const d = dur > 0 ? dur : Math.max(pos, 1);
+  saveProgress(key, { pos: d, dur: d, at: Date.now(), label }, true);
+}
+
 export function removeProgress(titleKey: string) {
   const del = readContDel();
   del[titleKey] = Date.now();
