@@ -181,6 +181,33 @@ class AppState {
   static const introSoundKey = 'ui:intro-sound';
   static bool get introSound => Engine.prefs.getBool(introSoundKey) ?? true;
   static set introSound(bool v) => Engine.prefs.setBool(introSoundKey, v);
+
+  // ── #16: audio / subtitle language order, blocked languages, favourite servers (same as Normal Janala) ──
+  /// bumps when any of these change, so Settings and title pages redraw
+  static final langPrefs = ValueNotifier<int>(0);
+  static List<String> _list(String k) => Engine.prefs.getStringList(k) ?? const <String>[];
+  static void _setList(String k, List<String> v) {
+    Engine.prefs.setStringList(k, v);
+    langPrefs.value++;
+  }
+
+  /// wanted audio languages, in order ('eng', 'ben', … from kLangs); empty = the file's own default
+  static List<String> get audioLangs => _list('lang:audio');
+  static set audioLangs(List<String> v) => _setList('lang:audio', v);
+  static List<String> get audioBlock => _list('lang:audio-block');
+  static set audioBlock(List<String> v) => _setList('lang:audio-block', v);
+  static List<String> get subLangs => _list('lang:sub');
+  static set subLangs(List<String> v) => _setList('lang:sub', v);
+  static List<String> get subBlock => _list('lang:sub-block');
+  static set subBlock(List<String> v) => _setList('lang:sub-block', v);
+
+  /// starred servers (server ids): their files are listed and played first
+  static List<String> get favServers => _list('fav-servers');
+  static bool isFavServer(String? id) => id != null && favServers.contains(id);
+  static void toggleFavServer(String id) {
+    final f = favServers;
+    _setList('fav-servers', f.contains(id) ? f.where((x) => x != id).toList() : [...f, id]);
+  }
 }
 
 /// the word in the chosen language

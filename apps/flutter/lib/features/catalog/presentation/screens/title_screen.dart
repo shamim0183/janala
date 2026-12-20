@@ -120,11 +120,14 @@ class _TitlePageState extends State<TitlePage> {
   List<Episode> _episodes() {
     final by = <String, Episode>{};
     final lats = <String, int>{};
+    final favs = <String>{};
     for (final (sv, r) in copies ?? const <(ServerEntry, Resolved)>[]) {
       final lat = sv.latencyMs ?? 999999;
+      final fav = AppState.isFavServer(sv.id);
       for (final e in r.episodes ?? const <Episode>[]) {
         for (final f in e.files) {
           lats.putIfAbsent(f.url, () => lat);
+          if (fav) favs.add(f.url);
         }
         final k = '${e.season}:${e.episode}';
         final have = by[k];
@@ -133,6 +136,9 @@ class _TitlePageState extends State<TitlePage> {
     }
     for (final e in by.values) {
       e.files.sort((a, b) {
+        // favourite servers first (#16), then quality, then the fastest
+        final fv = (favs.contains(b.url) ? 1 : 0) - (favs.contains(a.url) ? 1 : 0);
+        if (fv != 0) return fv;
         final r = _fileRank(b).compareTo(_fileRank(a));
         return r != 0 ? r : (lats[a.url] ?? 999999).compareTo(lats[b.url] ?? 999999);
       });
@@ -147,6 +153,8 @@ class _TitlePageState extends State<TitlePage> {
         for (final f in r.files) (sv, f),
     ];
     l.sort((a, b) {
+      final fv = (AppState.isFavServer(b.$1.id) ? 1 : 0) - (AppState.isFavServer(a.$1.id) ? 1 : 0);
+      if (fv != 0) return fv;
       final r = _fileRank(b.$2).compareTo(_fileRank(a.$2));
       return r != 0 ? r : (a.$1.latencyMs ?? 999999).compareTo(b.$1.latencyMs ?? 999999);
     });
@@ -410,7 +418,7 @@ class _TitlePageState extends State<TitlePage> {
                       [if (f.quality != null) f.quality!, if (f.size != null) fmtSize(f.size), ...tags].join(' · '),
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                    subtitle: Text(sv.name, style: const TextStyle(color: Colors.white54)),
+                    subtitle: Text('${AppState.isFavServer(sv.id) ? '★ ' : ''}${sv.name}', style: const TextStyle(color: Colors.white54)),
                     trailing: const Icon(Icons.play_arrow_rounded),
                   );
                 },
