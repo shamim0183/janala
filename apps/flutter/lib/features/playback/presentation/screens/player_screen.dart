@@ -232,9 +232,9 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   /// the big player on top (#92): a new one (e.g. "Open with Janala" while this one is in the PiP window) pauses
   /// the one under it, so two never play together
-  static _PlayerScreenState? _top;
+  static _PlayerScreenState? _onTop;
   _PlayerScreenState? _below;
-  bool get _isTop => identical(_top, this);
+  bool get _isTop => identical(_onTop, this);
 
   final player = Player(
     configuration: PlayerConfiguration(
@@ -464,9 +464,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     PlayerScreen.open.value++;
-    _below = _top;
+    _below = _onTop;
     if (_below != null && _below!.mounted) unawaited(_below!.player.pause());
-    _top = this;
+    _onTop = this;
     unawaited(_findOtherPlayer());
     BgMusic.setVideoActive(true);
     Engine.setPlaybackActive(true);
@@ -570,7 +570,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void dispose() {
     PlayerScreen.open.value--;
     final wasTop = _isTop;
-    if (wasTop) _top = (_below != null && _below!.mounted) ? _below : null;
+    if (wasTop) _onTop = (_below != null && _below!.mounted) ? _below : null;
     BgMusic.setVideoActive(false);
     Engine.setPlaybackActive(false);
     _save(flush: true);
@@ -583,7 +583,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (wasTop) {
         _sys.invokeMethod('pipAllow', {'on': false}).catchError((_) => null);
         _sys.setMethodCallHandler(null);
-        _top?._bindSys(); // the paused player underneath gets the PiP news again
+        _onTop?._bindSys(); // the paused player underneath gets the PiP news again
       }
     }
     if (_brightTouched) _sysSet('brightness', -1); // back to the phone's own brightness
