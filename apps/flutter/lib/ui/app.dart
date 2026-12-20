@@ -306,6 +306,53 @@ class Progress {
     return 0;
   }
 
+  /// watched to the end on this device (kept after the resume point goes back to 0)
+  static bool watched(String key) {
+    final sp = _syncProgMap()[key];
+    // the synced entry is the truth (it follows the newest play on any of your devices); the local flag
+    // only covers entries trimmed from the synced list
+    if (sp is Map) return sp['w'] == 1;
+    return Engine.prefs.getBool('w:$key') ?? false;
+  }
+
+  /// 0..1 how much of one episode / movie was watched (1 when finished, 0 when the length is unknown)
+  static double partOf(String key, {String? legacyUrl}) {
+    if (watched(key)) return 1;
+    final sp = _syncProgMap()[key];
+    final d = sp is Map ? ((sp['d'] as num?)?.toInt() ?? 0) : 0;
+    final p = pos(key, legacyUrl: legacyUrl);
+    return d > 0 && p > 0 ? (p / d).clamp(0.0, 1.0) : 0;
+  }
+
+  /// seconds still to go on a half-watched episode (0 if unknown or finished)
+  static int leftOf(String key, {String? legacyUrl}) {
+    if (watched(key)) return 0;
+    final sp = _syncProgMap()[key];
+    final d = sp is Map ? ((sp['d'] as num?)?.toInt() ?? 0) : 0;
+    final p = pos(key, legacyUrl: legacyUrl);
+    return d > 0 && p > 0 ? (d - p).clamp(0, d) : 0;
+  }
+
+  /// The video played to its end: remember it as watched even if its length was never known.
+  static void markWatched(String titleKey, String progressKey, {String? legacyUrl, String? label}) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    Engine.prefs.setInt('pos:$progressKey', 0);
+    if (legacyUrl != null && legacyUrl.isNotEmpty) Engine.prefs.setInt('pos:$legacyUrl', 0);
+    Engine.prefs.setBool('w:$progressKey', true);
+    Engine.prefs.setInt('tpos:$titleKey', 0);
+    final sp = _syncProgMap();
+    final old = sp[progressKey];
+    final d = old is Map ? ((old['d'] as num?)?.toInt() ?? 0) : 0;
+    sp[progressKey] = {'p': 0, 'd': d, 'u': now, 'w': 1, if (label != null && label.isNotEmpty) 'l': label};
+    Engine.prefs.setString('sync:prog', jsonEncode(sp));
+    final contMeta = _syncContMap();
+    contMeta[titleKey] = {'u': now, 'del': 1};
+    Engine.prefs.setString('sync:continue', jsonEncode(contMeta));
+    Engine.prefs.setStringList('continue', [...continueKeys()]..remove(titleKey));
+    Engine.changed.value++;
+    onChanged?.call();
+  }
+
   static double? fraction(String titleKey) {
     final d = Engine.prefs.getInt('dur:$titleKey') ?? 0;
     final p = Engine.prefs.getInt('tpos:$titleKey') ?? 0;
@@ -325,7 +372,11 @@ class Progress {
     Engine.prefs.setInt('dur:$titleKey', dur);
 
     final sp = _syncProgMap();
-    sp[progressKey] = {'p': savedPos, 'd': dur, 'u': now, if (label != null && label.isNotEmpty) 'l': label};
+    // watched: set at the end, kept when it was only opened for a moment, cleared once re-watched for a minute
+    final wasWatched = watched(progressKey);
+    final isWatched = done || (wasWatched && pos < 60);
+    Engine.prefs.setBool('w:$progressKey', isWatched);
+    sp[progressKey] = {'p': savedPos, 'd': dur, 'u': now, if (isWatched) 'w': 1, if (label != null && label.isNotEmpty) 'l': label};
     // Keep newest 150 entries
     if (sp.length > 150) {
       final sorted = sp.entries.toList()..sort((a, b) => (((b.value as Map)['u'] as num?)?.toInt() ?? 0).compareTo((((a.value as Map)['u'] as num?)?.toInt() ?? 0)));
