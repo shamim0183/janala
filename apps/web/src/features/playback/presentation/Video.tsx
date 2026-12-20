@@ -2,6 +2,8 @@ import type Hls from 'hls.js';
 import type React from 'react';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { httpClient } from '../../../lib/http';
+import { chooseTrack, normLang } from '@janala/core';
+import { settings } from '../../../lib/settings';
 
 export interface Track {
   id: string;
@@ -111,6 +113,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
   useImperativeHandle(outer, () => ref.current!, []);
   const added = useRef(new Set<string>());
   const autoDone = useRef(false);
+  const audioDone = useRef(false);
   /** the ONE text track that may be visible (null = none). Enforced on every change. */
   const chosen = useRef<TextTrack | null>(null);
   const enforcing = useRef(false);
@@ -151,7 +154,9 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     if (!auto.current?.length) return enforce();
     const tracks = Array.from(v.textTracks);
     for (const lang of auto.current) {
-      const t = tracks.find((x) => x.language === lang);
+      // "eng" also matches tracks tagged "en" / labelled "English" (#16)
+      const want = normLang(lang);
+      const t = tracks.find((x) => (x.kind === 'subtitles' || x.kind === 'captions') && (x.language === lang || (!!want && normLang(x.language, x.label) === want)));
       if (t) {
         chosen.current = t;
         // a better choice (earlier in the preference list) may still be loading — only lock in the first language
@@ -201,10 +206,23 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     if (!v || !cb.current) return;
     const h = hlsRef.current;
     const audio: Track[] = [];
-    if (h && h.audioTracks.length > 1) h.audioTracks.forEach((a, i) => audio.push({ id: 'h' + i, label: a.name || a.lang || `Audio ${i + 1}`, on: h.audioTrack === i }));
+    if (h && h.audioTracks.length > 1) h.audioTracks.forEach((a, i) => audio.push({ id: 'h' + i, label: a.name || a.lang || `Audio ${i + 1}`, on: h.audioTrack === i, lang: a.lang || undefined }));
     const na = (v as unknown as { audioTracks?: NativeAudio }).audioTracks;
     if (!audio.length && na && na.length > 1)
-      for (let i = 0; i < na.length; i++) audio.push({ id: 'n' + i, label: niceAudio(na[i].label, na[i].language, i), on: na[i].enabled });
+      for (let i = 0; i < na.length; i++) audio.push({ id: 'n' + i, label: niceAudio(na[i].label, na[i].language, i), on: na[i].enabled, lang: na[i].language || undefined });
+    // the viewer's audio language order / blocked languages (#16), once per video
+    if (!audioDone.current && audio.length > 1) {
+      audioDone.current = true;
+      const { audioLangs, audioBlock } = settings.get();
+      const cur = audio.find((a) => a.on);
+      const pick = chooseTrack(audio, audioLangs, audioBlock, cur ? cur.id : null);
+      if (pick) {
+        if (pick[0] === 'h' && h) h.audioTrack = Number(pick.slice(1));
+        else if (na) for (let i = 0; i < na.length; i++) na[i].enabled = 'n' + i === pick;
+        setTimeout(publish, 50);
+        return;
+      }
+    }
 
     const subsList: Track[] = [];
     if (h) h.subtitleTracks.forEach((s, i) => subsList.push({ id: 'h' + i, label: s.name || s.lang || `Subtitle ${i + 1}`, on: h.subtitleTrack === i && h.subtitleDisplay }));
@@ -329,6 +347,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
       v.querySelectorAll('track').forEach((t) => t.remove());
       added.current.clear();
       autoDone.current = false;
+      audioDone.current = false;
       chosen.current = null;
       v.removeAttribute('src');
       v.load();

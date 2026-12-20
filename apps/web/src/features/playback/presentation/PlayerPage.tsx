@@ -1,4 +1,4 @@
-import { decodeSubtitle, isSubtitleName, subLabel, type MediaFile } from '@janala/core';
+import { decodeSubtitle, isSubtitleName, normLang, subLabel, type MediaFile } from '@janala/core';
 import { AlertTriangle, ArrowLeft, AudioLines, Captions, Check, ExternalLink, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Shuffle } from 'lucide-react';
 import { VolumeControl } from './VolumeControl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -171,7 +171,12 @@ function TracksMenu({ tracks, part, lift, onLift, onClose, videoKey }: { tracks:
           subOpts,
           (id) => {
             tracks?.setSub(id);
-            settings.set({ subLang: id === 'off' ? 'off' : (tracks?.subs.find((x) => x.id === id)?.lang ?? settings.get().subLang) });
+            const picked = tracks?.subs.find((x) => x.id === id);
+            settings.set({ subLang: id === 'off' ? 'off' : (picked?.lang ?? settings.get().subLang) });
+            // an order is set (#16): the language picked now goes first
+            const code = picked ? normLang(picked.lang, picked.label) : '';
+            const order = settings.get().subLangs;
+            if (code && order.length && order[0] !== code && settings.get().subBlock.indexOf(code) < 0) settings.set({ subLangs: [code, ...order.filter((c) => c !== code)] });
           },
           true,
         )}
@@ -279,7 +284,13 @@ export function Player() {
     [file, online, ownFile],
   );
   const subPref = settings.get().subLang;
-  const autoSub = ownFile ? ['und'] : subPref === 'off' ? [] : subPref === 'auto' ? ['eng', 'ben'] : [subPref, ...(subPref === 'eng' ? [] : ['eng'])];
+  const { subLangs, subBlock } = settings.get();
+  // the viewer's subtitle order (#16) when set, else the single choice as before; blocked languages never come on
+  const autoSub = ownFile
+    ? ['und']
+    : subPref === 'off'
+      ? []
+      : (subLangs.length ? subLangs : subPref === 'auto' ? ['eng', 'ben'] : [subPref, ...(subPref === 'eng' ? [] : ['eng'])]).filter((l) => subBlock.indexOf(l) < 0);
   const clickTimer = useRef<number>();
   const [full, setFull] = useState(false);
   const [flash, setFlash] = useState<{ id: number; playing: boolean } | null>(null);
@@ -353,6 +364,11 @@ export function Player() {
           url: p.file.url,
           key: p.progressKey,
           title: p.label || p.title,
+          // language order / blocked languages (#16); subtitles only when they aren't switched off
+          audioLangs: settings.get().audioLangs.join(','),
+          audioBlock: settings.get().audioBlock.join(','),
+          subLangs: settings.get().subLang === 'off' ? '' : settings.get().subLangs.join(','),
+          subBlock: settings.get().subBlock.join(','),
           startSec: from,
           engine,
           subs: [...(p.file.subs ?? []), ...extra],

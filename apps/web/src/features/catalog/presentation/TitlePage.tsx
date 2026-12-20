@@ -1,6 +1,6 @@
 import type { Episode, MediaFile } from '@janala/core';
-import { ArrowLeft, Bookmark, BookmarkCheck, Film, Heart, Play, Server, X, Zap } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Bookmark, BookmarkCheck, Film, Heart, Play, Server, Star, X, Zap } from 'lucide-react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { norm } from '@janala/core';
 import { Poster } from './TitleCard';
@@ -15,6 +15,7 @@ import { BackdropMotion } from './BackdropMotion';
 import { useStore, isWatched, resumeAt, watchedRatio } from '../../../lib/store';
 import { pauseBgMusic, resumeBgMusic } from '../../../lib/bgMusic';
 import { toggleList, useList } from '../../../lib/mylist';
+import { isFavServer as isFav, settings, toggleFavServer } from '../../../lib/settings';
 
 function fmtSize(b?: number) {
   if (!b) return '';
@@ -74,6 +75,7 @@ export function TitlePage() {
   const [opts, setOpts] = useState<SourceOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [sel, setSel] = useState(0);
+  const favs = useSyncExternalStore(settings.subscribe, () => settings.get().favServers);
   const [season, setSeason] = useState<number | null>(null);
   const [trailerOpen, setTrailerOpen] = useState(false);
 
@@ -96,7 +98,8 @@ export function TitlePage() {
       };
       setOpts((p) =>
         [...p, sortedOpt].sort(
-          (a, b) => bestOptionRank(b) - bestOptionRank(a) || (a.server.latencyMs ?? 9e9) - (b.server.latencyMs ?? 9e9),
+          // favourite servers first (#16), then the best quality, then the fastest
+          (a, b) => isFav(b.server.id) - isFav(a.server.id) || bestOptionRank(b) - bestOptionRank(a) || (a.server.latencyMs ?? 9e9) - (b.server.latencyMs ?? 9e9),
         ),
       );
     }).finally(() => setLoading(false));
@@ -113,15 +116,16 @@ export function TitlePage() {
   /** the same episode on every server (other qualities / copies), for the player's Quality menu */
   const epFiles = (ep: Episode) => {
     const tagged = [
-      ...ep.files.map((f) => ({ f, lat: cur?.server.latencyMs ?? 9e9 })),
+      ...ep.files.map((f) => ({ f, lat: cur?.server.latencyMs ?? 9e9, fav: isFav(cur?.server.id) })),
       ...opts.flatMap((o) =>
         (o.episodes?.find((x) => x.season === ep.season && x.episode === ep.episode)?.files ?? []).map((f) => ({
           f,
           lat: o.server.latencyMs ?? 9e9,
+          fav: isFav(o.server.id),
         })),
       ),
     ];
-    tagged.sort((a, b) => fileQualityRank(b.f) - fileQualityRank(a.f) || a.lat - b.lat);
+    tagged.sort((a, b) => b.fav - a.fav || fileQualityRank(b.f) - fileQualityRank(a.f) || a.lat - b.lat);
     const all = tagged.map((x) => x.f);
     return all.filter((f, i) => all.findIndex((y) => y.url === f.url) === i);
   };
@@ -141,8 +145,8 @@ export function TitlePage() {
   };
 
   const bestMovie = () => {
-    const tagged = opts.flatMap((o) => o.files.map((f) => ({ f, lat: o.server.latencyMs ?? 9e9 })));
-    tagged.sort((a, b) => fileQualityRank(b.f) - fileQualityRank(a.f) || a.lat - b.lat);
+    const tagged = opts.flatMap((o) => o.files.map((f) => ({ f, lat: o.server.latencyMs ?? 9e9, fav: isFav(o.server.id) })));
+    tagged.sort((a, b) => b.fav - a.fav || fileQualityRank(b.f) - fileQualityRank(a.f) || a.lat - b.lat);
     const all = tagged.map((x) => x.f).filter((f, i, a) => a.findIndex((y) => y.url === f.url) === i);
     if (all.length) play(all[0], title.title, all.slice(1));
   };
@@ -274,10 +278,21 @@ export function TitlePage() {
                 >
                   <Zap className={`h-4 w-4 ${(o.server.latencyMs ?? 999) < 150 ? 'text-bd-green' : 'text-amber-400'}`} />
                   <span className="font-semibold">{o.server.name}</span>
+                  {favs.indexOf(o.server.id) >= 0 && <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />}
                   <span className="opacity-60">{o.server.latencyMs ?? '?'} ms</span>
                 </F>
               ))}
               {loading && <Spinner className="m-2 h-5 w-5" />}
+              {/* favourite server (#16): its files come first everywhere from now on */}
+              {cur && (
+                <F
+                  onPress={() => toggleFavServer(cur.server.id)}
+                  className="flex items-center gap-2 rounded-xl border border-white/10 px-3.5 py-2.5 text-sm text-white/80 hover:bg-white/10 [&.is-focused]:border-white [&.is-focused]:bg-white/20 [&.is-focused]:ring-2 [&.is-focused]:ring-white"
+                >
+                  <Star className={`h-4 w-4 ${favs.indexOf(cur.server.id) >= 0 ? 'fill-amber-400 text-amber-400' : ''}`} />
+                  {favs.indexOf(cur.server.id) >= 0 ? t('favServerOn') : t('favServerAdd')}
+                </F>
+              )}
             </Zone>
 
             {title.type === 'movie' && cur && (

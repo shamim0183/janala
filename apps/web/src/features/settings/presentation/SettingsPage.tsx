@@ -13,6 +13,7 @@ import { checkNow, nativeLevel, nativeVersion } from '../../../lib/updater';
 import { APP_VERSION } from '../../../lib/version';
 import { showWhatsNew } from '../../../components/WhatsNew';
 import { ShareJanalaCard } from '../../../components/ShareJanala';
+import { FavServersCard, LanguagesCard } from './LangPrefs';
 import { LinkDevicesCard, SupportThemesCard } from '../../sync/presentation/SyncPanels';
 import { settings } from '../../../lib/settings';
 import { listPcPlayers, pcPlayersSupported, pickPcPlayer, type PcPlayers } from '../../../lib/pcPlayers';
@@ -354,6 +355,8 @@ export function SettingsPage() {
         </div>
         <p className="text-sm text-white/50">{t('subtitleSettingSub')}</p>
       </Card>
+      <LanguagesCard bn={lang === 'bn'} />
+      <FavServersCard bn={lang === 'bn'} />
       <ShareJanalaCard />
       <Card>
         <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{t('appVersion')}</h3>

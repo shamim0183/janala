@@ -1,4 +1,6 @@
 /** Small synchronous settings store (localStorage, safe on every TV). */
+import { cleanOrder } from '@janala/core';
+
 export interface Settings {
   lang: 'bn' | 'en';
   shareServers: boolean;
@@ -26,6 +28,16 @@ export interface Settings {
   bgMusicVol: 'low' | 'med' | 'high';
   /** PC app: 'app' = Janala's own player, or a player on this computer (vlc, potplayer, mpc-hc, …, custom) */
   pcPlayer: string;
+  /** #16 audio language order (codes from core LANGS, e.g. ['eng', 'ben']); empty = Janala's default (Bangla, Hindi) */
+  audioLangs: string[];
+  /** #16 audio languages never chosen by themselves */
+  audioBlock: string[];
+  /** #16 subtitle language order; empty = the single `subLang` choice above, as before */
+  subLangs: string[];
+  /** #16 subtitle languages never switched on by themselves */
+  subBlock: string[];
+  /** #16 favourite servers (server ids): their files are offered and played first */
+  favServers: string[];
 }
 
 const DEFAULTS: Settings = {
@@ -44,6 +56,11 @@ const DEFAULTS: Settings = {
   bgMusic: true,
   bgMusicVol: 'med',
   pcPlayer: 'app',
+  audioLangs: [],
+  audioBlock: [],
+  subLangs: [],
+  subBlock: [],
+  favServers: [],
   directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.janala-bd.workers.dev',
 };
 
@@ -61,6 +78,11 @@ function load(): Settings {
     // "ExoPlayer" choice and the "Janala player" switch are gone
     if (saved.playerEngine === 'exo') saved.playerEngine = 'vlc';
     saved.nativePlayer = true;
+    // language lists (#16): only known codes, no repeats, a blocked language is never also wanted
+    const ab = cleanOrder(saved.audioBlock);
+    const sb = cleanOrder(saved.subBlock);
+    Object.assign(saved, { audioBlock: ab, subBlock: sb, audioLangs: cleanOrder(saved.audioLangs, ab), subLangs: cleanOrder(saved.subLangs, sb) });
+    if (!Array.isArray(saved.favServers)) saved.favServers = [];
     return { ...DEFAULTS, ...saved };
   } catch {
     return { ...DEFAULTS };
@@ -85,3 +107,14 @@ export const settings = {
     return () => listeners.delete(l);
   },
 };
+
+/** 1 when this server is one of the viewer's favourites (#16), else 0 (handy in sort comparisons) */
+export function isFavServer(id?: string): number {
+  return id && settings.get().favServers.indexOf(id) >= 0 ? 1 : 0;
+}
+
+/** star / un-star a server (#16) */
+export function toggleFavServer(id: string): void {
+  const f = settings.get().favServers;
+  settings.set({ favServers: f.indexOf(id) >= 0 ? f.filter((x) => x !== id) : [...f, id] });
+}

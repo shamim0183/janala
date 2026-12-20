@@ -65,6 +65,9 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     private boolean isLive;
     /** the file picker is open for the viewer's own subtitle (#91): no PiP meanwhile, play again after */
     private boolean picking = false, playAfterPick = false;
+    /** #16: the viewer's language order / blocked languages; the own subtitle file (#91) wins over them */
+    private String[] audioOrder = new String[0], audioBlock = new String[0], subOrder = new String[0], subBlock = new String[0];
+    private boolean mineOn = false;
     /** a picked file's descriptor (content://), closed when the player closes */
     private ParcelFileDescriptor localFd;
 
@@ -111,6 +114,10 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         url = in.getStringExtra("url");
         title = in.getStringExtra("title");
         subsJson = in.getStringExtra("subs");
+        audioOrder = MyLang.list(in.getStringExtra("audioLangs"));
+        audioBlock = MyLang.list(in.getStringExtra("audioBlock"));
+        subOrder = MyLang.list(in.getStringExtra("subLangs"));
+        subBlock = MyLang.list(in.getStringExtra("subBlock"));
         videoKey = in.getStringExtra("key");
         if (videoKey == null || videoKey.isEmpty()) videoKey = url;
         startMs = in.getLongExtra("startMs", 0);
@@ -278,16 +285,27 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         if (isLive) return;
         try {
             java.io.File mine = MySub.find(this, videoKey);
-            if (mine != null) mp.addSlave(0, Uri.fromFile(mine), true);
+            if (mine != null) { mp.addSlave(0, Uri.fromFile(mine), true); mineOn = true; }
         } catch (Throwable ignored) { }
     }
 
-    /** Bangla audio first, then Hindi; subtitles stay off unless the viewer picks one */
+    /** Bangla audio first, then Hindi; subtitles stay off unless the viewer picks one.
+     *  With an order / blocked languages set in Settings (#16), those decide instead. */
     private void preferLanguages() {
         ui.postDelayed(() -> {
             if (mp == null) return;
+            if (subOrder.length > 0 || subBlock.length > 0) applySubLangs();
             MediaPlayer.TrackDescription[] a = mp.getAudioTracks();
             if (a == null) return;
+            if (audioOrder.length > 0 || audioBlock.length > 0) {
+                List<MyLang.Track> l = new ArrayList<>();
+                for (MediaPlayer.TrackDescription t : a) if (t.id >= 0) l.add(new MyLang.Track(t.id, MyLang.norm(t.name)));
+                // no order but some blocked: Janala's usual Bangla → Hindi, minus the blocked ones
+                String[] order = audioOrder.length > 0 ? audioOrder : new String[] { "ben", "hin" };
+                Integer pick = MyLang.choose(l, order, audioBlock, mp.getAudioTrack());
+                if (pick != null) mp.setAudioTrack(pick);
+                return;
+            }
             String[][] prefs = { { "bengali", "bangla", "বাংলা", "[ben", "[bn" }, { "hindi", "[hin", "[hi]" } };
             for (String[] p : prefs)
                 for (MediaPlayer.TrackDescription t : a) {
@@ -295,6 +313,19 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                     for (String k : p) if (t.id >= 0 && n.contains(k)) { mp.setAudioTrack(t.id); return; }
                 }
         }, 1200);
+    }
+
+    /** subtitles in the viewer's order (#16); a blocked one the file turned on by itself goes off */
+    private void applySubLangs() {
+        if (mineOn) return;
+        MediaPlayer.TrackDescription[] s = mp.getSpuTracks();
+        if (s == null) return;
+        List<MyLang.Track> l = new ArrayList<>();
+        for (MediaPlayer.TrackDescription t : s) if (t.id >= 0) l.add(new MyLang.Track(t.id, MyLang.norm(t.name)));
+        Integer pick = MyLang.choose(l, subOrder, subBlock, -1);
+        if (pick != null) { mp.setSpuTrack(pick); return; }
+        int cur = mp.getSpuTrack();
+        for (MyLang.Track t : l) if (t.id == cur && java.util.Arrays.asList(subBlock).contains(t.lang)) mp.setSpuTrack(-1);
     }
 
     // ── NextChrome.Host ──
@@ -401,6 +432,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             else if (f == null) showHud(L("ফাইলটা পড়া গেল না", "Couldn't read that file"), 2500);
             else {
                 mp.addSlave(0, Uri.fromFile(f), true);
+                mineOn = true;
                 showHud(L("সাবটাইটেল চালু: ", "Subtitle on: ") + MySub.labelOf(f), 2500);
             }
         }

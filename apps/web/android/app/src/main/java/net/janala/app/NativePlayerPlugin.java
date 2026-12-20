@@ -50,6 +50,8 @@ public class NativePlayerPlugin extends Plugin {
         // which video this is (the app's progress key): the viewer's own subtitle is kept per video (#91)
         i.putExtra("key", call.getString("key", url));
         i.putExtra("title", call.getString("title", ""));
+        // language order / blocked languages (#16), "eng,ben" style; empty = the player's old defaults
+        for (String k : new String[] { "audioLangs", "audioBlock", "subLangs", "subBlock" }) i.putExtra(k, call.getString(k, ""));
         i.putExtra("hasNext", Boolean.TRUE.equals(call.getBoolean("hasNext", false)));
         i.putExtra("lang", call.getString("lang", "en"));
         i.putExtra("startMs", (long) (call.getDouble("startSec", 0.0) * 1000));
