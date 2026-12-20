@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-20d';
+const NEWS_ID = '2026-12-21a';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Your own subtitle while streaming: in the player open Subtitles → “Load my subtitle file…” and pick a .srt / .ass / .ssa / .vtt from your phone, Android TV or PC; Janala remembers it for that video (new app version 0.29)', 'স্ট্রিমের সময় নিজের সাবটাইটেল: প্লেয়ারে সাবটাইটেল → “নিজের সাবটাইটেল ফাইল লোড করুন…” চেপে ফোন, Android TV বা PC থেকে .srt / .ass / .ssa / .vtt বেছে নিন; ওই ভিডিওর জন্য জানালা মনে রাখবে (নতুন অ্যাপ ভার্সন 0.29)'],
   ['Subtitles: press and hold them, then drag up or down (handy over burned-in text); the spot is remembered. On TV: ▲ / ▼ in the Subtitles menu', 'সাবটাইটেল: চেপে ধরে উপরে-নিচে টেনে সরান (ভিডিওর ভেতরের লেখার উপর পড়লে কাজে লাগে), জায়গা মনে থাকে। টিভিতে: সাবটাইটেল মেনুতে ▲ / ▼'],
   ['Audio and Subtitles now have their own buttons in the player (new app version 0.28)', 'প্লেয়ারে অডিও আর সাবটাইটেলের এখন আলাদা বোতাম (নতুন অ্যাপ ভার্সন 0.28)'],
   ['Picture-in-picture: the small window now keeps the picture size you chose (Fit / Crop / Stretch / 16:9 / 4:3), so nothing looks stretched; and starting another video stops the one in the small window (app version 0.27)', 'ছোট উইন্ডো (PiP): ছোট উইন্ডো এখন প্লেয়ারে বাছাই করা মাপ (Fit / Crop / Stretch / 16:9 / 4:3) মানে, টানা টানা দেখায় না; আর একটা চলার সময় আরেকটা ভিডিও চালালে ছোট উইন্ডোরটা থেমে যায় (নতুন অ্যাপ ভার্সন 0.27)'],

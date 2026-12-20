@@ -52,6 +52,9 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
     private PlayerView view;
     private NextChrome chrome;
     private boolean triedOnce = false, filled = false, hasNext = false;
+    /** the viewer's own subtitle file (#91): per video; picker open → no PiP, play again after */
+    private String videoKey;
+    private boolean isLive, picking = false, playAfterPick = false, selectMine = false;
     private String[] qualities = new String[0];
     private int qualityCur = 0;
     private TextView hud;
@@ -90,6 +93,9 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         if (in.getStringArrayExtra("qualities") != null) qualities = in.getStringArrayExtra("qualities");
         qualityCur = in.getIntExtra("qualityCur", 0);
         boolean live = url != null && url.contains(".m3u8");
+        isLive = live;
+        videoKey = in.getStringExtra("key");
+        if (videoKey == null || videoKey.isEmpty()) videoKey = url;
 
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this)
                 .setEnableDecoderFallback(true)
@@ -152,6 +158,11 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
                 subs.add(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(su)).setMimeType(mime).setLabel(s.optString("label", "Subtitle")).build());
             }
         } catch (Exception ignored) { }
+        // the viewer's own subtitle file loaded earlier for this video comes back on (#91)
+        if (!live) {
+            java.io.File mine = MySub.find(this, videoKey);
+            if (mine != null) { subs.add(mySubConfig(mine)); selectMine = true; }
+        }
         item.setSubtitleConfigurations(subs);
 
         player.addListener(new Player.Listener() {
@@ -166,6 +177,9 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
             }
             @Override public void onVideoSizeChanged(androidx.media3.common.VideoSize s) {
                 updateAutoPip(player != null && player.isPlaying()); // PiP takes the video's shape (#40)
+            }
+            @Override public void onTracksChanged(Tracks tracks) {
+                if (selectMine) selectMyTrack(tracks);
             }
             @Override public void onIsPlayingChanged(boolean playing) {
                 chrome.setPlaying(playing);
@@ -233,6 +247,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         rows.add(NextChrome.Row.header("Subtitles"));
         rows.add(NextChrome.Row.item("Off", !anyOn, () -> player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build())));
         rows.addAll(textRows);
+        addMySubRow(rows);
         chrome.sheet("Audio & subtitles", rows);
     }
 
@@ -253,6 +268,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         for (NextChrome.Row r : textRows) anyOn |= r.on;
         rows.add(NextChrome.Row.item("Off", !anyOn, () -> player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build())));
         rows.addAll(textRows);
+        addMySubRow(rows);
         rows.add(NextChrome.Row.header("Subtitle position: " + SubLift.label(subLift, false)));
         rows.add(NextChrome.Row.item("▲ Higher", false, () -> { setSubLift(SubLift.step(subLift, true), true); subtitles(); }));
         rows.add(NextChrome.Row.item("▼ Lower", false, () -> { setSubLift(SubLift.step(subLift, false), true); subtitles(); }));
@@ -268,6 +284,78 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         subLift = SubLift.clamp(v);
         if (view != null && view.getSubtitleView() != null) view.getSubtitleView().setBottomPaddingFraction(0.08f + subLift);
         if (save) SubLift.save(this, subLift);
+    }
+
+    // ── the viewer's own subtitle file (#91) ──
+    private static final String MY_SUB_ID = "mysub";
+
+    private MediaItem.SubtitleConfiguration mySubConfig(java.io.File f) {
+        String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+        String mime = n.endsWith(".vtt") ? MimeTypes.TEXT_VTT : (n.endsWith(".ass") || n.endsWith(".ssa")) ? MimeTypes.TEXT_SSA : MimeTypes.APPLICATION_SUBRIP;
+        return new MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(f)).setId(MY_SUB_ID).setMimeType(mime)
+                .setLabel(MySub.labelOf(f)).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build();
+    }
+
+    /** turn the viewer's own subtitle on once its track shows up */
+    private void selectMyTrack(Tracks tracks) {
+        for (Tracks.Group g : tracks.getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_TEXT) continue;
+            for (int i = 0; i < g.length; i++) {
+                String id = g.getTrackFormat(i).id;
+                if (id == null || !id.endsWith(MY_SUB_ID)) continue;
+                selectMine = false;
+                player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .setOverrideForType(new TrackSelectionOverride(g.getMediaTrackGroup(), i))
+                        .build());
+                return;
+            }
+        }
+    }
+
+    private void addMySubRow(List<NextChrome.Row> rows) {
+        if (isLive) return;
+        rows.add(NextChrome.Row.item("Load my subtitle file… (.srt .ass .ssa .vtt)", false, this::pickMySub));
+    }
+
+    private void pickMySub() {
+        if (player == null) return;
+        playAfterPick = player.isPlaying();
+        picking = true;
+        updateAutoPip(false);
+        if (!MySub.pick(this)) {
+            picking = false;
+            updateAutoPip(playAfterPick);
+            showHud("This device has no file picker", 2500);
+        }
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        if (req != MySub.REQ) { super.onActivityResult(req, res, data); return; }
+        picking = false;
+        Uri u = res == RESULT_OK && data != null ? data.getData() : null;
+        MediaItem cur = player == null ? null : player.getCurrentMediaItem();
+        if (u != null && cur != null) {
+            String name = MySub.nameOf(this, u);
+            java.io.File f = MySub.isSubName(name) ? MySub.save(this, videoKey, u, name) : null;
+            if (!MySub.isSubName(name)) showHud("Choose a .srt, .ass, .ssa or .vtt file", 2500);
+            else if (f == null) showHud("Couldn't read that file", 2500);
+            else {
+                // same video, same spot, with the new subtitle added (an earlier own one is replaced)
+                List<MediaItem.SubtitleConfiguration> subs = new ArrayList<>();
+                if (cur.localConfiguration != null)
+                    for (MediaItem.SubtitleConfiguration sc : cur.localConfiguration.subtitleConfigurations)
+                        if (!MY_SUB_ID.equals(sc.id)) subs.add(sc);
+                subs.add(mySubConfig(f));
+                selectMine = true;
+                long pos = player.getCurrentPosition();
+                player.setMediaItem(cur.buildUpon().setSubtitleConfigurations(subs).build(), pos);
+                player.prepare();
+                showHud("Subtitle on: " + MySub.labelOf(f), 2500);
+            }
+        }
+        if (player != null && playAfterPick) player.play();
+        updateAutoPip(player != null && (playAfterPick || player.isPlaying()));
     }
 
     private List<NextChrome.Row> trackRows(int type) {
@@ -531,7 +619,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
             try {
                 setPictureInPictureParams(new PictureInPictureParams.Builder()
                         .setAspectRatio(pipRatio())
-                        .setAutoEnterEnabled(playing)
+                        .setAutoEnterEnabled(playing && !picking)
                         .build());
             } catch (Throwable ignored) { }
         }
@@ -567,7 +655,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
 
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (canPip() && !inPip() && player != null && player.isPlaying() && !isFinishing() && !handedOver) {
+        if (!picking && canPip() && !inPip() && player != null && player.isPlaying() && !isFinishing() && !handedOver) {
             enterPip();
         }
     }

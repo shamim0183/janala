@@ -1,4 +1,4 @@
-import type { MediaFile } from '@janala/core';
+import { decodeSubtitle, isSubtitleName, subLabel, type MediaFile } from '@janala/core';
 import { AlertTriangle, ArrowLeft, AudioLines, Captions, Check, ExternalLink, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Shuffle } from 'lucide-react';
 import { VolumeControl } from './VolumeControl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -18,6 +18,7 @@ import { settings } from '../../../lib/settings';
 import { toast, useStore, resumeAt } from '../../../lib/store';
 import { trackMinutes } from '../../../lib/usage';
 import { versions } from '../../../lib/quality';
+import { getMySub, saveMySub } from '../../../lib/mySubs';
 import { OpenInPlayer } from '../../../components/OpenInPlayer';
 import { pcPlayerChosen, pcPlayerForButton, playInPcPlayer, type PcPlayer } from '../../../lib/pcPlayers';
 
@@ -123,14 +124,20 @@ function fmt(s: number) {
 }
 
 /** audio and subtitles have their own buttons (#120): `part` picks which menu */
-function TracksMenu({ tracks, part, lift, onLift, onClose }: { tracks: Tracks | null; part: 'audio' | 'subs'; lift: number; onLift: (v: number) => void; onClose: () => void }) {
+function TracksMenu({ tracks, part, lift, onLift, onClose, videoKey }: { tracks: Tracks | null; part: 'audio' | 'subs'; lift: number; onLift: (v: number) => void; onClose: () => void; videoKey?: string }) {
+  // the viewer's own .srt / .ass / .ssa / .vtt (#91): on now, and again next time this video opens
   const loadFile = () => {
     const inp = document.createElement('input');
     inp.type = 'file';
     inp.accept = '.srt,.vtt,.ass,.ssa';
     inp.onchange = async () => {
       const f = inp.files?.[0];
-      if (f && tracks) tracks.addSubFile(f.name.replace(/\.(srt|vtt|ass|ssa)$/i, ''), await f.text());
+      if (!f || !tracks) return;
+      if (!isSubtitleName(f.name)) return toast(t('pickSubFile'), 'err');
+      const text = decodeSubtitle(new Uint8Array(await f.arrayBuffer()));
+      tracks.addSubFile(subLabel(f.name), text);
+      if (videoKey) saveMySub(videoKey, subLabel(f.name), text);
+      toast(t('subOn') + ' ' + subLabel(f.name));
     };
     inp.click();
   };
@@ -242,6 +249,20 @@ export function Player() {
     void pcPlayerForButton().then(setOther);
   }, []);
   const [tracks, setTracks] = useState<Tracks | null>(null);
+  // the viewer's own subtitle for this video (#91), put back once the player is ready
+  const mySubFor = useRef('');
+  /** which video the current `tracks` belong to (a quality switch remounts the player) */
+  const tracksOf = useRef('');
+  const onTracks = (tr: Tracks | null) => {
+    tracksOf.current = file?.url ?? '';
+    setTracks(tr);
+  };
+  useEffect(() => {
+    if (!tracks || !pb || tracksOf.current !== file?.url || mySubFor.current === file?.url) return;
+    mySubFor.current = file?.url ?? '';
+    const mine = getMySub(pb.progressKey);
+    if (mine) tracks.addSubFile(mine.name, mine.text);
+  }, [tracks, pb, file?.url]);
   const [online, setOnline] = useState<OnlineSub[]>([]);
   useEffect(() => {
     if (!pb?.imdbId) return;
@@ -330,6 +351,7 @@ export function Player() {
       const run = (p: Playback, extra: OnlineSub[], from: number, engine = settings.get().playerEngine, t0 = Date.now()): Promise<void> =>
         playNative({
           url: p.file.url,
+          key: p.progressKey,
           title: p.label || p.title,
           startSec: from,
           engine,
@@ -476,7 +498,7 @@ export function Player() {
           startAt={startAt.current}
           subs={allSubs}
           autoSub={autoSub}
-          onTracks={setTracks}
+          onTracks={onTracks}
           subLift={subLift}
           onError={failover}
           onEnded={() => {
@@ -508,7 +530,7 @@ export function Player() {
         rate={speed}
         subs={allSubs}
         autoSub={autoSub}
-        onTracks={setTracks}
+        onTracks={onTracks}
         subLift={subLift}
         onError={failover}
         onState={(p) => {
@@ -696,6 +718,7 @@ export function Player() {
               key={menu}
               tracks={tracks}
               part={menu}
+              videoKey={pb.progressKey}
               lift={subLift}
               onLift={setSubLift}
               onClose={() => {

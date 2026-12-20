@@ -60,7 +60,11 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     private String lang = "en";
     private long lengthMs = 0, lastTimeMs = 0, startMs = 0;
     private boolean started = false, handedOver = false;
-    private String url, title, subsJson;
+    private String url, title, subsJson, videoKey;
+    /** live TV: no own subtitle file */
+    private boolean isLive;
+    /** the file picker is open for the viewer's own subtitle (#91): no PiP meanwhile, play again after */
+    private boolean picking = false, playAfterPick = false;
     /** a picked file's descriptor (content://), closed when the player closes */
     private ParcelFileDescriptor localFd;
 
@@ -107,6 +111,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         url = in.getStringExtra("url");
         title = in.getStringExtra("title");
         subsJson = in.getStringExtra("subs");
+        videoKey = in.getStringExtra("key");
+        if (videoKey == null || videoKey.isEmpty()) videoKey = url;
         startMs = in.getLongExtra("startMs", 0);
         hasNext = in.getBooleanExtra("hasNext", false);
         if (in.getStringArrayExtra("qualities") != null) qualities = in.getStringArrayExtra("qualities");
@@ -114,6 +120,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         if (in.getStringExtra("lang") != null) lang = in.getStringExtra("lang");
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
         boolean live = url != null && url.contains(".m3u8");
+        isLive = live;
         // a video from this phone shot upright (camera, WhatsApp, reels): play it upright, filling the screen
         if (!live && !isTv() && url != null && (url.startsWith("content://") || url.startsWith("file://") || url.startsWith("/"))) autoOrient(url);
 
@@ -267,6 +274,12 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                 mp.addSlave(0 /* subtitle */, Uri.parse(s.getString("url")), false);
             }
         } catch (Throwable ignored) { }
+        // the viewer's own subtitle file loaded earlier for this video comes back on (#91)
+        if (isLive) return;
+        try {
+            java.io.File mine = MySub.find(this, videoKey);
+            if (mine != null) mp.addSlave(0, Uri.fromFile(mine), true);
+        } catch (Throwable ignored) { }
     }
 
     /** Bangla audio first, then Hindi; subtitles stay off unless the viewer picks one */
@@ -331,6 +344,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         rows.add(NextChrome.Row.header(L("সাবটাইটেল", "Subtitles")));
         rows.add(NextChrome.Row.item(L("বন্ধ", "Off"), curS < 0, () -> mp.setSpuTrack(-1)));
         if (s != null) for (MediaPlayer.TrackDescription t : s) if (t.id >= 0) rows.add(NextChrome.Row.item(niceTrack(t.name), t.id == curS, () -> mp.setSpuTrack(t.id)));
+        addMySubRow(rows);
         chrome.sheet(L("অডিও ও সাবটাইটেল", "Audio & subtitles"), rows);
     }
 
@@ -353,8 +367,45 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         int curS = mp.getSpuTrack();
         rows.add(NextChrome.Row.item(L("বন্ধ", "Off"), curS < 0, () -> mp.setSpuTrack(-1)));
         if (s != null) for (MediaPlayer.TrackDescription t : s) if (t.id >= 0) rows.add(NextChrome.Row.item(niceTrack(t.name), t.id == curS, () -> mp.setSpuTrack(t.id)));
+        addMySubRow(rows);
         addLiftRows(rows);
         chrome.sheet(L("সাবটাইটেল", "Subtitles"), rows);
+    }
+
+    // ── the viewer's own subtitle file (#91) ──
+    private void addMySubRow(List<NextChrome.Row> rows) {
+        if (isLive) return;
+        rows.add(NextChrome.Row.item(L("নিজের সাবটাইটেল ফাইল লোড করুন… (.srt .ass .ssa .vtt)", "Load my subtitle file… (.srt .ass .ssa .vtt)"), false, this::pickMySub));
+    }
+
+    private void pickMySub() {
+        if (mp == null) return;
+        playAfterPick = mp.isPlaying();
+        picking = true;
+        updateAutoPip(false);
+        if (!MySub.pick(this)) {
+            picking = false;
+            updateAutoPip(playAfterPick);
+            showHud(L("এই ডিভাইসে ফাইল বাছাইয়ের ব্যবস্থা নেই", "This device has no file picker"), 2500);
+        }
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        if (req != MySub.REQ) { super.onActivityResult(req, res, data); return; }
+        picking = false;
+        Uri u = res == RESULT_OK && data != null ? data.getData() : null;
+        if (u != null && mp != null) {
+            String name = MySub.nameOf(this, u);
+            java.io.File f = MySub.isSubName(name) ? MySub.save(this, videoKey, u, name) : null;
+            if (!MySub.isSubName(name)) showHud(L(".srt, .ass, .ssa বা .vtt ফাইল বেছে নিন", "Choose a .srt, .ass, .ssa or .vtt file"), 2500);
+            else if (f == null) showHud(L("ফাইলটা পড়া গেল না", "Couldn't read that file"), 2500);
+            else {
+                mp.addSlave(0, Uri.fromFile(f), true);
+                showHud(L("সাবটাইটেল চালু: ", "Subtitle on: ") + MySub.labelOf(f), 2500);
+            }
+        }
+        if (mp != null && playAfterPick && !mp.isPlaying()) mp.play();
+        updateAutoPip(mp != null && (playAfterPick || mp.isPlaying()));
     }
 
     // ── subtitle position (#120) ──
@@ -660,7 +711,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             try {
                 setPictureInPictureParams(new PictureInPictureParams.Builder()
                         .setAspectRatio(pipRatio())
-                        .setAutoEnterEnabled(playing)
+                        .setAutoEnterEnabled(playing && !picking)
                         .build());
             } catch (Throwable ignored) { }
         }
@@ -683,7 +734,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (canPip() && !inPip() && mp != null && mp.isPlaying() && !isFinishing() && !handedOver) {
+        if (!picking && canPip() && !inPip() && mp != null && mp.isPlaying() && !isFinishing() && !handedOver) {
             enterPip();
         }
     }
