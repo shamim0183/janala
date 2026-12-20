@@ -145,6 +145,11 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         root.addView(chrome.ring(), new FrameLayout.LayoutParams(rs, rs, Gravity.CENTER));
         root.addView(chrome.view, match());
         root.addView(chrome.lockLayer, match());
+        // "Skip intro" (plan 12): bottom right, above the controls, also while they are hidden
+        skipBtn = chrome.makeSkipIntro();
+        FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        slp.setMargins(0, 0, dp(28), dp(120));
+        root.addView(skipBtn, slp);
 
         hud = new TextView(this);
         hud.setTextColor(Color.WHITE);
@@ -226,6 +231,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                     ring(false);
                     addSubtitles();
                     preferLanguages();
+                    // chapters are known a moment after the file opens; never slows the start (plan 12)
+                    if (!isLive) { ui.postDelayed(this::loadChapters, 1500); ui.postDelayed(this::loadChapters, 6000); }
                 }
                 chrome.setPlaying(true);
                 updateAutoPip(true);
@@ -262,6 +269,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                 }
                 lastTimeMs = e.getTimeChanged();
                 chrome.setTime(lastTimeMs, lengthMs);
+                updateSkip();
                 break;
             case MediaPlayer.Event.EndReached:
                 finishWith(hasNext ? "next" : "ended");
@@ -326,6 +334,58 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         if (pick != null) { mp.setSpuTrack(pick); return; }
         int cur = mp.getSpuTrack();
         for (MyLang.Track t : l) if (t.id == cur && java.util.Arrays.asList(subBlock).contains(t.lang)) mp.setSpuTrack(-1);
+    }
+
+    // ── chapters + Skip intro (plan 12): any error → nothing shows, the player works as before ──
+    private TextView skipBtn;
+    private long[] chStarts = new long[0];
+    private String[] chNames = new String[0];
+    private long[] introWin = null;
+    private boolean skipUsed = false;
+
+    private void loadChapters() {
+        if (mp == null || chStarts.length > 0) return;
+        try {
+            MediaPlayer.Chapter[] ch = mp.getChapters(-1);
+            if (ch == null || ch.length < 2) return;
+            long[] st = new long[ch.length];
+            String[] nm = new String[ch.length];
+            for (int i = 0; i < ch.length; i++) { st[i] = ch[i].timeOffset; nm[i] = ch[i].name; }
+            chStarts = st;
+            chNames = nm;
+            introWin = Chapters.intro(st, nm, lengthMs);
+            chrome.setChapters(st, lengthMs);
+        } catch (Throwable ignored) { }
+    }
+
+    private void updateSkip() {
+        if (skipBtn == null) return;
+        boolean in = introWin != null && !skipUsed && lastTimeMs >= introWin[0] && lastTimeMs < introWin[1] - 1500 && !inPip();
+        int want = in ? View.VISIBLE : View.GONE;
+        if (skipBtn.getVisibility() == want) return;
+        skipBtn.setVisibility(want);
+        // TV: OK skips while the controls are hidden (never skips by itself)
+        if (in && isTv() && chrome.view.getVisibility() != View.VISIBLE) skipBtn.requestFocus();
+    }
+
+    @Override public void skipIntro() {
+        if (mp == null || introWin == null) return;
+        skipUsed = true;
+        mp.setTime(introWin[1]);
+        lastTimeMs = introWin[1];
+        updateSkip();
+    }
+
+    @Override public void chapters() {
+        if (mp == null || chStarts.length < 2) return;
+        int cur = Chapters.current(chStarts, lastTimeMs);
+        List<NextChrome.Row> rows = new ArrayList<>();
+        for (int i = 0; i < chStarts.length; i++) {
+            final long at = chStarts[i];
+            String n = chNames[i] == null || chNames[i].trim().isEmpty() ? L("চ্যাপ্টার ", "Chapter ") + (i + 1) : chNames[i].trim();
+            rows.add(NextChrome.Row.item((i + 1) + ". " + n + "  ·  " + Chapters.time(at), i == cur, () -> { mp.setTime(at); lastTimeMs = at; chrome.setTime(at, lengthMs); bump(); }));
+        }
+        chrome.sheet(L("চ্যাপ্টার", "Chapters"), rows);
     }
 
     // ── NextChrome.Host ──
@@ -644,6 +704,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             if (k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) { skip(30); return true; }
             if (k == KeyEvent.KEYCODE_MEDIA_REWIND) { skip(-30); return true; }
             if (chrome.view.getVisibility() != View.VISIBLE) {
+                if ((k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) && skipBtn != null && skipBtn.getVisibility() == View.VISIBLE) { skipIntro(); return true; }
                 if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) { playPause(); setControls(true); chrome.playButton().requestFocus(); return true; }
                 if (k == KeyEvent.KEYCODE_DPAD_LEFT) { skip(-10); showHud("−10s", 600); return true; }
                 if (k == KeyEvent.KEYCODE_DPAD_RIGHT) { skip(10); showHud("+10s", 600); return true; }
@@ -777,6 +838,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         ui.postDelayed(() -> { if (mp != null && scaleIdx >= 0) mp.setVideoScale(SCALES[scaleIdx]); }, 250);
         if (isInPip) {
             ui.removeCallbacks(hideControls);
+            if (skipBtn != null) skipBtn.setVisibility(View.GONE);
             chrome.view.setVisibility(View.GONE);
             chrome.lockLayer.setVisibility(View.GONE);
             hud.setVisibility(View.GONE);
