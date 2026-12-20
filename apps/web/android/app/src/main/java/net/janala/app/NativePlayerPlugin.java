@@ -62,7 +62,8 @@ public class NativePlayerPlugin extends Plugin {
         } catch (Exception ignored) {
         }
         i.putExtra("qualityCur", call.getInt("qualityCur", 0));
-        startActivityForResult(call, i, "onDone");
+        // a player still open (PiP window) closes first and saves its spot, then this one opens (#92)
+        PlayerSlot.replaceThen(() -> startActivityForResult(call, i, "onDone"));
     }
 
     private static final String MX_PRO = "com.mxtech.videoplayer.pro", MX_FREE = "com.mxtech.videoplayer.ad", VLC = "org.videolan.vlc";
@@ -152,6 +153,7 @@ public class NativePlayerPlugin extends Plugin {
 
     @ActivityCallback
     private void onDone(PluginCall call, ActivityResult result) {
+        PlayerSlot.resultDelivered(); // a new video waiting for this player to close can start now
         if (call == null) return;
         JSObject ret = new JSObject();
         Intent d = result.getData();

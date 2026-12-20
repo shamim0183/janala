@@ -44,7 +44,7 @@ import java.util.List;
  * Janala Next's (NextChrome). Gestures: drag sideways = seek, right side up/down = volume, left side =
  * brightness, double-tap sides = ±10 s. If VLC can't open a file at all, ExoPlayer gets it (same result).
  */
-public class JanalaVlcActivity extends Activity implements NextChrome.Host {
+public class JanalaVlcActivity extends Activity implements NextChrome.Host, PlayerSlot.Player {
     private LibVLC vlc;
     private MediaPlayer mp;
     private VLCVideoLayout videoLayout;
@@ -98,6 +98,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        PlayerSlot.opened(this); // one player at a time (#92)
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         immersive();
 
@@ -491,6 +492,12 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
         finish();
     }
 
+    /** another video was started (e.g. while this one sat in the PiP window): stop and hand back the spot */
+    @Override public void finishReplaced() {
+        if (mp != null && mp.isPlaying()) mp.pause();
+        finishWith("replaced");
+    }
+
     private void finishWith(String reason) {
         if (isFinishing()) return;
         Intent out = new Intent();
@@ -624,6 +631,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host {
         }
         if (vlc != null) { vlc.release(); vlc = null; }
         if (localFd != null) { try { localFd.close(); } catch (Exception ignored) { } localFd = null; }
+        PlayerSlot.closed(this);
         super.onDestroy();
     }
 

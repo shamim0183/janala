@@ -320,6 +320,8 @@ export function Player() {
           // played to the end (or "Next Ep." near the end) → fully watched; otherwise remember where it stopped
           if (r.reason === 'ended' || (r.reason === 'next' && r.duration > 0 && r.position >= r.duration * 0.9)) markWatched(p.progressKey, r.position, r.duration, p.label);
           else if (r.position > 3) saveProgress(p.progressKey, { pos: r.position, dur: r.duration, at: Date.now(), label: p.label }, true);
+          // another video was started while this one was in the PiP window: its spot is saved, the new one owns the screen
+          if (r.reason === 'replaced') return;
           // another quality picked inside the player → reopen that version from the same moment
           const qm = /^quality:(\d+)$/.exec(r.reason ?? '');
           const pick = qm ? versions(p.file, p.alternatives)[+qm[1]] : undefined;
