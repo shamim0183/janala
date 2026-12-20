@@ -47,7 +47,7 @@ import java.util.List;
  * controls as the VLC player (NextChrome), same gestures, same result back to the app.
  */
 @OptIn(markerClass = UnstableApi.class)
-public class JanalaPlayerActivity extends Activity implements NextChrome.Host {
+public class JanalaPlayerActivity extends Activity implements NextChrome.Host, PlayerSlot.Player {
     private ExoPlayer player;
     private PlayerView view;
     private NextChrome chrome;
@@ -78,6 +78,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        PlayerSlot.opened(this); // one player at a time (#92)
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         immersive();
 
@@ -413,6 +414,12 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host {
         return super.dispatchKeyEvent(e);
     }
 
+    /** another video was started (e.g. while this one sat in the PiP window): stop and hand back the spot */
+    @Override public void finishReplaced() {
+        if (player != null) player.pause();
+        finishWith("replaced");
+    }
+
     private void finishWith(String reason) {
         if (isFinishing()) return;
         Intent out = new Intent();
@@ -522,6 +529,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host {
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
         if (player != null) { player.release(); player = null; }
+        PlayerSlot.closed(this);
         super.onDestroy();
     }
 

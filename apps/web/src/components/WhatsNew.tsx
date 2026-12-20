@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-20a';
+const NEWS_ID = '2026-12-20b';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Picture-in-picture: starting another video now stops the one in the small window, so two never play together (new app version 0.26)', 'ছোট উইন্ডো (PiP): ছোট উইন্ডোতে একটা চলার সময় আরেকটা ভিডিও চালালে এখন ছোট উইন্ডোরটা থেমে যায়, দুটো একসাথে বাজে না (নতুন অ্যাপ ভার্সন 0.26)'],
   ['Series: episodes you finished now show a ✓ and “Watched”, half-watched ones show how many minutes are left, and each season shows “3 / 8 episodes watched” with a bar per episode — also when MX Player or VLC played it', 'সিরিজ: শেষ করা পর্বে এখন ✓ আর "দেখা হয়েছে", অর্ধেক দেখা পর্বে কত মিনিট বাকি, আর প্রতিটা সিজনে "৩ / ৮ পর্ব দেখা হয়েছে" সাথে প্রতি পর্বের দাগ — MX Player বা VLC-তে দেখলেও'],
   ['A finished episode or movie starts from the beginning when you play it again', 'শেষ করা পর্ব বা মুভি আবার চালালে এখন শুরু থেকে চলে'],
   ['Share Janala now sends the janalabd.cv link', 'জানালা শেয়ার করলে এখন janalabd.cv লিংক যায়'],
