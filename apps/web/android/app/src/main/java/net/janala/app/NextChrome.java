@@ -337,7 +337,7 @@ final class NextChrome {
     void setTime(long nowMs, long lenMs) {
         if (lenMs > 0) lengthMs = lenMs;
         if (!dragging) {
-            time.setText((lengthMs > 0 ? fmt(nowMs) + " / " + fmt(lengthMs) : fmt(nowMs)) + (chapterName.isEmpty() ? "" : "  ·  " + chapterName));
+            time.setText((lengthMs > 0 ? fmt(nowMs) + " / " + fmt(lengthMs) : fmt(nowMs)) + (chapterName.isEmpty() || a.getResources().getConfiguration().screenWidthDp < 600 ? "" : "  ·  " + chapterName));
             if (lengthMs > 0) bar.setProgress((int) (1000L * nowMs / lengthMs));
         }
     }
