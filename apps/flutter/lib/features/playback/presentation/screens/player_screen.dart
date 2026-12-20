@@ -716,9 +716,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // the viewer's audio / subtitle language order (#16); empty = mpv's own choice, as before
     _langChecked = false;
     _chapters = const [];
-    _intro = null;
-    _skipUsed = false;
-    _skipShown = false;
+    _skips = const [];
+    _credits = null;
+    _skipFor = -1;
+    _skipDone.clear();
     await _setMpv('alang', it.live ? '' : mpvLangList(AppState.audioLangs));
     await _setMpv('slang', it.live ? '' : mpvLangList(AppState.subLangs));
     await player.open(Media(it.file.url));
@@ -792,8 +793,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   // ── chapters + Skip intro (plan 12): read once, after the video plays; any error → nothing shows ──
   List<Chapter> _chapters = const [];
-  (Duration, Duration)? _intro;
-  bool _skipUsed = false, _skipShown = false;
+  List<SkipWindow> _skips = const [];
+  Duration? _credits;
+  /// which button shows: index in _skips, -3 = next episode, -1 = none; used ones never come back
+  int _skipFor = -1;
+  final Set<int> _skipDone = {};
+  bool get _skipShown => _skipFor != -1;
 
   Future<void> _loadChapters() async {
     if (!mounted || item.live) return;
@@ -812,27 +817,56 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (!mounted || l.length < 2) return;
       setState(() {
         _chapters = l;
-        _intro = introWindow(l, dur);
+        _skips = skipWindows(l, dur);
+        _credits = creditsStart(l, dur);
       });
     } catch (_) {}
   }
 
+  /// Netflix-style: "Skip recap" / "Skip intro" inside one, "Next episode" in the end credits (never by itself)
   void _updateSkip() {
-    final w = _intro;
-    final show = w != null && !_skipUsed && pos >= w.$1 && pos < w.$2 - const Duration(milliseconds: 1500);
-    if (show == _skipShown || !mounted) return;
-    setState(() => _skipShown = show);
-    // TV: OK skips while the controls are hidden; it never skips by itself
-    if (show && Engine.tv && !ui) WidgetsBinding.instance.addPostFrameCallback((_) => _skipNode.requestFocus());
+    var show = -1;
+    for (var i = 0; i < _skips.length; i++) {
+      final w = _skips[i];
+      if (!_skipDone.contains(i) && pos >= w.start && pos < w.end - const Duration(milliseconds: 1500)) show = i;
+    }
+    final c = _credits;
+    if (show < 0 && item.next != null && c != null && pos >= c && !_skipDone.contains(-3)) show = -3;
+    if (show == _skipFor || !mounted) return;
+    setState(() => _skipFor = show);
+    // TV: OK presses it while the controls are hidden
+    if (show != -1 && Engine.tv && !ui) WidgetsBinding.instance.addPostFrameCallback((_) => _skipNode.requestFocus());
+  }
+
+  String get _skipLabel => _skipFor == -3
+      ? t('Next episode', 'পরের পর্ব')
+      : (_skipFor >= 0 && _skipFor < _skips.length && _skips[_skipFor].kind == ChapterKind.recap)
+          ? t('Skip recap', 'রিক্যাপ বাদ দিন')
+          : t('Skip intro', 'ইন্ট্রো বাদ দিন');
+
+  /// the chapter playing now, next to the time like YouTube ('' = none)
+  String get _chapName {
+    if (_chapters.length < 2) return '';
+    final i = currentChapter(_chapters, pos);
+    final n = i < 0 ? '' : _chapters[i].title.trim();
+    return n.isEmpty ? '' : '  ·  ${n.length > 28 ? '${n.substring(0, 27)}…' : n}';
   }
 
   void _skipIntro() {
-    final w = _intro;
-    if (w == null) return;
-    _skipUsed = true;
-    player.seek(w.$2);
-    setState(() => _skipShown = false);
+    final i = _skipFor;
+    if (i == -1) return;
+    _skipDone.add(i);
+    setState(() => _skipFor = -1);
     _me.requestFocus();
+    if (i == -3) {
+      final n = item.next?.call();
+      if (n != null) {
+        _save();
+        _open(n);
+      }
+      return;
+    }
+    if (i >= 0 && i < _skips.length) player.seek(_skips[i].end);
   }
 
   Future<void> _chapterSheet() async {
@@ -1646,7 +1680,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           const SizedBox(width: 6),
           IconButton(tooltip: t('Forward 10 s', '১০ সে সামনে'), icon: const Icon(Icons.forward_10_rounded, size: 28), onPressed: () => _jump(10)),
           const SizedBox(width: 14),
-          Text('${fmtTime(shown)} / ${fmtTime(dur.inSeconds)}', style: const TextStyle(fontSize: 14, color: Colors.white70, fontFeatures: [FontFeature.tabularFigures()])),
+          Text('${fmtTime(shown)} / ${fmtTime(dur.inSeconds)}$_chapName', style: const TextStyle(fontSize: 14, color: Colors.white70, fontFeatures: [FontFeature.tabularFigures()])),
           const SizedBox(width: 14),
           _pcVolumeControl(),
           const Spacer(),
@@ -1855,7 +1889,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14)),
                 onPressed: _skipIntro,
                 icon: const Icon(Icons.skip_next_rounded),
-                label: Text(t('Skip intro', 'ইন্ট্রো বাদ দিন'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                label: Text(_skipLabel, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
               ),
             ),
           ),
@@ -1973,7 +2007,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         ),
                         const SizedBox(height: 4),
                         Row(children: [
-                          Text(fmtTime(drag != null ? (drag! * dur.inSeconds).round() : pos.inSeconds), style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
+                          Text('${fmtTime(drag != null ? (drag! * dur.inSeconds).round() : pos.inSeconds)}${MediaQuery.of(context).size.width >= 600 ? _chapName : ''}', style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                           Expanded(
                             child: ExcludeFocus(
                               excluding: Engine.tv,
