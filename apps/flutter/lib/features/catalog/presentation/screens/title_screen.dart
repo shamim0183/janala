@@ -327,7 +327,7 @@ class _TitlePageState extends State<TitlePage> {
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: ChoiceChip(
-                          label: Text(t('Season $se', 'সিজন ${bnNum(se)}')),
+                          label: Text(t('Season $se', 'সিজন ${bnNum(se)}') + _seasonBadge(s.key, eps, se)),
                           selected: se == season,
                           onSelected: (_) => setState(() => season = se),
                           selectedColor: AppTheme.accent,
@@ -340,19 +340,49 @@ class _TitlePageState extends State<TitlePage> {
                   ]),
                 ),
               ),
+              SliverToBoxAdapter(child: _SeasonProgress(titleKey: s.key, eps: eps, season: season)),
               SliverList.builder(
                 itemCount: eps.where((e) => e.season == season).length,
                 itemBuilder: (_, i) {
                   final e = eps.where((x) => x.season == season).elementAt(i);
                   final pkey = Progress.keyFor(s.key, season: e.season, episode: e.episode);
                   final done = Progress.pos(pkey, legacyUrl: e.files.first.url);
-                  final last = Progress.lastEpisode(s.key) == '${e.season}:${e.episode}';
+                  final seen = Progress.watched(pkey);
+                  final part = Progress.partOf(pkey, legacyUrl: e.files.first.url);
+                  final left = Progress.leftOf(pkey, legacyUrl: e.files.first.url);
+                  final next = !seen && _upNext(s.key, eps, season) == e.episode;
+                  final name = e.title.isNotEmpty && !RegExp(r'^\d+$').hasMatch(e.title) ? e.title : '';
+                  final status = seen
+                      ? t('Watched', 'দেখা হয়েছে')
+                      : left > 0
+                          ? t('${(part * 100).round()}% · ${(left / 60).ceil()} min left', '${bnNum((part * 100).round())}% · ${bnNum((left / 60).ceil())} মিনিট বাকি')
+                          : done > 0
+                              ? t('stopped at ${fmtTime(done)}', '${fmtTime(done)}-এ থেমেছিলেন')
+                              : next
+                                  ? t('Up next', 'পরের পর্ব')
+                                  : '';
                   return _FocusableTile(
                     onTap: () => _play(e.files.first, label: '${s.name} · S${e.season} E${e.episode}', ep: e, eps: eps),
-                    leading: CircleAvatar(backgroundColor: last ? AppTheme.accent : AppTheme.surface700, child: Text(bnNum(e.episode), style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white))),
-                    title: Text(t('Episode ${e.episode}', 'পর্ব ${bnNum(e.episode)}'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(
-                      [if (e.title.isNotEmpty && !RegExp(r'^\d+$').hasMatch(e.title)) e.title, if (done > 0) t('stopped at ${fmtTime(done)}', '${fmtTime(done)}-এ থেমেছিলেন')].join(' · '),
+                    progress: part,
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: seen ? AppTheme.accent : AppTheme.surface700,
+                        border: Border.all(color: seen ? Colors.transparent : part > 0 ? AppTheme.accent : next ? Colors.white70 : Colors.transparent, width: 2.2),
+                      ),
+                      child: seen
+                          ? const Icon(Icons.check_rounded, color: Colors.white, size: 22)
+                          : Text(bnNum(e.episode), style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white)),
+                    ),
+                    title: Text(t('Episode ${e.episode}', 'পর্ব ${bnNum(e.episode)}'), style: TextStyle(fontWeight: FontWeight.w700, color: seen ? Colors.white60 : Colors.white)),
+                    subtitle: Text.rich(
+                      TextSpan(children: [
+                        if (name.isNotEmpty) TextSpan(text: status.isEmpty ? name : '$name · '),
+                        if (status.isNotEmpty) TextSpan(text: status, style: TextStyle(color: seen ? AppTheme.accent : Colors.white60, fontWeight: seen ? FontWeight.w600 : FontWeight.w400)),
+                      ]),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white54),
@@ -391,6 +421,29 @@ class _TitlePageState extends State<TitlePage> {
         );
       },
     );
+  }
+
+  /// " · 3/8" or " ✓" after the season name, once something of it was watched
+  String _seasonBadge(String titleKey, List<Episode> eps, int se) {
+    final st = _seasonStat(titleKey, eps, se);
+    if (st.seen == 0) return '';
+    return st.seen == st.total ? '  ✓' : '  ${bnNum(st.seen)}/${bnNum(st.total)}';
+  }
+
+  /// the episode to watch next in a season: the half-watched one, or the first unwatched after the last played
+  int? _upNext(String titleKey, List<Episode> eps, int se) {
+    final list = _seasonEps(eps, se);
+    final last = Progress.lastEpisode(titleKey);
+    if (last == null) return null;
+    final p = last.split(':');
+    if (int.tryParse(p.first) != se) return null;
+    final idx = list.indexOf(int.tryParse(p.last) ?? -1);
+    if (idx < 0) return null;
+    if (!Progress.watched(Progress.keyFor(titleKey, season: se, episode: list[idx]))) return list[idx];
+    for (final ep in list.skip(idx + 1)) {
+      if (!Progress.watched(Progress.keyFor(titleKey, season: se, episode: ep))) return ep;
+    }
+    return null;
   }
 
   String _resumeLabel(Title s, List<Episode> eps) {
@@ -520,8 +573,10 @@ class _ListButtonState extends State<_ListButton> {
 }
 
 class _FocusableTile extends StatefulWidget {
-  const _FocusableTile({required this.onTap, this.leading, required this.title, this.subtitle, this.trailing});
+  const _FocusableTile({required this.onTap, this.leading, required this.title, this.subtitle, this.trailing, this.progress = 0});
   final VoidCallback onTap;
+  /// 0..1: a thin bar along the bottom (how much of this episode was watched)
+  final double progress;
   final Widget? leading, subtitle, trailing;
   final Widget title;
 
@@ -543,7 +598,9 @@ class _FocusableTileState extends State<_FocusableTile> {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: _focused ? Colors.white : Colors.transparent, width: 2.2),
         ),
-        child: ListTile(
+        clipBehavior: Clip.antiAlias,
+        child: Stack(children: [
+          ListTile(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
           leading: widget.leading,
@@ -555,7 +612,76 @@ class _FocusableTileState extends State<_FocusableTile> {
           },
           onTap: widget.onTap,
         ),
+          if (widget.progress > 0)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: widget.progress < 0.04 ? 0.04 : widget.progress,
+                child: Container(height: 3, color: AppTheme.accent),
+              ),
+            ),
+        ]),
       ),
+    );
+  }
+}
+
+/// shared by the season chips, the summary card and "up next"
+List<int> _seasonEps(List<Episode> eps, int se) => ({for (final e in eps) if (e.season == se) e.episode}.toList()..sort());
+({int seen, int total, List<int> eps}) _seasonStat(String titleKey, List<Episode> eps, int se) {
+  final list = _seasonEps(eps, se);
+  final seen = list.where((ep) => Progress.watched(Progress.keyFor(titleKey, season: se, episode: ep))).length;
+  return (seen: seen, total: list.length, eps: list);
+}
+
+/// "3 / 8 episodes watched" + one little bar per episode (full = watched, part = how far you got)
+class _SeasonProgress extends StatelessWidget {
+  const _SeasonProgress({required this.titleKey, required this.eps, required this.season});
+  final String titleKey;
+  final List<Episode> eps;
+  final int season;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = _seasonStat(titleKey, eps, season);
+    if (st.total == 0) return const SizedBox.shrink();
+    final pct = (st.seen * 100 / st.total).round();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text(
+              st.seen == st.total ? t('Season watched ✓', 'এই সিজন পুরো দেখা হয়েছে ✓') : t('${st.seen} / ${st.total} episodes watched', '${bnNum(st.seen)} / ${bnNum(st.total)} পর্ব দেখা হয়েছে'),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+            ),
+          ),
+          Text(t('$pct%', '${bnNum(pct)}%'), style: const TextStyle(color: Colors.white54, fontSize: 12)),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          for (var i = 0; i < st.eps.length; i++) ...[
+            if (i > 0) const SizedBox(width: 3),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: Stack(children: [
+                  Container(height: 6, color: Colors.white.withValues(alpha: 0.1)),
+                  FractionallySizedBox(
+                    widthFactor: Progress.partOf(Progress.keyFor(titleKey, season: season, episode: st.eps[i])),
+                    child: Container(height: 6, color: AppTheme.accent),
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        ]),
+      ]),
     );
   }
 }

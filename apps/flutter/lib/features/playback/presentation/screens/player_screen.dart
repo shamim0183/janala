@@ -643,6 +643,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _ended() async {
     if (item.live) return;
     _save(flush: true);
+    // played to the end: mark it watched (also when the stream never told its length)
+    if (!LocalVideos.isLocalKey(item.titleKey)) Progress.markWatched(item.titleKey, item.progressKey, legacyUrl: item.file.url, label: item.title);
     final n = item.next?.call();
     if (!mounted) return;
     if (n == null) {

@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.57';
+const kNewsId = 'next-0.5.58';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.57';
+const kVersion = '0.5.58';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,8 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Series: finished episodes show a ✓ and “Watched”, half-watched ones show how many minutes are left, and each season shows “3 / 8 episodes watched” with a bar per episode', 'সিরিজ: শেষ করা পর্বে ✓ আর "দেখা হয়েছে", অর্ধেক দেখা পর্বে কত মিনিট বাকি, আর প্রতিটা সিজনে "৩ / ৮ পর্ব দেখা হয়েছে" সাথে প্রতি পর্বের দাগ'),
+      ('Share Janala now sends the janalabd.cv link', 'জানালা শেয়ার করলে এখন janalabd.cv লিংক যায়'),
       ('PC (Windows / Linux / Mac): play in your own player — VLC, PotPlayer, MPC-HC, MPC-BE, KMPlayer, mpv and more are found by themselves (Settings → Player), or pick any program. Inside Janala’s player, one click continues in that player from the same moment', 'PC (Windows / Linux / Mac): নিজের পছন্দের প্লেয়ারে চালান — VLC, PotPlayer, MPC-HC, MPC-BE, KMPlayer, mpv ইত্যাদি জানালা নিজেই খুঁজে নেয় (Settings → প্লেয়ার), বা যেকোনো প্রোগ্রাম বেছে দিন। জানালার প্লেয়ার থেকেও এক ক্লিকে একই জায়গা থেকে ওই প্লেয়ারে চালানো যায়'),
       ('Live TV: a channel now plays in a small player at the top and the channel list stays under it, like Normal Janala. Full screen only when you ask: the full-screen button, double-tap, OK on the picture, or pick the same channel again', 'লাইভ টিভি: চ্যানেল এখন উপরে ছোট প্লেয়ারে চলে, নিচে চ্যানেলের তালিকা থেকেই যায়, Normal জানালার মতো। বড় হবে শুধু আপনি চাইলে: ফুল স্ক্রিন বোতাম, দুইবার চাপ, ছবিতে OK, বা একই চ্যানেল আবার বাছলে'),
       ('Phone videos shot upright (camera, WhatsApp, reels) now play upright and fill the screen; the rotate button turns any video', 'খাড়া করে তোলা ভিডিও (ক্যামেরা, WhatsApp, রিলস) এখন খাড়াভাবেই পুরো স্ক্রিনে চলবে; ঘোরানোর বাটন দিয়ে যেকোনো ভিডিও ঘোরাতে পারবেন'),

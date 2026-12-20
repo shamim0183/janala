@@ -5,11 +5,13 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../engine/site_link.dart';
 import '../../../../ui/app.dart';
 
 /// One-tap viral share sheet for Janala Next (WhatsApp, Telegram, Facebook, Copy Link, and native Android share sheet).
 class ShareJanala {
-  static const downloadUrl = 'https://janala.janala-bd.workers.dev';
+  /// janalabd.cv, or Cloudflare's workers.dev address if the domain ever stops answering (see SiteLink)
+  static String get downloadUrl => SiteLink.url;
 
   static String shareMessage() => t(
         '🎬 Janala — Free & ad-free BDIX movies, series & Live TV for Android, PC, Samsung/LG TV & iPhone!\nDownload: $downloadUrl',

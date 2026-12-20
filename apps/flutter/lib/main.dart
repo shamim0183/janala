@@ -10,6 +10,7 @@ import 'package:media_kit/media_kit.dart';
 import 'core/tls.dart';
 import 'engine/bg_music.dart';
 import 'engine/engine.dart';
+import 'engine/site_link.dart';
 import 'engine/hello.dart';
 import 'engine/sync.dart';
 import 'ui/app.dart';
@@ -88,6 +89,8 @@ class _JanalaAppState extends State<JanalaApp> {
       try {
         Engine.start();
       } catch (_) {}
+      // which website link to share (janalabd.cv, or workers.dev if the domain stops answering)
+      Future<void>.delayed(const Duration(seconds: 8), () => SiteLink.refresh().catchError((_) {}));
     }();
   }
 
