@@ -18,3 +18,4 @@ apps/web/android/capacitor-cordova-android-plugins/
 *.jks
 site/public/
 catalog/public/
+graphify-out/

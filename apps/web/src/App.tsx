@@ -1,3 +1,4 @@
+import { refreshSiteLink, siteHost } from './lib/siteLink';
 import { mediaFileOf, niceName, progressKeyOf, takeIncomingVideo } from './lib/localVideos';
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -37,6 +38,12 @@ const DownloadsPage = lazy(() => import('./features/downloads/presentation/Downl
 
 function Shell() {
   const nav = useNavigate();
+  // which website link to show/share (janalabd.cv, or workers.dev if the domain stops answering): checked
+  // in the background a little after start, at most twice a day
+  useEffect(() => {
+    const id = window.setTimeout(() => void refreshSiteLink(), 8000);
+    return () => clearTimeout(id);
+  }, []);
   // Android "Open with Janala" on a video: play it (at start, and when the app comes back to the front)
   useEffect(() => {
     let gone = false;
@@ -461,9 +468,9 @@ function UpdateBar() {
     : perm
       ? L('Allow installs from Janala in the screen that opened, then tap Install again.', 'যে পেজটা খুলেছে সেখানে Janala-কে অনুমতি দিন, তারপর আবার "ইনস্টল" চাপুন।')
       : stuck
-        ? L('No browser opened on this device. Copy the link and open it in a browser, or download from janalabd.cv on a phone or PC.', 'এই ডিভাইসে ব্রাউজার খোলেনি। লিংকটা কপি করে ব্রাউজারে খুলুন, অথবা ফোন/PC থেকে janalabd.cv থেকে নামান।')
+        ? L('No browser opened on this device. Copy the link and open it in a browser, or download from ' + siteHost() + ' on a phone or PC.', 'এই ডিভাইসে ব্রাউজার খোলেনি। লিংকটা কপি করে ব্রাউজারে খুলুন, অথবা ফোন/PC থেকে ' + siteHost() + ' থেকে নামান।')
         : browser
-        ? L('The download opened in your browser. When it finishes, open the file and tap Install. Nothing opened? Get it from janalabd.cv', 'ব্রাউজারে ডাউনলোড শুরু হয়েছে। শেষ হলে ফাইলটা খুলে Install চাপুন। কিছু না খুললে janalabd.cv থেকে নামান।')
+        ? L('The download opened in your browser. When it finishes, open the file and tap Install. Nothing opened? Get it from ' + siteHost(), 'ব্রাউজারে ডাউনলোড শুরু হয়েছে। শেষ হলে ফাইলটা খুলে Install চাপুন। কিছু না খুললে ' + siteHost() + ' থেকে নামান।')
         : ready
           ? L('Android will ask you to confirm. Your servers and lists stay as they are.', 'Android একবার নিশ্চিত করতে বলবে। সার্ভার আর তালিকা যেমন আছে তেমনই থাকবে।')
           : busy
