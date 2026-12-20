@@ -501,9 +501,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (mounted) setState(() => dur = d);
       }),
       player.stream.playing.listen((v) {
-        if (_touch && _isTop) _sys.invokeMethod('pipAllow', {'on': v, 'ratio': _pipRatio()}).catchError((_) => null);
+        if (_touch) _sys.invokeMethod('pipAllow', {'on': v}).catchError((_) => null);
         if (!v && playing) _save(flush: true);
         if (mounted) setState(() => playing = v);
+      }),
+      // only the player on top may allow PiP (#92). A listener of its own: the private Duo build looks for the
+      // block above word for word, so leave that block as it is.
+      player.stream.playing.listen((v) {
+        if (!_touch) return;
+        if (_isTop) {
+          _pipAllowAgain(); // with the PiP window shape (#40)
+        } else {
+          _onTop?._pipAllowAgain();
+        }
       }),
       player.stream.buffering.listen((v) {
         buffering = v;
@@ -542,6 +552,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _save(flush: ticks % 30 == 0);
     });
     _poke();
+  }
+
+  /// the player on top says again whether PiP is allowed (a paused player underneath may have just said "no")
+  void _pipAllowAgain() {
+    if (mounted && _touch) _sys.invokeMethod('pipAllow', {'on': player.state.playing, 'ratio': _pipRatio()}).catchError((_) => null);
   }
 
   /// PiP news from Android (window opened / closed) goes to the player on top
