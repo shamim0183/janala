@@ -55,6 +55,9 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
     /** the viewer's own subtitle file (#91): per video; picker open → no PiP, play again after */
     private String videoKey;
     private boolean isLive, picking = false, playAfterPick = false, selectMine = false;
+    /** #16: language order / blocked languages from Settings; checked once when the tracks are known */
+    private String[] audioOrder = new String[0], audioBlock = new String[0], subOrder = new String[0], subBlock = new String[0];
+    private boolean langDone = false, mineOn = false;
     private String[] qualities = new String[0];
     private int qualityCur = 0;
     private TextView hud;
@@ -94,6 +97,10 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         qualityCur = in.getIntExtra("qualityCur", 0);
         boolean live = url != null && url.contains(".m3u8");
         isLive = live;
+        audioOrder = MyLang.list(in.getStringExtra("audioLangs"));
+        audioBlock = MyLang.list(in.getStringExtra("audioBlock"));
+        subOrder = MyLang.list(in.getStringExtra("subLangs"));
+        subBlock = MyLang.list(in.getStringExtra("subBlock"));
         videoKey = in.getStringExtra("key");
         if (videoKey == null || videoKey.isEmpty()) videoKey = url;
 
@@ -106,6 +113,9 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
                 .setPreferredAudioLanguages("bn", "ben", "hi", "en")
                 .setPreferredTextLanguages("en", "bn")
                 .build());
+        // the viewer's order from Settings (#16) replaces those defaults
+        if (audioOrder.length > 0) player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setPreferredAudioLanguages(audioOrder).build());
+        if (subOrder.length > 0) player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setPreferredTextLanguages(subOrder).build());
 
         view = new PlayerView(this);
         view.setBackgroundColor(Color.BLACK);
@@ -161,7 +171,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         // the viewer's own subtitle file loaded earlier for this video comes back on (#91)
         if (!live) {
             java.io.File mine = MySub.find(this, videoKey);
-            if (mine != null) { subs.add(mySubConfig(mine)); selectMine = true; }
+            if (mine != null) { subs.add(mySubConfig(mine)); selectMine = true; mineOn = true; }
         }
         item.setSubtitleConfigurations(subs);
 
@@ -180,6 +190,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
             }
             @Override public void onTracksChanged(Tracks tracks) {
                 if (selectMine) selectMyTrack(tracks);
+                if (!langDone && !tracks.getGroups().isEmpty()) { langDone = true; avoidBlocked(tracks); }
             }
             @Override public void onIsPlayingChanged(boolean playing) {
                 chrome.setPlaying(playing);
@@ -313,6 +324,27 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         }
     }
 
+    /** #16: a blocked audio language the player chose by itself → the first one that isn't; a blocked subtitle → off */
+    private void avoidBlocked(Tracks tracks) {
+        if (audioBlock.length == 0 && subBlock.length == 0) return;
+        java.util.List<String> ab = java.util.Arrays.asList(audioBlock), sb = java.util.Arrays.asList(subBlock);
+        Tracks.Group okAudio = null; int okIdx = -1; boolean audioBlocked = false, subBlocked = false;
+        for (Tracks.Group g : tracks.getGroups()) {
+            for (int i = 0; i < g.length; i++) {
+                Format f = g.getTrackFormat(i);
+                String l = MyLang.norm(f.language, f.label);
+                if (g.getType() == C.TRACK_TYPE_AUDIO) {
+                    if (g.isTrackSelected(i) && ab.contains(l)) audioBlocked = true;
+                    if (okAudio == null && g.isTrackSupported(i) && !ab.contains(l)) { okAudio = g; okIdx = i; }
+                } else if (g.getType() == C.TRACK_TYPE_TEXT && g.isTrackSelected(i) && sb.contains(l) && !mineOn) subBlocked = true;
+            }
+        }
+        androidx.media3.common.TrackSelectionParameters.Builder b = player.getTrackSelectionParameters().buildUpon();
+        if (audioBlocked && okAudio != null) b.setOverrideForType(new TrackSelectionOverride(okAudio.getMediaTrackGroup(), okIdx));
+        if (subBlocked) b.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true);
+        if (audioBlocked && okAudio != null || subBlocked) player.setTrackSelectionParameters(b.build());
+    }
+
     private void addMySubRow(List<NextChrome.Row> rows) {
         if (isLive) return;
         rows.add(NextChrome.Row.item("Load my subtitle file… (.srt .ass .ssa .vtt)", false, this::pickMySub));
@@ -348,6 +380,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
                         if (!MY_SUB_ID.equals(sc.id)) subs.add(sc);
                 subs.add(mySubConfig(f));
                 selectMine = true;
+                mineOn = true;
                 long pos = player.getCurrentPosition();
                 player.setMediaItem(cur.buildUpon().setSubtitleConfigurations(subs).build(), pos);
                 player.prepare();

@@ -9,6 +9,8 @@
  */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { httpClient } from '../../../lib/http';
+import { chooseTrack, normLang } from '@janala/core';
+import { settings } from '../../../lib/settings';
 import { avplay } from './AvVideo';
 import { LoaderRing } from '../../../components/ui';
 import { niceAudio, toVtt, type Track, type Tracks } from './Video';
@@ -120,7 +122,8 @@ export const AvMovie = forwardRef<VideoLike | null, Props>(function AvMovie({ sr
     if (autoDone.current || !autoSub?.length) return;
     const all = [...textTracks.current, ...ext.current];
     for (const lang of autoSub) {
-      const t = all.find((x) => x.lang === lang);
+      const want = normLang(lang);
+      const t = all.find((x) => x.lang === lang || (!!want && normLang(x.lang, x.label) === want));
       if (t) {
         sub.current = t.id;
         if (t.id[0] === 'e') {
@@ -311,6 +314,20 @@ export const AvMovie = forwardRef<VideoLike | null, Props>(function AvMovie({ sr
               const lang = e.language || e.track_lang || '';
               return { id: 'a' + x.index, label: niceAudio('', lang, i), on: x.index === cur, lang };
             });
+          // the viewer's audio language order / blocked languages (#16)
+          if (s.audio.length > 1) {
+            const { audioLangs, audioBlock } = settings.get();
+            const on = s.audio.filter((a) => a.on)[0];
+            const pick = chooseTrack(s.audio, audioLangs, audioBlock, on ? on.id : null);
+            if (pick) {
+              try {
+                av.setSelectTrack('AUDIO', Number(pick.slice(1)));
+                s.audio = s.audio.map((a) => ({ ...a, on: a.id === pick }));
+              } catch {
+                /* this firmware can't switch audio */
+              }
+            }
+          }
           textTracks.current = info
             .filter((x) => x.type === 'TEXT')
             .map((x, i) => {
