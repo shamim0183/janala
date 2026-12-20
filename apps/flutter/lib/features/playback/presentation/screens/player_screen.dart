@@ -22,6 +22,7 @@ import '../../../../ui/app.dart';
 import '../../../live_tv/presentation/widgets/live_guide.dart';
 import '../../../local/data/local_videos.dart';
 import '../../data/external_players.dart';
+import '../../domain/pip_shape.dart';
 import '../../../../ui/widgets.dart';
 
 class PlayItem {
@@ -273,6 +274,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _nextMode() {
     setState(() => mode = (mode + 1) % _modeNames.length);
     Engine.prefs.setInt(_modeKey, mode);
+    // Android 12+ opens PiP by itself on Home: give it the new shape (#40)
+    if (_touch && _isTop && player.state.playing) {
+      _sys.invokeMethod('pipAllow', {'on': true, 'ratio': _pipRatio()}).catchError((_) => null);
+    }
     _flash(_modeNames[mode]);
     _poke();
   }
@@ -480,7 +485,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
         : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     subs.addAll([
       // phones: a tall video (camera / WhatsApp / reels) plays upright, a wide one sideways
-      player.stream.height.listen((_) => _autoOrient()),
+      player.stream.height.listen((_) {
+        _autoOrient();
+        // the video's size is known now: Android 12+ auto PiP gets its shape (#40)
+        if (_touch && _isTop && player.state.playing) {
+          _sys.invokeMethod('pipAllow', {'on': true, 'ratio': _pipRatio()}).catchError((_) => null);
+        }
+      }),
       player.stream.position.listen((p) {
         final tick = p.inSeconds != pos.inSeconds;
         pos = p;
@@ -490,7 +501,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (mounted) setState(() => dur = d);
       }),
       player.stream.playing.listen((v) {
-        if (_touch && _isTop) _sys.invokeMethod('pipAllow', {'on': v}).catchError((_) => null);
+        if (_touch && _isTop) _sys.invokeMethod('pipAllow', {'on': v, 'ratio': _pipRatio()}).catchError((_) => null);
         if (!v && playing) _save(flush: true);
         if (mounted) setState(() => playing = v);
       }),
@@ -553,6 +564,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
+  /// PiP window shape for the picture size chosen here (#40)
+  double _pipRatio() {
+    var w = (player.state.width ?? 0).toDouble(), h = (player.state.height ?? 0).toDouble();
+    if (_portraitVideo && w > h) (w, h) = (h, w); // stored sideways with a rotation tag
+    final s = mounted ? MediaQuery.maybeSizeOf(context) : null;
+    return pipAspect(mode, w, h, s?.width ?? 0, s?.height ?? 0);
+  }
+
   Future<void> _enterPip() async {
     if (!_pipOk) return;
     hideT?.cancel();
@@ -562,7 +581,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       unlockShown = false;
     });
     try {
-      await _sys.invokeMethod('pipEnter');
+      await _sys.invokeMethod('pipEnter', {'ratio': _pipRatio()});
     } catch (_) {}
   }
 
