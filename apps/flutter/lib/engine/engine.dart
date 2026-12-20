@@ -100,16 +100,10 @@ class Engine {
     } catch (_) {}
     for (final sv in servers.value) {
       try {
-        final items = await Store.read('items-${sv.id}');
-        if (items is List) {
-          final parsed = <RawItem>[];
-          for (final m in items.whereType<Map>().take(tv ? _tvMaxPerServer : items.length)) {
-            try {
-              parsed.add(RawItem.fromJson(Map<String, dynamic>.from(m)));
-            } catch (_) {}
-          }
-          _items[sv.id] = parsed;
-        }
+        // read + parse in the background for big servers (#120: the screen froze while Next loaded its lists)
+        final cap = tv ? _tvMaxPerServer : null;
+        final parsed = await Store.readParsed<List<RawItem>>('items-${sv.id}', (items) => _parseItems(items, cap));
+        if (parsed != null) _items[sv.id] = parsed;
       } catch (_) {}
     }
     try {
@@ -1005,6 +999,18 @@ class ServerCheckResult {
 }
 
 List<Title> _buildCatalogIsolate((List<RawItem>, Map<String, Meta>) args) => buildCatalog(args.$1, args.$2);
+
+/// a server's saved titles (JSON list) → items; [cap] keeps TVs inside their RAM limit
+List<RawItem> _parseItems(dynamic items, int? cap) {
+  final parsed = <RawItem>[];
+  if (items is! List) return parsed;
+  for (final m in items.whereType<Map>().take(cap ?? items.length)) {
+    try {
+      parsed.add(RawItem.fromJson(Map<String, dynamic>.from(m)));
+    } catch (_) {}
+  }
+  return parsed;
+}
 
 List<Title> _findCatalogIsolate((List<Title>, String) args) {
   final (list, q) = args;
