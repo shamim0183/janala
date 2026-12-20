@@ -33,6 +33,7 @@ import org.json.JSONObject;
 import org.videolan.libvlc.LibVLC;
 import org.videolan.libvlc.Media;
 import org.videolan.libvlc.MediaPlayer;
+import org.videolan.libvlc.interfaces.IMedia;
 import org.videolan.libvlc.util.VLCVideoLayout;
 
 import java.util.ArrayList;
@@ -217,6 +218,10 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                 chrome.setPlaying(false);
                 updateAutoPip(false);
                 break;
+            case MediaPlayer.Event.Vout:
+                // the video's size is known now: the PiP window can take its shape (#40)
+                updateAutoPip(mp != null && mp.isPlaying());
+                break;
             case MediaPlayer.Event.Buffering:
                 if (started) {
                     int pct = Math.round(e.getBuffering());
@@ -345,7 +350,25 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         scaleIdx = (scaleIdx + 1) % SCALES.length;
         getSharedPreferences("janala_player", MODE_PRIVATE).edit().putInt("vlc_scale", scaleIdx).apply();
         applyScale(true);
+        updateAutoPip(mp.isPlaying()); // PiP keeps the new picture size (#40)
         bump();
+    }
+
+    /** PiP window shape for the picture size the viewer chose (#40) */
+    private Rational pipRatio() {
+        double w = 0, h = 0;
+        try {
+            IMedia.VideoTrack t = mp != null ? mp.getCurrentVideoTrack() : null;
+            if (t != null && t.width > 0 && t.height > 0) {
+                w = t.width * (t.sarNum > 0 && t.sarDen > 0 ? (double) t.sarNum / t.sarDen : 1.0);
+                h = t.height;
+                if (t.orientation >= 4) { double s = w; w = h; h = s; } // LeftTop … RightBottom = turned 90°
+            }
+        } catch (Throwable ignored) { }
+        int i = scaleIdx >= 0 ? scaleIdx
+                : Math.max(0, Math.min(SCALES.length - 1, getSharedPreferences("janala_player", MODE_PRIVATE).getInt("vlc_scale", 0)));
+        View d = getWindow().getDecorView();
+        return PipShape.rational(SCALE_NAMES[i], w, h, d.getWidth(), d.getHeight());
     }
 
     @Override public void next() { finishWith("next"); }
@@ -570,7 +593,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canPip()) {
             try {
                 setPictureInPictureParams(new PictureInPictureParams.Builder()
-                        .setAspectRatio(new Rational(16, 9))
+                        .setAspectRatio(pipRatio())
                         .setAutoEnterEnabled(playing)
                         .build());
             } catch (Throwable ignored) { }
@@ -585,7 +608,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         hud.setVisibility(View.GONE);
         try {
             PictureInPictureParams.Builder b = new PictureInPictureParams.Builder()
-                    .setAspectRatio(new Rational(16, 9));
+                    .setAspectRatio(pipRatio());
             enterPictureInPictureMode(b.build());
         } catch (Throwable ignored) { }
     }
@@ -601,6 +624,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
     @Override public void onPictureInPictureModeChanged(boolean isInPip, Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPip, newConfig);
+        // lay the picture out again for the new window size, in the chosen picture size (#40)
+        ui.postDelayed(() -> { if (mp != null && scaleIdx >= 0) mp.setVideoScale(SCALES[scaleIdx]); }, 250);
         if (isInPip) {
             ui.removeCallbacks(hideControls);
             chrome.view.setVisibility(View.GONE);

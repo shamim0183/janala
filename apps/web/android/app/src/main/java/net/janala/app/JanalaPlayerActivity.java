@@ -163,6 +163,9 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
                 if (s == Player.STATE_ENDED) finishWith(hasNext ? "next" : "ended");
                 if (s == Player.STATE_READY) ui.postDelayed(checkSeekable, 2500);
             }
+            @Override public void onVideoSizeChanged(androidx.media3.common.VideoSize s) {
+                updateAutoPip(player != null && player.isPlaying()); // PiP takes the video's shape (#40)
+            }
             @Override public void onIsPlayingChanged(boolean playing) {
                 chrome.setPlaying(playing);
                 updateAutoPip(playing);
@@ -280,7 +283,23 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         scaleIdx = (scaleIdx + 1) % SCALES.length;
         getSharedPreferences("janala_player", MODE_PRIVATE).edit().putInt("exo_scale", scaleIdx).apply();
         applyScale(true);
+        if (player != null) updateAutoPip(player.isPlaying()); // PiP keeps the new picture size (#40)
         bump();
+    }
+
+    /** PiP window shape for the picture size the viewer chose (#40) */
+    private Rational pipRatio() {
+        double w = 0, h = 0;
+        if (player != null) {
+            androidx.media3.common.VideoSize v = player.getVideoSize();
+            if (v.width > 0 && v.height > 0) {
+                w = v.width * (v.pixelWidthHeightRatio > 0 ? v.pixelWidthHeightRatio : 1f);
+                h = v.height;
+                if (v.unappliedRotationDegrees % 180 == 90) { double s = w; w = h; h = s; }
+            }
+        }
+        View d = getWindow().getDecorView();
+        return PipShape.rational(SCALE_NAMES[scaleIdx], w, h, d.getWidth(), d.getHeight());
     }
 
     @Override public void next() { finishWith("next"); }
@@ -461,7 +480,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canPip()) {
             try {
                 setPictureInPictureParams(new PictureInPictureParams.Builder()
-                        .setAspectRatio(new Rational(16, 9))
+                        .setAspectRatio(pipRatio())
                         .setAutoEnterEnabled(playing)
                         .build());
             } catch (Throwable ignored) { }
@@ -476,7 +495,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         hud.setVisibility(View.GONE);
         try {
             PictureInPictureParams.Builder b = new PictureInPictureParams.Builder()
-                    .setAspectRatio(new Rational(16, 9));
+                    .setAspectRatio(pipRatio());
             enterPictureInPictureMode(b.build());
         } catch (Throwable ignored) { }
     }
