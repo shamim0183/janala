@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-21b';
+const NEWS_ID = '2026-12-21c';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Chapters + Skip intro in the Android player (phone and Android TV): a video with chapters shows marks on the seek bar and a Chapters button; the current chapter’s name sits next to the time; “Skip recap” / “Skip intro” jump past them, and in the end credits “Next episode” (TV: press OK). PC, Samsung and LG come next (new app version 0.31)', 'অ্যান্ড্রয়েড প্লেয়ারে চ্যাপ্টার + ইন্ট্রো বাদ দিন (ফোন ও Android TV): চ্যাপ্টার থাকা ভিডিওতে সিক বারে দাগ আর “চ্যাপ্টার” বোতাম; সময়ের পাশে চলতি চ্যাপ্টারের নাম; রিক্যাপ / ইন্ট্রো চলার সময় “বাদ দিন” চাপলে পার হয়ে যায়, আর শেষের ক্রেডিটে “পরের পর্ব” (টিভিতে OK)। PC, Samsung আর LG-তে আসছে (নতুন অ্যাপ ভার্সন 0.31)'],
   ['Your languages first: Settings → Audio & subtitle languages — put languages in your order (e.g. English > Japanese > Bangla) and block the ones you never want (e.g. Hindi, Tamil); every player follows it. Star your favourite servers (Settings, or ☆ on a title page): their files come first (new app version 0.30)', 'আপনার ভাষা আগে: Settings → অডিও ও সাবটাইটেলের ভাষা — পছন্দের ক্রমে ভাষা সাজান (যেমন English > Japanese > বাংলা), যেগুলো কখনো চান না ব্লক করুন (যেমন হিন্দি, তামিল); সব প্লেয়ার এটা মানবে। প্রিয় সার্ভারে তারা দিন (Settings বা মুভির পাতায় ☆): তাদের ফাইল আগে আসবে (নতুন অ্যাপ ভার্সন 0.30)'],
   ['Your own subtitle while streaming: in the player open Subtitles → “Load my subtitle file…” and pick a .srt / .ass / .ssa / .vtt from your phone, Android TV or PC; Janala remembers it for that video (new app version 0.29)', 'স্ট্রিমের সময় নিজের সাবটাইটেল: প্লেয়ারে সাবটাইটেল → “নিজের সাবটাইটেল ফাইল লোড করুন…” চেপে ফোন, Android TV বা PC থেকে .srt / .ass / .ssa / .vtt বেছে নিন; ওই ভিডিওর জন্য জানালা মনে রাখবে (নতুন অ্যাপ ভার্সন 0.29)'],
   ['Subtitles: press and hold them, then drag up or down (handy over burned-in text); the spot is remembered. On TV: ▲ / ▼ in the Subtitles menu', 'সাবটাইটেল: চেপে ধরে উপরে-নিচে টেনে সরান (ভিডিওর ভেতরের লেখার উপর পড়লে কাজে লাগে), জায়গা মনে থাকে। টিভিতে: সাবটাইটেল মেনুতে ▲ / ▼'],

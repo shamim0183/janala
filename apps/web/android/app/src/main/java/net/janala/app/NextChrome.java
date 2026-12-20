@@ -61,6 +61,10 @@ final class NextChrome {
         void pip();
         /** phones, films / own videos: turn upright ↔ sideways */
         default void rotate() {}
+        /** the video's chapters (plan 12): shown only when it has some */
+        default void chapters() {}
+        /** "Skip intro" pressed */
+        default void skipIntro() {}
     }
 
     interface Pick { void run(int which); }
@@ -225,6 +229,9 @@ final class NextChrome {
         if (qualityBtn != null) row.addView(qualityBtn);
         row.addView(pill(R.drawable.ic_n_audio, L("অডিও", "Audio"), "Audio", v -> host.audio()));
         row.addView(pill(R.drawable.ic_n_subs, L("সাবটাইটেল", "Subtitles"), "Subtitles", v -> host.subtitles()));
+        chaptersBtn = pill(0, L("চ্যাপ্টার", "Chapters"), "Chapters", v -> host.chapters());
+        chaptersBtn.setVisibility(View.GONE); // only for videos with chapters
+        row.addView(chaptersBtn);
         fillBtn = pill(R.drawable.ic_n_fill, "Fit", "Picture size: Fit, Crop, Stretch, 16:9, 4:3, 100%", v -> host.fill());
         row.addView(fillBtn);
         if (hasNext) row.addView(pill(R.drawable.ic_n_next, L("পরের পর্ব", "Next"), "Next episode", v -> host.next()));
@@ -238,6 +245,50 @@ final class NextChrome {
     }
 
     private String L(String bnText, String en) { return bn ? bnText : en; }
+
+    // ── chapters + Skip intro (plan 12) ──
+    private TextView chaptersBtn;
+    private long[] marks = new long[0];
+
+    /** "Skip intro": the player adds it to its own root, so it shows while these controls are hidden */
+    TextView makeSkipIntro() {
+        TextView t = pill(0, L("ইন্ট্রো বাদ দিন ⏭", "Skip intro ⏭"), "Skip intro", v -> host.skipIntro());
+        t.setTextSize(16);
+        t.setVisibility(View.GONE);
+        return t;
+    }
+
+    /** chapter starts known: the Chapters button and small marks on the seek bar (two or more chapters) */
+    void setChapters(long[] startsMs, long lenMs) {
+        marks = startsMs == null ? new long[0] : startsMs;
+        if (lenMs > 0) lengthMs = lenMs;
+        boolean show = marks.length >= 2;
+        chaptersBtn.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show && !ticksSet) {
+            ticksSet = true;
+            android.graphics.drawable.Drawable ticks = new android.graphics.drawable.Drawable() {
+                private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                @Override public void draw(android.graphics.Canvas c) {
+                    if (lengthMs <= 0 || marks.length < 2) return;
+                    p.setColor(0xCCFFFFFF);
+                    android.graphics.Rect b = getBounds();
+                    float l = b.left + bar.getPaddingLeft(), w = b.width() - bar.getPaddingLeft() - bar.getPaddingRight();
+                    float cy = b.exactCenterY(), r = dp(2);
+                    for (long m : marks) if (m > 0 && m < lengthMs) c.drawRect(l + w * m / lengthMs - r / 2, cy - r * 2, l + w * m / lengthMs + r / 2, cy + r * 2, p);
+                }
+                @Override public void setAlpha(int a) { }
+                @Override public void setColorFilter(android.graphics.ColorFilter f) { }
+                @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+            };
+            android.graphics.drawable.Drawable old = bar.getBackground();
+            bar.setBackground(old == null ? ticks : new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] { old, ticks }));
+        }
+        bar.invalidate();
+    }
+    private boolean ticksSet = false;
+    /** the chapter playing now, shown next to the time like YouTube ("" = none) */
+    private String chapterName = "";
+    void setChapterName(String n) { chapterName = n == null ? "" : (n.length() > 28 ? n.substring(0, 27) + "…" : n); }
 
     /** the loading ring sits on the video, outside the controls, so it shows while they are hidden */
     ProgressBar ring() { return ring; }
@@ -286,7 +337,7 @@ final class NextChrome {
     void setTime(long nowMs, long lenMs) {
         if (lenMs > 0) lengthMs = lenMs;
         if (!dragging) {
-            time.setText(lengthMs > 0 ? fmt(nowMs) + " / " + fmt(lengthMs) : fmt(nowMs));
+            time.setText((lengthMs > 0 ? fmt(nowMs) + " / " + fmt(lengthMs) : fmt(nowMs)) + (chapterName.isEmpty() || a.getResources().getConfiguration().screenWidthDp < 600 ? "" : "  ·  " + chapterName));
             if (lengthMs > 0) bar.setProgress((int) (1000L * nowMs / lengthMs));
         }
     }
