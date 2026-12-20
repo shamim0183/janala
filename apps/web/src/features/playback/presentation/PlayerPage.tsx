@@ -1,11 +1,12 @@
 import type { MediaFile } from '@janala/core';
-import { AlertTriangle, ArrowLeft, Captions, Check, ExternalLink, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Shuffle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, AudioLines, Captions, Check, ExternalLink, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Shuffle } from 'lucide-react';
 import { VolumeControl } from './VolumeControl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { Button, F, Zone } from '../../../components/ui';
 import { Video, type Track, type Tracks } from './Video';
+import { clampLift, loadLift, saveLift, stepLift } from './subLift';
 import { AvMovie, canAvPlay, type VideoLike } from './AvMovie';
 import { GestureLayer } from './GestureLayer';
 import { saveProgress, markWatched } from '../../../lib/engine';
@@ -121,7 +122,8 @@ function fmt(s: number) {
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
 }
 
-function TracksMenu({ tracks, onClose }: { tracks: Tracks | null; onClose: () => void }) {
+/** audio and subtitles have their own buttons (#120): `part` picks which menu */
+function TracksMenu({ tracks, part, lift, onLift, onClose }: { tracks: Tracks | null; part: 'audio' | 'subs'; lift: number; onLift: (v: number) => void; onClose: () => void }) {
   const loadFile = () => {
     const inp = document.createElement('input');
     inp.type = 'file';
@@ -156,18 +158,40 @@ function TracksMenu({ tracks, onClose }: { tracks: Tracks | null; onClose: () =>
   );
   return (
     <Zone trapVertical className="absolute bottom-28 right-4 z-10 flex max-h-[60vh] max-w-[calc(100vw-2rem)] gap-6 overflow-auto rounded-2xl bg-neutral-900/95 p-5 shadow-2xl backdrop-blur animate-popIn md:right-8" >
-      {col(
-        t('subtitle'),
-        subOpts,
-        (id) => {
-          tracks?.setSub(id);
-          settings.set({ subLang: id === 'off' ? 'off' : (tracks?.subs.find((x) => x.id === id)?.lang ?? settings.get().subLang) });
-        },
-        true,
+      {part === 'subs' &&
+        col(
+          t('subtitle'),
+          subOpts,
+          (id) => {
+            tracks?.setSub(id);
+            settings.set({ subLang: id === 'off' ? 'off' : (tracks?.subs.find((x) => x.id === id)?.lang ?? settings.get().subLang) });
+          },
+          true,
+        )}
+      {part === 'audio' && col(t('audio'), (tracks?.audio.length ?? 0) > 1 ? tracks!.audio : [], (id) => tracks!.setAudio(id), true, t('oneAudio'))}
+      {part === 'subs' && (
+        // subtitle position with the remote (same as pressing and dragging the subtitles on the picture)
+        <div className="min-w-[10rem]">
+          <div className="mb-2 text-xs font-bold uppercase tracking-wider text-white/50">{t('subPos')}</div>
+          <div className="mb-2 text-sm font-semibold">{lift > 0 ? '+' + Math.round(lift * 100) + '%' : t('subBottom')}</div>
+          <div className="flex flex-col gap-1">
+            <F onPress={() => onLift(stepLift(lift, true))} className="rounded-xl px-4 py-2.5 text-left text-sm text-white/80 hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black">
+              ▲ {t('subHigher')}
+            </F>
+            <F onPress={() => onLift(stepLift(lift, false))} className="rounded-xl px-4 py-2.5 text-left text-sm text-white/80 hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black">
+              ▼ {t('subLower')}
+            </F>
+            {lift > 0 && (
+              <F onPress={() => onLift(0)} className="rounded-xl px-4 py-2.5 text-left text-sm text-white/80 hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black">
+                {t('subReset')}
+              </F>
+            )}
+          </div>
+          {!isTV() && <p className="mt-2 max-w-[11rem] text-xs text-white/50">{t('subDragHint')}</p>}
+        </div>
       )}
-      {col(t('audio'), (tracks?.audio.length ?? 0) > 1 ? tracks!.audio : [], (id) => tracks!.setAudio(id), false, t('oneAudio'))}
       <div className="flex flex-col justify-end gap-2">
-        {!isTV() && (
+        {part === 'subs' && !isTV() && (
           <Button variant="glass" className="text-sm" onPress={loadFile}>
             {t('loadSubtitle')}
           </Button>
@@ -198,7 +222,13 @@ export function Player() {
   const [dur, setDur] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [ui, setUi] = useState(true);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<false | 'audio' | 'subs'>(false);
+  // subtitle position (#120), kept for every video
+  const [subLift, setSubLiftState] = useState(loadLift);
+  const setSubLift = (v: number, save = true) => {
+    setSubLiftState(clampLift(v));
+    if (save) saveLift(v);
+  };
   const [bright, setBright] = useState(1);
   const [speed, setSpeed] = useState(1);
   const [speedMenu, setSpeedMenu] = useState(false);
@@ -238,7 +268,7 @@ export function Player() {
   const barShownRef = useRef(true);
   /** how long ← / → has been held (for bigger jumps) */
   const heldRef = useRef(0);
-  barShownRef.current = ui || !playing || menu || speedMenu || qMenu;
+  barShownRef.current = ui || !playing || !!menu || speedMenu || qMenu;
   const startAt = useRef(pb ? resumeAt(useStore.getState().progress[pb.progressKey]) : 0);
   const last = useRef<{ pos: number; dur: number } | null>(null);
 
@@ -447,6 +477,7 @@ export function Player() {
           subs={allSubs}
           autoSub={autoSub}
           onTracks={setTracks}
+          subLift={subLift}
           onError={failover}
           onEnded={() => {
             // reached the end: saved as fully watched when the player closes
@@ -478,6 +509,7 @@ export function Player() {
         subs={allSubs}
         autoSub={autoSub}
         onTracks={setTracks}
+        subLift={subLift}
         onError={failover}
         onState={(p) => {
           setPlaying(p);
@@ -500,6 +532,12 @@ export function Player() {
         onToggleFull={toggleFull}
         brightness={bright}
         onBrightness={setBright}
+        subLift={subLift}
+        onSubLift={(v, done) => {
+          setSubLift(v, done);
+          if (done) toast(t('subSaved'));
+        }}
+        onSubDragStart={() => toast(t('subDragNow'))}
       />
 
       {noSound && !error && (
@@ -545,9 +583,11 @@ export function Player() {
               <div className="truncate text-sm text-white/60">{pb.label}</div>
             </div>
           </Zone>
-          <Zone className="bg-gradient-to-t from-black/90 to-transparent p-4 pb-6 md:p-8">
+          {/* the shaded strip lets presses through to the picture (only its seek bar and buttons catch them), so the
+              subtitles under it can be pressed and dragged (#120) */}
+          <Zone className="!pointer-events-none bg-gradient-to-t from-black/90 to-transparent p-4 pb-6 md:p-8 [&>*]:pointer-events-auto">
             <SeekBar pos={pos} dur={dur} onSeek={(x) => v.current && (v.current.currentTime = x)} />
-            <div className="mt-3 flex items-center gap-2">
+            <div className="mt-3 flex items-center gap-2 !pointer-events-none [&>*]:pointer-events-auto">
               <Button variant="ghost" className="px-3" icon={<RotateCcw className="h-6 w-6" />} onPress={() => v.current && (v.current.currentTime -= 10)} />
               <Button
                 autoFocus
@@ -613,8 +653,11 @@ export function Player() {
                     </Zone>
                   )}
                 </div>
-                <Button focusKey="TRACKS_BTN" variant="glass" icon={<Captions className="h-5 w-5" />} onPress={() => setMenu((m) => !m)} className="text-sm">
-                  <span className="hidden md:inline">{t('subAudio')}</span>
+                <Button focusKey="AUDIO_BTN" variant="glass" icon={<AudioLines className="h-5 w-5" />} onPress={() => setMenu((m) => (m === 'audio' ? false : 'audio'))} className="text-sm">
+                  <span className="hidden md:inline">{t('audio')}</span>
+                </Button>
+                <Button focusKey="TRACKS_BTN" variant="glass" icon={<Captions className="h-5 w-5" />} onPress={() => setMenu((m) => (m === 'subs' ? false : 'subs'))} className="text-sm">
+                  <span className="hidden md:inline">{t('subtitle')}</span>
                 </Button>
                 {next && <Button variant="glass" icon={<Shuffle className="h-4 w-4" />} onPress={failover} className="hidden text-sm sm:inline-flex">{t('tryNext')}</Button>}
                 {other ? (
@@ -648,7 +691,20 @@ export function Player() {
               </div>
             </div>
           </Zone>
-          {menu && <TracksMenu tracks={tracks} onClose={() => (setMenu(false), setTimeout(() => setFocus('TRACKS_BTN'), 0))} />}
+          {menu && (
+            <TracksMenu
+              key={menu}
+              tracks={tracks}
+              part={menu}
+              lift={subLift}
+              onLift={setSubLift}
+              onClose={() => {
+                const back = menu === 'audio' ? 'AUDIO_BTN' : 'TRACKS_BTN';
+                setMenu(false);
+                setTimeout(() => setFocus(back), 0);
+              }}
+            />
+          )}
         </div>
       )}
     </div>

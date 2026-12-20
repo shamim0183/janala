@@ -48,6 +48,8 @@ interface Props {
   onState?: (playing: boolean) => void;
   onTracks?: (t: Tracks) => void;
   onEnded?: () => void;
+  /** subtitle position (#120): share of the picture height above the normal place */
+  subLift?: number;
 }
 
 /** the bits of <video> the Player page uses */
@@ -61,7 +63,7 @@ export interface VideoLike {
   volume: number;
 }
 
-export const AvMovie = forwardRef<VideoLike | null, Props>(function AvMovie({ src, startAt = 0, subs, autoSub, onError, onTime, onState, onTracks, onEnded }, outer) {
+export const AvMovie = forwardRef<VideoLike | null, Props>(function AvMovie({ src, startAt = 0, subs, autoSub, onError, onTime, onState, onTracks, onEnded, subLift = 0 }, outer) {
   const [buffering, setBuffering] = useState(true);
   const [line, setLine] = useState('');
   const cbs = useRef({ onError, onTime, onState, onTracks, onEnded });
@@ -382,7 +384,7 @@ export const AvMovie = forwardRef<VideoLike | null, Props>(function AvMovie({ sr
     <>
       <object type="application/avplayer" style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }} />
       {line && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[12%] z-[1] flex justify-center px-8">
+        <div className="pointer-events-none absolute inset-x-0 z-[1] flex justify-center px-8" style={{ bottom: (12 + Math.round(subLift * 100)) + '%' }}>
           <span className="whitespace-pre-line rounded-md bg-black/70 px-3 py-1 text-center text-3xl font-semibold leading-snug text-white">{line}</span>
         </div>
       )}

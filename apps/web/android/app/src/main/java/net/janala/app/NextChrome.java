@@ -46,6 +46,9 @@ final class NextChrome {
         void seekTo(long ms);
         void quality();
         void tracks();
+        /** audio and subtitles have their own buttons (#120) */
+        default void audio() { tracks(); }
+        default void subtitles() { tracks(); }
         void fill();
         void next();
         /** playback speed menu */
@@ -220,7 +223,8 @@ final class NextChrome {
         if (speedBtn != null) row.addView(speedBtn);
         qualityBtn = live ? null : pill(R.drawable.ic_n_hd, qualityLabel == null || qualityLabel.isEmpty() ? "Quality" : qualityLabel, "Quality", v -> host.quality());
         if (qualityBtn != null) row.addView(qualityBtn);
-        row.addView(pill(R.drawable.ic_n_subs, L("সাবটাইটেল / অডিও", "Subtitles / Audio"), "Subtitles and audio", v -> host.tracks()));
+        row.addView(pill(R.drawable.ic_n_audio, L("অডিও", "Audio"), "Audio", v -> host.audio()));
+        row.addView(pill(R.drawable.ic_n_subs, L("সাবটাইটেল", "Subtitles"), "Subtitles", v -> host.subtitles()));
         fillBtn = pill(R.drawable.ic_n_fill, "Fit", "Picture size: Fit, Crop, Stretch, 16:9, 4:3, 100%", v -> host.fill());
         row.addView(fillBtn);
         if (hasNext) row.addView(pill(R.drawable.ic_n_next, L("পরের পর্ব", "Next"), "Next episode", v -> host.next()));

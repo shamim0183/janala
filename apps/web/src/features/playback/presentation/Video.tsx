@@ -38,6 +38,32 @@ export interface VideoProps {
   onTracks?: (t: Tracks) => void;
   /** the browser refused to autoplay with sound, so the video started muted */
   onMuted?: () => void;
+  /** subtitle position (#120): share of the picture height above the normal place */
+  subLift?: number;
+}
+
+/** move the browser's subtitle lines up by `lift` (#120). Only lines the subtitle file didn't place itself; marked
+ *  so they go back to normal at 0. (VTTCue line / snapToLines: also on old Samsung / LG engines.) */
+function placeCues(list: TextTrackCueList | null | undefined, lift: number) {
+  if (!list) return;
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i] as VTTCue & { __jl?: boolean };
+    if (!('line' in c)) continue;
+    if (c.__jl === undefined) {
+      if (c.line !== 'auto' || lift <= 0) continue;
+      c.__jl = true;
+    }
+    if (lift > 0) {
+      // the top of the text, in % from the top (Chrome ignores lineAlign): normal place minus the lift
+      const rows = (c.text || '').split('\n').length;
+      c.snapToLines = false;
+      c.line = Math.max(0, Math.round((90 - 6 * rows - lift * 100) * 10) / 10);
+    } else {
+      c.snapToLines = true;
+      c.lineAlign = 'start';
+      c.line = 'auto';
+    }
+  }
 }
 
 /** SRT / ASS → WebVTT, enough for normal dialogue subtitles. */
@@ -75,7 +101,7 @@ type NativeAudio = { length: number; [i: number]: { label: string; language: str
 
 /** <video> that plays files and HLS everywhere (hls.js where the browser can't). */
 export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Video(
-  { src, hls, startAt, autoPlay = true, className, style, rate = 1, poster, subs, autoSub, onError, onTime, onPlaying, onState, onTracks, onMuted },
+  { src, hls, startAt, autoPlay = true, className, style, rate = 1, poster, subs, autoSub, onError, onTime, onPlaying, onState, onTracks, onMuted, subLift = 0 },
   outer,
 ) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -101,6 +127,22 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
   };
   const auto = useRef(autoSub);
   auto.current = autoSub;
+  const lift = useRef(subLift);
+  lift.current = subLift;
+  // new subtitle lines (cues load as the video plays) take the chosen position
+  const watchCues = () => {
+    const v = ref.current;
+    if (!v) return;
+    for (const t of Array.from(v.textTracks)) {
+      if (t.kind !== 'subtitles' && t.kind !== 'captions') continue;
+      t.oncuechange = () => placeCues(t.activeCues, lift.current);
+    }
+  };
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    for (const t of Array.from(v.textTracks)) if (t.mode !== 'disabled') placeCues(t.cues, subLift);
+  }, [subLift]);
 
   /** switch a subtitle on by itself once, following the viewer's language preference */
   const autoPick = () => {
@@ -266,6 +308,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     v.addEventListener('error', onErr);
     const onTT = () => {
       enforce();
+      watchCues();
       publish();
     };
     v.textTracks.addEventListener?.('addtrack', onTT);
