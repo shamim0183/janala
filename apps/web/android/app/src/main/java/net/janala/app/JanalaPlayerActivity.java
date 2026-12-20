@@ -108,6 +108,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         view.setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER);
         view.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
         view.setKeepScreenOn(true);
+        setSubLift(SubLift.get(this), false); // the remembered subtitle position (#120)
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         root.addView(view, match());
@@ -233,6 +234,40 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         rows.add(NextChrome.Row.item("Off", !anyOn, () -> player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build())));
         rows.addAll(textRows);
         chrome.sheet("Audio & subtitles", rows);
+    }
+
+    /** the Audio button (#120) */
+    @Override public void audio() {
+        if (player == null) return;
+        List<NextChrome.Row> rows = trackRows(C.TRACK_TYPE_AUDIO);
+        if (rows.size() <= 1) rows.add(0, NextChrome.Row.header("This video has one audio track"));
+        chrome.sheet("Audio", rows);
+    }
+
+    /** the Subtitles button (#120): tracks + position (Higher / Lower work with the TV remote) */
+    @Override public void subtitles() {
+        if (player == null) return;
+        List<NextChrome.Row> rows = new ArrayList<>();
+        List<NextChrome.Row> textRows = trackRows(C.TRACK_TYPE_TEXT);
+        boolean anyOn = false;
+        for (NextChrome.Row r : textRows) anyOn |= r.on;
+        rows.add(NextChrome.Row.item("Off", !anyOn, () -> player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build())));
+        rows.addAll(textRows);
+        rows.add(NextChrome.Row.header("Subtitle position: " + SubLift.label(subLift, false)));
+        rows.add(NextChrome.Row.item("▲ Higher", false, () -> { setSubLift(SubLift.step(subLift, true), true); subtitles(); }));
+        rows.add(NextChrome.Row.item("▼ Lower", false, () -> { setSubLift(SubLift.step(subLift, false), true); subtitles(); }));
+        if (subLift > 0) rows.add(NextChrome.Row.item("Reset", false, () -> { setSubLift(0f, true); subtitles(); }));
+        rows.add(NextChrome.Row.header("Or press and hold the subtitles and drag"));
+        chrome.sheet("Subtitles", rows);
+    }
+
+    // ── subtitle position (#120) ──
+    private float subLift = 0f, liftFrom = 0f, liftY0 = -1f;
+
+    private void setSubLift(float v, boolean save) {
+        subLift = SubLift.clamp(v);
+        if (view != null && view.getSubtitleView() != null) view.getSubtitleView().setBottomPaddingFraction(0.08f + subLift);
+        if (save) SubLift.save(this, subLift);
     }
 
     private List<NextChrome.Row> trackRows(int type) {
@@ -399,6 +434,16 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
                 setControls(chrome.view.getVisibility() != View.VISIBLE);
                 return true;
             }
+
+            // press and hold the subtitles, then drag them up or down (#120)
+            @Override public void onLongPress(MotionEvent e) {
+                if (mode != 0 || !SubLift.onSubtitles(e.getY(), view.getHeight(), subLift)) return;
+                mode = 4;
+                liftY0 = e.getY();
+                liftFrom = subLift;
+                view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                showHud("Drag the subtitles up or down", 0);
+            }
         });
         view.setOnTouchListener((v, ev) -> {
             if (inPip()) return false;
@@ -408,7 +453,12 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
             }
             boolean handled = gd.onTouchEvent(ev);
             int a = ev.getActionMasked();
+            if (mode == 4 && a == MotionEvent.ACTION_MOVE) {
+                setSubLift(SubLift.afterDrag(liftFrom, liftY0, ev.getY(), view.getHeight()), false);
+                return true;
+            }
             if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && mode != 0) {
+                if (mode == 4) { SubLift.save(this, subLift); showHud("Subtitle position saved", 900); }
                 if (mode == 1 && player != null) player.seekTo(seekTo);
                 ui.removeCallbacks(hideHud);
                 ui.postDelayed(hideHud, 500);

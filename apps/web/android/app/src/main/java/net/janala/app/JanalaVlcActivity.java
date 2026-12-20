@@ -162,6 +162,9 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             return;
         }
         mp.attachViews(videoLayout, null, true, false);
+        subLift = SubLift.get(this);
+        videoLayout.addOnLayoutChangeListener((lv, l, t, r, b, ol, ot, or, ob) -> { if (b - t != ob - ot) applySubLift(); });
+        ui.post(this::applySubLift);
         applyScale(false);
         mp.setEventListener(this::onVlcEvent);
 
@@ -331,6 +334,54 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         chrome.sheet(L("অডিও ও সাবটাইটেল", "Audio & subtitles"), rows);
     }
 
+    /** the Audio button (#120) */
+    @Override public void audio() {
+        if (mp == null) return;
+        List<NextChrome.Row> rows = new ArrayList<>();
+        MediaPlayer.TrackDescription[] a = mp.getAudioTracks();
+        int curA = mp.getAudioTrack();
+        if (a != null) for (MediaPlayer.TrackDescription t : a) if (t.id >= 0) rows.add(NextChrome.Row.item(niceTrack(t.name), t.id == curA, () -> mp.setAudioTrack(t.id)));
+        if (rows.size() <= 1) rows.add(0, NextChrome.Row.header(L("এই ভিডিওতে একটাই অডিও", "This video has one audio track")));
+        chrome.sheet(L("অডিও", "Audio"), rows);
+    }
+
+    /** the Subtitles button (#120): tracks + position (Higher / Lower work with the TV remote) */
+    @Override public void subtitles() {
+        if (mp == null) return;
+        List<NextChrome.Row> rows = new ArrayList<>();
+        MediaPlayer.TrackDescription[] s = mp.getSpuTracks();
+        int curS = mp.getSpuTrack();
+        rows.add(NextChrome.Row.item(L("বন্ধ", "Off"), curS < 0, () -> mp.setSpuTrack(-1)));
+        if (s != null) for (MediaPlayer.TrackDescription t : s) if (t.id >= 0) rows.add(NextChrome.Row.item(niceTrack(t.name), t.id == curS, () -> mp.setSpuTrack(t.id)));
+        addLiftRows(rows);
+        chrome.sheet(L("সাবটাইটেল", "Subtitles"), rows);
+    }
+
+    // ── subtitle position (#120) ──
+    private float subLift = 0f, liftFrom = 0f, liftY0 = -1f;
+
+    private void addLiftRows(List<NextChrome.Row> rows) {
+        rows.add(NextChrome.Row.header(L("সাবটাইটেলের জায়গা: ", "Subtitle position: ") + SubLift.label(subLift, !"en".equals(lang))));
+        rows.add(NextChrome.Row.item(L("▲ উপরে", "▲ Higher"), false, () -> { setSubLift(SubLift.step(subLift, true), true); subtitles(); }));
+        rows.add(NextChrome.Row.item(L("▼ নিচে", "▼ Lower"), false, () -> { setSubLift(SubLift.step(subLift, false), true); subtitles(); }));
+        if (subLift > 0) rows.add(NextChrome.Row.item(L("আগের মতো", "Reset"), false, () -> { setSubLift(0f, true); subtitles(); }));
+        rows.add(NextChrome.Row.header(L("অথবা ছবিতে সাবটাইটেল চেপে ধরে টানুন", "Or press and hold the subtitles and drag")));
+    }
+
+    private void setSubLift(float v, boolean save) {
+        subLift = SubLift.clamp(v);
+        applySubLift();
+        if (save) SubLift.save(this, subLift);
+    }
+
+    /** libVLC draws subtitles on their own surface inside the video layout: move that surface up */
+    private void applySubLift() {
+        if (videoLayout == null) return;
+        int id = getResources().getIdentifier("surface_subtitles", "id", getPackageName());
+        View sv = id != 0 ? videoLayout.findViewById(id) : null;
+        if (sv != null) sv.setTranslationY(-subLift * videoLayout.getHeight());
+    }
+
     // MX / VLC style picture sizes; the choice is remembered for the next video
     private static final String[] SCALE_NAMES = {"Fit", "Crop", "Stretch", "16:9", "4:3", "100%"};
     private static final MediaPlayer.ScaleType[] SCALES = {MediaPlayer.ScaleType.SURFACE_BEST_FIT, MediaPlayer.ScaleType.SURFACE_FIT_SCREEN,
@@ -461,6 +512,16 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                 setControls(chrome.view.getVisibility() != View.VISIBLE);
                 return true;
             }
+
+            // press and hold the subtitles, then drag them up or down (#120)
+            @Override public void onLongPress(MotionEvent e) {
+                if (mode != 0 || !SubLift.onSubtitles(e.getY(), v.getHeight(), subLift)) return;
+                mode = 4;
+                liftY0 = e.getY();
+                liftFrom = subLift;
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                showHud(L("সাবটাইটেল উপরে-নিচে টানুন", "Drag the subtitles up or down"), 0);
+            }
         });
         v.setOnTouchListener((view, ev) -> {
             if (inPip()) return false;
@@ -470,7 +531,12 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             }
             boolean handled = gd.onTouchEvent(ev);
             int a = ev.getActionMasked();
+            if (mode == 4 && a == MotionEvent.ACTION_MOVE) {
+                setSubLift(SubLift.afterDrag(liftFrom, liftY0, ev.getY(), view.getHeight()), false);
+                return true;
+            }
             if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && mode != 0) {
+                if (mode == 4) { SubLift.save(this, subLift); showHud(L("সাবটাইটেলের জায়গা মনে রাখা হলো", "Subtitle position saved"), 900); }
                 if (mode == 1 && mp != null) { mp.setTime(seekTo); lastTimeMs = seekTo; }
                 ui.post(() -> { ui.removeCallbacks(hideHud); ui.postDelayed(hideHud, 500); });
                 mode = 0;

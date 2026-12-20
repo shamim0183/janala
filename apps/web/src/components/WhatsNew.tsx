@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-20c';
+const NEWS_ID = '2026-12-20d';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,7 +25,9 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
-  ['Picture-in-picture: the small window now keeps the picture size you chose (Fit / Crop / Stretch / 16:9 / 4:3), so nothing looks stretched; and starting another video stops the one in the small window (new app version 0.27)', 'ছোট উইন্ডো (PiP): ছোট উইন্ডো এখন প্লেয়ারে বাছাই করা মাপ (Fit / Crop / Stretch / 16:9 / 4:3) মানে, টানা টানা দেখায় না; আর একটা চলার সময় আরেকটা ভিডিও চালালে ছোট উইন্ডোরটা থেমে যায় (নতুন অ্যাপ ভার্সন 0.27)'],
+  ['Subtitles: press and hold them, then drag up or down (handy over burned-in text); the spot is remembered. On TV: ▲ / ▼ in the Subtitles menu', 'সাবটাইটেল: চেপে ধরে উপরে-নিচে টেনে সরান (ভিডিওর ভেতরের লেখার উপর পড়লে কাজে লাগে), জায়গা মনে থাকে। টিভিতে: সাবটাইটেল মেনুতে ▲ / ▼'],
+  ['Audio and Subtitles now have their own buttons in the player (new app version 0.28)', 'প্লেয়ারে অডিও আর সাবটাইটেলের এখন আলাদা বোতাম (নতুন অ্যাপ ভার্সন 0.28)'],
+  ['Picture-in-picture: the small window now keeps the picture size you chose (Fit / Crop / Stretch / 16:9 / 4:3), so nothing looks stretched; and starting another video stops the one in the small window (app version 0.27)', 'ছোট উইন্ডো (PiP): ছোট উইন্ডো এখন প্লেয়ারে বাছাই করা মাপ (Fit / Crop / Stretch / 16:9 / 4:3) মানে, টানা টানা দেখায় না; আর একটা চলার সময় আরেকটা ভিডিও চালালে ছোট উইন্ডোরটা থেমে যায় (নতুন অ্যাপ ভার্সন 0.27)'],
   ['Series: episodes you finished now show a ✓ and “Watched”, half-watched ones show how many minutes are left, and each season shows “3 / 8 episodes watched” with a bar per episode — also when MX Player or VLC played it', 'সিরিজ: শেষ করা পর্বে এখন ✓ আর "দেখা হয়েছে", অর্ধেক দেখা পর্বে কত মিনিট বাকি, আর প্রতিটা সিজনে "৩ / ৮ পর্ব দেখা হয়েছে" সাথে প্রতি পর্বের দাগ — MX Player বা VLC-তে দেখলেও'],
   ['A finished episode or movie starts from the beginning when you play it again', 'শেষ করা পর্ব বা মুভি আবার চালালে এখন শুরু থেকে চলে'],
   ['Share Janala now sends the janalabd.cv link', 'জানালা শেয়ার করলে এখন janalabd.cv লিংক যায়'],
