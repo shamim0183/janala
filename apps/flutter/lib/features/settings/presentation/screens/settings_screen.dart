@@ -15,6 +15,7 @@ import '../../../sync/presentation/widgets/sync_widgets.dart';
 import '../widgets/share_janala.dart';
 import '../../../../ui/whats_new.dart';
 import 'customize_screen.dart';
+import 'lang_prefs_screen.dart';
 import '../../../local/data/local_videos.dart';
 import '../../../playback/data/external_players.dart';
 import '../../../local/presentation/screens/local_videos_screen.dart';
@@ -122,6 +123,15 @@ class SettingsScreen extends StatelessWidget {
                 value: BgMusic.level.value,
                 onPick: BgMusic.setLevel,
               ),
+            // #16: audio / subtitle language order and blocked languages
+            ListTile(
+              leading: const Icon(Icons.translate_rounded, color: amber),
+              title: Text(t('Audio & subtitle languages', 'অডিও ও সাবটাইটেলের ভাষা')),
+              subtitle: Text(t('Your order (e.g. English > Japanese > Bangla) and languages to block', 'পছন্দের ক্রম (যেমন English > Japanese > বাংলা) আর যে ভাষা ব্লক করবেন'),
+                  style: const TextStyle(color: Colors.white60)),
+              trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white38),
+              onTap: () => LangPrefsScreen.open(context),
+            ),
             if (LocalVideos.canPick)
               ListTile(
                 leading: const Icon(Icons.video_file_rounded, color: amber),
@@ -424,6 +434,19 @@ class _ServerTile extends StatelessWidget {
         Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 6),
         Text(ms == null ? '' : '$ms ms', style: TextStyle(color: color, fontSize: 12)),
+        // favourite server (#16): its files are listed and played first
+        if (!s.isLive)
+          ListenableBuilder(
+            listenable: AppState.langPrefs,
+            builder: (context, _) {
+              final fav = AppState.isFavServer(s.id);
+              return IconButton(
+                tooltip: fav ? t('Favourite server', 'প্রিয় সার্ভার') : t('Make favourite', 'প্রিয় করুন'),
+                icon: Icon(fav ? Icons.star_rounded : Icons.star_outline_rounded, color: fav ? amber : Colors.white38),
+                onPressed: () => AppState.toggleFavServer(s.id),
+              );
+            },
+          ),
       ]),
     );
   }

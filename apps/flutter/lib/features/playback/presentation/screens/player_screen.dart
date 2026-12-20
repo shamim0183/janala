@@ -24,6 +24,7 @@ import '../../../local/data/local_videos.dart';
 import '../../data/external_players.dart';
 import '../../domain/pip_shape.dart';
 import '../../domain/sub_position.dart';
+import '../../domain/lang_prefs.dart';
 import '../../../../ui/widgets.dart';
 
 class PlayItem {
@@ -573,6 +574,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       player.stream.completed.listen((c) {
         if (c) _ended();
       }),
+      // blocked languages (#16): once per video, when its tracks are known
+      player.stream.tracks.listen((tr) {
+        if (_langChecked || item.live || tr.audio.where((a) => a.id != 'auto' && a.id != 'no').isEmpty) return;
+        _langChecked = true;
+        unawaited(Future.delayed(const Duration(milliseconds: 400), _avoidBlockedLangs));
+      }),
       player.stream.error.listen((e) {
         // a live channel that doesn't play here: leave it out of Live TV on this internet
         final k = item.titleKey;
@@ -697,6 +704,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (it.live) PlayerScreen.lastLiveKey = it.titleKey;
     _orientSet = false; // the next video decides again (tall or wide)
     await _tuneMpv(live: it.live);
+    // the viewer's audio / subtitle language order (#16); empty = mpv's own choice, as before
+    _langChecked = false;
+    await _setMpv('alang', it.live ? '' : mpvLangList(AppState.audioLangs));
+    await _setMpv('slang', it.live ? '' : mpvLangList(AppState.subLangs));
     await player.open(Media(it.file.url));
     // the viewer's own subtitle file (loaded earlier for this video) wins over one next to the file
     final mine = it.live ? null : LocalVideos.userSub(it.progressKey);
@@ -765,6 +776,37 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// phones, films and own videos: the video's shape picks the way the phone turns, once per video;
   /// the rotate button can still change it
   bool _portraitVideo = false, _orientSet = false;
+
+  // ── blocked languages (#16) ──
+  bool _langChecked = false;
+
+  Future<String?> _mpvTrack(String kind) async {
+    try {
+      final v = '${await (player.platform as dynamic).getProperty('current-tracks/$kind/id')}';
+      return v.isEmpty || v == 'null' ? null : v;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// a blocked audio language mpv chose by itself → the first one that isn't; a blocked subtitle → off
+  /// (the viewer's own subtitle file is never switched off)
+  Future<void> _avoidBlockedLangs() async {
+    if (!mounted || item.live) return;
+    final ab = AppState.audioBlock, sb = AppState.subBlock;
+    if (ab.isEmpty && sb.isEmpty) return;
+    final tr = player.state.tracks;
+    if (ab.isNotEmpty) {
+      final audio = tr.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
+      final pick = chooseTrack([for (final a in audio) LangTrack(a.id, a.language, a.title)], const [], ab, await _mpvTrack('audio'));
+      if (pick != null) await player.setAudioTrack(audio.firstWhere((a) => a.id == pick));
+    }
+    if (sb.isNotEmpty && LocalVideos.userSub(item.progressKey) == null) {
+      final sid = await _mpvTrack('sub');
+      final on = tr.subtitle.where((x) => x.id == sid).firstOrNull;
+      if (on != null && subBlocked(LangTrack(on.id, on.language, on.title), sb)) await player.setSubtitleTrack(SubtitleTrack.no());
+    }
+  }
   Future<void> _autoOrient() async {
     if (_orientSet || item.live || !_touch) return;
     final pw = player.state.width, ph = player.state.height;
