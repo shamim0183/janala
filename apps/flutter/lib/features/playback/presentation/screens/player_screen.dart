@@ -230,6 +230,12 @@ class PlayerScreen extends StatefulWidget {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
+  /// the big player on top (#92): a new one (e.g. "Open with Janala" while this one is in the PiP window) pauses
+  /// the one under it, so two never play together
+  static _PlayerScreenState? _top;
+  _PlayerScreenState? _below;
+  bool get _isTop => identical(_top, this);
+
   final player = Player(
     configuration: PlayerConfiguration(
       bufferSize: (Engine.constrained ? 32 : (isDesktop ? 64 : 32)) * 1024 * 1024,
@@ -458,6 +464,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     PlayerScreen.open.value++;
+    _below = _top;
+    if (_below != null && _below!.mounted) unawaited(_below!.player.pause());
+    _top = this;
     unawaited(_findOtherPlayer());
     BgMusic.setVideoActive(true);
     Engine.setPlaybackActive(true);
@@ -481,7 +490,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (mounted) setState(() => dur = d);
       }),
       player.stream.playing.listen((v) {
-        if (_touch) _sys.invokeMethod('pipAllow', {'on': v}).catchError((_) => null);
+        if (_touch && _isTop) _sys.invokeMethod('pipAllow', {'on': v}).catchError((_) => null);
         if (!v && playing) _save(flush: true);
         if (mounted) setState(() => playing = v);
       }),
@@ -510,22 +519,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }),
     ]);
     if (_touch) {
-      _sys.setMethodCallHandler((call) async {
-        if (!mounted) return;
-        if (call.method == 'pipChanged') {
-          final on = call.arguments == true;
-          setState(() {
-            _inPip = on;
-            if (on) {
-              ui = false;
-              flash = null;
-              unlockShown = false;
-            }
-          });
-        } else if (call.method == 'pipClosed') {
-          if (player.state.playing) player.pause();
-        }
-      });
+      _bindSys();
       _sys.invokeMethod<bool>('pipSupported').then((ok) {
         if (mounted && ok == true) setState(() => _pipOk = true);
       }).catchError((_) {});
@@ -537,6 +531,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _save(flush: ticks % 30 == 0);
     });
     _poke();
+  }
+
+  /// PiP news from Android (window opened / closed) goes to the player on top
+  void _bindSys() {
+    _sys.setMethodCallHandler((call) async {
+      if (!mounted) return;
+      if (call.method == 'pipChanged') {
+        final on = call.arguments == true;
+        setState(() {
+          _inPip = on;
+          if (on) {
+            ui = false;
+            flash = null;
+            unlockShown = false;
+          }
+        });
+      } else if (call.method == 'pipClosed') {
+        if (player.state.playing) player.pause();
+      }
+    });
   }
 
   Future<void> _enterPip() async {
@@ -555,6 +569,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     PlayerScreen.open.value--;
+    final wasTop = _isTop;
+    if (wasTop) _top = (_below != null && _below!.mounted) ? _below : null;
     BgMusic.setVideoActive(false);
     Engine.setPlaybackActive(false);
     _save(flush: true);
@@ -564,8 +580,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     unlockT?.cancel();
     if (_touch) {
-      _sys.invokeMethod('pipAllow', {'on': false}).catchError((_) => null);
-      _sys.setMethodCallHandler(null);
+      if (wasTop) {
+        _sys.invokeMethod('pipAllow', {'on': false}).catchError((_) => null);
+        _sys.setMethodCallHandler(null);
+        _top?._bindSys(); // the paused player underneath gets the PiP news again
+      }
     }
     if (_brightTouched) _sysSet('brightness', -1); // back to the phone's own brightness
     hideT?.cancel();
