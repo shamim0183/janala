@@ -1,20 +1,16 @@
-# Janala — latest (17 Dec 2026)
+# Janala — latest (21 Dec 2026)
 
 Full, current guide: private repo `shamim0183/janala-server` → `docs/JANALA-PROJECT-GUIDE.md` and `docs/SESSION_HANDOFF.md`.
 Every feature ships in **Normal + Next + Together** (owner rule; skill `janala-feature-parity`), Samsung/LG TV included.
 
-## Shipped 17 Dec, second release (Normal PR #102 → main, Next PR #101 → flutter, Next 0.5.56)
-- **My videos**: play ANY video file on the device (downloaded movies, camera clips, WhatsApp videos), no BDIX needed (abroad).
-  Entry: Settings → My videos, Downloads 📂, empty Home ("Watch a video from this device"), Android "Open with Janala" (Next/Together).
-  - Next: `lib/features/local/` (`LocalVideos`, `LocalVideosScreen`). Android picks without copying (`android_file_picker` `copyToCache:false`,
-    content:// + lasting grant; media_kit plays content://). VIEW video/* intent → `pendingVideo` on `net.janala.next/update` (tool/patch_android.py).
-  - Normal: `lib/localVideos.ts`, `features/local/presentation/MyVideosPage.tsx` (`/myvideos`). Android: `NativePlayer.pickVideo/pickSubtitle`
-    (ACTION_OPEN_DOCUMENT), VLC opens content:// via a ParcelFileDescriptor. PC/web: blob: (a Recent entry asks for the same file again, name+size checked);
-    browser can't play HEVC/AC3/DTS → message + "Get Janala Next for PC". Hidden on Samsung/LG (no file picker).
-  - Progress: Next `lpos:<local:id>` prefs; Normal key `file|local:<id>`. Never synced, never in Continue watching.
-- **Own subtitles**: Next player sheet "Load my subtitle file" on any non-live video (BDIX too) + timing ±0.5 s (per video) + size; Normal: 💬 per video in My videos (auto-on).
-- Rollback: `stable/2026-12-17b-normal` (b1b1f19), `stable/2026-12-17b-next` (86dc3bd).
-- Next phase (planned, not built): Together with ONE person's file streamed P2P (WebRTC data channel, STUN free; TURN relay 1,000 GB/month free, then $0.05/GB → cap + admin GB counter, Duo Pass only).
+## Shipped 21 Dec (Normal APK 0.31 = #123 #125 #129 #131 #132 #134; Next 0.5.63 merged = #124 #126 #128 #133 #135)
+- PiP fixes (#92 #40), Audio / Subtitles buttons + drag subtitles (#120), own subtitle while streaming (#91: Android
+  `MySub.java`, web `lib/mySubs.ts`, decode `core/subFile.ts`).
+- #16: language order + blocked languages (`core/langPrefs.ts` = `MyLang.java` = Next `domain/lang_prefs.dart`) and favourite servers.
+- Chapters (plan 12): Android VLC + Next mpv. Chapters button, seek-bar marks, chapter name by the time; Skip recap / intro,
+  Next episode in credits (`Chapters.java` = Next `domain/chapters.dart`). Web / hub / Samsung / LG: parser still to do.
+- Rollback: `stable/2026-12-21d-normal`, `stable/2026-12-21c-next` (and earlier `stable/2026-12-21*`).
+- Testing tip: Playwright works with the system Chrome (`executablePath: '/usr/bin/google-chrome'`); browser downloads are blocked.
 
 ## Shipped 17 Dec (Normal PR #100 → main, Next PR #99 → flutter, Next 0.5.55)
 - Live TV shows only channels that play on the viewer's ISP (device checks in the background, per ASN; switch "also show channels that don't play" in Customize).
