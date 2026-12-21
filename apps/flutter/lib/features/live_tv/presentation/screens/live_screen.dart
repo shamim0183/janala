@@ -82,6 +82,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     return fb.isNotEmpty ? fb : c.id;
   }
 
+  final Map<String, int> _best = {};
   (List<Channel>, Map<String, List<Channel>>) _dedupe(List<Channel> raw) {
     final grouped = <String, List<Channel>>{};
     for (final c in raw) {
@@ -92,13 +93,21 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     final generic = genericLogos(_allChannels.isNotEmpty ? _allChannels : raw);
     for (final e in grouped.entries) {
       if (_deadKeys.contains(e.key)) continue;
-      final list = e.value;
+      // the best picture of the same channel first (Full HD before HD before SD), keeping the playlist order otherwise
+      final list = [...e.value]..sort((a, b) => channelQuality(b.name).compareTo(channelQuality(a.name)));
       final picked = _livePick[e.key] ?? list.firstWhere((x) => !_leadNumRe.hasMatch(x.name), orElse: () => list.first);
       // a playlist's stamp ("IPTV NETWORK" on every channel) is no logo: another copy's own logo, else the name
       final shown = withBestLogo(picked, list, generic);
       _tileLogo[e.key] = shown.logo;
       out.add(shown);
+      _best[e.key] = list.map((x) => channelQuality(x.name)).fold(1, (a, b) => a > b ? a : b);
     }
+    // every list (each category, All) shows the best-picture channels first: 4K, Full HD, HD, then SD (stable)
+    final idx = {for (var i = 0; i < out.length; i++) out[i]: i};
+    out.sort((a, b) {
+      final q = (_best[_chanKey(b)] ?? 2).compareTo(_best[_chanKey(a)] ?? 2);
+      return q != 0 ? q : idx[a]!.compareTo(idx[b]!);
+    });
     return (out, grouped);
   }
 
