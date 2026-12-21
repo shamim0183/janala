@@ -107,7 +107,7 @@ class _CustomizePageState extends State<CustomizePage> {
         final moved = ViewPrefs.homeOrder.value.isNotEmpty;
         final touch = !AppState.tv;
         final cats = <String>{
-          for (final c in Engine.channels.value) cleanLiveCategory(c.category),
+          for (final c in Engine.channels.value) cleanLiveCategory(c.category, c.name),
           ...ViewPrefs.liveHidden.value, // keep hidden ones listed even when no channel is left
         }.toList()
           ..sort();

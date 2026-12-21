@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.68';
+const kNewsId = 'next-0.5.69';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.68';
+const kVersion = '0.5.69';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Live TV: the Bangla category no longer shows foreign channels with similar names (e.g. Dutch “RTV …”)', 'লাইভ টিভি: বাংলা ক্যাটাগরিতে আর একই রকম নামের বিদেশি চ্যানেল (যেমন ডাচ “RTV …”) দেখায় না'),
       ('Privacy: Janala now asks once before sending anonymous statistics (device model, watch time), only ever used as totals; change it in Settings. Privacy policy: janalabd.cv/privacy.html', 'গোপনীয়তা: নাম-পরিচয়হীন পরিসংখ্যান (ডিভাইস মডেল, দেখার সময়) পাঠানোর আগে জানালা এখন একবার জিজ্ঞেস করে, আর এগুলো শুধু মোট হিসাবে ব্যবহার হয়; সেটিংসে বদলানো যায়। গোপনীয়তা নীতি: janalabd.cv/privacy.html'),
       ('Settings is shorter: favourite servers are now starred only on a title page (☆), and a language in your order can’t be blocked at the same time', 'সেটিংস ছোট হলো: প্রিয় সার্ভার এখন শুধু মুভির পাতায় ☆ দিয়ে, আর ক্রমে রাখা ভাষা একসাথে ব্লক করা যায় না'),
       ('Favourite servers on the title page: tap ☆ next to a server to make it a favourite (or take it off) — its files come first everywhere', 'মুভির পাতায় প্রিয় সার্ভার: সার্ভারের পাশে ☆ চাপলে প্রিয় হয় (আবার চাপলে উঠে যায়) — সব জায়গায় এর ফাইল আগে আসে'),

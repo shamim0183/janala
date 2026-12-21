@@ -265,7 +265,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
         final (all, groupedByKey) = _dedupe(ViewPrefs.liveChannels(liveState.channels));
         final groups = <String, int>{};
         for (final c in all) {
-          final g = cleanLiveCategory(c.category);
+          final g = cleanLiveCategory(c.category, c.name);
           groups[g] = (groups[g] ?? 0) + 1;
         }
         const catOrder = ['Sports', 'Bangla', 'News', 'Entertainment', 'Movies', 'Hindi / India', 'English', 'Kids', 'Music', 'Documentary', 'Islamic', 'Other'];
@@ -285,7 +285,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                 ? all
                 : group == '__fav__'
                     ? all.where((c) => _favKeys.contains(_chanKey(c))).toList()
-                    : all.where((c) => cleanLiveCategory(c.category) == group).toList();
+                    : all.where((c) => cleanLiveCategory(c.category, c.name) == group).toList();
         return Scaffold(
           backgroundColor: bg,
           body: SafeArea(
