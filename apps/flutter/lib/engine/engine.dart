@@ -659,18 +659,19 @@ class Engine {
     // #5: no short probe first: it failed on slow servers and on ones whose front page is 403/404 and said
     // "couldn't reach it" for a server that works. Detection opens the address itself; only when it finds nothing
     // a probe tells "doesn't open from this internet" apart from "opens, but Janala can't read it".
-    ServerEntry? sv;
+    ServerEntry? found;
     try {
-      sv = await detectServer(_ctx, text, source: 'user');
+      found = await detectServer(_ctx, text, source: 'user');
     } catch (_) {
-      sv = null;
+      found = null;
     }
-    if (sv == null) {
+    if (found == null) {
       final r = await probe(_ctx, targetUrl, timeout: const Duration(seconds: 10));
       return r.ok
           ? t("The site opens, but no movie server Janala can read was found on it. Add the FTP / movie server's own link, or send the link on Telegram and we'll add it.", 'সাইটটা খোলে, কিন্তু এর ভেতরে জানালা পড়তে পারে এমন কোনো মুভি সার্ভার পাওয়া যায়নি। FTP/মুভি সার্ভারের সরাসরি লিংক দিন, বা লিংকটা Telegram-এ পাঠান — আমরা যোগ করে দেব।')
           : t("Couldn't reach it from this internet — not saved", 'এই ইন্টারনেট থেকে ঠিকানাটা খোলে না — সেভ করা হয়নি');
     }
+    final sv = found;
     if (!supportedKinds.contains(sv.kind)) {
       return t('This kind of server (${sv.kind}) works in Janala, not yet in Janala Next', 'এই ধরনের সার্ভার (${sv.kind}) Janala-য় চলে, Janala Next-এ এখনো না');
     }
