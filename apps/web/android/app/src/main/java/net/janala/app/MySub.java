@@ -94,6 +94,7 @@ final class MySub {
         }
         if (total == 0) { //noinspection ResultOfMethodCallIgnored
             tmp.delete(); return null; }
+        SubFix.fixFile(tmp); // broken letters (â™ª → ♪) and old encodings → UTF-8 (#127)
         removeFor(dir, base);
         // the label is kept in the file name: <hash>~<label>.<ext>
         File dst = new File(dir, base + "~" + safe(label(name)) + "." + ext);

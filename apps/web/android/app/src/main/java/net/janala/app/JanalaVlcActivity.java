@@ -171,7 +171,9 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         opts.add("--network-caching=2500");
         opts.add("--http-reconnect");
         opts.add("--audio-time-stretch");
-        opts.add("--freetype-rel-fontsize=16");
+        // subtitle size and colour picked in the Subtitles sheet (#127)
+        opts.add("--freetype-rel-fontsize=" + SubStyle.VLC_SIZE[SubStyle.size(this)]);
+        opts.add("--freetype-color=" + SubStyle.COLOR[SubStyle.color(this)]);
         opts.add("--sub-autodetect-file");
         try {
             vlc = new LibVLC(this, opts);
@@ -285,8 +287,14 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         try {
             JSONArray arr = new JSONArray(subsJson == null ? "[]" : subsJson);
             for (int i = 0; i < arr.length(); i++) {
-                JSONObject s = arr.getJSONObject(i);
-                mp.addSlave(0 /* subtitle */, Uri.parse(s.getString("url")), false);
+                String url = arr.getJSONObject(i).getString("url");
+                // read and repaired by us first (broken letters, old encodings, #127); the address itself if that fails
+                new Thread(() -> {
+                    java.io.File f = SubFix.fetch(this, url);
+                    ui.post(() -> {
+                        if (mp != null && !isFinishing()) mp.addSlave(0 /* subtitle */, f != null ? Uri.fromFile(f) : Uri.parse(url), false);
+                    });
+                }, "subfix").start();
             }
         } catch (Throwable ignored) { }
         // the viewer's own subtitle file loaded earlier for this video comes back on (#91)
@@ -478,6 +486,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         if (s != null) for (MediaPlayer.TrackDescription t : s) if (t.id >= 0) rows.add(NextChrome.Row.item(niceTrack(t.name), t.id == curS, () -> mp.setSpuTrack(t.id)));
         addMySubRow(rows);
         addLiftRows(rows);
+        addStyleRows(rows);
         chrome.sheet(L("সাবটাইটেল", "Subtitles"), rows);
     }
 
@@ -527,6 +536,26 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         rows.add(NextChrome.Row.item(L("▼ নিচে", "▼ Lower"), false, () -> { setSubLift(SubLift.step(subLift, false), true); subtitles(); }));
         if (subLift > 0) rows.add(NextChrome.Row.item(L("আগের মতো", "Reset"), false, () -> { setSubLift(0f, true); subtitles(); }));
         rows.add(NextChrome.Row.header(L("অথবা ছবিতে সাবটাইটেল চেপে ধরে টানুন", "Or press and hold the subtitles and drag")));
+    }
+
+    // ── subtitle size and colour (#127): VLC takes them at start, so the video reopens at the same moment ──
+    private void addStyleRows(List<NextChrome.Row> rows) {
+        boolean bn = !"en".equals(lang);
+        int sz = SubStyle.size(this), co = SubStyle.color(this);
+        rows.add(NextChrome.Row.header(L("সাবটাইটেলের মাপ: ", "Subtitle size: ") + (bn ? SubStyle.SIZE_BN : SubStyle.SIZE_EN)[sz]));
+        if (sz < SubStyle.VLC_SIZE.length - 1) rows.add(NextChrome.Row.item(L("A+ বড়", "A+ Bigger"), false, () -> restyle(sz + 1, co)));
+        if (sz > 0) rows.add(NextChrome.Row.item(L("A− ছোট", "A− Smaller"), false, () -> restyle(sz - 1, co)));
+        rows.add(NextChrome.Row.header(L("সাবটাইটেলের রং", "Subtitle colour")));
+        for (int i = 0; i < SubStyle.COLOR.length; i++) {
+            final int c = i;
+            rows.add(NextChrome.Row.item((bn ? SubStyle.COLOR_BN : SubStyle.COLOR_EN)[i], i == co, () -> { if (c != co) restyle(sz, c); }));
+        }
+    }
+
+    private void restyle(int size, int color) {
+        SubStyle.save(this, size, color);
+        showHud(L("নতুন সাবটাইটেল চালু হচ্ছে…", "Applying the new subtitle style…"), 1200);
+        ui.postDelayed(() -> finishWith("reopen"), 300);
     }
 
     private void setSubLift(float v, boolean save) {
@@ -587,7 +616,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
     // playback speed, like the PC player's 1× button
     private float rate = 1f;
-    private static final float[] RATES = { 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f };
+    private static final float[] RATES = { 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f };
     @Override public void speed() {
         String[] labels = new String[RATES.length];
         int cur = 2;

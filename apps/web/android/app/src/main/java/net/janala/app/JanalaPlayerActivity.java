@@ -125,6 +125,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         view.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
         view.setKeepScreenOn(true);
         setSubLift(SubLift.get(this), false); // the remembered subtitle position (#120)
+        applySubStyle(); // size and colour (#127)
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         root.addView(view, match());
@@ -280,12 +281,34 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         rows.add(NextChrome.Row.item("Off", !anyOn, () -> player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build())));
         rows.addAll(textRows);
         addMySubRow(rows);
+        addStyleRows(rows);
         rows.add(NextChrome.Row.header("Subtitle position: " + SubLift.label(subLift, false)));
         rows.add(NextChrome.Row.item("▲ Higher", false, () -> { setSubLift(SubLift.step(subLift, true), true); subtitles(); }));
         rows.add(NextChrome.Row.item("▼ Lower", false, () -> { setSubLift(SubLift.step(subLift, false), true); subtitles(); }));
         if (subLift > 0) rows.add(NextChrome.Row.item("Reset", false, () -> { setSubLift(0f, true); subtitles(); }));
         rows.add(NextChrome.Row.header("Or press and hold the subtitles and drag"));
         chrome.sheet("Subtitles", rows);
+    }
+
+    // ── subtitle size and colour (#127), same choices as the VLC player ──
+    private void addStyleRows(List<NextChrome.Row> rows) {
+        int sz = SubStyle.size(this), co = SubStyle.color(this);
+        rows.add(NextChrome.Row.header("Subtitle size: " + SubStyle.SIZE_EN[sz]));
+        if (sz < SubStyle.SCALE.length - 1) rows.add(NextChrome.Row.item("A+ Bigger", false, () -> { SubStyle.save(this, sz + 1, co); applySubStyle(); subtitles(); }));
+        if (sz > 0) rows.add(NextChrome.Row.item("A− Smaller", false, () -> { SubStyle.save(this, sz - 1, co); applySubStyle(); subtitles(); }));
+        rows.add(NextChrome.Row.header("Subtitle colour"));
+        for (int i = 0; i < SubStyle.COLOR.length; i++) {
+            final int c = i;
+            rows.add(NextChrome.Row.item(SubStyle.COLOR_EN[i], i == co, () -> { SubStyle.save(this, sz, c); applySubStyle(); subtitles(); }));
+        }
+    }
+
+    private void applySubStyle() {
+        if (view == null || view.getSubtitleView() == null) return;
+        androidx.media3.ui.SubtitleView sv = view.getSubtitleView();
+        androidx.media3.ui.CaptionStyleCompat d = androidx.media3.ui.CaptionStyleCompat.DEFAULT;
+        sv.setStyle(new androidx.media3.ui.CaptionStyleCompat(0xFF000000 | SubStyle.COLOR[SubStyle.color(this)], d.backgroundColor, d.windowColor, d.edgeType, d.edgeColor, null));
+        sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SubStyle.SCALE[SubStyle.size(this)]);
     }
 
     // ── subtitle position (#120) ──
@@ -462,7 +485,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
 
     // playback speed, like the PC player's 1× button
     private float rate = 1f;
-    private static final float[] RATES = { 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f };
+    private static final float[] RATES = { 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f };
     @Override public void speed() {
         String[] labels = new String[RATES.length];
         int cur = 2;

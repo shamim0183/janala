@@ -3,6 +3,7 @@ import type React from 'react';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { httpClient } from '../../../lib/http';
 import { chooseTrack, normLang } from '@janala/core';
+import { repairSubText } from './subFix';
 import { settings } from '../../../lib/settings';
 
 export interface Track {
@@ -70,6 +71,7 @@ function placeCues(list: TextTrackCueList | null | undefined, lift: number) {
 
 /** SRT / ASS → WebVTT, enough for normal dialogue subtitles. */
 export function toVtt(text: string): string {
+  text = repairSubText(text); // broken letters: â™ª → ♪ (#127)
   const t = text.replace(/^\uFEFF/, '').replace(/\r/g, '');
   if (/^WEBVTT/.test(t.trimStart())) return t;
   if (/^\[Script Info\]/im.test(t)) {

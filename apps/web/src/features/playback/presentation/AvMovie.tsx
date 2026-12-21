@@ -402,7 +402,7 @@ export const AvMovie = forwardRef<VideoLike | null, Props>(function AvMovie({ sr
       <object type="application/avplayer" style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }} />
       {line && (
         <div className="pointer-events-none absolute inset-x-0 z-[1] flex justify-center px-8" style={{ bottom: (12 + Math.round(subLift * 100)) + '%' }}>
-          <span className="whitespace-pre-line rounded-md bg-black/70 px-3 py-1 text-center text-3xl font-semibold leading-snug text-white">{line}</span>
+          <span className="jl-sub-line whitespace-pre-line rounded-md bg-black/70 px-3 py-1 text-center text-3xl font-semibold leading-snug text-white">{line}</span>
         </div>
       )}
       {buffering && (
