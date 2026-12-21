@@ -508,7 +508,13 @@ class _AddServerState extends State<_AddServer> {
     } else {
       setState(() {
         _busy = false;
-        _check = check;
+        _check = ServerCheckResult(
+          ok: false,
+          statusCode: check.statusCode,
+          latencyMs: check.latencyMs,
+          kind: check.kind,
+          error: e,
+        );
         _err = e;
       });
     }
@@ -547,10 +553,12 @@ class _AddServerState extends State<_AddServer> {
               Expanded(
                 child: Text(
                   _added
-                      ? t('Added & active in your ISP!', 'সফলভাবে যোগ হয়েছে ও আপনার ISP-তে চালু আছে!')
+                      ? (r.kind == 'm3u' || r.kind == 'livetv'
+                          ? t('Added! Open Live TV tab to watch.', 'যোগ হয়েছে! চ্যানেল দেখতে Live TV ট্যাবে যান।')
+                          : t('Added & active in your ISP!', 'সফলভাবে যোগ হয়েছে ও আপনার ISP-তে চালু আছে!'))
                       : r.ok
                           ? t('Working in your ISP!', 'আপনার ISP থেকে চালু আছে!')
-                          : (isWarn ? t('Single stream, not a playlist', 'সিঙ্গেল স্ট্রিম — প্লেলিস্ট না') : t('Not working in your ISP', 'আপনার ISP থেকে কাজ করছে না')),
+                          : (isWarn ? t('Single stream, not a playlist', 'সিঙ্গেল স্ট্রিম — প্লেলিস্ট না') : t('Cannot add this link', 'এই লিংকটি যোগ করা যায়নি')),
                   style: TextStyle(color: accent, fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
               ),
