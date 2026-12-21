@@ -1,0 +1,143 @@
+name: Emergency Rollback (1-Click, 0 AI Credits)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Which app to roll back?'
+        type: choice
+        required: true
+        default: 'next'
+        options:
+          - next
+          - normal
+      snapshot_ref:
+        description: 'Known-good branch/tag/commit (e.g. stable/2026-12-08-next or stable/2026-12-08-normal)'
+        type: string
+        required: true
+        default: 'stable/2026-12-08-next'
+      reason:
+        description: 'Short reason for rollback'
+        type: string
+        required: true
+        default: 'Emergency rollback to known-good stable snapshot'
+      confirm:
+        description: 'Type ROLLBACK in all-caps to confirm'
+        type: string
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate confirmation
+        run: |
+          if [ "${{ inputs.confirm }}" != "ROLLBACK" ]; then
+            echo "::error::Confirmation failed. Type ROLLBACK in all-caps to run Emergency Rollback."
+            exit 1
+          fi
+
+      - name: Checkout repository (full history)
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Prepare rollback PR branch with Android-safe version bump
+        env:
+          TARGET: ${{ inputs.target }}
+          SNAPSHOT_REF: ${{ inputs.snapshot_ref }}
+          REASON: ${{ inputs.reason }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BASE_BRANCH="main"
+          if [ "$TARGET" = "next" ]; then
+            BASE_BRANCH="flutter"
+          fi
+
+          git fetch origin "$BASE_BRANCH" "$SNAPSHOT_REF" 2>/dev/null || git fetch origin --all --tags
+          if ! git rev-parse --verify "origin/$SNAPSHOT_REF" >/dev/null 2>&1 && ! git rev-parse --verify "$SNAPSHOT_REF" >/dev/null 2>&1; then
+            echo "::error::Snapshot ref '$SNAPSHOT_REF' not found!"
+            exit 1
+          fi
+          RESOLVED_REF=$(git rev-parse --verify "origin/$SNAPSHOT_REF" 2>/dev/null || git rev-parse --verify "$SNAPSHOT_REF")
+
+          TS=$(date -u +%Y%m%d-%H%M)
+          ROLLBACK_BRANCH="ai/emergency-rollback-${TARGET}-${TS}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Start from current live base branch so we can read current live versions
+          git checkout -B "$ROLLBACK_BRANCH" "origin/$BASE_BRANCH"
+
+          if [ "$TARGET" = "next" ]; then
+            # Read CURRENT live version from flutter so rollback versionCode is STRICTLY HIGHER (Android requirement)
+            CUR_PUB=$(grep -E '^version:' apps/flutter/pubspec.yaml | head -n1 | awk '{print $2}')
+            CUR_NAME="${CUR_PUB%%+*}"
+            CUR_CODE="${CUR_PUB##*+}"
+            IFS='.' read -r MAJ MIN PAT <<< "$CUR_NAME"
+            NEXT_PAT=$((PAT + 1))
+            NEXT_CODE=$((CUR_CODE + 1))
+            NEW_NAME="${MAJ}.${MIN}.${NEXT_PAT}"
+            NEW_PUB="${NEW_NAME}+${NEXT_CODE}"
+            echo "Current live Next: $CUR_PUB -> Rollback version: $NEW_PUB"
+
+            # Restore snapshot files
+            git rm -rf . >/dev/null 2>&1 || true
+            git checkout "$RESOLVED_REF" -- .
+
+            # Apply Android-safe higher version number to pubspec.yaml and whats_new.dart
+            sed -i -E "s/^version:.*/version: ${NEW_PUB}/" apps/flutter/pubspec.yaml
+            if [ -f apps/flutter/lib/ui/whats_new.dart ]; then
+              sed -i -E "s/const kVersion = '[^']+'/const kVersion = '${NEW_NAME}'/" apps/flutter/lib/ui/whats_new.dart
+            fi
+          else
+            # Normal Janala: CI stamps APP_VERSION=0.2.<run_number> automatically,
+            # and we bump ANDROID_LEVEL + 1 in scripts/make-site.mjs so Android APK versionCode is strictly higher.
+            CUR_LVL=$(grep -oE 'const ANDROID_LEVEL = [0-9]+' scripts/make-site.mjs | grep -oE '[0-9]+' || echo "25")
+            NEXT_LVL=$((CUR_LVL + 1))
+            echo "Current live Normal ANDROID_LEVEL: $CUR_LVL -> Rollback ANDROID_LEVEL: $NEXT_LVL"
+
+            # Preserve this workflow file on main while restoring everything else from snapshot
+            cp .github/workflows/emergency-rollback.yml /tmp/emergency-rollback.yml
+            git rm -rf . >/dev/null 2>&1 || true
+            git checkout "$RESOLVED_REF" -- .
+            mkdir -p .github/workflows
+            cp /tmp/emergency-rollback.yml .github/workflows/emergency-rollback.yml
+
+            if [ -f scripts/make-site.mjs ]; then
+              sed -i -E "s/const ANDROID_LEVEL = [0-9]+/const ANDROID_LEVEL = ${NEXT_LVL}/" scripts/make-site.mjs
+            fi
+          fi
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes between $BASE_BRANCH and $SNAPSHOT_REF"
+            exit 0
+          fi
+
+          git commit -m "revert(${TARGET}): emergency rollback to ${SNAPSHOT_REF}" -m "Reason: ${REASON}"
+          git push -u origin "$ROLLBACK_BRANCH"
+
+          PR_URL=$(gh pr create \
+            --base "$BASE_BRANCH" \
+            --head "$ROLLBACK_BRANCH" \
+            --title "⏪ Emergency Rollback (${TARGET}) → ${SNAPSHOT_REF}" \
+            --body "$(cat <<EOF
+          ## ⏪ 1-Click Emergency Rollback (0 AI Credits)
+
+          - **Target:** \`${TARGET}\` (base branch: \`${BASE_BRANCH}\`)
+          - **Restored Snapshot:** \`${SNAPSHOT_REF}\` (\`${RESOLVED_REF:0:7}\`)
+          - **Reason:** ${REASON}
+          - **Android-Safe Version Bump:** Applied automatically so Android phones/TVs accept the rollback APK over the current install.
+
+          ### Next Step
+          Click **Merge pull request** below — GitHub Actions will automatically build and publish the restored known-good version to all users!
+          EOF
+          )")
+          echo "Rollback PR created: $PR_URL"
