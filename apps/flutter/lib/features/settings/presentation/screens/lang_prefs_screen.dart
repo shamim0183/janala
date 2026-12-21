@@ -95,7 +95,8 @@ class _LangList extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final l in kLangs)
+          // #16 feedback: a language in your order can't be blocked too (take it out of the order first)
+          for (final l in kLangs.where((x) => !order.contains(x.code)))
             chip('${block.contains(l.code) ? '⛔ ' : ''}${bn ? l.bn : l.en}', block.contains(l.code), () {
               if (block.contains(l.code)) {
                 setBlock(block.where((x) => x != l.code).toList());
