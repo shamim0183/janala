@@ -97,7 +97,36 @@ bool isLocalIspChannelUrl(String url) {
 String channelHostLabel(String url) => Uri.tryParse(url)?.host ?? '';
 
 /// Collapses messy M3U group-title strings (`News;Sports`, `SPORTS CHANNELS`, `Undefined`) into clean categories.
-String cleanLiveCategory(String? raw) {
+/// Bangladeshi and Kolkata Bangla channels (name without HD / 1080p / TV …). Same list as Normal Janala.
+const _banglaNames = {
+  'btv', 'btv world', 'btv news', 'btv chattogram', 'sangsad', 'atn bangla', 'atn news', 'channel i', 'ntv', 'rtv', 'boishakhi',
+  'banglavision', 'ekushey', 'etv', 'desh', 'mohona', 'maasranga', 'gazi', 'gtv', 'somoy', 'somoy news', 'independent', 'channel 71',
+  'ekattor', 'jamuna', 'deepto', 'bijoy', 'nagorik', 'news24', 'news 24', 'asian', 'sa', 'channel 9', 'my', 'dbc news', 'bangla', 'global',
+  'ananda', 't sports', 'duronto', 'channel 24', 'channel s', 'ekhon', 'ekotar', 'green', 'deshi', 'star jalsha', 'jalsha movies',
+  'zee bangla', 'zee bangla cinema', 'colors bangla', 'sony aath', 'sun bangla', 'enterr10 bangla', 'aakash aath', 'ruposhi bangla',
+  'abp ananda', 'zee 24 ghanta', 'news18 bangla', 'r plus', 'kolkata tv', 'calcutta news', 'dd bangla', 'sangeet bangla',
+  'khushboo bangla', 'channel 1', 'channel one', 'ena', 'iqra bangla', 'peace tv bangla', 'madani bangla', 'banglavision news', 'alpona',
+  'duronto kids', 'ntv europe', 'atn music', 'channel s uk',
+};
+
+/// Category for a channel. A playlist can label far too much "Bangla" (Dutch / Chilean "RTV …" channels showed up
+/// there): an iptv-org-style name ("… (1080p)") that is no known Bangla channel and says nothing Bangla goes to
+/// Other. Channels from local ISP lists (no such tags) keep their label. Same rule as Normal Janala.
+String cleanLiveCategory(String? raw, [String? name]) {
+  final cat = _cleanLiveCategoryRaw(raw);
+  if (cat != 'Bangla' || name == null || !RegExp(r'\((\d{3,4}p|\d{3,4}i)\)|\[(geo-blocked|not 24/7)\]', caseSensitive: false).hasMatch(name)) return cat;
+  if (RegExp(r'bangla|bengali|kolkata|bangladesh|dhaka|বাংলা', caseSensitive: false).hasMatch(name)) return cat;
+  final key = name
+      .toLowerCase()
+      .replaceAll(RegExp(r'\([^)]*\)|\[[^\]]*\]'), ' ')
+      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+      .replaceAll(RegExp(r'\b(hd|fhd|uhd|sd|4k|live|bd|backup|server|ch\d*|tv|channel tv)\b'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return _banglaNames.contains(key) ? cat : 'Other';
+}
+
+String _cleanLiveCategoryRaw(String? raw) {
   final l = (raw ?? '').toLowerCase().trim();
   if (l.isEmpty || l == 'undefined' || l == 'uncategorized' || l == 'unknown') return 'Other';
   if (l.contains('sport') || l.contains('cricket') || l.contains('football')) return 'Sports';

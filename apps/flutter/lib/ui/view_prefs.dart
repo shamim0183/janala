@@ -124,6 +124,6 @@ class ViewPrefs {
   static List<Channel> liveChannels(List<Channel> all) {
     final h = liveHidden.value;
     if (h.isEmpty) return all;
-    return all.where((c) => !h.contains(cleanLiveCategory(c.category))).toList();
+    return all.where((c) => !h.contains(cleanLiveCategory(c.category, c.name))).toList();
   }
 }
