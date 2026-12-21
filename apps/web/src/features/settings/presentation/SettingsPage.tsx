@@ -370,6 +370,12 @@ export function SettingsPage() {
       <Card>
         <ConnectionCheck />
         <Toggle on={s.shareServers} onPress={() => settings.set({ shareServers: !s.shareServers })} label={t('share')} sub={t('shareSub')} />
+        <Toggle
+          on={s.shareStats === true}
+          onPress={() => settings.set({ shareStats: s.shareStats !== true })}
+          label={lang === 'bn' ? 'নাম-পরিচয়হীন পরিসংখ্যান' : 'Anonymous statistics'}
+          sub={lang === 'bn' ? 'কতক্ষণ/কোন ঘণ্টায় দেখা হয় আর ডিভাইস মডেল — শুধু মোট হিসাবে (গোপনীয়তা নীতি: janalabd.cv/privacy.html)' : 'Watch time by hour and device model — only ever used as totals (privacy policy: janalabd.cv/privacy.html)'}
+        />
         <div className="rounded-2xl bg-white/5 p-4">
           <p className="font-semibold">{lang === 'bn' ? 'Home-এ সবার ওপরে' : 'Keep on top of Home'}</p>
           <p className="mb-3 text-sm text-white/55">{lang === 'bn' ? 'যে ধরনগুলো বেশি দেখেন, বেছে নিন — Home-এ সবার আগে থাকবে। (যা বেশি দেখেন, জানালা নিজেও সেগুলো ওপরে আনে।)' : 'Pick the kinds you watch most — they stay at the top of Home. (Janala also moves up what you watch most.)'}</p>

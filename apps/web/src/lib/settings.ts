@@ -4,6 +4,8 @@ import { cleanOrder } from '@janala/core';
 export interface Settings {
   lang: 'bn' | 'en';
   shareServers: boolean;
+  /** anonymous statistics (watch minutes, device model) for totals-only reports; undefined = not asked yet */
+  shareStats?: boolean;
   hubUrl: string;
   externalPlayer: boolean;
   onboarded: boolean;
