@@ -657,13 +657,12 @@ export async function addServer(input: string): Promise<{ added: ServerEntry[] }
     // partner servers listed on the page ("Partner FTP", portals)
     expandDiscovered(ctx(), d.discovered).then((more) => more.forEach((x) => upsert(toServerEntry(x, 'discovered'))));
   }
-  const verified = [];
-  for (const x of candidates) {
-    const res = await probe(ctx(), x.url, 5000);
-    if (res.ok) verified.push(x);
-  }
-  if (!verified.length) throw new Error(t('notReachable'));
-  const added = verified.map((x) => upsert(toServerEntry(x, 'user')));
+  // #5: detection itself already opened every candidate from this network, so it isn't probed again (a second
+  // short probe of the site's front page failed on slow servers and on ones whose front page is 403/404, and said
+  // "doesn't open from your ISP" for a server that works). A site that opens but lists no server Janala can read
+  // now says so, instead of "unreachable".
+  if (!candidates.length) throw new Error(t('notSupported'));
+  const added = candidates.map((x) => upsert(toServerEntry(x, 'user')));
   return { added };
 }
 
