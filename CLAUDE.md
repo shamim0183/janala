@@ -14,6 +14,7 @@ ships to every user within minutes** (website, live updates, release files). So:
 5. Test before saying done (typecheck / build / tests / screenshots). If something could not be tested, say so.
 6. Never put secrets (tokens, keys) in files, commits, logs or messages.
 7. Reply to the owner in **Bangla**, short and clear.
+8. Code map: `pip install graphifyy==0.9.130 && graphify update .` (free, ~4 s). For TypeScript ask `graphify explain "<path>::<symbol>()"` before grepping; for Dart use `rg -n`. Never commit `graphify-out/`.
 
 Start by reading the project guide. The full one is in the owner's private repo
 `shamim0183/janala-server` → `docs/JANALA-PROJECT-GUIDE.md`. In this repo: `docs/HANDOFF.md`.
