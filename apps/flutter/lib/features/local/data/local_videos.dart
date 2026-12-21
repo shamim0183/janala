@@ -20,6 +20,10 @@ import '../../../engine/engine.dart';
 import '../../../ui/app.dart';
 import '../../playback/presentation/screens/player_screen.dart';
 
+/// subtitle colours (#127), same as Normal Janala: white, yellow, green, sky blue, pink
+const kSubColors = [0xFFFFFFFF, 0xFFFFE14D, 0xFF7CFC9A, 0xFF7FDBFF, 0xFFFFB3D9];
+const kSubColorNames = [('White', 'সাদা'), ('Yellow', 'হলুদ'), ('Green', 'সবুজ'), ('Sky blue', 'আকাশি'), ('Pink', 'গোলাপি')];
+
 class LocalVideo {
   /// content:// (Android) or a file path
   final String uri;
@@ -202,6 +206,9 @@ class LocalVideos {
   static void setSubDelay(String key, double s) => Engine.prefs.setDouble('lsubd:$key', s);
 
   /// subtitle size for every video (mpv sub-scale)
+  /// subtitle colour (#127): index into kSubColors, for every video
+  static int get subColor => (Engine.prefs.getInt('local:subcolor') ?? 0).clamp(0, kSubColors.length - 1);
+  static set subColor(int v) => Engine.prefs.setInt('local:subcolor', v);
   static double get subScale => Engine.prefs.getDouble('local:subscale') ?? 1.0;
   static set subScale(double v) => Engine.prefs.setDouble('local:subscale', v);
 

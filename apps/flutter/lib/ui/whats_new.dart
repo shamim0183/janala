@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.63';
+const kNewsId = 'next-0.5.64';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.63';
+const kVersion = '0.5.64';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,8 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Subtitles: broken letters like “â™ª” or “donâ€™t” are fixed by themselves (♪, don’t); pick the subtitle colour next to its size in Audio & subtitles. Speed 1.75× added', 'সাবটাইটেল: “â™ª” বা “donâ€™t”-এর মতো ভাঙা অক্ষর নিজে থেকেই ঠিক হয়ে যায় (♪, don’t); অডিও ও সাবটাইটেল মেনুতে মাপের পাশে রংও বেছে নিন। স্পিড 1.75× যোগ হলো'),
+      ('Watched: an episode counts as watched once you reach the last 3 minutes (the credits) or 92 %, even after skipping through it. Press and hold an episode (TV: hold OK) to mark it watched or not watched', 'দেখা হয়েছে: শেষের ৩ মিনিট (ক্রেডিট) বা ৯২%-এ পৌঁছালেই পর্বটা দেখা হয়েছে ধরা হয়, টেনে টেনে দেখলেও। পর্বে চেপে ধরুন (টিভিতে OK চেপে ধরুন): দেখা হয়েছে চিহ্ন দিন বা তুলুন'),
       ('Chapters, like YouTube and Netflix: marks on the seek bar, a Chapters button and the chapter’s name next to the time; “Skip recap” / “Skip intro” jump past them, and in the end credits “Next episode” (TV: press OK)', 'চ্যাপ্টার, YouTube আর Netflix-এর মতো: সিক বারে দাগ, “চ্যাপ্টার” বোতাম আর সময়ের পাশে চলতি চ্যাপ্টারের নাম; রিক্যাপ / ইন্ট্রো চলার সময় “বাদ দিন” চাপলে পার হয়ে যায়, আর শেষের ক্রেডিটে “পরের পর্ব” (টিভিতে OK)'),
       ('Your languages first: Settings → Audio & subtitle languages — put languages in your order (e.g. English > Japanese > Bangla) and block the ones you never want (e.g. Hindi, Tamil). Star your favourite servers in Settings → servers: their copies come first', 'আপনার ভাষা আগে: সেটিংস → অডিও ও সাবটাইটেলের ভাষা — পছন্দের ক্রমে ভাষা সাজান (যেমন English > Japanese > বাংলা), যেগুলো কখনো চান না ব্লক করুন (যেমন হিন্দি, তামিল)। সেটিংসের সার্ভার তালিকায় প্রিয় সার্ভারে তারা দিন: তাদের কপি আগে আসবে'),
       ('Subtitles: press and hold them, then drag up or down (handy over burned-in text); the spot is remembered. On TV: ▲ / ▼ in the Subtitles menu', 'সাবটাইটেল: চেপে ধরে উপরে-নিচে টেনে সরান (ভিডিওর ভেতরের লেখার উপর পড়লে কাজে লাগে), জায়গা মনে থাকে। টিভিতে: সাবটাইটেল মেনুতে ▲ / ▼'),

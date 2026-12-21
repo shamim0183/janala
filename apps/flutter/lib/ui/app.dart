@@ -385,6 +385,21 @@ class Progress {
     onChanged?.call();
   }
 
+  /// "Not watched" picked by hand: back to the start (newest change wins on your other devices too)
+  static void markUnwatched(String titleKey, String progressKey, {String? legacyUrl, String? label}) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    Engine.prefs.setInt('pos:$progressKey', 0);
+    if (legacyUrl != null && legacyUrl.isNotEmpty) Engine.prefs.setInt('pos:$legacyUrl', 0);
+    Engine.prefs.setBool('w:$progressKey', false);
+    final sp = _syncProgMap();
+    final old = sp[progressKey];
+    final d = old is Map ? ((old['d'] as num?)?.toInt() ?? 0) : 0;
+    sp[progressKey] = {'p': 0, 'd': d, 'u': now, if (label != null && label.isNotEmpty) 'l': label};
+    Engine.prefs.setString('sync:prog', jsonEncode(sp));
+    Engine.changed.value++;
+    onChanged?.call();
+  }
+
   static double? fraction(String titleKey) {
     final d = Engine.prefs.getInt('dur:$titleKey') ?? 0;
     final p = Engine.prefs.getInt('tpos:$titleKey') ?? 0;
@@ -396,7 +411,8 @@ class Progress {
   static void save(String titleKey, String progressKey, int pos, int dur, {String? legacyUrl, String? label, int? atMs, bool notifySync = true}) {
     if (dur <= 0) return;
     final now = atMs ?? DateTime.now().millisecondsSinceEpoch;
-    final done = pos > dur - 120 || pos > dur * 0.95;
+    // watched: 92 % or the last 3 minutes (the credits), also after skipping through it (#127)
+    final done = pos >= dur - 180 || pos >= dur * 0.92;
     final savedPos = done ? 0 : pos;
     Engine.prefs.setInt('pos:$progressKey', savedPos);
     if (legacyUrl != null && legacyUrl.isNotEmpty) Engine.prefs.setInt('pos:$legacyUrl', savedPos);
