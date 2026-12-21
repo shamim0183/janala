@@ -4,7 +4,7 @@ import { VolumeControl } from '../../playback/presentation/VolumeControl';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Chip, Empty, F, LoaderRing, Zone } from '../../../components/ui';
+import { Button, Chip, Empty, F, FocusWrap, LoaderRing, Zone } from '../../../components/ui';
 import { PopupLangToggle } from '../../sync/presentation/SyncPanels';
 import { Video } from '../../playback/presentation/Video';
 import { AvVideo, avplay } from '../../playback/presentation/AvVideo';
@@ -105,7 +105,7 @@ export function Live() {
   const checkProgress = useHealthProgress();
   const all = useMemo(() => {
     const ok = healthyChannels(rawAll);
-    return hiddenCats.size ? ok.filter((c) => !hiddenCats.has(cleanLiveCategory(c.category))) : ok;
+    return hiddenCats.size ? ok.filter((c) => !hiddenCats.has(cleanLiveCategory(c.category, c.name))) : ok;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawAll, healthV, hiddenCats]);
   const servers = useStore((s) => s.servers);
@@ -328,7 +328,7 @@ export function Live() {
   const cats = useMemo(() => {
     const counts = new Map<string, number>();
     for (const c of channels) {
-      const g = cleanLiveCategory(c.category);
+      const g = cleanLiveCategory(c.category, c.name);
       counts.set(g, (counts.get(g) ?? 0) + 1);
     }
     const sorted = [...counts.keys()].sort((a, b) => catRank(a) - catRank(b) || (counts.get(b) ?? 0) - (counts.get(a) ?? 0));
@@ -474,7 +474,7 @@ export function Live() {
           ? channels
           : cat === '__fav__'
             ? channels.filter((c) => favSet.has(keyOf(c)))
-            : channels.filter((c) => cleanLiveCategory(c.category) === cat),
+            : channels.filter((c) => cleanLiveCategory(c.category, c.name) === cat),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [searching, heard, dq, channels, cat, favSet],
   );
@@ -535,7 +535,9 @@ export function Live() {
   };
   const searchBar = (big: boolean) => (
     <div className={`flex items-center gap-2 ${big ? 'mb-3' : 'mb-3 mt-1'}`}>
-      <label className={`flex min-w-0 flex-1 items-center gap-2 rounded-full bg-white/10 px-4 ring-1 ring-white/10 focus-within:ring-2 focus-within:ring-white/60 ${big ? 'h-12 text-lg' : 'h-11 text-sm'}`}>
+      {/* the remote reaches the search box (a bare input was skipped: ↑ from the categories jumped to Favourite) */}
+      <FocusWrap focusKey="LIVE_SEARCH" className="min-w-0 flex-1 rounded-full">
+      <label className={`flex w-full min-w-0 items-center gap-2 rounded-full bg-white/10 px-4 ring-1 ring-white/10 focus-within:ring-2 focus-within:ring-white/60 ${big ? 'h-12 text-lg' : 'h-11 text-sm'}`}>
         <SearchIcon className="h-4 w-4 shrink-0 opacity-60" />
         <input
           value={q}
@@ -557,6 +559,7 @@ export function Live() {
           </button>
         )}
       </label>
+      </FocusWrap>
       {voiceSupported() && (
         <F onPress={speak} className={`grid shrink-0 place-items-center rounded-full ${big ? 'h-12 w-12' : 'h-11 w-11'} ${listening ? 'animate-pulse bg-brand text-white' : 'bg-white/10 text-white'} [&.is-focused]:bg-white [&.is-focused]:text-black`}>
           <Mic className="h-5 w-5" />

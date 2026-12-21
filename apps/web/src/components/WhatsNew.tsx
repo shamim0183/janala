@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-21g';
+const NEWS_ID = '2026-12-21h';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Samsung / LG TV: the remote now reaches bKash / Bank and every box on the payment form, Customize works after OK, ▲▼ in language order keep their place, Live TV search is reachable, cards no longer stick together on older TVs, and the library-loading box shows real progress and can be hidden. The Bangla live category no longer shows foreign “RTV …” channels', 'Samsung / LG টিভি: রিমোট এখন bKash / ব্যাংক ট্যাব আর পেমেন্ট ফর্মের সব বক্সে যায়, OK চাপার পর Customize কাজ করে, ভাষার ক্রমে ▲▼ চাপলে cursor হারায় না, লাইভ টিভির সার্চে যাওয়া যায়, পুরনো টিভিতে কার্ড আর গায়ে গায়ে লেগে থাকে না, আর লাইব্রেরি লোডিং-এ আসল অগ্রগতি দেখায় ও বন্ধ করা যায়। লাইভ টিভির বাংলা ক্যাটাগরিতে আর বিদেশি “RTV …” চ্যানেল নেই'],
   ['Privacy: Janala now asks once before sending anonymous statistics (watch time by hour, device model), only ever used as totals; change it in Settings. Privacy policy: janalabd.cv/privacy.html', 'গোপনীয়তা: নাম-পরিচয়হীন পরিসংখ্যান (কোন ঘণ্টায় কতক্ষণ দেখা হয়, ডিভাইস মডেল) পাঠানোর আগে জানালা এখন একবার জিজ্ঞেস করে, আর এগুলো শুধু মোট হিসাবে ব্যবহার হয়; Settings-এ বদলানো যায়। গোপনীয়তা নীতি: janalabd.cv/privacy.html'],
   ['Settings is shorter: favourite servers are now starred only on a title page (☆), and a language in your order can’t be blocked at the same time', 'Settings ছোট হলো: প্রিয় সার্ভার এখন শুধু মুভির পাতায় ☆ দিয়ে, আর ক্রমে রাখা ভাষা একসাথে ব্লক করা যায় না'],
   ['Adding a server: a server that works is no longer refused with “Not reachable from your ISP”; a website with no server Janala can read now says so', 'সার্ভার যোগ: চলা সার্ভারকে আর “আপনার ISP থেকে খোলে না” বলে ফেরানো হয় না; যে সাইটে জানালা পড়তে পারে এমন সার্ভার নেই, সেটা এখন পরিষ্কার বলে দেয়'],

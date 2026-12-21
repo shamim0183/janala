@@ -100,7 +100,11 @@ function Shell() {
     // arrow key brings it back to the side menu instead of doing nothing
     const lost = (e: KeyboardEvent) => {
       if (!isTV() || !/^Arrow/.test(e.key) || document.querySelector('.is-focused')) return;
-      if (!(document.activeElement as HTMLElement | null)?.closest?.('nav')) return; // first press on a page wakes the cursor as usual
+      const a = document.activeElement as HTMLElement | null;
+      if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; // typing: arrows move the text cursor
+      if (/^#\/(play|live)/.test(location.hash)) return; // full-screen players handle their own keys
+      // Samsung: after OK opened a page (Customize from Settings…) the button that had the cursor is gone and
+      // nothing moved at all. Any arrow now brings the cursor back (side menu; the page's own first item if it has one)
       e.preventDefault();
       e.stopPropagation();
       try {

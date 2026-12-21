@@ -40,6 +40,18 @@ try {
 initSpatial({ debug: false, visualDebug: false, shouldFocusDOMNode: true, useGetBoundingClientRect: true, throttle: isOldEngine() ? 140 : 60, throttleKeypresses: true });
 if (isTV()) document.documentElement.classList.add('tv');
 if (isOldEngine()) document.documentElement.classList.add('lite');
+// flex `gap` came in Chromium 84: older TV engines (2019–2020 Samsung / LG) need margins instead (styles.css .nogap)
+try {
+  const t = document.createElement('div');
+  t.style.cssText = 'display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden';
+  t.appendChild(document.createElement('div'));
+  t.appendChild(document.createElement('div'));
+  document.body.appendChild(t);
+  if (t.scrollHeight !== 1) document.documentElement.classList.add('nogap');
+  t.remove();
+} catch {
+  /* keep the normal layout */
+}
 const hasCssVars = !!(window.CSS && CSS.supports && CSS.supports('color', 'var(--a)'));
 if (!hasCssVars) document.documentElement.classList.add('no-cssvars');
 // Samsung (Tizen): the remote's play/pause/stop/⏩/⏪ and CH+/CH− keys reach the app only after registering them

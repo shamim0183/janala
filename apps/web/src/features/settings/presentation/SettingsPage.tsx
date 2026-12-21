@@ -8,6 +8,7 @@ import { isAndroid, isOldEngine, isTV, platform } from '../../../lib/platform';
 import { canPickFiles } from '../../../lib/localVideos';
 import { refresh } from '../../../lib/engine';
 import { backGuard, openUrl } from '../../../lib/native';
+import { useStore } from '../../../lib/store';
 import { toast } from '../../../lib/store';
 import { checkNow, nativeLevel, nativeVersion } from '../../../lib/updater';
 import { APP_VERSION } from '../../../lib/version';
@@ -531,7 +532,7 @@ export function SettingsPage() {
         return (
           <div
             className="fixed inset-0 z-[95] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm animate-cardIn"
-            onClick={() => !tvApplying && setTvModal(null)}
+            onClick={() => setTvModal(null)}
           >
             <Zone
               trap
@@ -554,16 +555,7 @@ export function SettingsPage() {
                 {lang === 'bn' ? info.descBn : info.descEn}
               </p>
               {tvApplying ? (
-                <div className="mt-5 space-y-2.5">
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-                    <div className={`h-full w-2/3 animate-pulse rounded-full ${info.bar}`} />
-                  </div>
-                  <p className="text-center text-xs font-semibold text-white/75">
-                    {lang === 'bn'
-                      ? `লাইব্রেরি লোড হচ্ছে (${info.timeBn}) — অনুগ্রহ করে একটু অপেক্ষা করুন…`
-                      : `Loading library (${info.timeEn}) — please wait a moment…`}
-                  </p>
-                </div>
+                <TvLoadProgress bar={info.bar} bn={lang === 'bn'} onHide={() => setTvModal(null)} />
               ) : (
                 <div className="mt-6 flex items-center justify-end gap-2.5">
                   <Button variant="glass" onPress={() => setTvModal(null)}>
@@ -588,6 +580,57 @@ export function SettingsPage() {
 }
 
 /** the "Check for updates" answer: spinner → tick / new version / no internet. Enter, Esc or Back closes it. */
+/**
+ * Real progress while the TV library loads (#Samsung): which server is being read, titles found so far and the
+ * seconds gone, instead of a bar frozen at two thirds. "Continue in background" (and RETURN / a click outside)
+ * closes the pop-up; the loading goes on and a toast says when it's done.
+ */
+function TvLoadProgress({ bar, bn, onHide }: { bar: string; bn: boolean; onHide: () => void }) {
+  const scan = useStore((x) => x.scan);
+  const servers = useStore((x) => x.servers.filter((v) => v.enabled !== false).length);
+  const [t0] = useState(() => Date.now());
+  const [sec, setSec] = useState(0);
+  const [seen, setSeen] = useState<string[]>([]);
+  useEffect(() => {
+    const id = setInterval(() => setSec(Math.round((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [t0]);
+  useEffect(() => {
+    if (scan.server) setSeen((l) => (l.includes(scan.server!) ? l : [...l, scan.server!]));
+  }, [scan.server]);
+  useEffect(() => {
+    const prev = backGuard.fn;
+    backGuard.fn = () => (onHide(), true);
+    return () => {
+      backGuard.fn = prev;
+    };
+  }, [onHide]);
+  const done = Math.max(0, seen.length - (scan.active ? 1 : 0));
+  // servers read so far (the one being read counts half); time keeps it moving on a single big server
+  const pct = Math.min(96, Math.max(servers ? ((done + (scan.active ? 0.5 : 0)) / servers) * 100 : 0, Math.min(60, sec * 2)));
+  return (
+    <div className="mt-5 space-y-2.5">
+      <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+        <div className={`h-full rounded-full transition-all duration-700 ${bar}`} style={{ width: `${pct.toFixed(0)}%` }} />
+      </div>
+      <p className="text-center text-xs font-semibold text-white/75">
+        {scan.server
+          ? bn
+            ? `${scan.server} পড়া হচ্ছে · ${scan.items.toLocaleString()} টাইটেল · ${done}/${servers || '?'} সার্ভার · ${sec} সে`
+            : `Reading ${scan.server} · ${scan.items.toLocaleString()} titles · ${done}/${servers || '?'} servers · ${sec}s`
+          : bn
+            ? `লাইব্রেরি লোড হচ্ছে… ${sec} সে`
+            : `Loading library… ${sec}s`}
+      </p>
+      <div className="flex justify-center pt-1">
+        <Button variant="glass" autoFocus onPress={onHide}>
+          {bn ? 'পেছনে চলুক, বন্ধ করুন' : 'Continue in background'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function UpdateCheckCard({ state, onClose }: { state: 'checking' | 'new' | 'latest' | 'offline'; onClose: () => void }) {
   const bn = settings.get().lang !== 'en';
   const L = (en: string, b: string) => (bn ? b : en);
