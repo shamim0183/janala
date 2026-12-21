@@ -969,6 +969,12 @@ export function markWatched(key: string, pos: number, dur: number, label?: strin
   saveProgress(key, { pos: d, dur: d, at: Date.now(), label }, true);
 }
 
+/** "Not watched" picked by hand: back to the start (newest change wins on your other devices too) */
+export function markUnwatched(key: string, label?: string) {
+  const d = useStore.getState().progress[key]?.dur ?? 0;
+  saveProgress(key, { pos: 0, dur: d, at: Date.now(), label }, true);
+}
+
 export function removeProgress(titleKey: string) {
   const del = readContDel();
   del[titleKey] = Date.now();

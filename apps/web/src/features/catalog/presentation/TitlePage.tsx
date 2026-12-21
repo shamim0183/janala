@@ -5,14 +5,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { norm } from '@janala/core';
 import { Poster } from './TitleCard';
 import { Button, Chip, Empty, F, Spinner, Zone } from '../../../components/ui';
-import { ensureMeta, resolveTitle, type SourceOption } from '../../../lib/engine';
+import { ensureMeta, markUnwatched, markWatched, resolveTitle, type SourceOption } from '../../../lib/engine';
 import { t, useLang } from '../../../lib/i18n';
 import { isTV } from '../../../lib/platform';
 import { DownloadButton } from '../../downloads/presentation/DownloadButton';
 import { OpenInPlayer } from '../../../components/OpenInPlayer';
 import { setPlayback, type Playback } from '../../playback/presentation/PlayerPage';
 import { BackdropMotion } from './BackdropMotion';
-import { useStore, isWatched, resumeAt, watchedRatio } from '../../../lib/store';
+import { useStore, isWatched, resumeAt, toast, watchedRatio } from '../../../lib/store';
 import { pauseBgMusic, resumeBgMusic } from '../../../lib/bgMusic';
 import { toggleList, useList } from '../../../lib/mylist';
 import { isFavServer as isFav, settings, toggleFavServer } from '../../../lib/settings';
@@ -365,6 +365,14 @@ export function TitlePage() {
                         <F
                           key={e.season + 'x' + e.episode + e.files[0]?.url}
                           onPress={() => { const ef = epFiles(e); play(ef[0] ?? e.files[0], `S${e.season} E${e.episode}`, ef.slice(1), e); }}
+                          // press and hold (or hold OK on the remote): mark watched / not watched by hand (#127)
+                          onLongPress={() => {
+                            const k = `${title.key}|${e.season}x${e.episode}`, lb = `${title.title} · S${e.season} E${e.episode}`;
+                            if (seen) markUnwatched(k, lb);
+                            else markWatched(k, p?.dur ?? 0, p?.dur ?? 0, lb);
+                            toast(seen ? t('markedUnwatched') : t('markedWatched'));
+                          }}
+                          title={t('holdToMark')}
                           className="relative flex items-center gap-3 overflow-hidden rounded-xl bg-white/5 px-4 py-3 text-left hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black"
                         >
                           <span

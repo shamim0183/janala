@@ -7,6 +7,7 @@ import { setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation
 import { Button, F, Zone } from '../../../components/ui';
 import { Video, type Track, type Tracks } from './Video';
 import { clampLift, loadLift, saveLift, stepLift } from './subLift';
+import { applySubStyle, loadSubStyle, saveSubStyle, SUB_COLOR_NAMES, SUB_COLORS, SUB_SIZE_NAMES, SUB_SIZES } from './subStyle';
 import { AvMovie, canAvPlay, type VideoLike } from './AvMovie';
 import { GestureLayer } from './GestureLayer';
 import { saveProgress, markWatched } from '../../../lib/engine';
@@ -125,6 +126,9 @@ function fmt(s: number) {
 
 /** audio and subtitles have their own buttons (#120): `part` picks which menu */
 function TracksMenu({ tracks, part, lift, onLift, onClose, videoKey }: { tracks: Tracks | null; part: 'audio' | 'subs'; lift: number; onLift: (v: number) => void; onClose: () => void; videoKey?: string }) {
+  const lang = 'en' as const; // the player's labels are English (tEn)
+  const [st, setSt] = useState(loadSubStyle);
+  const style = (s: typeof st) => (setSt(s), saveSubStyle(s));
   // the viewer's own .srt / .ass / .ssa / .vtt (#91): on now, and again next time this video opens
   const loadFile = () => {
     const inp = document.createElement('input');
@@ -202,6 +206,26 @@ function TracksMenu({ tracks, part, lift, onLift, onClose, videoKey }: { tracks:
           {!isTV() && <p className="mt-2 max-w-[11rem] text-xs text-white/50">{t('subDragHint')}</p>}
         </div>
       )}
+      {part === 'subs' && (
+        // subtitle size and colour (#127), kept for every video
+        <div className="min-w-[10rem]">
+          <div className="mb-2 text-xs font-bold uppercase tracking-wider text-white/50">{t('subSize')}</div>
+          <div className="mb-2 text-sm font-semibold">{SUB_SIZE_NAMES[lang][st.size]}</div>
+          <div className="flex flex-col gap-1">
+            {st.size < SUB_SIZES.length - 1 && <F onPress={() => style({ ...st, size: st.size + 1 })} className="rounded-xl px-4 py-2.5 text-left text-sm text-white/80 hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black">A+ {t('subBigger')}</F>}
+            {st.size > 0 && <F onPress={() => style({ ...st, size: st.size - 1 })} className="rounded-xl px-4 py-2.5 text-left text-sm text-white/80 hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black">A− {t('subSmaller')}</F>}
+          </div>
+          <div className="mb-2 mt-3 text-xs font-bold uppercase tracking-wider text-white/50">{t('subColor')}</div>
+          <div className="flex flex-col gap-1">
+            {SUB_COLORS.map((c, i) => (
+              <F key={c} onPress={() => style({ ...st, color: i })} className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-left text-sm text-white/80 hover:bg-white/10 [&.is-focused]:bg-white [&.is-focused]:text-black">
+                <span className="h-3 w-3 rounded-full ring-1 ring-white/40" style={{ background: c }} />
+                {SUB_COLOR_NAMES[lang][i]} {i === st.color ? '✓' : ''}
+              </F>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="flex flex-col justify-end gap-2">
         {part === 'subs' && !isTV() && (
           <Button variant="glass" className="text-sm" onPress={loadFile}>
@@ -237,6 +261,7 @@ export function Player() {
   const [menu, setMenu] = useState<false | 'audio' | 'subs'>(false);
   // subtitle position (#120), kept for every video
   const [subLift, setSubLiftState] = useState(loadLift);
+  useEffect(() => applySubStyle(), []); // subtitle size and colour (#127)
   const setSubLift = (v: number, save = true) => {
     setSubLiftState(clampLift(v));
     if (save) saveLift(v);
@@ -386,7 +411,7 @@ export function Player() {
             return run(p, extra, from, 'vlc');
           }
           // played to the end (or "Next Ep." near the end) → fully watched; otherwise remember where it stopped
-          if (r.reason === 'ended' || (r.reason === 'next' && r.duration > 0 && r.position >= r.duration * 0.9)) markWatched(p.progressKey, r.position, r.duration, p.label);
+          if (r.reason === 'ended' || (r.duration > 0 && r.position > 0 && (r.position >= r.duration * 0.92 || r.duration - r.position <= 180))) markWatched(p.progressKey, r.position, r.duration, p.label);
           else if (r.position > 3) saveProgress(p.progressKey, { pos: r.position, dur: r.duration, at: Date.now(), label: p.label }, true);
           // another video was started while this one was in the PiP window: its spot is saved, the new one owns the screen
           if (r.reason === 'replaced') return;
@@ -399,6 +424,8 @@ export function Player() {
             setPlayback(np);
             return run(np, extra, r.position || from, engine);
           }
+          // subtitle size / colour changed: the player reopens this video from the same moment (#127)
+          if (r.reason === 'reopen') return run(p, extra, r.position || from, engine);
           // "Next Ep." button or the episode ended → straight into the next one
           const n = r.reason === 'next' ? p.next?.() : null;
           if (n) {
@@ -647,7 +674,7 @@ export function Player() {
                   </Button>
                   {speedMenu && (
                     <Zone trapVertical className="absolute bottom-14 left-1/2 z-20 flex -translate-x-1/2 flex-col gap-1 rounded-2xl bg-neutral-900/95 p-2 shadow-2xl backdrop-blur animate-popIn">
-                      {[0.5, 0.75, 1, 1.25, 1.5, 2].map((x) => (
+                      {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((x) => (
                         <Button key={x} variant={x === speed ? 'primary' : 'ghost'} className="justify-center px-5 text-sm tabular-nums" onPress={() => (setSpeed(x), setSpeedMenu(false))}>
                           {x}×
                         </Button>

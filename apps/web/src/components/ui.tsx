@@ -76,9 +76,12 @@ export function F({
   disabled,
   onFocused,
   style,
+  onLongPress,
 }: {
   style?: React.CSSProperties;
   onPress?: () => void;
+  /** press and hold (touch / mouse right-click / holding the remote's OK) */
+  onLongPress?: () => void;
   children: ReactNode;
   className?: string;
   focusKey?: string;
@@ -93,10 +96,24 @@ export function F({
   press.current = onPress;
   const focusedCb = useRef(onFocused);
   focusedCb.current = onFocused;
+  const long = useRef(onLongPress);
+  long.current = onLongPress;
+  const okDown = useRef(0);
   const { ref, focused, focusSelf } = useFocusable({
     focusKey,
     focusable: !disabled,
-    onEnterPress: () => press.current?.(),
+    // with a hold action: OK runs on release, held ≥ 0.6 s = the hold action (key repeats are ignored)
+    onEnterPress: () => {
+      if (!long.current) return press.current?.();
+      if (!okDown.current) okDown.current = Date.now();
+    },
+    onEnterRelease: () => {
+      if (!long.current || !okDown.current) return;
+      const held = Date.now() - okDown.current;
+      okDown.current = 0;
+      if (held >= 600) long.current();
+      else press.current?.();
+    },
     onFocus: () => {
       scrollIntoViewSoft(ref.current);
       focusedCb.current?.();
@@ -125,6 +142,7 @@ export function F({
       data-focused={focused || undefined}
       style={style}
       onClick={() => onPress?.()}
+      onContextMenu={onLongPress ? (e) => { e.preventDefault(); onLongPress(); } : undefined}
       className={`cursor-pointer outline-none transition duration-200 disabled:cursor-default ${focused ? 'is-focused' : ''} ${className}`}
     >
       {children}
