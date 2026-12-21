@@ -1,14 +1,12 @@
 /**
- * Settings → Languages and Favourite servers (#16). Works with mouse, touch and the TV remote (every
+ * Settings → Languages (#16; favourite servers are starred on a title page). Works with mouse, touch and the TV remote (every
  * control is an F / Chip). Same meaning as Janala Next's settings: an order of wanted languages, blocked
- * languages that never come on by themselves, and starred servers whose files are played first.
+ * languages that never come on by themselves (a language in the order can't also be blocked).
  */
 import { LANGS, langName, moveLang } from '@janala/core';
-import { Star } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 import { Chip, F } from '../../../components/ui';
-import { useStore } from '../../../lib/store';
-import { settings, toggleFavServer, type Settings } from '../../../lib/settings';
+import { settings, type Settings } from '../../../lib/settings';
 
 type OrderKey = 'audioLangs' | 'subLangs';
 type BlockKey = 'audioBlock' | 'subBlock';
@@ -64,7 +62,8 @@ function LangList({ bn, title, hint, order, block }: { bn: boolean; title: strin
       </div>
       <p className="text-xs uppercase tracking-wider text-white/40">{L('Block (never on by itself)', 'ব্লক (নিজে থেকে কখনো চালু হবে না)')}</p>
       <div className="flex flex-wrap gap-2">
-        {LANGS.map((l) => (
+        {/* #16 feedback: a language in your order can't be blocked too (take it out of the order first) */}
+        {LANGS.filter((l) => list.indexOf(l.code) < 0).map((l) => (
           <Chip key={l.code} active={blocked.indexOf(l.code) >= 0} onPress={() => toggleBlock(l.code)}>
             {blocked.indexOf(l.code) >= 0 ? '⛔ ' : ''}
             {bn ? l.bn : l.en}
@@ -99,31 +98,6 @@ export function LanguagesCard({ bn }: { bn: boolean }) {
           'Every player follows this when a video has several languages: the first one in your order that the file has. A blocked language is only used if you pick it yourself.',
           'ভিডিওতে কয়েকটা ভাষা থাকলে সব প্লেয়ার এটা মানবে: আপনার ক্রমে প্রথম যে ভাষাটা ফাইলে আছে। ব্লক করা ভাষা শুধু আপনি নিজে বেছে নিলে চলবে।',
         )}
-      </p>
-    </section>
-  );
-}
-
-export function FavServersCard({ bn }: { bn: boolean }) {
-  const L = (en: string, b: string) => (bn ? b : en);
-  const favs = useSyncExternalStore(settings.subscribe, () => settings.get().favServers);
-  const servers = useStore((st) => st.servers).filter((x) => x.kind !== 'livetv' && x.kind !== 'm3u');
-  if (!servers.length) return null;
-  return (
-    <section className="space-y-3">
-      <h3 className="text-sm font-semibold uppercase tracking-widest text-white/50">{L('Favourite servers', 'প্রিয় সার্ভার')}</h3>
-      <div className="flex flex-wrap gap-2">
-        {servers.map((x) => (
-          <Chip key={x.id} active={favs.indexOf(x.id) >= 0} onPress={() => toggleFavServer(x.id)}>
-            <span className="inline-flex items-center gap-1.5">
-              <Star className={`h-3.5 w-3.5 ${favs.indexOf(x.id) >= 0 ? 'fill-amber-500 text-amber-500' : ''}`} />
-              {x.name}
-            </span>
-          </Chip>
-        ))}
-      </div>
-      <p className="text-sm text-white/50">
-        {L('A starred server’s files are shown and played first, whenever it has the title.', 'তারা দেওয়া সার্ভারে মুভি/সিরিজটা থাকলে তার ফাইলই আগে দেখাবে আর আগে চলবে।')}
       </p>
     </section>
   );
