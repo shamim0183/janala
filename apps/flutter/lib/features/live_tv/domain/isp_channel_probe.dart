@@ -97,6 +97,16 @@ bool isLocalIspChannelUrl(String url) {
 String channelHostLabel(String url) => Uri.tryParse(url)?.host ?? '';
 
 /// Collapses messy M3U group-title strings (`News;Sports`, `SPORTS CHANNELS`, `Undefined`) into clean categories.
+/// Picture quality from a channel's name: 4 = 4K, 3 = Full HD / 1080, 2 = HD / 720 (or unknown), 1 = SD / 576 / 480 / 360.
+/// Same as Normal Janala's channelQuality.
+int channelQuality(String name) {
+  final n = name.toLowerCase();
+  if (RegExp(r'\b(4k|uhd|2160p?)\b').hasMatch(n)) return 4;
+  if (RegExp(r'\b(fhd|full ?hd|1080[pi]?)\b').hasMatch(n)) return 3;
+  if (RegExp(r'\b(sd|576[pi]?|480[pi]?|360[pi]?|240[pi]?|low)\b').hasMatch(n)) return 1;
+  return 2;
+}
+
 /// Bangladeshi and Kolkata Bangla channels (name without HD / 1080p / TV …). Same list as Normal Janala.
 const _banglaNames = {
   'btv', 'btv world', 'btv news', 'btv chattogram', 'sangsad', 'atn bangla', 'atn news', 'channel i', 'ntv', 'rtv', 'boishakhi',

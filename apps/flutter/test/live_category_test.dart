@@ -13,4 +13,12 @@ void main() {
     }
     expect(cleanLiveCategory('News', 'RTV Nuble (1080p)'), 'News');
   });
+  test('channel quality from the name', () {
+    expect(channelQuality('Boishakhi TV (1080p)'), 3);
+    expect(channelQuality('T Sports FHD'), 3);
+    expect(channelQuality('Star Jalsha HD'), 2);
+    expect(channelQuality('Somoy TV'), 2);
+    expect(channelQuality('ATN Bangla (480p)'), 1);
+    expect(channelQuality('Sony 4K'), 4);
+  });
 }
