@@ -111,6 +111,22 @@ jobs:
             - Most phones (2017 and newer): Janala-Next-arm64.apk
             - Older phones / TV boxes: Janala-Next-armv7.apk
             - Android TV: Janala-Next-TV-armv7.apk (the same file as armv7)
+      # #130: one release per app version (next-v0.5.67 …) so GitHub feeds show each update; apps keep using next-beta
+      - id: ver
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/flutter' && vars.NEXT_LIVE_FROM_PRIVATE != 'true'
+        working-directory: apps/flutter
+        run: |
+          echo "v=$(grep '^version:' pubspec.yaml | sed 's/version: //; s/+.*//')" >> "$GITHUB_OUTPUT"
+      - uses: softprops/action-gh-release@v2
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/flutter' && vars.NEXT_LIVE_FROM_PRIVATE != 'true' && steps.ver.outputs.v != ''
+        with:
+          tag_name: next-v${{ steps.ver.outputs.v }}
+          target_commitish: ${{ github.sha }}
+          name: Janala Next ${{ steps.ver.outputs.v }}
+          make_latest: false
+          files: apps/flutter/out/*.apk
+          body: |
+            Janala Next ${{ steps.ver.outputs.v }} (Android phone + TV). Windows ZIP and always-newest files: https://github.com/shamim0183/janala/releases/tag/next-beta
 
   # Windows PC: the same app as a desktop program (ZIP: unzip and run JanalaNext.exe)
   windows:
