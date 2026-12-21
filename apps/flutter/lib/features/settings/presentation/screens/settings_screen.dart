@@ -434,19 +434,7 @@ class _ServerTile extends StatelessWidget {
         Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 6),
         Text(ms == null ? '' : '$ms ms', style: TextStyle(color: color, fontSize: 12)),
-        // favourite server (#16): its files are listed and played first
-        if (!s.isLive)
-          ListenableBuilder(
-            listenable: AppState.langPrefs,
-            builder: (context, _) {
-              final fav = AppState.isFavServer(s.id);
-              return IconButton(
-                tooltip: fav ? t('Favourite server', 'প্রিয় সার্ভার') : t('Make favourite', 'প্রিয় করুন'),
-                icon: Icon(fav ? Icons.star_rounded : Icons.star_outline_rounded, color: fav ? amber : Colors.white38),
-                onPressed: () => AppState.toggleFavServer(s.id),
-              );
-            },
-          ),
+        // favourite servers are starred on a title page now (#16 feedback: Settings stays short)
       ]),
     );
   }

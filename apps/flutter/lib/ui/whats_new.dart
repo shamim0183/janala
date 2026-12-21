@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.66';
+const kNewsId = 'next-0.5.67';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.66';
+const kVersion = '0.5.67';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Settings is shorter: favourite servers are now starred only on a title page (☆), and a language in your order can’t be blocked at the same time', 'সেটিংস ছোট হলো: প্রিয় সার্ভার এখন শুধু মুভির পাতায় ☆ দিয়ে, আর ক্রমে রাখা ভাষা একসাথে ব্লক করা যায় না'),
       ('Favourite servers on the title page: tap ☆ next to a server to make it a favourite (or take it off) — its files come first everywhere', 'মুভির পাতায় প্রিয় সার্ভার: সার্ভারের পাশে ☆ চাপলে প্রিয় হয় (আবার চাপলে উঠে যায়) — সব জায়গায় এর ফাইল আগে আসে'),
       ('Adding a server: a server that works is no longer refused as unreachable; a website with no server Janala can read now says so', 'সার্ভার যোগ: চলা সার্ভারকে আর “খোলে না” বলে ফেরানো হয় না; যে সাইটে জানালা পড়তে পারে এমন সার্ভার নেই, সেটা এখন পরিষ্কার বলে দেয়'),
       ('Subtitles: broken letters like “â™ª” or “donâ€™t” are fixed by themselves (♪, don’t); pick the subtitle colour next to its size in Audio & subtitles. Speed 1.75× added', 'সাবটাইটেল: “â™ª” বা “donâ€™t”-এর মতো ভাঙা অক্ষর নিজে থেকেই ঠিক হয়ে যায় (♪, don’t); অডিও ও সাবটাইটেল মেনুতে মাপের পাশে রংও বেছে নিন। স্পিড 1.75× যোগ হলো'),

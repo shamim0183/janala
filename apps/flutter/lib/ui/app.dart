@@ -194,11 +194,12 @@ class AppState {
   /// wanted audio languages, in order ('eng', 'ben', … from kLangs); empty = the file's own default
   static List<String> get audioLangs => _list('lang:audio');
   static set audioLangs(List<String> v) => _setList('lang:audio', v);
-  static List<String> get audioBlock => _list('lang:audio-block');
+  // a language in the order is never blocked too (#16 feedback): the order wins
+  static List<String> get audioBlock => _list('lang:audio-block').where((c) => !audioLangs.contains(c)).toList();
   static set audioBlock(List<String> v) => _setList('lang:audio-block', v);
   static List<String> get subLangs => _list('lang:sub');
   static set subLangs(List<String> v) => _setList('lang:sub', v);
-  static List<String> get subBlock => _list('lang:sub-block');
+  static List<String> get subBlock => _list('lang:sub-block').where((c) => !subLangs.contains(c)).toList();
   static set subBlock(List<String> v) => _setList('lang:sub-block', v);
 
   /// starred servers (server ids): their files are listed and played first
