@@ -4,6 +4,7 @@ library;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Title;
+import 'package:flutter/services.dart';
 
 import '../../../../core/catalog.dart';
 import '../../../../core/types.dart';
@@ -371,6 +372,20 @@ class _TitlePageState extends State<TitlePage> {
                                   : '';
                   return _FocusableTile(
                     onTap: () => _play(e.files.first, label: '${s.name} · S${e.season} E${e.episode}', ep: e, eps: eps),
+                    // press and hold (TV: hold OK): mark watched / not watched by hand (#127)
+                    onLongPress: () {
+                      final lb = '${s.name} · S${e.season} E${e.episode}';
+                      if (seen) {
+                        Progress.markUnwatched(s.key, pkey, legacyUrl: e.files.first.url, label: lb);
+                      } else {
+                        Progress.markWatched(s.key, pkey, legacyUrl: e.files.first.url, label: lb);
+                      }
+                      setState(() {});
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+                        duration: const Duration(seconds: 2),
+                        content: Text(seen ? t('Marked as not watched', 'দেখা হয়নি করে দেওয়া হলো') : t('Marked as watched ✓', 'দেখা হয়েছে চিহ্ন দেওয়া হলো ✓')),
+                      ));
+                    },
                     progress: part,
                     leading: Container(
                       width: 40,
@@ -581,8 +596,10 @@ class _ListButtonState extends State<_ListButton> {
 }
 
 class _FocusableTile extends StatefulWidget {
-  const _FocusableTile({required this.onTap, this.leading, required this.title, this.subtitle, this.trailing, this.progress = 0});
+  const _FocusableTile({required this.onTap, this.onLongPress, this.leading, required this.title, this.subtitle, this.trailing, this.progress = 0});
   final VoidCallback onTap;
+  /// press and hold (touch / mouse) or hold the remote's OK for 0.6 s
+  final VoidCallback? onLongPress;
   /// 0..1: a thin bar along the bottom (how much of this episode was watched)
   final double progress;
   final Widget? leading, subtitle, trailing;
@@ -594,6 +611,27 @@ class _FocusableTile extends StatefulWidget {
 
 class _FocusableTileState extends State<_FocusableTile> {
   bool _focused = false;
+  DateTime? _okDown;
+
+  static final _ok = {LogicalKeyboardKey.select, LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter, LogicalKeyboardKey.gameButtonA};
+
+  /// with a hold action, OK runs on release: held ≥ 0.6 s = the hold action (key repeats ignored)
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    if (widget.onLongPress == null || !_ok.contains(e.logicalKey)) return KeyEventResult.ignored;
+    if (e is KeyDownEvent) {
+      _okDown ??= DateTime.now();
+    } else if (e is KeyUpEvent) {
+      final d = _okDown;
+      _okDown = null;
+      if (d == null) return KeyEventResult.handled;
+      if (DateTime.now().difference(d).inMilliseconds >= 600) {
+        widget.onLongPress!();
+      } else {
+        widget.onTap();
+      }
+    }
+    return KeyEventResult.handled;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -608,7 +646,11 @@ class _FocusableTileState extends State<_FocusableTile> {
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(children: [
-          ListTile(
+          Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: _key,
+          child: ListTile(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
           leading: widget.leading,
@@ -619,7 +661,9 @@ class _FocusableTileState extends State<_FocusableTile> {
             if (mounted && _focused != f) setState(() => _focused = f);
           },
           onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
         ),
+          ),
           if (widget.progress > 0)
             Positioned(
               left: 0,

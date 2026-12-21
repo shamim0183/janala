@@ -26,6 +26,7 @@ import '../../domain/pip_shape.dart';
 import '../../domain/sub_position.dart';
 import '../../domain/lang_prefs.dart';
 import '../../domain/chapters.dart';
+import '../../domain/sub_fix.dart';
 import '../../../../ui/widgets.dart';
 
 class PlayItem {
@@ -317,6 +318,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _flash(t('Subtitle position saved', 'সাবটাইটেলের জায়গা মনে রাখা হলো'));
   }
 
+  /// a subtitle read and repaired first (broken letters like "â™ª", old encodings; #127), else the original
+  Future<SubtitleTrack> _subTrack(String uri, String title) async => SubtitleTrack.uri(await fixedSub(uri) ?? uri, title: title);
+
   Widget _video() {
     final v = RepaintBoundary(
       child: LayoutBuilder(
@@ -325,6 +329,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
           controls: NoVideoControls,
           fit: mode == 0 ? BoxFit.contain : mode == 1 ? BoxFit.cover : BoxFit.fill,
           subtitleViewConfiguration: SubtitleViewConfiguration(
+            // size and colour picked in Audio & subtitles (#127); the rest is media_kit's own look
+            style: TextStyle(
+              height: 1.4,
+              fontSize: 32 * LocalVideos.subScale,
+              color: Color(kSubColors[LocalVideos.subColor]),
+              backgroundColor: const Color(0xaa000000),
+            ),
             padding: EdgeInsets.fromLTRB(16, 0, 16, subBottomPx(_subLift, box.maxHeight.isFinite ? box.maxHeight : 0)),
           ),
         ),
@@ -726,14 +737,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // the viewer's own subtitle file (loaded earlier for this video) wins over one next to the file
     final mine = it.live ? null : LocalVideos.userSub(it.progressKey);
     if (mine != null) {
-      await player.setSubtitleTrack(SubtitleTrack.uri(mine.$1, title: mine.$2));
+      await player.setSubtitleTrack(await _subTrack(mine.$1, mine.$2));
     } else if (it.file.subs.isNotEmpty) {
       // subtitles sitting next to the file
-      await player.setSubtitleTrack(SubtitleTrack.uri(it.file.subs.first.url, title: it.file.subs.first.label));
+      await player.setSubtitleTrack(await _subTrack(it.file.subs.first.url, it.file.subs.first.label));
     }
     if (it.live) return;
     await _setMpv('sub-delay', LocalVideos.subDelay(it.progressKey).toStringAsFixed(2));
     await _setMpv('sub-scale', LocalVideos.subScale.toStringAsFixed(2));
+    await _setMpv('sub-color', '#${(kSubColors[LocalVideos.subColor] & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}');
     await _setMpv('sub-pos', '${mpvSubPos(_subLift)}');
     // a file on this device keeps its place here only (not in Continue watching / sync)
     final p = at != null
@@ -988,7 +1000,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _speed() async {
     hideT?.cancel();
-    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
     final pick = await showModalBottomSheet<double>(
       context: context,
       backgroundColor: const Color(0xF0141418),
@@ -1155,9 +1167,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
               subtitle: Text(
                   LocalVideos.isLocalKey(item.titleKey) ? t('your subtitle file', 'আপনার সাবটাইটেল ফাইল') : t('file next to the video', 'ভিডিওর পাশের ফাইল'),
                   style: const TextStyle(color: Colors.white38)),
-              onTap: () {
-              player.setSubtitleTrack(SubtitleTrack.uri(s.url, title: s.label));
+              onTap: () async {
               Navigator.pop(context);
+              await player.setSubtitleTrack(await _subTrack(s.url, s.label));
             },
             ),
           if (!item.live && LocalVideos.canPick)
@@ -1170,7 +1182,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 _loadMySubtitle();
               },
             ),
-          if (!item.live) _SubTuning(progressKey: item.progressKey, set: _setMpv, lift: _subLift, onLift: _setSubLift),
+          if (!item.live) _SubTuning(progressKey: item.progressKey, set: _setMpv, lift: _subLift, onLift: _setSubLift, onStyle: () => mounted ? setState(() {}) : null),
           ],
           if (audioPart && isAndroidApp) ...[
             ListTile(title: Text(t('Picture', 'ছবি'), style: const TextStyle(fontWeight: FontWeight.w800, color: amber))),
@@ -1202,7 +1214,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted) return;
     switch (res) {
       case PickResult.ok:
-        await player.setSubtitleTrack(SubtitleTrack.uri(path!, title: name));
+        await player.setSubtitleTrack(await _subTrack(path!, name ?? ''));
         LocalVideos.setUserSub(item.progressKey, path, name);
         _flash(t('Subtitle on: $name', 'সাবটাইটেল চালু: $name'));
       case PickResult.notVideo:
@@ -2232,7 +2244,8 @@ class _Round extends StatelessWidget {
 /// in the Audio & subtitles sheet: subtitle timing (−0.5 s / +0.5 s, kept per video) and size (all videos).
 /// Plain buttons in a row, so a TV remote reaches them with ← → and touch / mouse just tap.
 class _SubTuning extends StatefulWidget {
-  const _SubTuning({required this.progressKey, required this.set, required this.lift, required this.onLift});
+  const _SubTuning({required this.progressKey, required this.set, required this.lift, required this.onLift, required this.onStyle});
+  final VoidCallback onStyle;
   final String progressKey;
   final Future<void> Function(String, String) set;
   final double lift;
@@ -2261,6 +2274,16 @@ class _SubTuningState extends State<_SubTuning> {
     setState(() => scale = double.parse(v.clamp(0.6, 2.2).toStringAsFixed(1)));
     LocalVideos.subScale = scale;
     widget.set('sub-scale', scale.toStringAsFixed(2));
+    widget.onStyle();
+  }
+
+  late int color = LocalVideos.subColor;
+  void _color(int i) {
+    setState(() => color = i);
+    LocalVideos.subColor = i;
+    final c = kSubColors[i] & 0xFFFFFF;
+    widget.set('sub-color', '#${c.toRadixString(16).padLeft(6, '0')}'); // when mpv draws the subtitles itself
+    widget.onStyle();
   }
 
   Widget _btn(String label, VoidCallback onTap, {String? tip}) => Padding(
@@ -2311,6 +2334,14 @@ class _SubTuningState extends State<_SubTuning> {
             child: Text('${bnNum((scale * 100).round())}%', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
           ),
           _btn('A+', () => _scale(scale + 0.1), tip: t('Bigger', 'বড়')),
+        ]),
+        const SizedBox(height: 12),
+        // subtitle colour (#127), for every video
+        Text(t('Subtitle colour', 'সাবটাইটেলের রং'), style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Wrap(runSpacing: 6, children: [
+          for (var i = 0; i < kSubColors.length; i++)
+            _btn('${i == color ? '✓ ' : ''}${t(kSubColorNames[i].$1, kSubColorNames[i].$2)}', () => _color(i)),
         ]),
         const SizedBox(height: 12),
         // with the remote (or mouse): the same as pressing and dragging the subtitles on the picture (#120)
