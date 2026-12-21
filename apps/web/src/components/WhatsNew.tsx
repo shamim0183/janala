@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-21e';
+const NEWS_ID = '2026-12-21f';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Settings is shorter: favourite servers are now starred only on a title page (☆), and a language in your order can’t be blocked at the same time', 'Settings ছোট হলো: প্রিয় সার্ভার এখন শুধু মুভির পাতায় ☆ দিয়ে, আর ক্রমে রাখা ভাষা একসাথে ব্লক করা যায় না'],
   ['Adding a server: a server that works is no longer refused with “Not reachable from your ISP”; a website with no server Janala can read now says so', 'সার্ভার যোগ: চলা সার্ভারকে আর “আপনার ISP থেকে খোলে না” বলে ফেরানো হয় না; যে সাইটে জানালা পড়তে পারে এমন সার্ভার নেই, সেটা এখন পরিষ্কার বলে দেয়'],
   ['Subtitles: broken letters like “â™ª” or “donâ€™t” are fixed by themselves (♪, don’t); pick the subtitle size and colour in the Subtitles menu. Speed 1.75× added (new app version 0.32)', 'সাবটাইটেল: “â™ª” বা “donâ€™t”-এর মতো ভাঙা অক্ষর নিজে থেকেই ঠিক হয়ে যায় (♪, don’t); সাবটাইটেল মেনুতে মাপ আর রং বেছে নিন। স্পিড 1.75× যোগ হলো (নতুন অ্যাপ ভার্সন 0.32)'],
   ['Watched: an episode counts as watched once you reach the last 3 minutes (the credits) or 92 %, even after skipping through it. Press and hold an episode (TV: hold OK) to mark it watched or not watched', 'দেখা হয়েছে: শেষের ৩ মিনিট (ক্রেডিট) বা ৯২%-এ পৌঁছালেই পর্বটা দেখা হয়েছে ধরা হয়, টেনে টেনে দেখলেও। পর্বে চেপে ধরুন (টিভিতে OK চেপে ধরুন): দেখা হয়েছে চিহ্ন দিন বা তুলুন'],
