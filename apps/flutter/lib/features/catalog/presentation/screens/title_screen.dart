@@ -439,6 +439,34 @@ class _TitlePageState extends State<TitlePage> {
                 },
               ),
             ],
+            // favourite servers (#16), like Normal Janala's ☆ on the title page: their files come first everywhere
+            if ((copies ?? const []).isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 22, 16, 6),
+                  child: Text(t('Favourite servers', 'প্রিয় সার্ভার'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                ),
+              ),
+              SliverList.builder(
+                itemCount: {for (final c in copies!) c.$1.id}.length,
+                itemBuilder: (_, i) {
+                  final seen = <String>{};
+                  final svs = [for (final c in copies!) if (seen.add(c.$1.id)) c.$1];
+                  final sv = svs[i];
+                  final on = AppState.isFavServer(sv.id);
+                  return _FocusableTile(
+                    onTap: () {
+                      AppState.toggleFavServer(sv.id);
+                      setState(() {});
+                    },
+                    leading: Icon(on ? Icons.star_rounded : Icons.star_border_rounded, color: on ? const Color(0xFFFBBF24) : Colors.white54),
+                    title: Text(sv.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(on ? t('Favourite server (its files first)', 'প্রিয় সার্ভার (এর ফাইল আগে)') : t('Make this server a favourite', 'এই সার্ভার প্রিয় করুন'),
+                        style: TextStyle(color: on ? const Color(0xFFFBBF24) : Colors.white54)),
+                  );
+                },
+              ),
+            ],
             const SliverToBoxAdapter(child: SizedBox(height: 40)),
           ]),
         );
