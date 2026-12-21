@@ -129,6 +129,16 @@ function Shell() {
         const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
         if (idx > 0) navRef.current(-1);
         else navRef.current('/', { replace: true });
+        // TV: after leaving a full-screen page (Live TV, player, a movie) the cursor sits in the side menu, visible
+        if (isTV())
+          setTimeout(() => {
+            if (document.querySelector('.is-focused')) return;
+            try {
+              setFocus('NAV');
+            } catch {
+              /* no side menu here */
+            }
+          }, 400);
       };
       // a page opened from another page (Customize from Settings, See all, a server's files, Downloads…):
       // RETURN goes back to where you came from. Only the side-menu pages send the remote to the menu first.
