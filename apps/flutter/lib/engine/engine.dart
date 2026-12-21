@@ -656,25 +656,30 @@ class Engine {
     final text = input.trim();
     if (text.isEmpty) return t('Type an address', 'একটা ঠিকানা লিখুন');
     final targetUrl = text.contains('://') ? text : 'http://$text';
-    final r = await probe(_ctx, targetUrl, timeout: const Duration(seconds: 5));
-    if (!r.ok) {
-      return t("Couldn't reach it (HTTP 200 required) — not saved", 'এই ঠিকানা থেকে রেসপন্স আসেনি (HTTP 200 পাওয়া যায়নি) — সেভ করা হয়নি');
+    // #5: no short probe first: it failed on slow servers and on ones whose front page is 403/404 and said
+    // "couldn't reach it" for a server that works. Detection opens the address itself; only when it finds nothing
+    // a probe tells "doesn't open from this internet" apart from "opens, but Janala can't read it".
+    ServerEntry? sv;
+    try {
+      sv = await detectServer(_ctx, text, source: 'user');
+    } catch (_) {
+      sv = null;
     }
-    final sv = await detectServer(_ctx, text, source: 'user');
     if (sv == null) {
-      return t("It answers, but it isn't a server Janala can read", 'ঠিকানাটা খোলে, কিন্তু জানালা পড়তে পারে এমন সার্ভার না');
+      final r = await probe(_ctx, targetUrl, timeout: const Duration(seconds: 10));
+      return r.ok
+          ? t("The site opens, but no movie server Janala can read was found on it. Add the FTP / movie server's own link, or send the link on Telegram and we'll add it.", 'সাইটটা খোলে, কিন্তু এর ভেতরে জানালা পড়তে পারে এমন কোনো মুভি সার্ভার পাওয়া যায়নি। FTP/মুভি সার্ভারের সরাসরি লিংক দিন, বা লিংকটা Telegram-এ পাঠান — আমরা যোগ করে দেব।')
+          : t("Couldn't reach it from this internet — not saved", 'এই ইন্টারনেট থেকে ঠিকানাটা খোলে না — সেভ করা হয়নি');
     }
     if (!supportedKinds.contains(sv.kind)) {
       return t('This kind of server (${sv.kind}) works in Janala, not yet in Janala Next', 'এই ধরনের সার্ভার (${sv.kind}) Janala-য় চলে, Janala Next-এ এখনো না');
     }
-    final verified = sv.url == targetUrl ? r : await probe(_ctx, sv.url, timeout: const Duration(seconds: 5));
-    if (!verified.ok) {
-      return t("Server did not return HTTP 200 — not saved", 'সার্ভার থেকে HTTP 200 পাওয়া যায়নি — সেভ করা হয়নি');
-    }
+    // detection already opened it from this network; the probe only measures speed
+    final verified = await probe(_ctx, sv.url, timeout: const Duration(seconds: 10));
     sv
       ..enabled = true
       ..reachable = true
-      ..latencyMs = verified.ms;
+      ..latencyMs = verified.ok ? verified.ms : null;
     servers.value = [...servers.value.where((x) => x.id != sv.id), sv];
     await _saveServers();
     // share it only after strict HTTP 200 verification (an m3u waits for the owner's OK)
