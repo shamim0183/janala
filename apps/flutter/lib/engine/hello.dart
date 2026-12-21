@@ -25,11 +25,13 @@ class Hello {
         await prefs.setString('dev-id', dev);
       }
       var model = '';
-      if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+      // the device model only with the viewer's yes (StatsConsent); the random daily count always
+      final share = prefs.getBool('share-stats') == true;
+      if (share && (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
         // "Windows PC (10.0.22631)"
         final v = RegExp(r'(\d+\.\d+\.\d+)').firstMatch(Platform.operatingSystemVersion)?.group(1);
         model = '${Platform.isWindows ? 'Windows' : Platform.isMacOS ? 'Mac' : 'Linux'} PC${v != null ? ' ($v)' : ''}';
-      } else {
+      } else if (share) {
         try {
           model = await _ch.invokeMethod<String>('model') ?? '';
         } catch (_) {}
