@@ -28,7 +28,7 @@ function LangList({ bn, title, hint, order, block }: { bn: boolean; title: strin
     <div className="space-y-2">
       <h4 className="text-sm font-semibold text-white/80">{title}</h4>
       {list.length ? (
-        <ol className="space-y-1">
+        <ol className="space-y-2">
           {list.map((c, i) => (
             <li key={c} className="flex items-center gap-1 rounded-xl bg-white/5 px-3 py-1.5">
               <span className="w-6 text-sm text-white/50">{i + 1}.</span>
