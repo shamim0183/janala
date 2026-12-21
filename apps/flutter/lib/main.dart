@@ -22,6 +22,7 @@ import 'features/settings/presentation/screens/settings_screen.dart';
 import 'ui/post_popup.dart';
 import 'features/sync/presentation/widgets/sync_widgets.dart';
 import 'ui/whats_new.dart';
+import 'ui/stats_consent.dart';
 import 'features/local/data/local_videos.dart';
 import 'features/local/presentation/screens/local_videos_screen.dart';
 
@@ -408,7 +409,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           if (mounted && SyncEngine.adminNotice.value == null) maybeAutoRenewReminder(context);
         });
         if (SyncEngine.feedbackReply.value != null) _onFeedbackReply();
-        WhatsNew.run(context).then((_) {
+        WhatsNew.run(context).then((_) async {
+          if (!mounted) return;
+          await StatsConsent.maybeAsk(context); // once: anonymous statistics yes / no (privacy)
           if (!mounted) return;
           Posts.start(context);
           Future<void>.delayed(const Duration(seconds: 2), () {

@@ -14,6 +14,7 @@ import '../../../../ui/app.dart';
 import '../../../sync/presentation/widgets/sync_widgets.dart';
 import '../widgets/share_janala.dart';
 import '../../../../ui/whats_new.dart';
+import '../../../../ui/stats_consent.dart';
 import 'customize_screen.dart';
 import 'lang_prefs_screen.dart';
 import '../../../local/data/local_videos.dart';
@@ -97,6 +98,16 @@ class SettingsScreen extends StatelessWidget {
                 activeThumbColor: bdGreen,
                 value: AppState.introSound,
                 onChanged: (v) => set(() => AppState.introSound = v),
+              ),
+            ),
+            StatefulBuilder(
+              builder: (context, set) => SwitchListTile(
+                secondary: const Icon(Icons.insights_rounded, color: Colors.white54),
+                title: Text(t('Anonymous statistics', 'নাম-পরিচয়হীন পরিসংখ্যান')),
+                subtitle: Text(t('Device model and watch time — only ever used as totals (privacy policy: janalabd.cv/privacy.html)', 'ডিভাইস মডেল আর দেখার সময় — শুধু মোট হিসাবে (গোপনীয়তা নীতি: janalabd.cv/privacy.html)'), style: const TextStyle(color: Colors.white60)),
+                activeThumbColor: bdGreen,
+                value: StatsConsent.value == true,
+                onChanged: (v) => set(() => StatsConsent.value = v),
               ),
             ),
             SwitchListTile(
