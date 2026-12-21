@@ -7,6 +7,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { BottomNav, SideNav } from './components/Nav';
 import { ScanDone } from './features/catalog/presentation/ScanDone';
 import { WhatsNew } from './components/WhatsNew';
+import { StatsConsent } from './components/StatsConsent';
 import { PostPopup } from './components/PostPopup';
 import { FeedbackReplyModal, FloatingSupportFeedbackDock, SupportDecisionModal, SupporterThankYouModal, SupportPopupModal, ThemePreviewBar } from './features/sync/presentation/SyncPanels';
 import { Button, PageLoader, Zone } from './components/ui';
@@ -169,6 +170,7 @@ function Shell() {
       {!fullscreen && <SideNav />}
       {!fullscreen && <ScanDone />}
       <WhatsNew hidden={fullscreen} />
+      <StatsConsent hidden={fullscreen} />
       <PostPopup hidden={fullscreen} />
       <IspChangeModal hidden={fullscreen} />
       <SupportPopupModal hidden={fullscreen || loc.pathname.startsWith('/live')} />

@@ -190,11 +190,14 @@ export function sayHello() {
     if (localStorage.getItem('janala:hello-day') === day) return;
     const dev = devId();
     if (!dev) return;
-    const usage = settings.get().shareServers === false ? [] : pendingUsage();
-    void call('/v1/hello', post({ dev, plat: usagePlatform(), model: deviceModel(), usage })).then((r) => {
+    // anonymous statistics only with the viewer's yes (StatsConsent); the daily random count always
+    const stats = settings.get().shareStats === true;
+    const usage = !stats || settings.get().shareServers === false ? [] : pendingUsage();
+    void call('/v1/hello', post({ dev, plat: usagePlatform(), model: stats ? deviceModel() : '', usage })).then((r) => {
       if (!r) return;
       localStorage.setItem('janala:hello-day', day);
-      clearUsage(usage.map((u) => u.day));
+      // without a yes the minutes counted on this device are dropped, not kept for later
+      clearUsage((stats ? usage : pendingUsage()).map((u) => u.day));
     });
   } catch {
     /* private mode or no storage */
