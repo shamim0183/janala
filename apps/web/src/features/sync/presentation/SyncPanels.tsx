@@ -1,7 +1,7 @@
 import { Camera, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, F, Zone } from '../../../components/ui';
+import { Button, F, FocusWrap, Zone } from '../../../components/ui';
 import { encodeQrMatrix } from '../../../lib/qr';
 import { backGuard, openUrl, scanQrNative } from '../../../lib/native';
 import { isAndroid, isTV, platform } from '../../../lib/platform';
@@ -122,9 +122,9 @@ function SyncQrScanModal({
       <div className="w-full max-w-sm space-y-3 rounded-3xl bg-ink-900 p-5 text-center ring-1 ring-white/15" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h4 className="text-base font-extrabold text-white">{bn ? 'QR কোড স্ক্যান করুন' : 'Scan Sync QR Code'}</h4>
-          <button type="button" onClick={onClose} className="rounded-full bg-white/10 p-1.5 text-white/75 hover:bg-white/20">
+          <F onPress={onClose} className="[&.is-focused]:ring-2 [&.is-focused]:ring-white rounded-full bg-white/10 p-1.5 text-white/75 hover:bg-white/20">
             <X className="h-4 w-4" />
-          </button>
+          </F>
         </div>
         {noCam ? (
           <div className="space-y-3 rounded-2xl bg-white/5 p-5">
@@ -268,22 +268,20 @@ export function LinkDevicesCard() {
                 </p>
               </div>
               {st.pairPin ? (
-                <button
-                  type="button"
-                  onClick={() => copyText(st.pairPin, bn ? '৪ ডিজিট কোড' : '4-digit code', bn)}
+                <F
+                  onPress={() => copyText(st.pairPin, bn ? '৪ ডিজিট কোড' : '4-digit code', bn)}
                   className="rounded-lg bg-white/10 px-2 py-1 text-xs font-bold text-white hover:bg-white/20"
                 >
                   {bn ? 'কপি' : 'Copy'}
-                </button>
+                </F>
               ) : null}
-              <button
-                type="button"
-                aria-label="Refresh code"
-                onClick={() => createPairPin(true)}
+              <F
+                title="Refresh code"
+                onPress={() => createPairPin(true)}
                 className="rounded-lg bg-white/10 p-1.5 text-white/80 hover:bg-white/20"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-              </button>
+              </F>
             </div>
           </div>
         ) : null}
@@ -312,6 +310,7 @@ export function LinkDevicesCard() {
 
           {showInput ? (
             <div className="flex flex-wrap gap-2">
+              <FocusWrap className="w-full min-w-0 flex-1 rounded-xl">
               <input
                 inputMode="numeric"
                 maxLength={4}
@@ -323,6 +322,7 @@ export function LinkDevicesCard() {
                 placeholder={bn ? '৪ ডিজিটের কোড (যেমন 4829)' : '4-digit code (e.g. 4829)'}
                 className="min-w-0 flex-1 rounded-xl bg-ink-800 px-3 py-2 font-mono text-base font-extrabold tracking-[0.28em] text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
               />
+              </FocusWrap>
               <Button variant="primary" onPress={() => onPair()}>
                 {busy ? '…' : bn ? 'লিংক করুন' : 'Link'}
               </Button>
@@ -404,6 +404,7 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
   const [amount, setAmount] = useState('');
   const [wallName, setWallName] = useState('');
   const [proofImg, setProofImg] = useState('');
+  const proofRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [forceForm, setForceForm] = useState(false);
@@ -490,22 +491,22 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
       </div>
       {hasBankQr ? (
         <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={() => setMethod('bank_qr')}
-            className={`rounded-lg py-1.5 text-xs font-bold transition ${method === 'bank_qr' ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40' : 'bg-white/5 text-white/65 ring-1 ring-white/10 hover:text-white'}`}
+          <F
+            onPress={() => setMethod('bank_qr')}
+            className={`rounded-lg py-1.5 [&.is-focused]:ring-2 [&.is-focused]:ring-white text-xs font-bold transition ${method === 'bank_qr' ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40' : 'bg-white/5 text-white/65 ring-1 ring-white/10 hover:text-white'}`}
           >
             🏦 {bn ? 'ব্যাংক BanglaQR' : 'Bank BanglaQR'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMethod('bkash')}
-            className={`rounded-lg py-1.5 text-xs font-bold transition ${method === 'bkash' ? 'bg-pink-500/20 text-pink-300 ring-1 ring-pink-400/40' : 'bg-white/5 text-white/65 ring-1 ring-white/10 hover:text-white'}`}
+          </F>
+          <F
+            onPress={() => setMethod('bkash')}
+            className={`rounded-lg py-1.5 [&.is-focused]:ring-2 [&.is-focused]:ring-white text-xs font-bold transition ${method === 'bkash' ? 'bg-pink-500/20 text-pink-300 ring-1 ring-pink-400/40' : 'bg-white/5 text-white/65 ring-1 ring-white/10 hover:text-white'}`}
           >
             📱 bKash
-          </button>
+          </F>
         </div>
       ) : null}
+      {/* Samsung / Android TV: every box and button here must be reachable with the remote (bare inputs were skipped) */}
+      <FocusWrap className="w-full rounded-xl">
       <input
         value={trxId}
         maxLength={10}
@@ -513,10 +514,13 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
         placeholder={bn ? '১০ অক্ষরের bKash TrxID (যেমন: DLA0MAK256)' : '10-character bKash TrxID (e.g. DLA0MAK256)'}
         className="w-full rounded-xl bg-ink-800 px-3 py-2 font-mono text-sm tracking-wider text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
       />
+      </FocusWrap>
       <div className="flex items-center gap-2">
-        <label className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white/8 px-3 py-2 text-xs font-bold text-white/85 ring-1 ring-white/15 transition hover:bg-white/15">
+        <F onPress={() => proofRef.current?.click()} className="flex-1 rounded-xl [&.is-focused]:ring-2 [&.is-focused]:ring-white">
+        <label className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white/8 px-3 py-2 text-xs font-bold text-white/85 ring-1 ring-white/15 transition hover:bg-white/15">
           <span>📸 {proofImg ? (bn ? 'স্ক্রিনশট পরিবর্তন করুন' : 'Change screenshot') : bn ? 'অথবা পেমেন্ট স্ক্রিনশট দিন (ঐচ্ছিক)' : 'Or attach payment screenshot (optional)'}</span>
           <input
+            ref={proofRef}
             type="file"
             accept="image/*"
             className="hidden"
@@ -533,53 +537,55 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
             }}
           />
         </label>
+        </F>
         {proofImg && (
           <div className="flex items-center gap-1.5">
             <img src={proofImg} alt="Proof" className="h-9 w-9 rounded-lg object-cover ring-1 ring-white/25" />
-            <button
-              type="button"
-              onClick={() => setProofImg('')}
-              className="rounded-lg bg-red-500/20 px-2 py-1 text-xs font-bold text-red-300 hover:bg-red-500/30"
-            >
+            <F onPress={() => setProofImg('')} className="rounded-lg bg-red-500/20 px-2 py-1 text-xs font-bold text-red-300 hover:bg-red-500/30 [&.is-focused]:ring-2 [&.is-focused]:ring-white">
               ✕
-            </button>
+            </F>
           </div>
         )}
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
+        <FocusWrap className="w-full rounded-xl">
         <input
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           placeholder={bn ? 'টাকা ৳ (যেমন: ৫০ / ১০০)' : 'Amount ৳ (e.g. 50 / 100)'}
-          className="rounded-xl bg-ink-800 px-3 py-2 text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
+          className="w-full rounded-xl bg-ink-800 px-3 py-2 text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
         />
+        </FocusWrap>
+        <FocusWrap className="w-full rounded-xl">
         <input
           value={wallName}
           onChange={(e) => setWallName(e.target.value)}
           placeholder={bn ? 'Supporters Wall নাম (ঐচ্ছিক)' : 'Wall name (optional)'}
-          className="rounded-xl bg-ink-800 px-3 py-2 text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
+          className="w-full rounded-xl bg-ink-800 px-3 py-2 text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
         />
+        </FocusWrap>
       </div>
       <Button variant="primary" className="w-full" onPress={onSubmit}>
         {busy ? '…' : bn ? 'ভেরিফিকেশনের জন্য পাঠান' : 'Submit for Verification'}
       </Button>
       <div className="pt-1 text-center">
-        <button
-          type="button"
-          onClick={() => setShowCode((v) => !v)}
+        <F
+          onPress={() => setShowCode((v) => !v)}
           className="text-xs font-semibold text-white/65 underline-offset-2 hover:text-white hover:underline"
         >
           {bn ? 'গিফট / সাপোর্টার কোড আছে? (SUP-...)' : 'Have a supporter code? (SUP-...)'}
-        </button>
+        </F>
       </div>
       {showCode && (
         <div className="flex gap-2">
+          <FocusWrap className="w-full min-w-0 flex-1 rounded-xl">
           <input
             value={supCode}
             onChange={(e) => setSupCode(e.target.value.toUpperCase())}
             placeholder="SUP-XXXX-XXXX"
             className="min-w-0 flex-1 rounded-xl bg-ink-800 px-3 py-2 font-mono text-sm uppercase text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-white"
           />
+          </FocusWrap>
           <Button variant="glass" onPress={onRedeem} disabled={redeeming}>
             {redeeming ? '…' : bn ? 'চালু করুন' : 'Redeem'}
           </Button>
@@ -631,18 +637,18 @@ function QuickFeedbackBox({ bn }: { bn: boolean }) {
           ['good', bn ? '👍 ভালো' : '👍 Good'],
           ['idea', bn ? '💡 আইডিয়া' : '💡 Idea'],
         ] as const).map(([id, label]) => (
-          <button
+          <F
             key={id}
-            type="button"
-            onClick={() => setMood(id)}
-            className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+            onPress={() => setMood(id)}
+            className={`[&.is-focused]:ring-2 [&.is-focused]:ring-white rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
               mood === id ? 'bg-amber-400 text-black' : 'bg-white/10 text-white/75 hover:bg-white/20'
             }`}
           >
             {label}
-          </button>
+          </F>
         ))}
       </div>
+      <FocusWrap className="w-full rounded-xl">
       <input
         value={name}
         onChange={(e) => setName(e.target.value)}
@@ -650,13 +656,16 @@ function QuickFeedbackBox({ bn }: { bn: boolean }) {
         placeholder={bn ? 'আপনার নাম * (আবশ্যিক)' : 'Your name * (required)'}
         className="w-full rounded-xl bg-ink-800 px-3 py-1.5 text-xs text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-amber-400"
       />
+      </FocusWrap>
       <div className="flex gap-2">
+        <FocusWrap className="w-full min-w-0 flex-1 rounded-xl">
         <input
           value={msg}
           onChange={(e) => setMsg(e.target.value)}
           placeholder={bn ? 'মতামত বা নতুন ফিচার লিখুন…' : 'Write feedback or feature request…'}
           className="min-w-0 flex-1 rounded-xl bg-ink-800 px-3 py-1.5 text-xs text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-amber-400"
         />
+        </FocusWrap>
         <Button variant="glass" className="shrink-0 !px-3 !py-1.5 text-xs font-bold" onPress={() => void onSend()}>
           {busy ? '…' : bn ? 'পাঠান' : 'Send'}
         </Button>
@@ -863,7 +872,7 @@ export function SupportDecisionModal({ hidden = false }: { hidden?: boolean }) {
                 <PopupLangToggle />
                 <F
                   onPress={dismissSupportDecision}
-                  className="rounded-lg px-2 py-1 text-sm text-white/60 hover:bg-white/10 hover:text-white [&.is-focused]:bg-white [&.is-focused]:text-black"
+                  className="[&.is-focused]:ring-2 [&.is-focused]:ring-white rounded-lg px-2 py-1 text-sm text-white/60 hover:bg-white/10 hover:text-white [&.is-focused]:bg-white [&.is-focused]:text-black"
                 >
                   ✕
                 </F>
@@ -1099,21 +1108,19 @@ export function ThemePreviewBar() {
       <span className="truncate text-xs font-extrabold text-white">
         👁 {bn ? `প্রিভিউ: ${th.bn} · ${st.previewLeft} সে` : `Previewing ${th.en} · ${st.previewLeft}s`}
       </span>
-      <button
-        type="button"
-        onClick={() => nav('/settings')}
+      <F
+        onPress={() => nav('/settings')}
         style={{ backgroundColor: th.accent }}
         className="rounded-lg px-2.5 py-1 text-xs font-extrabold text-white"
       >
         {bn ? 'আনলক' : 'Unlock'}
-      </button>
-      <button
-        type="button"
-        onClick={stopThemePreview}
-        className="rounded-lg px-2 py-1 text-xs font-semibold text-white/75 hover:bg-white/10"
+      </F>
+      <F
+        onPress={stopThemePreview}
+        className="[&.is-focused]:ring-2 [&.is-focused]:ring-white rounded-lg px-2 py-1 text-xs font-semibold text-white/75 hover:bg-white/10"
       >
         {bn ? 'বাদ দিন' : 'Exit'}
-      </button>
+      </F>
     </div>
   );
 }
@@ -1344,20 +1351,18 @@ function SupportQrCard({
     <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
       {hasBankQr && hasBkashTab ? (
         <div className="grid w-full grid-cols-2 gap-1.5 rounded-xl bg-white/[0.06] p-1 ring-1 ring-white/10">
-          <button
-            type="button"
-            onClick={() => setTab('bank')}
+          <F
+            onPress={() => setTab('bank')}
             className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${isBank ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40' : 'text-white/65 hover:text-white'}`}
           >
             🏦 {bn ? 'ব্যাংক BanglaQR' : 'Bank BanglaQR'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('bkash')}
+          </F>
+          <F
+            onPress={() => setTab('bkash')}
             className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${!isBank ? 'bg-pink-500/20 text-pink-300 ring-1 ring-pink-400/40' : 'text-white/65 hover:text-white'}`}
           >
             📱 {bn ? 'বিকাশ' : 'bKash'}
-          </button>
+          </F>
         </div>
       ) : null}
 
@@ -1390,13 +1395,12 @@ function SupportQrCard({
           </span>
 
           {!tv ? (
-            <button
-              type="button"
-              onClick={() => void saveQr()}
+            <F
+              onPress={() => void saveQr()}
               className="w-full rounded-xl bg-white/10 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/15 transition hover:bg-white/15 active:scale-95"
             >
               ⬇ {bn ? 'QR সেভ করুন' : 'Save QR'}
-            </button>
+            </F>
           ) : null}
         </>
       ) : null}
@@ -1457,15 +1461,14 @@ function BkashPayCard({ number, bn, compact = false }: { number: string; bn: boo
           </p>
         </div>
       </div>
-      <button
-        type="button"
-        onClick={onCopy}
-        className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-extrabold text-white transition active:scale-95 ${
+      <F
+        onPress={onCopy}
+        className={`[&.is-focused]:ring-2 [&.is-focused]:ring-white shrink-0 rounded-xl px-3.5 py-2 text-xs font-extrabold text-white transition active:scale-95 ${
           copied ? 'bg-emerald-600' : 'bg-[#E2136E] hover:bg-[#c91060]'
         }`}
       >
         {copied ? (bn ? 'কপি হয়েছে ✓' : 'Copied ✓') : bn ? 'কপি' : 'Copy'}
-      </button>
+      </F>
     </div>
   );
 }
@@ -1474,14 +1477,13 @@ function BkashPayCard({ number, bn, compact = false }: { number: string; bn: boo
 export function SupportCornerPill() {
   const bn = useLang() === 'bn';
   return (
-    <button
-      type="button"
-      onClick={() => triggerSupportPopupPreview()}
+    <F
+      onPress={() => triggerSupportPopupPreview()}
       className="inline-flex h-9 shrink-0 animate-pulse items-center gap-1 whitespace-nowrap rounded-full border border-white/25 bg-gradient-to-r from-[#E2136E] to-red-600 px-3 text-xs font-extrabold text-white shadow-[0_0_16px_rgba(226,19,110,0.5)] transition hover:scale-105 hover:animate-none active:scale-95"
     >
       <span>❤️</span>
       <span>{bn ? 'সাপোর্ট' : 'Support'}</span>
-    </button>
+    </F>
   );
 }
 
@@ -1493,9 +1495,8 @@ export function FloatingSupportFeedbackDock({ hidden = false }: { hidden?: boole
   const bn = useLang() === 'bn';
   if (hidden) return null;
   return (
-    <button
-      type="button"
-      onClick={() => triggerSupportPopupPreview()}
+    <F
+      onPress={() => triggerSupportPopupPreview()}
       aria-label={bn ? 'সাপোর্ট ও ফিডব্যাক' : 'Support & Feedback'}
       title={bn ? 'সাপোর্ট ও ফিডব্যাক' : 'Support & Feedback'}
       className="fixed bottom-[4.75rem] right-3 z-40 inline-flex items-center gap-2 rounded-full border border-pink-400/35 bg-[#12121a]/90 px-3.5 py-2 text-xs font-bold text-white shadow-[0_10px_30px_rgba(0,0,0,0.65)] backdrop-blur-xl transition hover:scale-[1.03] hover:border-pink-400/65 hover:bg-[#191624] active:scale-95 md:bottom-5 md:right-6"
@@ -1509,7 +1510,7 @@ export function FloatingSupportFeedbackDock({ hidden = false }: { hidden?: boole
         <span>💬</span>
         <span>{bn ? 'ফিডব্যাক' : 'Feedback'}</span>
       </span>
-    </button>
+    </F>
   );
 }
 

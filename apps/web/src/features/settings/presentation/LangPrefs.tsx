@@ -33,16 +33,14 @@ function LangList({ bn, title, hint, order, block }: { bn: boolean; title: strin
             <li key={c} className="flex items-center gap-1 rounded-xl bg-white/5 px-3 py-1.5">
               <span className="w-6 text-sm text-white/50">{i + 1}.</span>
               <span className="flex-1 font-semibold">{langName(c, bn)}</span>
-              {i > 0 && (
-                <F onPress={() => set({ [order]: moveLang(list, c, -1) } as Partial<Settings>)} className={small}>
-                  ▲
-                </F>
-              )}
-              {i < list.length - 1 && (
-                <F onPress={() => set({ [order]: moveLang(list, c, 1) } as Partial<Settings>)} className={small}>
-                  ▼
-                </F>
-              )}
+              {/* ▲ ▼ always there (dimmed at the ends): a button that vanished under the remote's cursor lost it on
+                  Samsung, so the next press skipped rows. The cursor now stays on the moved language. */}
+              <F onPress={() => i > 0 && set({ [order]: moveLang(list, c, -1) } as Partial<Settings>)} className={`${small} ${i > 0 ? '' : 'opacity-30'}`}>
+                ▲
+              </F>
+              <F onPress={() => i < list.length - 1 && set({ [order]: moveLang(list, c, 1) } as Partial<Settings>)} className={`${small} ${i < list.length - 1 ? '' : 'opacity-30'}`}>
+                ▼
+              </F>
               <F onPress={() => set({ [order]: list.filter((x) => x !== c) } as Partial<Settings>)} className={small}>
                 ✕
               </F>

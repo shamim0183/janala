@@ -51,9 +51,9 @@ const CAT_BN: Record<string, string> = {
   English: 'ইংরেজি', Music: 'গান', Documentary: 'ডকুমেন্টারি', Islamic: 'ইসলামিক', Entertainment: 'বিনোদন', Other: 'অন্যান্য',
 };
 
-function Toggle({ on, onPress, label, sub, note }: { on: boolean; onPress: () => void; label: string; sub?: string; note?: string }) {
+function Toggle({ on, onPress, label, sub, note, autoFocus }: { on: boolean; onPress: () => void; label: string; sub?: string; note?: string; autoFocus?: boolean }) {
   return (
-    <F onPress={onPress} className="flex w-full items-center gap-4 rounded-2xl bg-white/5 px-4 py-3 text-left hover:bg-white/10 [&.is-focused]:bg-white/15 [&.is-focused]:ring-[3px] [&.is-focused]:ring-white">
+    <F autoFocus={autoFocus} onPress={onPress} className="flex w-full items-center gap-4 rounded-2xl bg-white/5 px-4 py-3 text-left hover:bg-white/10 [&.is-focused]:bg-white/15 [&.is-focused]:ring-[3px] [&.is-focused]:ring-white">
       <div className="flex-1">
         <div className="font-semibold">{label}</div>
         {sub && <div className="mt-0.5 text-sm text-white/50">{sub}</div>}
@@ -75,7 +75,7 @@ export function CustomizePage() {
   useHealthVersion(); // re-renders when the "show all" switch changes
   const showAll = liveShowAll();
   const channels = useStore((s) => s.channels);
-  const cats = useMemo(() => [...new Set([...channels.map((c) => cleanLiveCategory(c.category)), ...liveHidden])].sort(), [channels, liveHidden]);
+  const cats = useMemo(() => [...new Set([...channels.map((c) => cleanLiveCategory(c.category, c.name)), ...liveHidden])].sort(), [channels, liveHidden]);
   const ids = HOME_SECTIONS.map((x) => x.id);
   const savedOrder = useHomeOrder();
   const rows = applyOrder(homeRowIds(), savedOrder); // as Home shows them now
@@ -111,8 +111,9 @@ export function CustomizePage() {
           <Button variant="glass" className="text-sm" onPress={resetHomeOrder}>{L('Reset order', 'আগের ক্রমে ফেরাও')}</Button>
         )}
       </div>
-      {HOME_SECTIONS.filter((r) => PINNED_TOP.has(r.id)).map((r) => (
-        <Toggle key={r.id} on={!homeHidden.has(r.id)} label={bn ? r.bn : r.en} onPress={() => setHome([r.id], homeHidden.has(r.id))} />
+      {HOME_SECTIONS.filter((r) => PINNED_TOP.has(r.id)).map((r, i) => (
+        // the remote starts here when the page opens (opened with OK from Settings, the old button is gone)
+        <Toggle autoFocus={i === 0} key={r.id} on={!homeHidden.has(r.id)} label={bn ? r.bn : r.en} onPress={() => setHome([r.id], homeHidden.has(r.id))} />
       ))}
       <SortableHomeRows
         rows={rows}
