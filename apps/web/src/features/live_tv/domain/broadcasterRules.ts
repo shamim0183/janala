@@ -62,6 +62,15 @@ export function keywordsForMatch(m: FootballMatch): string[] {
   return [];
 }
 
+/** Picture quality from a channel's name: 4 = 4K, 3 = Full HD / 1080, 2 = HD / 720 (or unknown), 1 = SD / 576 / 480 / 360. */
+export function channelQuality(name: string): number {
+  const n = name.toLowerCase();
+  if (/\b(4k|uhd|2160p?)\b/.test(n)) return 4;
+  if (/\b(fhd|full ?hd|1080[pi]?)\b/.test(n)) return 3;
+  if (/\b(sd|576[pi]?|480[pi]?|360[pi]?|240[pi]?|low)\b/.test(n)) return 1;
+  return 2;
+}
+
 export function isLocalIspChannelUrl(url: string): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase();

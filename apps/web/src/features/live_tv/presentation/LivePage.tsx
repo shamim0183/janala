@@ -19,7 +19,7 @@ import { pcPlayerChosen, playInPcPlayer } from '../../../lib/pcPlayers';
 import { genericLogos, realLogo } from '../../../lib/channelLogo';
 import { listenAll, voiceSupported } from '../../../lib/native';
 import { directory, type FootballMatch } from '../../../lib/directory';
-import { channelHostLabel, cleanLiveCategory } from '../domain/broadcasterRules';
+import { channelHostLabel, channelQuality, cleanLiveCategory } from '../domain/broadcasterRules';
 import { probeChannelActive, resolveExclusiveActiveChannels } from '../data/ispChannelProber';
 import { toast, useStore } from '../../../lib/store';
 
@@ -300,6 +300,8 @@ export function Live() {
     for (const list of g.values()) {
       list.sort(
         (a, b) =>
+          // the best picture of the same channel first (Full HD before HD before SD), then the preferred server
+          (channelQuality(b.name) - channelQuality(a.name)) ||
           (rank.get(a.serverId)! - rank.get(b.serverId)!) ||
           (Number(hasLeadingNum(a.name)) - Number(hasLeadingNum(b.name))) ||
           (Number(!a.logo) - Number(!b.logo)),
@@ -309,6 +311,11 @@ export function Live() {
   }, [all, rank]);
   // logo pictures that are one playlist's stamp on many channels (counted once per channel list)
   const stamps = useMemo(() => genericLogos(all), [all]);
+  const best = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const [k, l] of groups) m.set(k, Math.max(...l.map((x) => channelQuality(x.name))));
+    return m;
+  }, [groups]);
   const channels = useMemo(
     () =>
       [...groups.entries()]
@@ -322,8 +329,10 @@ export function Live() {
           if (cleanNamed.name === picked.name && own === picked.logo) return picked;
           return { ...picked, name: cleanNamed.name, logo: own };
         })
-        .sort((a, b) => (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
-    [groups, rank, deadKeys, livePick, stamps],
+        // every list (each category, All) shows the best-picture channels first: 4K, Full HD, HD, then SD
+        // (a channel counts as its best copy's quality, even when shown under a cleaner name)
+        .sort((a, b) => (best.get(keyOf(b)) ?? 2) - (best.get(keyOf(a)) ?? 2) || (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
+    [groups, rank, deadKeys, livePick, stamps, best],
   );
   const cats = useMemo(() => {
     const counts = new Map<string, number>();
@@ -550,6 +559,11 @@ export function Live() {
               const hit = heard.length ? list[0] : findChannels(channels, [q])[0];
               if (hit) tune(hit);
             } else if (e.key === 'Escape') (setQ(''), setHeard([]));
+            // ↑ ↓ and RETURN leave the box (Samsung: the box kept every key, so RETURN never left Live TV)
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.keyCode === 10009 || e.keyCode === 461) {
+              e.currentTarget.blur();
+              return;
+            }
             e.stopPropagation();
           }}
         />

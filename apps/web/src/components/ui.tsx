@@ -99,11 +99,13 @@ export function F({
   const long = useRef(onLongPress);
   long.current = onLongPress;
   const okDown = useRef(0);
+  const okAt = useRef(0); // OK from the remote just ran onPress: the browser's own click for that key is a duplicate
   const { ref, focused, focusSelf } = useFocusable({
     focusKey,
     focusable: !disabled,
     // with a hold action: OK runs on release, held ≥ 0.6 s = the hold action (key repeats are ignored)
     onEnterPress: () => {
+      okAt.current = Date.now();
       if (!long.current) return press.current?.();
       if (!okDown.current) okDown.current = Date.now();
     },
@@ -141,7 +143,11 @@ export function F({
       disabled={disabled}
       data-focused={focused || undefined}
       style={style}
-      onClick={() => onPress?.()}
+      onClick={() => {
+        // some TV engines send both the remote's OK and a click: run once (a toggle pressed twice did nothing)
+        if (Date.now() - okAt.current < 450) return;
+        onPress?.();
+      }}
       onContextMenu={onLongPress ? (e) => { e.preventDefault(); onLongPress(); } : undefined}
       className={`cursor-pointer outline-none transition duration-200 disabled:cursor-default ${focused ? 'is-focused' : ''} ${className}`}
     >
@@ -164,7 +170,15 @@ export function FocusWrap({ children, className = '', focusKey }: { children: Re
     onFocus: () => scrollIntoViewSoft(ref.current),
   });
   return (
-    <div ref={ref} className={`${className} ${focused ? 'is-focused ring-4 ring-white' : ''}`}>
+    <div
+      ref={ref}
+      // a box being typed in never keeps the remote: ↑ ↓ and RETURN (Samsung 10009 / LG 461) close it and move on
+      onKeyDownCapture={(e) => {
+        const t = e.target as HTMLElement;
+        if (t.tagName === 'INPUT' && (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.keyCode === 10009 || e.keyCode === 461)) t.blur();
+      }}
+      className={`${className} ${focused ? 'is-focused ring-4 ring-white' : ''}`}
+    >
       {children}
     </div>
   );

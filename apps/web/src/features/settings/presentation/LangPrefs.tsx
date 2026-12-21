@@ -32,7 +32,8 @@ function LangList({ bn, title, hint, order, block }: { bn: boolean; title: strin
           {list.map((c, i) => (
             <li key={c} className="flex items-center gap-1 rounded-xl bg-white/5 px-3 py-1.5">
               <span className="w-6 text-sm text-white/50">{i + 1}.</span>
-              <span className="flex-1 font-semibold">{langName(c, bn)}</span>
+              {/* ▲ ▼ ✕ sit on the left, right after the number: on a TV ↓ from the chips above lands here (at the far
+                  right they were skipped and the remote jumped to the "+ add" chips) */}
               {/* ▲ ▼ always there (dimmed at the ends): a button that vanished under the remote's cursor lost it on
                   Samsung, so the next press skipped rows. The cursor now stays on the moved language. */}
               <F onPress={() => i > 0 && set({ [order]: moveLang(list, c, -1) } as Partial<Settings>)} className={`${small} ${i > 0 ? '' : 'opacity-30'}`}>
@@ -44,6 +45,7 @@ function LangList({ bn, title, hint, order, block }: { bn: boolean; title: strin
               <F onPress={() => set({ [order]: list.filter((x) => x !== c) } as Partial<Settings>)} className={small}>
                 ✕
               </F>
+              <span className="ml-2 flex-1 font-semibold">{langName(c, bn)}</span>
             </li>
           ))}
         </ol>

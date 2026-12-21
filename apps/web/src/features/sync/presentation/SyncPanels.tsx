@@ -408,7 +408,7 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [forceForm, setForceForm] = useState(false);
-  const [showCode, setShowCode] = useState(false);
+  const [showCode, setShowCode] = useState(isTV()); // TV: the code box is just there (no extra OK)
   const [supCode, setSupCode] = useState('');
   const [redeeming, setRedeeming] = useState(false);
 
@@ -492,13 +492,13 @@ function SupportSubmitBox({ compact = false, onSubmitted }: { compact?: boolean;
       {hasBankQr ? (
         <div className="grid grid-cols-2 gap-1.5">
           <F
-            onPress={() => setMethod('bank_qr')}
+            onPress={() => setMethod('bank_qr')} onFocused={() => setMethod('bank_qr')}
             className={`rounded-lg py-1.5 [&.is-focused]:ring-2 [&.is-focused]:ring-white text-xs font-bold transition ${method === 'bank_qr' ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40' : 'bg-white/5 text-white/65 ring-1 ring-white/10 hover:text-white'}`}
           >
             🏦 {bn ? 'ব্যাংক BanglaQR' : 'Bank BanglaQR'}
           </F>
           <F
-            onPress={() => setMethod('bkash')}
+            onPress={() => setMethod('bkash')} onFocused={() => setMethod('bkash')}
             className={`rounded-lg py-1.5 [&.is-focused]:ring-2 [&.is-focused]:ring-white text-xs font-bold transition ${method === 'bkash' ? 'bg-pink-500/20 text-pink-300 ring-1 ring-pink-400/40' : 'bg-white/5 text-white/65 ring-1 ring-white/10 hover:text-white'}`}
           >
             📱 bKash
@@ -1352,13 +1352,13 @@ function SupportQrCard({
       {hasBankQr && hasBkashTab ? (
         <div className="grid w-full grid-cols-2 gap-1.5 rounded-xl bg-white/[0.06] p-1 ring-1 ring-white/10">
           <F
-            onPress={() => setTab('bank')}
+            onPress={() => setTab('bank')} onFocused={() => setTab('bank')}
             className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${isBank ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40' : 'text-white/65 hover:text-white'}`}
           >
             🏦 {bn ? 'ব্যাংক BanglaQR' : 'Bank BanglaQR'}
           </F>
           <F
-            onPress={() => setTab('bkash')}
+            onPress={() => setTab('bkash')} onFocused={() => setTab('bkash')}
             className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${!isBank ? 'bg-pink-500/20 text-pink-300 ring-1 ring-pink-400/40' : 'text-white/65 hover:text-white'}`}
           >
             📱 {bn ? 'বিকাশ' : 'bKash'}
