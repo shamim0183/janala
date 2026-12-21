@@ -165,6 +165,24 @@ jobs:
             • Android ফোন / Android TV: **Janala-Android.apk** ইনস্টল
             • Samsung TV: **Janala-Samsung.wgt** (Developer Mode + Apps2Samsung দিয়ে) · LG TV: **Janala-LG.ipk**
           files: dl/Janala-*
+      # #130: one release per app version (v0.32.0 …) so GitHub feeds / "Watch → Releases" show each update.
+      # The download links in the apps stay on "beta". Same version again → the same release is refreshed.
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: apps/web/android/app/build.gradle, sparse-checkout-cone-mode: false, path: src }
+      - id: ver
+        run: echo "v=$(grep -m1 versionName src/apps/web/android/app/build.gradle | sed 's/[^0-9.]//g')" >> "$GITHUB_OUTPUT"
+      - uses: softprops/action-gh-release@v2
+        if: steps.ver.outputs.v != ''
+        with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          target_commitish: ${{ github.sha }}
+          name: জানালা ${{ steps.ver.outputs.v }}
+          make_latest: true
+          generate_release_notes: true
+          body: |
+            জানালা ${{ steps.ver.outputs.v }} — Android (phone + TV), Windows, Samsung, LG. What's new: open the app → Settings → tap the version.
+            Always newest: https://github.com/shamim0183/janala/releases/tag/beta
+          files: dl/Janala-*
 
   # Janala website + auto-update bundle → https://janala.janala-bd.workers.dev
   site:
