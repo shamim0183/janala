@@ -90,47 +90,6 @@ export function channelHostLabel(url: string): string {
   }
 }
 
-/** Bangladeshi and Kolkata Bangla channels (name without HD / 1080p / TV …) */
-const BANGLA_NAMES = new Set(
-  ('btv,btv world,btv news,btv chattogram,sangsad,atn bangla,atn news,channel i,ntv,rtv,boishakhi,banglavision,ekushey,etv,desh,mohona,' +
-    'maasranga,gazi,gtv,somoy,somoy news,independent,channel 71,ekattor,jamuna,deepto,bijoy,nagorik,news24,news 24,asian,sa,channel 9,' +
-    'my,dbc news,bangla,global,ananda,t sports,duronto,channel 24,channel s,ekhon,ekotar,green,deshi,star jalsha,jalsha movies,zee bangla,' +
-    'zee bangla cinema,colors bangla,sony aath,sun bangla,enterr10 bangla,aakash aath,ruposhi bangla,abp ananda,zee 24 ghanta,news18 bangla,' +
-    'r plus,kolkata tv,calcutta news,dd bangla,sangeet bangla,khushboo bangla,channel 1,channel one,ena,iqra bangla,peace tv bangla,' +
-    'madani bangla,banglavision news,alpona,sangeet bangla,duronto kids,ntv europe,atn music,channel s uk')
-    .split(','),
-);
-
-/**
- * Category for a channel. A playlist can label far too much "Bangla" (one Samsung user saw Dutch and Chilean
- * "RTV …" channels there): an iptv-org-style name ("… (1080p)") that is no known Bangla channel and says
- * nothing Bangla goes to Other instead. Channels from local ISP lists (no such tags) keep their label.
- */
-export function cleanLiveCategory(raw?: string, name?: string): string {
-  const cat = cleanLiveCategoryRaw(raw);
-  if (cat !== 'Bangla' || !name || !/\((\d{3,4}p|\d{3,4}i)\)|\[(geo-blocked|not 24\/7)\]/i.test(name)) return cat;
-  if (/bangla|bengali|kolkata|bangladesh|dhaka|বাংলা/i.test(name)) return cat;
-  const key = canonicalChannelKey(name.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')).replace(/\b(tv|channel tv)\b/g, ' ').replace(/\s+/g, ' ').trim();
-  return BANGLA_NAMES.has(key) ? cat : 'Other';
-}
-
-function cleanLiveCategoryRaw(raw?: string): string {
-  const l = (raw ?? '').toLowerCase().trim();
-  if (!l || l === 'undefined' || l === 'uncategorized' || l === 'unknown') return 'Other';
-  if (l.includes('sport') || l.includes('cricket') || l.includes('football')) return 'Sports';
-  if (l.includes('bangla') || l === 'bd' || l.includes('bengali')) return 'Bangla';
-  if (l.includes('news')) return 'News';
-  if (l.includes('movie') || l.includes('cinema') || l.includes('film')) return 'Movies';
-  if (l.includes('kid') || l.includes('cartoon') || l.includes('anim')) return 'Kids';
-  if (l.includes('hindi') || l.includes('india') || l.includes('bollywood')) return 'Hindi / India';
-  if (l.includes('english') || l.includes('hollywood')) return 'English';
-  if (l.includes('music')) return 'Music';
-  if (l.includes('docu') || l.includes('science') || l.includes('nature') || l.includes('history')) return 'Documentary';
-  if (l.includes('islam') || l.includes('relig') || l.includes('quran')) return 'Islamic';
-  if (l.includes('entertain') || l.includes('general') || l.includes('drama') || l.includes('lifestyle')) return 'Entertainment';
-  return 'Other';
-}
-
 export function pickMatchCandidates(m: FootballMatch, channels: Channel[], limit = 12): Channel[] {
   const prefs = keywordsForMatch(m);
   if (!prefs.length) return [];

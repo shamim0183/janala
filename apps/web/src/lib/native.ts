@@ -3,6 +3,7 @@ import { registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { isAndroid, platform } from './platform';
+import { holdHealth } from './channelHealth';
 import { settings } from './settings';
 
 // ── Voice search (YouTube-style mic; also the TV remote's mic on Android TV) ──
@@ -70,14 +71,17 @@ interface NativePlayerPlugin {
 const NativePlayer = registerPlugin<NativePlayerPlugin>('NativePlayer');
 
 /** Android: play in Janala's built-in ExoPlayer (all codecs, audio & subtitle tracks). null = not available. */
-export async function playNative(o: { url: string; speed?: number; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string; qualities?: string[]; qualityCur?: number }) {
+export async function playNative(o: { url: string; speed?: number; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string; qualities?: string[]; qualityCur?: number; liveAlt?: boolean }) {
   if (!isAndroid() || settings.get().nativePlayer === false) return null;
+  const release = holdHealth(); // background checks wait until the player closes
   try {
     return await NativePlayer.play(o);
   } catch (e) {
     // the chosen player app isn't installed → caller falls back to Janala's own player
     if ((e as { code?: string })?.code === 'missing') return { position: 0, duration: 0, reason: 'missing' };
     return null;
+  } finally {
+    release();
   }
 }
 

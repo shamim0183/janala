@@ -53,6 +53,8 @@ public class NativePlayerPlugin extends Plugin {
         // language order / blocked languages (#16), "eng,ben" style; empty = the player's old defaults
         for (String k : new String[] { "audioLangs", "audioBlock", "subLangs", "subBlock" }) i.putExtra(k, call.getString(k, ""));
         i.putExtra("hasNext", Boolean.TRUE.equals(call.getBoolean("hasNext", false)));
+        // live TV: another server has this channel too, so a copy that fails or keeps stalling can close (the page opens the next)
+        i.putExtra("liveAlt", Boolean.TRUE.equals(call.getBoolean("liveAlt", false)));
         i.putExtra("lang", call.getString("lang", "en"));
         i.putExtra("startMs", (long) (call.getDouble("startSec", 0.0) * 1000));
         // Settings → default speed (#148); 1 = normal

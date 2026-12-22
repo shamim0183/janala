@@ -10,7 +10,7 @@ import { useStore } from '../../../lib/store';
 import { useList } from '../../../lib/mylist';
 import { applyOrder, resetHomeOrder, setHome, setLiveCats, useHomeHidden, useHomeOrder, useLiveHidden } from '../../../lib/viewPrefs';
 import { liveShowAll, setLiveShowAll, useHealthVersion } from '../../../lib/channelHealth';
-import { cleanLiveCategory } from '../../live_tv/domain/broadcasterRules';
+import { liveCatLabel, liveCatRank, liveInfo } from '../../live_tv/domain/liveCats';
 import { isTV } from '../../../lib/platform';
 import { SortableHomeRows } from './SortableHomeRows';
 
@@ -46,11 +46,6 @@ function emptyReason(id: string, L: (en: string, bn: string) => string) {
   }
 }
 
-const CAT_BN: Record<string, string> = {
-  Sports: 'স্পোর্টস', Bangla: 'বাংলা', News: 'খবর', Movies: 'মুভি', Kids: 'কিডস', 'Hindi / India': 'হিন্দি / ইন্ডিয়া',
-  English: 'ইংরেজি', Music: 'গান', Documentary: 'ডকুমেন্টারি', Islamic: 'ইসলামিক', Entertainment: 'বিনোদন', Other: 'অন্যান্য',
-};
-
 function Toggle({ on, onPress, label, sub, note, autoFocus }: { on: boolean; onPress: () => void; label: string; sub?: string; note?: string; autoFocus?: boolean }) {
   return (
     <F autoFocus={autoFocus} onPress={onPress} className="flex w-full items-center gap-4 rounded-2xl bg-white/5 px-4 py-3 text-left hover:bg-white/10 [&.is-focused]:bg-white/15 [&.is-focused]:ring-[3px] [&.is-focused]:ring-white">
@@ -75,7 +70,7 @@ export function CustomizePage() {
   useHealthVersion(); // re-renders when the "show all" switch changes
   const showAll = liveShowAll();
   const channels = useStore((s) => s.channels);
-  const cats = useMemo(() => [...new Set([...channels.map((c) => cleanLiveCategory(c.category, c.name)), ...liveHidden])].sort(), [channels, liveHidden]);
+  const cats = useMemo(() => [...new Set([...channels.flatMap((c) => liveInfo(c).cats), ...liveHidden])].sort((a, b) => liveCatRank(a) - liveCatRank(b)), [channels, liveHidden]);
   const ids = HOME_SECTIONS.map((x) => x.id);
   const savedOrder = useHomeOrder();
   const rows = applyOrder(homeRowIds(), savedOrder); // as Home shows them now
@@ -144,7 +139,7 @@ export function CustomizePage() {
             <Button variant="glass" className="text-sm" onPress={() => setLiveCats(cats, false)}>{L('Hide all', 'সব লুকাও')}</Button>
           </div>
           {cats.map((c) => (
-            <Toggle key={c} on={!liveHidden.has(c)} label={bn ? CAT_BN[c] ?? c : c} onPress={() => setLiveCats([c], liveHidden.has(c))} />
+            <Toggle key={c} on={!liveHidden.has(c)} label={liveCatLabel(c, bn)} onPress={() => setLiveCats([c], liveHidden.has(c))} />
           ))}
         </>
       )}

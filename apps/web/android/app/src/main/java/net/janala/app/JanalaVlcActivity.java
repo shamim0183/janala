@@ -90,6 +90,34 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         if (mp != null && mp.isPlaying() && lastTimeMs == bufAt) { bufShown = true; ring(true); }
     };
 
+    // live TV with another server's copy left: a copy that never starts (12 s), stops for 10 s, or stops 4 times in a
+    // minute closes as "error:stall" and the page opens the next one. Same numbers as packages/core/src/stall.ts.
+    private boolean liveAlt = false, liveMoved = false;
+    private long liveSince = 0, liveTime = -1;
+    private final java.util.ArrayDeque<Long> liveStops = new java.util.ArrayDeque<>();
+    private final Runnable liveWatch = new Runnable() {
+        @Override public void run() {
+            if (mp == null || isFinishing() || handedOver) return;
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (started && !mp.isPlaying()) {
+                if (liveSince != 0) liveSince = now; // paused by the viewer: doesn't count
+            } else if (started && lastTimeMs > 0 && lastTimeMs != liveTime) {
+                liveMoved = true;
+                liveSince = 0;
+            } else if (liveSince == 0) {
+                liveSince = now;
+                if (liveMoved) liveStops.add(now);
+            }
+            liveTime = lastTimeMs;
+            while (!liveStops.isEmpty() && now - liveStops.peek() > 60_000) liveStops.poll();
+            if ((liveSince != 0 && now - liveSince >= (liveMoved ? 10_000 : 12_000)) || liveStops.size() >= 4) {
+                finishWith("error:stall");
+                return;
+            }
+            ui.postDelayed(this, 1000);
+        }
+    };
+
     private void ring(boolean on) {
         if (Looper.myLooper() != Looper.getMainLooper()) { ui.post(() -> ring(on)); return; }
         if (chrome != null) chrome.setBuffering(on);
@@ -122,6 +150,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         if (videoKey == null || videoKey.isEmpty()) videoKey = url;
         startMs = in.getLongExtra("startMs", 0);
         hasNext = in.getBooleanExtra("hasNext", false);
+        liveAlt = in.getBooleanExtra("liveAlt", false);
         if (in.getStringArrayExtra("qualities") != null) qualities = in.getStringArrayExtra("qualities");
         qualityCur = in.getIntExtra("qualityCur", 0);
         if (in.getStringExtra("lang") != null) lang = in.getStringExtra("lang");
@@ -218,6 +247,10 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         setControls(true);
         // still nothing after 25 s → let ExoPlayer try
         ui.postDelayed(() -> { if (!started) handOver(); }, 25_000);
+        if (liveAlt) {
+            liveSince = android.os.SystemClock.elapsedRealtime();
+            ui.postDelayed(liveWatch, 1000);
+        }
     }
 
     private String shortQuality() {
@@ -278,10 +311,10 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                 updateSkip();
                 break;
             case MediaPlayer.Event.EndReached:
-                finishWith(hasNext ? "next" : "ended");
+                finishWith(hasNext ? "next" : liveAlt ? "error:ended" : "ended"); // a live channel never ends by itself
                 break;
             case MediaPlayer.Event.EncounteredError:
-                if (!started) handOver();
+                if (!started && !liveAlt) handOver();
                 else finishWith("error:vlc");
                 break;
         }
