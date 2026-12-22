@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.70';
+const kNewsId = 'next-0.5.71';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.70';
+const kVersion = '0.5.71';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Watched: marking an episode by press and hold now stays; before, sync took the mark away a moment later', 'দেখা হয়েছে: পর্ব চেপে ধরে দেওয়া চিহ্ন এখন থাকে; আগে sync চালু থাকলে একটু পরেই উঠে যেত'),
       ('Live TV: Full HD and HD channels come first in every category, and the best-picture copy of a channel plays first', 'লাইভ টিভি: প্রতিটা ক্যাটাগরিতে Full HD আর HD চ্যানেল আগে দেখায়, আর একই চ্যানেলের সবচেয়ে ভালো কোয়ালিটির কপি আগে চলে'),
       ('Live TV: the Bangla category no longer shows foreign channels with similar names (e.g. Dutch “RTV …”)', 'লাইভ টিভি: বাংলা ক্যাটাগরিতে আর একই রকম নামের বিদেশি চ্যানেল (যেমন ডাচ “RTV …”) দেখায় না'),
       ('Privacy: Janala now asks once before sending anonymous statistics (device model, watch time), only ever used as totals; change it in Settings. Privacy policy: janalabd.cv/privacy.html', 'গোপনীয়তা: নাম-পরিচয়হীন পরিসংখ্যান (ডিভাইস মডেল, দেখার সময়) পাঠানোর আগে জানালা এখন একবার জিজ্ঞেস করে, আর এগুলো শুধু মোট হিসাবে ব্যবহার হয়; সেটিংসে বদলানো যায়। গোপনীয়তা নীতি: janalabd.cv/privacy.html'),

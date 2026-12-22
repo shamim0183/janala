@@ -502,7 +502,9 @@ class Progress {
         final ru = (rv['u'] as num?)?.toInt() ?? 0;
         final lv = localProg[e.key];
         final lu = lv is Map ? ((lv['u'] as num?)?.toInt() ?? 0) : -1;
-        if (ru >= lu) {
+        // only a NEWER entry wins: the same time is our own push coming back, and the server
+        // drops 'w', so taking it undid "watched" right after it was marked (#127)
+        if (ru > lu) {
           localProg['${e.key}'] = rv;
           final p = (rv['p'] as num?)?.toInt() ?? 0;
           final d = (rv['d'] as num?)?.toInt() ?? 0;
