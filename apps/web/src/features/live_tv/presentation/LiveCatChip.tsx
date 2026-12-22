@@ -2,7 +2,7 @@
  * What a Live TV category button shows (same look as Janala Next): a small picture, the name, and the number of
  * channels in a round badge on the corner, like the unread count in Messenger. The button itself needs `relative`.
  */
-import { Baby, Clapperboard, Compass, Film, Globe, Heart, Languages, LayoutGrid, Moon, Music, Newspaper, PartyPopper, Trophy, Tv, type LucideIcon } from 'lucide-react';
+import { Baby, Clapperboard, Compass, Film, Globe, Heart, Languages, LayoutGrid, Moon, Music, Newspaper, PartyPopper, Sparkles, Trophy, Tv, type LucideIcon } from 'lucide-react';
 
 const ICONS: Record<string, LucideIcon> = {
   all: Tv,
@@ -14,6 +14,7 @@ const ICONS: Record<string, LucideIcon> = {
   'Hindi / India': Clapperboard,
   Music: Music,
   Islamic: Moon,
+  Religious: Sparkles,
   News: Globe,
   Documentary: Compass,
   English: Languages,

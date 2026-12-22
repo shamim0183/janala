@@ -17,6 +17,7 @@ export const LIVE_CATS: [id: string, en: string, bn: string][] = [
   ['Hindi / India', 'Hindi / India', 'হিন্দি / ইন্ডিয়া'],
   ['Music', 'Music', 'গান'],
   ['Islamic', 'Islamic', 'ইসলামিক'],
+  ['Religious', 'Religious', 'ধর্মীয়'],
   ['News', 'World News', 'বিশ্বের খবর'],
   ['Documentary', 'Documentary', 'ডকুমেন্টারি'],
   ['English', 'English', 'ইংরেজি'],
@@ -59,15 +60,25 @@ const BANGLA_WORD = /bangla|bengali|kolkata|dhaka|বাংলা/i;
 const TAGGED = /\((\d{3,4}p|\d{3,4}i)\)|\[(geo-blocked|not 24\/7)\]/i;
 const FOREIGN = /(^|[^a-z])(austria|osterreich|österreich|germany|deutschland|switzerland|netherlands|belgium|france|spain|portugal|italy|greece|cyprus|turkey|turkiye|türkiye|russia|ukraine|belarus|poland|romania|moldova|bulgaria|serbia|croatia|slovenia|slovakia|czechia|czech|hungary|bosnia|kosovo|albania|macedonia|montenegro|kazakhstan|azerbaijan|georgia|armenia|mongolia|china|taiwan|hong kong|japan|korea|vietnam|thailand|indonesia|philippines|nepal|sri lanka|pakistan|iran|iraq|egypt|algeria|morocco|tunisia|nigeria|ghana|kenya|uganda|tanzania|rwanda|south africa|brazil|argentina|chile|peru|bolivia|colombia|ecuador|venezuela|mexico|panama|costa rica|guatemala|honduras|dominican|australia|newfoundland)([^a-z]|$)/i;
 /** brands whose Bangla channels are Indian */
-const INDIAN = /(^|[^a-z])(india|indian|kolkata|calcutta|west bengal|tripura|assam|jalsha|zee|star|sony|colors|sun bangla|a?akash|ruposhi|abp|24 ghanta|news ?18|dd|sangeet|khushboo|r plus|enterr ?10|tv ?9|republic|nick|sonic|pogo|disney|discovery|nat ?geo|history|cartoon network)([^a-z]|$)/i;
+const INDIAN = /(^|[^a-z])(india|indian|kolkata|calcutta|west bengal|tripura|assam|jalsha|zee|star|sony|colors|sun bangla|a?akash|ruposhi|abp|24 ghanta|news ?18|dd|sangeet|khushboo|r plus|enterr ?10|tv ?9|republic|nick|sonic|pogo|disney|discovery|nat ?geo|history|cartoon network|travel ?xp|animal planet|tlc)([^a-z]|$)/i;
 
-/** what a well-known channel is, from its name (first match wins) */
+/** well-known channels: their name counts more than the playlist's label (Travelxp is no Hindi film channel) */
+const BRANDS: [string, RegExp][] = [
+  ['Islamic', /(^|[^a-z0-9])(quran|qur'an|makkah|mecca|madinah?|madani|islam|islamic|peace tv|iqra|sunnah|qtv|azan|deen)([^a-z0-9]|$)/i],
+  ['Sports', /(^|[^a-z0-9])(star sports|sony sports|sony ten|ten [1-5]|eurosport|espn|willow|wwe|bein|t sports|ptv sports)([^a-z0-9]|$)/i],
+  ['Kids', /(^|[^a-z0-9])(cartoon network|discovery kids|nick|nickelodeon|nick jr|sonic|pogo|disney (channel|junior|jr|xd|international)|hungama|cbeebies|boomerang|baby ?tv)([^a-z0-9]|$)/i],
+  ['Documentary', /(^|[^a-z0-9])(discovery|nat ?geo|national geographic|animal planet|history ?tv ?18|tlc|bbc earth|love nature|travel ?xp|food ?xp|food food|fox life)([^a-z0-9]|$)/i],
+  ['Movies', /(^|[^a-z0-9])(star gold|star movies|sony max|sony pix|zee cinema|zee action|zee bollywood|zee classic|colors cineplex|and pictures|hbo|b4u movies|movies now|mnx|romedy now)([^a-z0-9]|$)/i],
+  ['Music', /(^|[^a-z0-9])(mtv|9xm|9x jalwa|b4u music|zee music|mastii|vh1)([^a-z0-9]|$)/i],
+  ['News', /(^|[^a-z0-9])(aaj ?tak|ndtv|cnn|cnbc|al ?jazeera|republic|wion|times now|france 24|trt world|bbc (world|news)|abp news|zee news)([^a-z0-9]|$)/i],
+  ['Hindi / India', /(^|[^a-z0-9])(star plus|star bharat|star utsav|sony (tv|sab|pal|entertainment)|zee tv|zee anmol|and tv|dangal|shemaroo tv|big magic)([^a-z0-9]|$)/i],
+];
+/** otherwise the label counts, and words in the name only where the label says little (first match wins) */
 const BY_NAME: [string, RegExp][] = [
   ['Sports', /(^|[^a-z])(sports?|cricket|football|sony ten|ten [1-5]|eurosport|espn|willow|wwe|bein|laliga|nba|fifa)([^a-z]|$)/i],
   ['Kids', /(^|[^a-z])(kids?|cartoons?|cartoon network|nick|nickelodeon|sonic|pogo|disney|hungama|baby ?tv|cbeebies|junior|boomerang|toons?|duronto)([^a-z]|$)/i],
-  ['Islamic', /(^|[^a-z])(quran|qur'an|makkah|mecca|madinah?|madani|islam|islamic|peace tv|iqra|sunnah|qtv)([^a-z]|$)/i],
   ['Music', /(^|[^a-z])(music|mtv|9x ?m|9x jalwa|zoom|mastii|vh1|sangeet)([^a-z]|$)/i],
-  ['Documentary', /(^|[^a-z])(discovery|nat ?geo|national geographic|animal planet|history|tlc|bbc earth|love nature|science)([^a-z]|$)/i],
+  ['Documentary', /(^|[^a-z])(discovery|nat ?geo|national geographic|animal planet|history|tlc|bbc earth|love nature|science|travel ?xp|travel)([^a-z]|$)/i],
   ['Movies', /(^|[^a-z])(movies?|cinema|cineplex|films?|hbo|star gold|sony max|sony pix|and pictures|b4u|mnx|romedy|flix|axn)([^a-z]|$)|&pictures/i],
   ['News', /(^|[^a-z])(news|aaj ?tak|ndtv|cnn|cnbc|bbc world|al ?jazeera|republic|dw|france 24|trt world|bloomberg|wion|times now|news ?18)([^a-z]|$)/i],
   ['Hindi / India', /(^|[^a-z])(star plus|star bharat|star utsav|sony (tv|sab|pal|entertainment)|sony sab|zee tv|zee anmol|colors|and tv|dangal|shemaroo|big magic)([^a-z]|$)|&tv/i],
@@ -100,7 +111,8 @@ function fromLabel(raw: string): string {
   if (/english|hollywood/.test(l)) return 'English';
   if (l.includes('music')) return 'Music';
   if (/docu|science|nature|history|travel|educat|outdoor/.test(l)) return 'Documentary';
-  if (/islam|relig|quran/.test(l)) return 'Islamic';
+  if (/islam|quran/.test(l)) return 'Islamic';
+  if (/relig|devotion|bhakti/.test(l)) return 'Religious'; // of any faith: only a name or label that says so is Islamic
   if (/entertain|general|drama|lifestyle|comedy|cultur|family|series|classic|cooking/.test(l)) return 'Entertainment';
   return '';
 }
@@ -146,8 +158,12 @@ export function liveInfo(c: { category?: string; name: string; id?: string }): L
 function work(raw: string, name: string, id?: string): LiveInfo {
   const region = regionOf(raw, name, id);
   let type = fromLabel(raw);
+  const brand = BRANDS.find(([, re]) => re.test(name))?.[0];
   if (region && NEWS_NAMES.has(liveKey(name))) type = 'News';
+  else if (brand) type = brand;
   else if (VAGUE.has(type)) type = BY_NAME.find(([, re]) => re.test(name))?.[0] ?? type;
+  // Indian channels in every language of India
+  if (!region && (!type || type === 'Entertainment') && idCountry(id, name) === 'in') type = 'Hindi / India';
   if (!region) return { region, cats: [type || 'Other'] };
   const home = region === 2 ? 'Bangladesh' : 'India Bangla';
   if (VAGUE.has(type)) return { region, cats: [home] };
