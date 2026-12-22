@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/chan_match.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/sync.dart';
 import '../../../../engine/channel_health.dart';
 import '../../../../ui/view_prefs.dart';
 import '../../data/isp_channel_prober.dart';
@@ -50,6 +51,11 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
   bool _fullOpen = false;
   List<Channel> _allChannels = const [];
 
+  /// hearts changed on a linked device
+  void _onFavsSynced() {
+    if (mounted) setState(() => _favKeys = (Engine.prefs.getStringList('live:favs') ?? const []).toSet());
+  }
+
   void _toggleFav(Channel c) {
     final k = _chanKey(c);
     final next = Set<String>.from(_favKeys);
@@ -57,6 +63,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     if (!added) next.remove(k);
     setState(() => _favKeys = next);
     Engine.prefs.setStringList('live:favs', next.toList());
+    SyncEngine.pushSoon();
     toast(
       context,
       added
@@ -139,6 +146,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     super.initState();
     _favKeys = (Engine.prefs.getStringList('live:favs') ?? const []).toSet();
     Engine.channels.addListener(_onChannelsReady);
+    SyncEngine.liveFavsChanged.addListener(_onFavsSynced);
     if (Engine.channels.value.isEmpty) {
       unawaited(_refreshLiveNow());
     }
@@ -160,6 +168,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
 
   @override
   void dispose() {
+    SyncEngine.liveFavsChanged.removeListener(_onFavsSynced);
     Engine.channels.removeListener(_onChannelsReady);
     _fbT?.cancel();
     super.dispose();

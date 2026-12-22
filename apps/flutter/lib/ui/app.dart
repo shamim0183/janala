@@ -205,9 +205,10 @@ class AppState {
   /// starred servers (server ids): their files are listed and played first
   static List<String> get favServers => _list('fav-servers');
   static bool isFavServer(String? id) => id != null && favServers.contains(id);
+  static void setFavServers(List<String> v) => _setList('fav-servers', v);
   static void toggleFavServer(String id) {
     final f = favServers;
-    _setList('fav-servers', f.contains(id) ? f.where((x) => x != id).toList() : [...f, id]);
+    setFavServers(f.contains(id) ? f.where((x) => x != id).toList() : [...f, id]);
   }
 }
 
@@ -502,11 +503,17 @@ class Progress {
         final ru = (rv['u'] as num?)?.toInt() ?? 0;
         final lv = localProg[e.key];
         final lu = lv is Map ? ((lv['u'] as num?)?.toInt() ?? 0) : -1;
-        // only a NEWER entry wins: the same time is our own push coming back, and the server
-        // drops 'w', so taking it undid "watched" right after it was marked (#127)
+        // only a NEWER entry wins: the same time is our own push coming back, and an older
+        // server drops 'w', so taking it undid "watched" right after it was marked (#127)
         if (ru > lu) {
           localProg['${e.key}'] = rv;
           final p = (rv['p'] as num?)?.toInt() ?? 0;
+          // kept on its own too, for when the entry is trimmed from the synced list
+          if (rv['w'] == 1) {
+            Engine.prefs.setBool('w:${e.key}', true);
+          } else if (p > 0) {
+            Engine.prefs.setBool('w:${e.key}', false);
+          }
           final d = (rv['d'] as num?)?.toInt() ?? 0;
           final tk = '${e.key}'.split('|').first;
           Engine.prefs.setInt('pos:${e.key}', p);
@@ -514,6 +521,12 @@ class Progress {
             Engine.prefs.setInt('tpos:$tk', p);
             Engine.prefs.setInt('dur:$tk', d);
           }
+          dirty = true;
+        } else if (ru == lu && rv['w'] == 1 && (lv as Map)['w'] != 1) {
+          // the same play, but it reached this device before the server passed "watched" on
+          localProg['${e.key}'] = {...lv, 'p': 0, 'w': 1};
+          Engine.prefs.setInt('pos:${e.key}', 0);
+          Engine.prefs.setBool('w:${e.key}', true);
           dirty = true;
         }
       }
