@@ -94,6 +94,16 @@ export const resetHomeOrder = () => saveOrder([]);
 /** the whole order at once (after a drag and drop) */
 export const setHomeOrder = (ids: string[]) => saveOrder([...ids]);
 
+/** the one-time copy from a linked device (device sync); a part left out stays as it is */
+export function copyLayout(l: { home?: string[]; live?: string[]; order?: string[] }) {
+  for (const [key, ids] of [[HOME, l.home], [LIVE, l.live]] as const) {
+    if (!ids) continue;
+    cache[key] = new Set();
+    write(key, ids, false);
+  }
+  if (l.order) saveOrder(l.order);
+}
+
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 
 export const homeHidden = () => read(HOME);
