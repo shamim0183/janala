@@ -124,16 +124,47 @@ const _banglaNames = {
 /// Other. Channels from local ISP lists (no such tags) keep their label. Same rule as Normal Janala.
 String cleanLiveCategory(String? raw, [String? name]) {
   final cat = _cleanLiveCategoryRaw(raw);
-  if (cat != 'Bangla' || name == null || !RegExp(r'\((\d{3,4}p|\d{3,4}i)\)|\[(geo-blocked|not 24/7)\]', caseSensitive: false).hasMatch(name)) return cat;
-  if (RegExp(r'bangla|bengali|kolkata|bangladesh|dhaka|বাংলা', caseSensitive: false).hasMatch(name)) return cat;
-  final key = name
-      .toLowerCase()
-      .replaceAll(RegExp(r'\([^)]*\)|\[[^\]]*\]'), ' ')
-      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
-      .replaceAll(RegExp(r'\b(hd|fhd|uhd|sd|4k|live|bd|backup|server|ch\d*|tv|channel tv)\b'), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
-  return _banglaNames.contains(key) ? cat : 'Other';
+  if (cat != 'Bangla' || name == null || _banglaWord.hasMatch(name)) return cat;
+  if (_foreign.hasMatch(name)) return 'Other'; // "RTV (Austria)", "NTV (Turkiye)": the same short names abroad
+  if (!_tagged.hasMatch(name)) return cat;
+  return _banglaNames.contains(_banglaKey(name)) ? cat : 'Other';
+}
+
+final _banglaWord = RegExp(r'bangla|bengali|kolkata|bangladesh|dhaka|বাংলা', caseSensitive: false);
+final _tagged = RegExp(r'\((\d{3,4}p|\d{3,4}i)\)|\[(geo-blocked|not 24/7)\]', caseSensitive: false);
+final _foreign = RegExp(r'(^|[^a-z])(austria|osterreich|österreich|germany|deutschland|switzerland|netherlands|belgium|france|spain|portugal|italy|greece|cyprus|turkey|turkiye|türkiye|russia|ukraine|belarus|poland|romania|moldova|bulgaria|serbia|croatia|slovenia|slovakia|czechia|czech|hungary|bosnia|kosovo|albania|macedonia|montenegro|kazakhstan|azerbaijan|georgia|armenia|mongolia|china|taiwan|hong kong|japan|korea|vietnam|thailand|indonesia|philippines|nepal|sri lanka|pakistan|iran|iraq|egypt|algeria|morocco|tunisia|nigeria|ghana|kenya|uganda|tanzania|rwanda|south africa|brazil|argentina|chile|peru|bolivia|colombia|ecuador|venezuela|mexico|panama|costa rica|guatemala|honduras|dominican|australia|newfoundland)([^a-z]|$)', caseSensitive: false);
+
+/// short names that channels abroad use too: Bangla only from a plain local list (no "(1080p)" style tags)
+final _sharedNames = 'ntv,rtv,etv,gtv,sa,my,asian,global,green,desh,ena,independent,news24,news 24,channel 1,channel one,channel 9,channel s,ananda,bijoy,r plus,alpona'.split(',').toSet();
+
+String _banglaKey(String name) => name
+    .toLowerCase()
+    .replaceAll(RegExp(r'\([^)]*\)|\[[^\]]*\]'), ' ')
+    .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+    .replaceAll(RegExp(r'\b(hd|fhd|uhd|sd|4k|live|bd|backup|server|ch\d*|tv|channel tv)\b'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+final _isBangla = <(String?, String), bool>{};
+
+/// Bangla channels and Bangla news, whatever category their playlist gives them (Somoy TV is often under "News").
+/// Remembered: Live TV asks for thousands of channels on every rebuild. Same rule as Normal Janala.
+bool isBanglaChannel(String? category, String name) => _isBangla[(category, name)] ??= () {
+      if (cleanLiveCategory(category, name) == 'Bangla' || _banglaWord.hasMatch(name)) return true;
+      if (_foreign.hasMatch(name)) return false;
+      final key = _banglaKey(name);
+      return _banglaNames.contains(key) && !(_sharedNames.contains(key) && _tagged.hasMatch(name));
+    }();
+
+/// Every list: Bangla first, then the best picture (4K, Full HD, HD, SD); otherwise the order stays.
+List<Channel> liveOrder(List<Channel> list) {
+  final at = [
+    for (final (i, c) in list.indexed) (isBanglaChannel(c.category, c.name) ? 1 : 0, channelQuality(c.name), i),
+  ]..sort((a, b) {
+      if (a.$1 != b.$1) return b.$1 - a.$1;
+      return a.$2 != b.$2 ? b.$2 - a.$2 : a.$3 - b.$3;
+    });
+  return [for (final x in at) list[x.$3]];
 }
 
 String _cleanLiveCategoryRaw(String? raw) {

@@ -16,6 +16,7 @@ import '../../../../ui/app.dart';
 import '../../../../ui/view_prefs.dart';
 import 'channel_search.dart';
 import '../../domain/channel_logo.dart';
+import '../../domain/isp_channel_probe.dart' show liveOrder;
 import '../../../../ui/widgets.dart';
 
 class LiveGuide extends StatefulWidget {
@@ -118,8 +119,20 @@ class _LiveGuideState extends State<LiveGuide> {
 
   static const _tileW = 112.0;
 
+  List<Channel>? _from, _ordered;
+
+  /// same order as the Live TV page; sorted once per channel list
+  List<Channel> _all() {
+    final now = Engine.channels.value;
+    if (!identical(_from, now)) {
+      _from = now;
+      _ordered = liveOrder(now);
+    }
+    return ViewPrefs.liveChannels(_ordered!);
+  }
+
   List<Channel> _list() {
-    final all = ViewPrefs.liveChannels(Engine.channels.value);
+    final all = _all();
     if (query.isNotEmpty) return searchByName<Channel>(all, (c) => c.name, query);
     if (group == '__fav__') return _favChannels(all);
     return group.isEmpty ? all : all.where((c) => _cat(c) == group).toList();
