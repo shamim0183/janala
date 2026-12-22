@@ -6,17 +6,17 @@
  * result per network (ASN), so Live TV shows only what works here.
  *  • hosts first: all channels of one host share a fate → a dead / other-ISP host is ruled out with 2 checks
  *  • then each channel on the hosts that answer (a small GET of its .m3u8, or a HEAD for other streams)
- *  • results last 3 days (works) / 2 days (doesn't); only expired or new ones are re-checked
+ *  • results last 14 days (works) / 7 days (doesn't); only expired or new ones are re-checked
  *  • a channel that fails to play is checked once more and hidden if it really doesn't answer
  *  • waits while something plays: the picture gets the whole device and the whole line
  *  • fail-open: if nothing passes at all (a broken check), nothing is hidden
  */
 import { useSyncExternalStore } from 'react';
-import type { Channel } from '@janala/core';
+import { stableUrl, type Channel } from '@janala/core';
 import { db } from './db';
 
-const OK_TTL = 3 * 864e5;
-const BAD_TTL = 2 * 864e5;
+const OK_TTL = 14 * 864e5;
+const BAD_TTL = 7 * 864e5;
 
 type Rec = [ok: 0 | 1, at: number];
 let asn = 0;
@@ -77,9 +77,10 @@ export function setLiveShowAll(v: boolean) {
 
 /** stable short key for one copy of a channel (its playlist URL) */
 function keyOf(c: Channel): string {
+  const u = stableUrl(c.url);
   let h = 0x811c9dc5;
-  for (let i = 0; i < c.url.length; i++) {
-    h ^= c.url.charCodeAt(i);
+  for (let i = 0; i < u.length; i++) {
+    h ^= u.charCodeAt(i);
     h = Math.imul(h, 0x01000193) >>> 0;
   }
   return h.toString(36);
@@ -119,7 +120,7 @@ function mark(c: Channel, ok: boolean) {
 async function flush() {
   if (!dirty || !asn) return;
   dirty = false;
-  const cut = Date.now() - 14 * 864e5;
+  const cut = Date.now() - 21 * 864e5;
   for (const k of Object.keys(m)) if (m[k][1] < cut) delete m[k];
   await db.set('chhealth:' + asn, { m, full: fullPass });
 }

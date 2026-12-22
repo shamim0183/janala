@@ -36,6 +36,17 @@ async function panelChannels(ctx: Ctx, server: ServerEntry): Promise<Channel[]> 
     }));
 }
 
+const SECRET_PARAM = /^(sess|session|sessionid|sid|token|auth|key|hash|sig|sign|signature|exp|expire|expires|wmsauthsign|hdnts|st|e|ts|nonce)=/i;
+/** the address without its session code: the code changes with every new list, the channel doesn't */
+export function stableUrl(url: string): string {
+  const q = url.indexOf('?');
+  if (q < 0) return url;
+  const parts = url.slice(q + 1).split('&');
+  const keep = parts.filter((p) => !SECRET_PARAM.test(p));
+  if (keep.length === parts.length) return url;
+  return url.slice(0, q) + (keep.length ? '?' + keep.join('&') : '');
+}
+
 // The panel sends its WHOLE channel list each time. Background checks share one answer for a moment: asking once per
 // checked channel kept the page's one thread busy and took the bandwidth of the channel being watched.
 const panelUrls = new Map<string, { at: number; urls: Promise<Map<string, string>> }>();

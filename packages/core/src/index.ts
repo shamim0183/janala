@@ -13,7 +13,7 @@ export { fileFormat } from './connectors/base';
 export { childrenOf } from './connectors/h5ai';
 export { parseCards, relativeTime } from './connectors/cms';
 export { parseFlixCards } from './connectors/flixhub';
-export { parseM3U } from './connectors/live';
+export { parseM3U, stableUrl } from './connectors/live';
 export { mediaServerLogin } from './connectors/media-server';
 
 import { autoindex } from './connectors/autoindex';

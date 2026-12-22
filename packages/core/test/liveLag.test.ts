@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { livetv } from '../src/connectors/live';
+import { livetv, stableUrl } from '../src/connectors/live';
 import { StallGuard } from '../src/stall';
 import type { Channel, ServerEntry } from '../src/types';
 
@@ -19,6 +19,12 @@ describe('live TV lag', () => {
     expect(lists).toBe(1);
     expect(urls[7]).toBe('http://p/7.m3u8?session=1');
     expect(await livetv.freshChannelUrl!(ctx, server, ch(7))).toBe('http://p/7.m3u8?session=2');
+  });
+
+  it('a new session code is still the same channel; a channel number is not dropped', () => {
+    expect(stableUrl('http://h/5/index.m3u8?session=abc')).toBe('http://h/5/index.m3u8');
+    expect(stableUrl('http://h/play?id=5&Token=abc')).toBe('http://h/play?id=5');
+    expect(stableUrl('http://h/play?id=5')).toBe('http://h/play?id=5');
   });
 
   it('StallGuard: slow start and rare short stops are fine; no start, a long stop or many stops are not', () => {

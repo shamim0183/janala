@@ -93,10 +93,10 @@ jobs:
           # release build (not debuggable — Play Protect warns far more about debug APKs), same Janala key.
           # Without the key secret (a fork) a debug build is the only one that installs.
           if [ -f app/janala.jks ]; then
-            ./gradlew assembleRelease --no-daemon || (sleep 15 && ./gradlew assembleRelease --no-daemon)
+            "$GITHUB_WORKSPACE/scripts/net-retry.sh" ./gradlew assembleRelease --no-daemon
             cp app/build/outputs/apk/release/app-release.apk $GITHUB_WORKSPACE/Janala-Android.apk
           else
-            ./gradlew assembleDebug --no-daemon || (sleep 15 && ./gradlew assembleDebug --no-daemon)
+            "$GITHUB_WORKSPACE/scripts/net-retry.sh" ./gradlew assembleDebug --no-daemon
             cp app/build/outputs/apk/debug/app-debug.apk $GITHUB_WORKSPACE/Janala-Android.apk
           fi
           echo "APK signed by:" && keytool -printcert -jarfile $GITHUB_WORKSPACE/Janala-Android.apk | grep -m1 Owner
