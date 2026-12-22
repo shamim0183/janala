@@ -60,6 +60,13 @@ class Engine {
   /// true while the title list is being (re)built in the background (e.g. saved titles right after start):
   /// search must not say "not found" yet
   static final building = ValueNotifier<bool>(false);
+  /// true until the saved lists are read from this device
+  static final opening = ValueNotifier<bool>(true);
+  /// true until the first server check has ended, and during every later one. Between its steps [status] is 'idle',
+  /// so "no server answered" must wait for this, not only for [status].
+  static final starting = ValueNotifier<bool>(true);
+  /// everything an empty page listens to before it may say that nothing was found
+  static final waiting = Listenable.merge([opening, building, starting, status]);
   static final channels = ValueNotifier<List<Channel>>([]);
   static final status = ValueNotifier<EngineStatus>(const EngineStatus('idle'));
   static final isp = ValueNotifier<String?>(null);
@@ -75,6 +82,14 @@ class Engine {
   static Timer? _rebuildT, _metaSaveT;
 
   static Future<void> init() async {
+    try {
+      await _init();
+    } finally {
+      opening.value = false; // a big list is still being put together after this: [building]
+    }
+  }
+
+  static Future<void> _init() async {
     // web preview / automated checks only: ?dir=http://127.0.0.1:19087 points at local test servers
     if (kIsWeb) {
       final d = Uri.base.queryParameters['dir'];
@@ -182,6 +197,7 @@ class Engine {
   }
 
   static void _rebuildSoon() {
+    if (catalog.value.isEmpty) building.value = true; // titles are on their way: an empty page keeps waiting
     _rebuildT?.cancel();
     _rebuildT = Timer(const Duration(milliseconds: 600), _rebuild);
   }
@@ -247,6 +263,7 @@ class Engine {
   static Future<void> start({bool force = false}) async {
     if (_running) return;
     _running = true;
+    starting.value = true;
     try {
       await _fetchServerList(force: force);
       if (force) {
@@ -288,6 +305,7 @@ class Engine {
       _running = false;
       autoRecheck.value = false;
       status.value = const EngineStatus('idle');
+      starting.value = false;
     }
   }
 
