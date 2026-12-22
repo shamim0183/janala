@@ -13,6 +13,7 @@ import { Button, PageLoader, Zone } from './components/ui';
 import { confirmIspRefresh, dismissIspPrompt, init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
 import { checkDeviceBan, getDeviceId, initSync, pushSyncNow, registerSyncRebuild, useSyncState } from './lib/sync';
 import { applyUpdateNow, initUpdater } from './lib/updater';
+import { useKeepPlace } from './lib/keepPlace';
 import { initBgMusic, setBgMusicRoute } from './lib/bgMusic';
 import { t, useLang } from './lib/i18n';
 import { openUrl } from './lib/native';
@@ -66,6 +67,7 @@ function Shell() {
     };
   }, [nav]);
   const loc = useLocation();
+  useKeepPlace();
   const toast = useStore((s) => s.toast);
   const ready = useStore((s) => s.ready);
   // splash: shutters open while the library loads (at least ~1.4 s so the animation finishes)

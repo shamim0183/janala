@@ -1,10 +1,12 @@
 import { byCategory, freshness } from '@janala/core';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { TitleCard } from './TitleCard';
 import { Chip, Zone } from '../../../components/ui';
 import { useLang } from '../../../lib/i18n';
+import { useKept } from '../../../lib/keepPlace';
+import { isTV } from '../../../lib/platform';
 import { useStore } from '../../../lib/store';
 
 const CATS: [string, string, string][] = [
@@ -41,13 +43,9 @@ export function Browse() {
     setParams(p, { replace: true });
   };
   const setCat = (k: string) => setFilter(k, year);
-  const [limit, setLimit] = useState(PAGE);
+  const [limit, setLimit] = useKept('limit', PAGE);
   const type = id === 'movies' ? 'movie' : id === 'series' ? 'series' : undefined;
   const row = rows.find((r) => r.id === id);
-  // a filter chosen on "Movies" must not stick when you open "Series"
-  useEffect(() => {
-    setLimit(PAGE);
-  }, [id]);
 
   // every year this library has (newest first); the oldest ones share one "older" chip
   const years = useMemo(() => {
@@ -76,8 +74,9 @@ export function Browse() {
     return [...row.items, ...more.sort((a, b) => freshness(b) - freshness(a))];
   }, [catalog, cat, type, row, year, oldestShown]);
 
-  // back from a movie: the remote lands on the same card again
+  // back from a movie: the remote lands on the same card again (elsewhere keepPlace.ts restores the scroll)
   useEffect(() => {
+    if (!isTV()) return;
     let last: string | null = null;
     try {
       last = sessionStorage.getItem('janala:last-title');
