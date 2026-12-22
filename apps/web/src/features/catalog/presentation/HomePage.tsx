@@ -315,7 +315,7 @@ export function Home() {
   }, [allRows, homeHidden, order]);
   const [activeRow, setActiveRow] = useState(0);
   const ready = useStore((s) => s.ready);
-  const scanning = useStore((s) => s.scan.active || s.servers.some((x) => x.enabled !== false && x.reachable === undefined));
+  const scanning = useStore((s) => s.starting || s.scan.active || s.probing?.active || s.discovery?.active || s.servers.some((x) => x.enabled !== false && x.reachable === undefined));
   // up to 6 featured titles: trending/new ones with artwork first
   const heroes = useMemo(() => {
     if (homeHidden.has('hero')) return [];

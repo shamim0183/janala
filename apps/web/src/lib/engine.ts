@@ -499,9 +499,14 @@ export async function init() {
     trendingIds = new Set(list.map((x) => `tmdb:${x.tmdbId}`));
     scheduleRebuild(500);
   });
-  startupRefresh().then(() => {
-    if (!useStore.getState().ispChangePrompt) discover();
-  });
+  startupRefresh()
+    .then(() => {
+      if (!useStore.getState().ispChangePrompt) discover();
+    })
+    .finally(() => {
+      if (!useStore.getState().rows.length) rebuild(); // titles found a moment ago may still wait for their timer
+      useStore.setState({ starting: false });
+    });
 }
 
 /**
