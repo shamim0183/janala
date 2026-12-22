@@ -19,7 +19,7 @@ import { pcPlayerChosen, playInPcPlayer } from '../../../lib/pcPlayers';
 import { genericLogos, realLogo } from '../../../lib/channelLogo';
 import { listenAll, voiceSupported } from '../../../lib/native';
 import { directory, type FootballMatch } from '../../../lib/directory';
-import { channelHostLabel, channelQuality, cleanLiveCategory } from '../domain/broadcasterRules';
+import { channelHostLabel, channelQuality, cleanLiveCategory, isBanglaChannel } from '../domain/broadcasterRules';
 import { probeChannelActive, resolveExclusiveActiveChannels } from '../data/ispChannelProber';
 import { toast, useStore } from '../../../lib/store';
 import { onLiveFavs, pushSyncSoon } from '../../../lib/sync';
@@ -342,6 +342,12 @@ export function Live() {
     for (const [k, l] of groups) m.set(k, Math.max(...l.map((x) => channelQuality(x.name))));
     return m;
   }, [groups]);
+  // Bangla channels and Bangla news come first in every list
+  const bangla = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const [k, l] of groups) m.set(k, l.some((x) => isBanglaChannel(x.category, x.name)) ? 1 : 0);
+    return m;
+  }, [groups]);
   const channels = useMemo(
     () =>
       [...groups.entries()]
@@ -355,10 +361,10 @@ export function Live() {
           if (cleanNamed.name === picked.name && own === picked.logo) return picked;
           return { ...picked, name: cleanNamed.name, logo: own };
         })
-        // every list (each category, All) shows the best-picture channels first: 4K, Full HD, HD, then SD
+        // every list (each category, All): Bangla first, then the best picture: 4K, Full HD, HD, then SD
         // (a channel counts as its best copy's quality, even when shown under a cleaner name)
-        .sort((a, b) => (best.get(keyOf(b)) ?? 2) - (best.get(keyOf(a)) ?? 2) || (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
-    [groups, rank, deadKeys, livePick, stamps, best],
+        .sort((a, b) => (bangla.get(keyOf(b)) ?? 0) - (bangla.get(keyOf(a)) ?? 0) || (best.get(keyOf(b)) ?? 2) - (best.get(keyOf(a)) ?? 2) || (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
+    [groups, rank, deadKeys, livePick, stamps, best, bangla],
   );
   const cats = useMemo(() => {
     const counts = new Map<string, number>();

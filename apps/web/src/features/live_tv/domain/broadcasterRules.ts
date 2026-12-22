@@ -108,10 +108,26 @@ const BANGLA_NAMES = new Set(
  */
 export function cleanLiveCategory(raw?: string, name?: string): string {
   const cat = cleanLiveCategoryRaw(raw);
-  if (cat !== 'Bangla' || !name || !/\((\d{3,4}p|\d{3,4}i)\)|\[(geo-blocked|not 24\/7)\]/i.test(name)) return cat;
-  if (/bangla|bengali|kolkata|bangladesh|dhaka|বাংলা/i.test(name)) return cat;
-  const key = canonicalChannelKey(name.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')).replace(/\b(tv|channel tv)\b/g, ' ').replace(/\s+/g, ' ').trim();
-  return BANGLA_NAMES.has(key) ? cat : 'Other';
+  if (cat !== 'Bangla' || !name || BANGLA_WORD.test(name)) return cat;
+  if (FOREIGN.test(name)) return 'Other'; // "RTV (Austria)", "NTV (Turkiye)": the same short names abroad
+  if (!TAGGED.test(name)) return cat;
+  return BANGLA_NAMES.has(banglaKey(name)) ? cat : 'Other';
+}
+
+const BANGLA_WORD = /bangla|bengali|kolkata|bangladesh|dhaka|বাংলা/i;
+const TAGGED = /\((\d{3,4}p|\d{3,4}i)\)|\[(geo-blocked|not 24\/7)\]/i;
+const FOREIGN = /(^|[^a-z])(austria|osterreich|österreich|germany|deutschland|switzerland|netherlands|belgium|france|spain|portugal|italy|greece|cyprus|turkey|turkiye|türkiye|russia|ukraine|belarus|poland|romania|moldova|bulgaria|serbia|croatia|slovenia|slovakia|czechia|czech|hungary|bosnia|kosovo|albania|macedonia|montenegro|kazakhstan|azerbaijan|georgia|armenia|mongolia|china|taiwan|hong kong|japan|korea|vietnam|thailand|indonesia|philippines|nepal|sri lanka|pakistan|iran|iraq|egypt|algeria|morocco|tunisia|nigeria|ghana|kenya|uganda|tanzania|rwanda|south africa|brazil|argentina|chile|peru|bolivia|colombia|ecuador|venezuela|mexico|panama|costa rica|guatemala|honduras|dominican|australia|newfoundland)([^a-z]|$)/i;
+/** short names that channels abroad use too: Bangla only from a plain local list (no "(1080p)" style tags) */
+const SHARED_NAMES = new Set('ntv,rtv,etv,gtv,sa,my,asian,global,green,desh,ena,independent,news24,news 24,channel 1,channel one,channel 9,channel s,ananda,bijoy,r plus,alpona'.split(','));
+const banglaKey = (name: string) =>
+  canonicalChannelKey(name.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')).replace(/\b(tv|channel tv)\b/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Bangla channels and Bangla news, whatever category their playlist gives them (Somoy TV is often under "News") */
+export function isBanglaChannel(category: string | undefined, name: string): boolean {
+  if (cleanLiveCategory(category, name) === 'Bangla' || BANGLA_WORD.test(name)) return true;
+  if (FOREIGN.test(name)) return false;
+  const key = banglaKey(name);
+  return BANGLA_NAMES.has(key) && !(SHARED_NAMES.has(key) && TAGGED.test(name));
 }
 
 function cleanLiveCategoryRaw(raw?: string): string {
