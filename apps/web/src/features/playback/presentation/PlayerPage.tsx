@@ -655,7 +655,8 @@ export function Player() {
               subtitles under it can be pressed and dragged (#120) */}
           <Zone className="!pointer-events-none bg-gradient-to-t from-black/90 to-transparent p-4 pb-6 md:p-8 [&>*]:pointer-events-auto">
             <SeekBar pos={pos} dur={dur} onSeek={(x) => v.current && (v.current.currentTime = x)} />
-            <div className="mt-3 flex items-center gap-2 !pointer-events-none [&>*]:pointer-events-auto">
+            {/* phones: the option buttons go to a second line instead of off the right edge (#120) */}
+            <div className="mt-3 flex flex-wrap items-center gap-2 lg:flex-nowrap !pointer-events-none [&>*]:pointer-events-auto">
               <Button variant="ghost" className="px-3" icon={<RotateCcw className="h-6 w-6" />} onPress={() => v.current && (v.current.currentTime -= 10)} />
               <Button
                 autoFocus
@@ -665,11 +666,11 @@ export function Player() {
                 onPress={() => (v.current?.paused ? v.current.play() : v.current?.pause())}
               />
               <Button variant="ghost" className="px-3" icon={<RotateCw className="h-6 w-6" />} onPress={() => v.current && (v.current.currentTime += 10)} />
-              <span className="ml-2 text-sm tabular-nums text-white/80">
+              <span className="ml-2 whitespace-nowrap text-sm tabular-nums text-white/80">
                 {fmt(pos)} / {fmt(dur)}
               </span>
               {!useAv && <VolumeControl videoRef={v} className="ml-2" />}
-              <div className="ml-auto flex gap-2">
+              <div className="ml-auto flex flex-wrap justify-end gap-2 lg:flex-nowrap">
                 {/* the TV's hardware player has no in-between speeds */}
                 {!useAv && <div className="relative">
                   <Button variant="glass" onPress={() => setSpeedMenu((x) => !x)} className="min-w-[3.5rem] text-sm font-bold tabular-nums">

@@ -920,6 +920,36 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         }
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        reattachPicture();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        // after unlocking, some phones swap the surface once more just after onStart: look again a moment later
+        ui.postDelayed(this::reattachPicture, 600);
+    }
+
+    /** Back from the subtitle file picker, the lock screen, Home or another app (#148): Android took the picture's surface away
+     *  while we were hidden. libVLC then lets go of its views, switches the video track off and never takes them
+     *  back by itself, so only the sound went on, with no picture and no subtitles. Give it the views again. */
+    private void reattachPicture() {
+        if (mp == null) return;
+        try {
+            if (mp.isReleased() || mp.getVLCVout().areViewsAttached()) return;
+            mp.detachViews(); // clears the old view listeners
+            mp.attachViews(videoLayout, null, true, false);
+            applyScale(false);
+            ui.post(this::applySubLift);
+        } catch (Throwable t) {
+            return;
+        }
+        // jump to the same spot, so the picture is there at once instead of at the next key frame
+        if (!isLive && started && lengthMs > 0)
+            ui.postDelayed(() -> { if (mp != null && mp.isSeekable() && lastTimeMs > 0) mp.setTime(lastTimeMs); }, 400);
+    }
+
     @Override protected void onPause() {
         super.onPause();
         if (!inPip() && mp != null && mp.isPlaying()) mp.pause();
