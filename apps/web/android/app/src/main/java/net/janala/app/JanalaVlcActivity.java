@@ -900,7 +900,13 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         reattachPicture();
     }
 
-    /** Back from the subtitle file picker, Home or another app (#148): Android took the picture's surface away
+    @Override protected void onResume() {
+        super.onResume();
+        // after unlocking, some phones swap the surface once more just after onStart: look again a moment later
+        ui.postDelayed(this::reattachPicture, 600);
+    }
+
+    /** Back from the subtitle file picker, the lock screen, Home or another app (#148): Android took the picture's surface away
      *  while we were hidden. libVLC then lets go of its views, switches the video track off and never takes them
      *  back by itself, so only the sound went on, with no picture and no subtitles. Give it the views again. */
     private void reattachPicture() {
