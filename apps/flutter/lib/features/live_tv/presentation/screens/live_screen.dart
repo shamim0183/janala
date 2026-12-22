@@ -16,6 +16,7 @@ import '../../../../ui/view_prefs.dart';
 import '../../data/isp_channel_prober.dart';
 import '../../domain/channel_logo.dart';
 import '../../domain/isp_channel_probe.dart';
+import '../../domain/live_cats.dart';
 import '../providers/live_tv_providers.dart';
 import '../score_only_dialog.dart';
 import '../../../../ui/app.dart';
@@ -79,7 +80,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
   String _chanKey(Channel c) => liveKey(c);
 
   final Map<String, int> _best = {};
-  final Map<String, int> _bangla = {};
+  final Map<String, LiveInfo> _info = {};
   (List<Channel>, Map<String, List<Channel>>) _dedupe(List<Channel> raw) {
     final grouped = <String, List<Channel>>{};
     for (final c in raw) {
@@ -97,19 +98,22 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
       final shown = withBestLogo(picked, list, generic);
       _tileLogo[e.key] = shown.logo;
       out.add(shown);
-      _bangla[e.key] = list.any((x) => isBanglaChannel(x.category, x.name)) ? 1 : 0;
+      _info[e.key] = liveInfoOfCopies(list);
       _best[e.key] = list.map((x) => channelQuality(x.name)).fold(1, (a, b) => a > b ? a : b);
     }
-    // every list (each category, All): Bangla first, then the best picture: 4K, Full HD, HD, then SD (stable)
+    // every list (each category, All): Bangladesh, India Bangla, the rest; inside each the best picture: 4K, Full HD, HD, then SD (stable)
     final idx = {for (var i = 0; i < out.length; i++) out[i]: i};
     out.sort((a, b) {
-      final bn = (_bangla[_chanKey(b)] ?? 0).compareTo(_bangla[_chanKey(a)] ?? 0);
+      final bn = (_info[_chanKey(b)]?.region ?? 0).compareTo(_info[_chanKey(a)]?.region ?? 0);
       if (bn != 0) return bn;
       final q = (_best[_chanKey(b)] ?? 2).compareTo(_best[_chanKey(a)] ?? 2);
       return q != 0 ? q : idx[a]!.compareTo(idx[b]!);
     });
     return (out, grouped);
   }
+
+  /// every category of a channel (all its copies together)
+  List<String> _catsOf(Channel c) => (_info[_chanKey(c)] ?? liveInfo(c)).cats;
 
   Future<void> _probeSearch(Map<String, List<Channel>> grouped, List<Channel> hits) async {
     final seq = ++_probeSeq;
@@ -280,27 +284,20 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
         final (all, groupedByKey) = _dedupe(ViewPrefs.liveChannels(liveState.channels));
         final groups = <String, int>{};
         for (final c in all) {
-          final g = cleanLiveCategory(c.category, c.name);
-          groups[g] = (groups[g] ?? 0) + 1;
+          for (final g in _catsOf(c)) {
+            if (!ViewPrefs.liveHidden.value.contains(g)) groups[g] = (groups[g] ?? 0) + 1;
+          }
         }
-        const catOrder = ['Sports', 'Bangla', 'News', 'Entertainment', 'Movies', 'Hindi / India', 'English', 'Kids', 'Music', 'Documentary', 'Islamic', 'Other'];
-        int catRank(String n) {
-          final idx = catOrder.indexOf(n);
-          return idx >= 0 ? idx : 50;
-        }
-        final names = groups.keys.toList()..sort((a, b) {
-          final r = catRank(a).compareTo(catRank(b));
-          return r != 0 ? r : groups[b]!.compareTo(groups[a]!);
-        });
+        final names = groups.keys.toList()..sort((a, b) => liveCatRank(a) - liveCatRank(b));
         final searching = query.isNotEmpty;
         final favCount = all.where((c) => _favKeys.contains(_chanKey(c))).length;
         final list = searching
             ? searchByName<Channel>(all, (c) => c.name, query)
-            : group.isEmpty
+            : group.isEmpty || (group != '__fav__' && !groups.containsKey(group)) // the category you left has no channels now
                 ? all
                 : group == '__fav__'
                     ? all.where((c) => _favKeys.contains(_chanKey(c))).toList()
-                    : all.where((c) => cleanLiveCategory(c.category, c.name) == group).toList();
+                    : all.where((c) => _catsOf(c).contains(group)).toList();
         return Scaffold(
           backgroundColor: bg,
           body: SafeArea(
@@ -508,7 +505,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                                   ? t('All (${all.length})', 'সব (${bnNum(all.length)})')
                                   : g == '__fav__'
                                       ? (favCount > 0 ? t('♥ Favourites ($favCount)', '♥ পছন্দের (${bnNum(favCount)})') : t('♥ Favourites', '♥ পছন্দের'))
-                                      : g,
+                                      : t('${liveCatNames(g).$1} (${groups[g]})', '${liveCatNames(g).$2} (${bnNum(groups[g]!)})'),
                             ),
                             selected: group == g,
                             onSelected: (_) => setState(() => group = g),

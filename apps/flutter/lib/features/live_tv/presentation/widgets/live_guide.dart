@@ -16,7 +16,7 @@ import '../../../../ui/app.dart';
 import '../../../../ui/view_prefs.dart';
 import 'channel_search.dart';
 import '../../domain/channel_logo.dart';
-import '../../domain/isp_channel_probe.dart' show liveOrder;
+import '../../domain/live_cats.dart';
 import '../../../../ui/widgets.dart';
 
 class LiveGuide extends StatefulWidget {
@@ -73,8 +73,6 @@ class _LiveGuideState extends State<LiveGuide> {
     );
   }
 
-  String _cat(Channel c) => c.category?.trim().isNotEmpty == true ? c.category!.trim() : t('Other', 'অন্যান্য');
-
   List<Channel> _favChannels(List<Channel> all) {
     final byKey = <String, Channel>{};
     for (final c in all) {
@@ -97,7 +95,7 @@ class _LiveGuideState extends State<LiveGuide> {
     } else {
       // open on the playing channel's category, scrolled to it
       final now = Engine.channels.value.where((c) => c.id == widget.playingId).firstOrNull;
-      if (now != null) group = _cat(now);
+      if (now != null) group = liveInfo(now).cats.first;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToPlaying());
   }
@@ -135,7 +133,9 @@ class _LiveGuideState extends State<LiveGuide> {
     final all = _all();
     if (query.isNotEmpty) return searchByName<Channel>(all, (c) => c.name, query);
     if (group == '__fav__') return _favChannels(all);
-    return group.isEmpty ? all : all.where((c) => _cat(c) == group).toList();
+    if (group.isEmpty) return all;
+    final list = all.where((c) => liveInfo(c).cats.contains(group)).toList();
+    return list.isEmpty ? all : list;
   }
 
   @override
@@ -146,9 +146,11 @@ class _LiveGuideState extends State<LiveGuide> {
         final all = ViewPrefs.liveChannels(raw);
         final counts = <String, int>{};
         for (final c in all) {
-          counts[_cat(c)] = (counts[_cat(c)] ?? 0) + 1;
+          for (final g in liveInfo(c).cats) {
+            if (!ViewPrefs.liveHidden.value.contains(g)) counts[g] = (counts[g] ?? 0) + 1;
+          }
         }
-        final cats = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+        final cats = counts.keys.toList()..sort((a, b) => liveCatRank(a) - liveCatRank(b)); // same chips as the Live TV page
         final favCount = _favChannels(all).length;
         final list = _list();
         final chips = SizedBox(
@@ -165,7 +167,7 @@ class _LiveGuideState extends State<LiveGuide> {
                         ? t('All (${all.length})', 'সব (${bnNum(all.length)})')
                         : g == '__fav__'
                             ? (favCount > 0 ? t('♥ Favourites ($favCount)', '♥ পছন্দের (${bnNum(favCount)})') : t('♥ Favourites', '♥ পছন্দের'))
-                            : g,
+                            : t('${liveCatNames(g).$1} (${counts[g]})', '${liveCatNames(g).$2} (${bnNum(counts[g]!)})'),
                     on: group == g,
                     glass: widget.strip,
                     fav: g == '__fav__',
