@@ -43,13 +43,15 @@ const _bdNames = {
   'channel 71', 'ekattor', 'jamuna', 'deepto', 'bijoy', 'nagorik', 'news24', 'news 24', 'asian', 'sa', 'channel 9', 'my', 'dbc',
   'dbc news', 'bangla', 'global', 'ananda', 't sports', 'duronto', 'channel 24', 'channel s', 'ekhon', 'ekotar', 'green',
   'deshi', 'channel 1', 'channel one', 'ena', 'iqra bangla', 'peace tv bangla', 'madani bangla', 'banglavision news', 'alpona',
-  'duronto kids', 'ntv europe', 'atn music', 'channel s uk',
+  'duronto kids', 'ntv europe', 'atn music', 'channel s uk', 'deshebideshe', 'doyel', 'jonmobhumi', 'probashi news',
 };
 const _inNames = {
   'star jalsha', 'star jalsha movies', 'jalsha movies', 'zee bangla', 'zee bangla cinema', 'zee bangla sonar', 'colors bangla',
   'colors bangla cinema', 'sony aath', 'sun bangla', 'enterr10 bangla', 'aakash aath', 'akash aath', 'ruposhi bangla',
   'abp ananda', 'zee 24 ghanta', '24 ghanta', 'news18 bangla', 'news 18 bangla', 'republic bangla', 'tv9 bangla', 'r plus',
   'kolkata', 'calcutta news', 'dd bangla', 'sangeet bangla', 'khushboo bangla',
+  'aakaash aath', 'cine jomjomat', 'dd tripura', 'headlines tripura', 'akd calcutta news', 'ctvn akd plus',
+  'ananda barta', 'bhi channel', 'onkar news', 'zillarbarta news', 'zb bhakti', 'zb cartoon', 'zb cinema', 'zb music', 'jtbs classic', 'dhoom music', 'r plus gold', 'sristi',
 };
 const _newsNames = {
   'btv news', 'atn news', 'somoy', 'somoy news', 'independent', 'channel 71', 'ekattor', 'jamuna', 'news24', 'news 24', 'dbc',
@@ -62,6 +64,9 @@ const _sharedNames = {
   'ntv', 'rtv', 'etv', 'gtv', 'sa', 'my', 'asian', 'global', 'green', 'desh', 'ena', 'independent', 'news24', 'news 24',
   'channel 1', 'channel one', 'channel 9', 'channel s', 'ananda', 'bijoy', 'r plus', 'alpona',
 };
+
+/// Kolkata channels with everyday names: only when the playlist id says India ("FriendsTV.in")
+const _inById = {'friends', 'globe', 'zodiak', 'tara', 'high news'};
 
 final _banglaWord = RegExp(r'bangla|bengali|kolkata|dhaka|বাংলা', caseSensitive: false);
 final _tagged = RegExp(r'\((\d{3,4}p|\d{3,4}i)\)|\[(geo-blocked|not 24/7)\]', caseSensitive: false);
@@ -104,15 +109,15 @@ String _fromLabel(String raw) {
   final l = raw.toLowerCase();
   bool has(List<String> words) => words.any(l.contains);
   if (has(['sport', 'cricket', 'football'])) return 'Sports';
-  if (has(['news'])) return 'News';
+  if (has(['news', 'business', 'weather'])) return 'News';
   if (has(['movie', 'cinema', 'film'])) return 'Movies';
   if (has(['kid', 'cartoon', 'anim'])) return 'Kids';
   if (has(['hindi', 'india', 'bollywood'])) return 'Hindi / India';
   if (has(['english', 'hollywood'])) return 'English';
   if (has(['music'])) return 'Music';
-  if (has(['docu', 'science', 'nature', 'history'])) return 'Documentary';
+  if (has(['docu', 'science', 'nature', 'history', 'travel', 'educat', 'outdoor'])) return 'Documentary';
   if (has(['islam', 'relig', 'quran'])) return 'Islamic';
-  if (has(['entertain', 'general', 'drama', 'lifestyle'])) return 'Entertainment';
+  if (has(['entertain', 'general', 'drama', 'lifestyle', 'comedy', 'cultur', 'family', 'series', 'classic', 'cooking'])) return 'Entertainment';
   return '';
 }
 
@@ -125,14 +130,15 @@ int _regionOf(String raw, String name, String id) {
   if (cc == 'bd') return 2;
   final label = raw.trim().toLowerCase();
   final banglaLabel = label.contains('bangla') || label.contains('bengali') || label.contains('kolkata') || label == 'bd';
-  final known = _bdNames.contains(key) || _inNames.contains(key);
+  final known = _bdNames.contains(key) || _inNames.contains(key) || (cc == 'in' && _inById.contains(key));
   if (!_banglaWord.hasMatch(name)) {
     // "RTV (Austria)", "NTV (Turkiye)": the same short names abroad
-    if (_foreign.hasMatch(name) || (cc.isNotEmpty && !const {'in', 'uk', 'us', 'ca'}.contains(cc))) return 0;
+    if (_foreign.hasMatch(name) || (cc.isNotEmpty && !const {'in', 'uk', 'us', 'ca', 'au'}.contains(cc))) return 0;
     if (cc == 'in' && _bdNames.contains(key)) return 0; // News 24 of India is a Hindi channel
     // a playlist can call far too much "Bangla" (Dutch "RTV …"): a tagged, unknown name needs more than the label
     if (!known && (!banglaLabel || _fromLabel(label) == 'Sports' || _tagged.hasMatch(name))) return 0;
-    if (!banglaLabel && _sharedNames.contains(key) && _tagged.hasMatch(name)) return 0;
+    final sure = cc == 'in' || (cc == 'uk' && key == 'channel s');
+    if (!banglaLabel && !sure && _sharedNames.contains(key) && _tagged.hasMatch(name)) return 0;
   }
   if (cc == 'in' || _inNames.contains(key)) return 1;
   if (_bdNames.contains(key)) return 2;

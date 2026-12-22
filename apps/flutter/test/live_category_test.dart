@@ -29,6 +29,13 @@ void main() {
       ('Hindi', 'Colors Bangla HD', '', 'India Bangla'),
       ('Bangla', 'Jalsha Movies', '', 'India Bangla, Movies'),
       ('Kolkata', 'Some Channel', '', 'India Bangla'),
+      // names as in the public playlists
+      ('News', 'Tara TV (720p)', 'TaraTV.in@SD', 'India Bangla, Bangla News'),
+      ('Undefined', 'R Plus (576p)', 'RPlus.in@SD', 'India Bangla, Bangla News'),
+      ('Animation;Kids', 'ZB Cartoon (1080p)', 'ZBCartoon.in', 'India Bangla, Kids'),
+      ('Culture', 'Channel S (United Kingdom) (1080p)', 'ChannelS.uk', 'Bangladesh'),
+      ('Entertainment', 'Friends TV', '', 'Entertainment'),
+      ('Business', 'ET Now', 'ETNow.in', 'News'),
       // same short names abroad
       ('Bangla', 'RTV (Austria) (1080p)', '', 'Other'),
       ('Bangla', 'NTV (Turkiye)', '', 'Other'),
