@@ -73,7 +73,11 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
       // the theme music stays quiet exactly while this small player plays (paused on another tab → music may return)
       player.stream.playing.listen((v) => BgMusic.hold(this, v)),
       player.stream.buffering.listen((v) {
-        if (mounted && v != loading && !failed) setState(() => loading = v);
+        if (!mounted || failed || (v == loading && (v || !switching))) return;
+        setState(() {
+          loading = v;
+          if (!v) switching = false; // same picture size as before → no new width event to clear it
+        });
       }),
       player.stream.width.listen((w) {
         if (mounted && (w ?? 0) > 0 && (loading || switching)) setState(() => loading = switching = false);
