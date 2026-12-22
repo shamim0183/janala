@@ -47,6 +47,12 @@ void main() {
     expect(n, 30);
   });
 
+  test('a new session code is still the same channel; a channel number is not dropped', () {
+    expect(ChannelHealth.stableUrl('http://h/5/index.m3u8?session=abc'), 'http://h/5/index.m3u8');
+    expect(ChannelHealth.stableUrl('http://h/play?id=5&Token=abc'), 'http://h/play?id=5');
+    expect(ChannelHealth.stableUrl('http://h/play?id=5'), 'http://h/play?id=5');
+  });
+
   test('same channel, different spelling → same key', () {
     expect(liveKey(ch('01. T Sports HD', 'a')), liveKey(ch('T Sports (1080p)', 'b')));
     expect(liveKey(ch('ATN Bangla', 'a')), isNot(liveKey(ch('ATN News', 'b'))));

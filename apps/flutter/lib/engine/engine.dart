@@ -266,7 +266,7 @@ class Engine {
       // behind ~1000 BDIX probes and full movie server scans.
       final needLiveNow = force ||
           channels.value.isEmpty ||
-          servers.value.any((x) => x.isLive && x.enabled && x.reachable == true && (x.lastScan ?? 0) == 0);
+          servers.value.any(_liveListDue);
       if (needLiveNow) {
         await _loadChannels(probeIfEmpty: force || channels.value.isEmpty);
       }
@@ -277,7 +277,7 @@ class Engine {
         await _discoverKnown();
         await prefs.setBool(key, true);
         if (channels.value.isEmpty ||
-            servers.value.any((x) => x.isLive && x.enabled && x.reachable == true && (x.lastScan ?? 0) == 0)) {
+            servers.value.any(_liveListDue)) {
           await _loadChannels(probeIfEmpty: channels.value.isEmpty);
         }
       }
@@ -854,6 +854,15 @@ class Engine {
     _applyHealth();
   }
 
+  /// a live server whose list was never read; one that sent nothing is asked again after a day (it made the app
+  /// download every server's list again at each start)
+  static bool _liveListDue(ServerEntry x) =>
+      x.isLive &&
+      x.enabled &&
+      x.reachable == true &&
+      (x.lastScan ?? 0) == 0 &&
+      DateTime.now().millisecondsSinceEpoch - (x.lastTry ?? 0) > const Duration(days: 1).inMilliseconds;
+
   static Future<void> _loadChannels({bool probeIfEmpty = false}) async {
     if (_loadingChannels) return;
     _loadingChannels = true;
@@ -882,6 +891,7 @@ class Engine {
       if (live.isEmpty) return;
       final all = <Channel>[];
       await pool<ServerEntry>(live, 4, (sv, _) async {
+        sv.lastTry = DateTime.now().millisecondsSinceEpoch;
         try {
           final got = await channelsOf(_ctx, sv);
           if (got.isNotEmpty) {
