@@ -57,7 +57,7 @@ jobs:
           echo "app key fingerprint: $(printf '%s' "$K" | sha256sum | cut -c1-8)"
       - name: Build APKs
         run: |
-          flutter build apk --release --split-per-abi --build-number ${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=APP_KEY=$APP_KEY
+          "$GITHUB_WORKSPACE/scripts/net-retry.sh" flutter build apk --release --split-per-abi --build-number ${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=APP_KEY=$APP_KEY
           mkdir -p out
           # the app compares its own build number with this to offer "a new version is out"
           echo "{\"build\": ${{ github.run_number }}, \"version\": \"$(grep '^version:' pubspec.yaml | sed 's/version: //; s/+.*//')\"}" > out/next.json

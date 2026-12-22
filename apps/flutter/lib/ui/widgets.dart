@@ -523,43 +523,50 @@ class PosterGrid extends StatelessWidget {
   }
 }
 
-/// Shown when the phone hasn't found any working server yet.
+/// An empty Home / Movies / Series page: loading while the saved lists open or servers are checked; "no server"
+/// only once that has really ended with nothing.
 class EmptyHint extends StatelessWidget {
   const EmptyHint({super.key});
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<EngineStatus>(
-      valueListenable: Engine.status,
-      builder: (_, s, __) => Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (s.busy) const LoaderRing() else const Icon(Icons.wifi_find_rounded, size: 56, color: Colors.white38),
-          const SizedBox(height: 18),
-          Text(
-            s.busy
-                ? t('Finding the movie servers your internet can open…', 'আপনার ইন্টারনেটে কোন মুভি সার্ভার চলে, খোঁজা হচ্ছে…')
-                : t('No movie server answered on this internet. Janala works on BDIX internet (most home broadband in Bangladesh).',
-                    'এই ইন্টারনেটে কোনো মুভি সার্ভার পাওয়া যায়নি। জানালা BDIX ইন্টারনেটে চলে (বাংলাদেশের বেশিরভাগ বাসার ব্রডব্যান্ড)।'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white70, height: 1.5),
-          ),
-          if (!s.busy) ...[
-            const SizedBox(height: 16),
-            FilledButton.icon(onPressed: () => Engine.start(force: true), icon: const Icon(Icons.refresh), label: Text(t('Check again', 'আবার চেক করুন'))),
-            if (LocalVideos.canPick) ...[
-              const SizedBox(height: 22),
-              // abroad / no BDIX: Janala still plays the viewer's own movies
-              Text(t('Outside Bangladesh, or no BDIX here?', 'বাংলাদেশের বাইরে, বা এখানে BDIX নেই?'), style: const TextStyle(color: Colors.white54)),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => LocalVideosScreen.open(context),
-                icon: const Icon(Icons.video_file_rounded),
-                label: Text(t('Watch a video from this device', 'এই ডিভাইসের ভিডিও দেখুন')),
-              ),
+    return ListenableBuilder(
+      listenable: Engine.waiting,
+      builder: (_, __) {
+        final saved = Engine.opening.value || Engine.building.value;
+        final busy = saved || Engine.starting.value || Engine.status.value.busy;
+        return Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (busy) const LoaderRing() else const Icon(Icons.wifi_find_rounded, size: 56, color: Colors.white38),
+            const SizedBox(height: 18),
+            Text(
+              saved
+                  ? t('Opening your movies…', 'আপনার মুভির তালিকা খোলা হচ্ছে…')
+                  : busy
+                  ? t('Finding the movie servers your internet can open…', 'আপনার ইন্টারনেটে কোন মুভি সার্ভার চলে, খোঁজা হচ্ছে…')
+                  : t('No movie server answered on this internet. Janala works on BDIX internet (most home broadband in Bangladesh).',
+                      'এই ইন্টারনেটে কোনো মুভি সার্ভার পাওয়া যায়নি। জানালা BDIX ইন্টারনেটে চলে (বাংলাদেশের বেশিরভাগ বাসার ব্রডব্যান্ড)।'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70, height: 1.5),
+            ),
+            if (!busy) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(onPressed: () => Engine.start(force: true), icon: const Icon(Icons.refresh), label: Text(t('Check again', 'আবার চেক করুন'))),
+              if (LocalVideos.canPick) ...[
+                const SizedBox(height: 22),
+                // abroad / no BDIX: Janala still plays the viewer's own movies
+                Text(t('Outside Bangladesh, or no BDIX here?', 'বাংলাদেশের বাইরে, বা এখানে BDIX নেই?'), style: const TextStyle(color: Colors.white54)),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => LocalVideosScreen.open(context),
+                  icon: const Icon(Icons.video_file_rounded),
+                  label: Text(t('Watch a video from this device', 'এই ডিভাইসের ভিডিও দেখুন')),
+                ),
+              ],
             ],
-          ],
-        ]),
-      ),
+          ]),
+        );
+      },
     );
   }
 }

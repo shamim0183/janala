@@ -11,7 +11,7 @@ import '../../../../core/catalog.dart' show rowDefs;
 import '../../../../engine/engine.dart';
 import '../../../../ui/app.dart';
 import '../../../../ui/view_prefs.dart';
-import '../../../live_tv/domain/isp_channel_probe.dart' show cleanLiveCategory;
+import '../../../live_tv/domain/live_cats.dart' show liveCatNames, liveCatRank, liveInfo;
 
 /// every Home section the user can switch (id, English, Bangla)
 List<(String, String, String)> homeSections() => [
@@ -107,10 +107,10 @@ class _CustomizePageState extends State<CustomizePage> {
         final moved = ViewPrefs.homeOrder.value.isNotEmpty;
         final touch = !AppState.tv;
         final cats = <String>{
-          for (final c in Engine.channels.value) cleanLiveCategory(c.category, c.name),
+          for (final c in Engine.channels.value) ...liveInfo(c).cats,
           ...ViewPrefs.liveHidden.value, // keep hidden ones listed even when no channel is left
         }.toList()
-          ..sort();
+          ..sort((a, b) => liveCatRank(a) - liveCatRank(b));
         // Back while a row is picked up (TV remote): put the row down, stay on this page
         return PopScope(
           canPop: _moving == null,
@@ -208,21 +208,10 @@ class _CustomizePageState extends State<CustomizePage> {
     );
   }
 
-  static String _catName(String c) => switch (c) {
-        'Sports' => t('Sports', 'স্পোর্টস'),
-        'Bangla' => t('Bangla', 'বাংলা'),
-        'News' => t('News', 'খবর'),
-        'Movies' => t('Movies', 'মুভি'),
-        'Kids' => t('Kids', 'কিডস'),
-        'Hindi / India' => t('Hindi / India', 'হিন্দি / ইন্ডিয়া'),
-        'English' => t('English', 'ইংরেজি'),
-        'Music' => t('Music', 'গান'),
-        'Documentary' => t('Documentary', 'ডকুমেন্টারি'),
-        'Islamic' => t('Islamic', 'ইসলামিক'),
-        'Entertainment' => t('Entertainment', 'বিনোদন'),
-        'Other' => t('Other', 'অন্যান্য'),
-        _ => c,
-      };
+  static String _catName(String c) {
+    final (en, bn) = liveCatNames(c);
+    return t(en, bn);
+  }
 }
 
 class _Head extends StatelessWidget {
