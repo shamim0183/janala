@@ -2,7 +2,7 @@
 import type { Meta, ServerEntry, ServerKind } from '@janala/core';
 import { stripSecrets } from '@janala/core';
 import { settings } from './settings';
-import { clearUsage, deviceModel, pendingUsage, usagePlatform } from './usage';
+import { bdDay, clearUsage, deviceModel, pendingUsage, statsOn, usagePlatform } from './usage';
 
 export interface DirServer {
   id: string;
@@ -190,13 +190,18 @@ export function sayHello() {
     if (localStorage.getItem('janala:hello-day') === day) return;
     const dev = devId();
     if (!dev) return;
-    // anonymous statistics only with the viewer's yes (StatsConsent); the daily random count always
-    const stats = settings.get().shareStats === true;
-    const usage = !stats || settings.get().shareServers === false ? [] : pendingUsage();
-    void call('/v1/hello', post({ dev, plat: usagePlatform(), model: stats ? deviceModel() : '', usage })).then((r) => {
+    // anonymous statistics unless switched off in Settings; the daily random count always
+    const choice = settings.get().shareStats; // false → off: 1, only added to the day's total of switched-off devices
+    const today = bdDay();
+    let from = localStorage.getItem('janala:stats-from') ?? '';
+    if (!from) localStorage.setItem('janala:stats-from', (from = today));
+    const stats = statsOn(choice, from, today);
+    // without a choice, minutes counted before the viewer was told are never sent
+    const usage = !stats || settings.get().shareServers === false ? [] : pendingUsage().filter((u) => choice || u.day > from);
+    void call('/v1/hello', post({ dev, plat: usagePlatform(), model: stats ? deviceModel() : '', usage, off: choice === false ? 1 : undefined })).then((r) => {
       if (!r) return;
       localStorage.setItem('janala:hello-day', day);
-      // without a yes the minutes counted on this device are dropped, not kept for later
+      // when off, the minutes counted on this device are dropped, not kept for later
       clearUsage((stats ? usage : pendingUsage()).map((u) => u.day));
     });
   } catch {
