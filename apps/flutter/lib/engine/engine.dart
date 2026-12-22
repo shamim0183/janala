@@ -649,8 +649,34 @@ class Engine {
     }
   }
 
+  /// Settings → "Share servers I add with everyone" (same as Normal Janala, on unless switched off)
+  static bool get shareServers => prefs.getBool('share-servers') ?? true;
+  static set shareServers(bool v) => unawaited(prefs.setBool('share-servers', v));
+
+  static void _share(ServerEntry sv) {
+    if (!shareServers || (sv.kind == 'm3u' && (!sv.shared || isPersonalLink(sv.url)))) return;
+    unawaited(http
+        .post(dirUri('/v1/servers'), headers: {'Content-Type': 'application/json'}, body: jsonEncode({'url': stripSecrets(sv.url), 'kind': sv.kind, 'name': sv.name, 'roots': sv.roots}))
+        .timeout(const Duration(seconds: 10))
+        .then((_) {}, onError: (_) {}));
+  }
+
+  static ServerEntry? _lastAdded;
+
+  /// The playlist just added with [addServer], if the viewer can be asked to share it; null = don't ask.
+  static ServerEntry? askToShare() {
+    final sv = _lastAdded;
+    return sv == null || !shareServers || sv.kind != 'm3u' || sv.shared || isPersonalLink(sv.url) ? null : sv;
+  }
+
+  static Future<void> sharePlaylist(ServerEntry sv) async {
+    sv.shared = true;
+    await _saveServers();
+    _share(sv);
+  }
+
   /// Settings → "Add a server": an IP, a web address or an IPTV (m3u) link. Works out what it is, adds
-  /// it, shares it with everyone (an IPTV playlist waits for the owner's OK there), then reads it.
+  /// it, shares it if the viewer allows that (an IPTV playlist only after a yes), then reads it.
   /// Returns null when added, otherwise what went wrong (in the viewer's words).
   static Future<String?> addServer(String input, {required String Function(String en, String bn) t}) async {
     final text = input.trim();
@@ -683,11 +709,9 @@ class Engine {
       ..latencyMs = verified.ok ? verified.ms : null;
     servers.value = [...servers.value.where((x) => x.id != sv.id), sv];
     await _saveServers();
-    // share it only after strict HTTP 200 verification (an m3u waits for the owner's OK)
-    unawaited(http
-        .post(dirUri('/v1/servers'), headers: {'Content-Type': 'application/json'}, body: jsonEncode({'url': sv.url, 'kind': sv.kind, 'name': sv.name, 'roots': sv.roots}))
-        .timeout(const Duration(seconds: 10))
-        .then((_) {}, onError: (_) {}));
+    // an m3u is shared only when the viewer says yes (askToShare → sharePlaylist)
+    _lastAdded = sv;
+    _share(sv);
     if (sv.isLive) {
       await _loadChannels();
       _rebuild();

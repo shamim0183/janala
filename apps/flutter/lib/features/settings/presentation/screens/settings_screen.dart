@@ -1,6 +1,7 @@
 /// Settings: language, which player, servers on this internet (check again / turn off), Telegram.
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart' hide Title;
@@ -108,6 +109,16 @@ class SettingsScreen extends StatelessWidget {
                 activeThumbColor: bdGreen,
                 value: StatsConsent.value == true,
                 onChanged: (v) => set(() => StatsConsent.value = v),
+              ),
+            ),
+            StatefulBuilder(
+              builder: (context, set) => SwitchListTile(
+                secondary: const Icon(Icons.share_rounded, color: Colors.white54),
+                title: Text(t('Share servers I add with everyone', 'আমার যোগ করা সার্ভার সবার সাথে শেয়ার করুন')),
+                subtitle: Text(t('Only the server address, never passwords. IPTV lists: you are asked first.', 'শুধু সার্ভারের ঠিকানা যায়, পাসওয়ার্ড কখনো না। IPTV লিস্ট হলে আগে জিজ্ঞেস করা হয়।'), style: const TextStyle(color: Colors.white60)),
+                activeThumbColor: bdGreen,
+                value: Engine.shareServers,
+                onChanged: (v) => set(() => Engine.shareServers = v),
               ),
             ),
             SwitchListTile(
@@ -465,6 +476,9 @@ class _AddServerState extends State<_AddServer> {
   ServerCheckResult? _check;
   bool _added = false;
 
+  /// a playlist just added: share it with everyone? (no answer = it stays on this device)
+  ServerEntry? _ask;
+
   Future<void> _test() async {
     setState(() {
       _testing = true;
@@ -504,6 +518,7 @@ class _AddServerState extends State<_AddServer> {
         _busy = false;
         _check = check;
         _added = true;
+        _ask = Engine.askToShare();
       });
     } else {
       setState(() {
@@ -624,6 +639,26 @@ class _AddServerState extends State<_AddServer> {
                 style: const TextStyle(color: Colors.white54, fontSize: 12.5),
               ),
               _buildResultCard(),
+              if (_ask != null) ...[
+                const SizedBox(height: 14),
+                Text(t('Share this IPTV list with everyone?', 'এই IPTV লিস্ট সবার সাথে শেয়ার করবেন?'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text(
+                  t("Don't share a list you paid for or your own private link.", 'কেনা বা নিজের ব্যক্তিগত লিংক হলে শেয়ার করবেন না।'),
+                  style: const TextStyle(color: Colors.white60, fontSize: 12.5),
+                ),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  FilledButton(autofocus: true, onPressed: () => setState(() => _ask = null), child: Text(t('No, only for me', 'না, শুধু আমার জন্য'))),
+                  OutlinedButton(
+                    onPressed: () {
+                      unawaited(Engine.sharePlaylist(_ask!));
+                      setState(() => _ask = null);
+                    },
+                    child: Text(t('Yes, share', 'হ্যাঁ, শেয়ার করুন')),
+                  ),
+                ]),
+              ],
             ]),
           ),
         ),

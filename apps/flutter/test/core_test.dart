@@ -61,6 +61,30 @@ void main() {
     test('strips personal sessions before sharing', () {
       expect(stripSecrets('http://10.16.100.244/dashboard.php?session=3b4e766aee&category=19'), 'http://10.16.100.244/dashboard.php?category=19');
     });
+    test('keeps personal playlist links on the device', () {
+      for (final u in [
+        'http://x.example.com/get.php?username=ali&password=pw1&type=m3u_plus',
+        'http://x.example.com/live/ali/pw1/22.m3u8',
+        'http://x.example.com/ali/pw1/22',
+        'http://x.example.com/playlist/ali/pw1/m3u_plus',
+        'http://x.example.com/pl.m3u?u=ali&p=pw1',
+        'http://x.example.com/list/8f3c9a77d0e14b/tv.m3u',
+        'http://ali:pw1@x.example.com/a.m3u',
+        'https://raw.githubusercontent.com/a/b/main/tv.m3u?token=ABC',
+        'not a link',
+      ]) {
+        expect(isPersonalLink(u), true, reason: u);
+      }
+      for (final u in [
+        'http://10.16.100.244/list.m3u',
+        'http://tv.example.com/bangla/channels.m3u8',
+        'https://raw.githubusercontent.com/a/b/0123456789abcdef0123456789abcdef01234567/tv.m3u',
+        'https://iptv-org.github.io/iptv/countries/bd.m3u',
+        'http://tv.example.com/list.php?type=m3u',
+      ]) {
+        expect(isPersonalLink(u), false, reason: u);
+      }
+    });
     test('blocks dangerous hosts', () {
       for (final h in ['localhost', '127.0.0.1', '169.254.169.254', '0.0.0.0', '::1', 'metadata.google.internal']) {
         expect(isForbiddenHost(h), true, reason: h);
