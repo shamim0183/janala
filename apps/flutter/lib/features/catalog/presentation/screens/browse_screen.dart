@@ -6,7 +6,9 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Title;
 
 import '../../../../core/catalog.dart';
+import '../../../../core/people.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/people.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
 import '../../../../ui/widgets.dart';
@@ -187,11 +189,16 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final ctrl = TextEditingController();
   String q = '';
-  List<Title> _results = const [];
-  String _kind = 'all'; // all | movie | series
+  List<Title> _found = const [];
+  List<Title> _results = const []; // _found with the person's films merged in
+  String _kind = 'all'; // all | person | movie | series
+  /// films of an actor / director with this name (#148)
+  PeopleHit _people = noPeople;
+  Timer? _peopleT;
   /// a search for the text in the box is still running: never say "not found" meanwhile
   bool _pending = false;
   Timer? _debounce;
+  String _peopleFor = '';
   int _seq = 0;
 
   void _onCatalogChanged() {
@@ -206,12 +213,14 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _runSearch(String query, {bool immediate = false}) {
     _debounce?.cancel();
+    _peopleT?.cancel();
     final trimmed = query.trim();
     if (trimmed.isEmpty) {
       _seq++;
       if (_results.isNotEmpty || _pending) {
         setState(() {
-          _results = const [];
+          _results = _found = const [];
+          _people = noPeople;
           _pending = false;
         });
       }
@@ -223,8 +232,24 @@ class _SearchScreenState extends State<SearchScreen> {
       final found = await Engine.findAsync(trimmed);
       if (mounted && seq == _seq) {
         setState(() {
-          _results = found;
-          _pending = false;
+          _found = found;
+          if (query != _peopleFor) _people = noPeople;
+          _peopleFor = query;
+          _results = mergePeople(trimmed, found, _people.titles);
+          _pending = found.isEmpty; // an actor's name may still bring some
+        });
+        _peopleT = Timer(const Duration(milliseconds: 500), () async {
+          try {
+            await findPeople(Engine.catalog.value, trimmed, (h) {
+              if (!mounted || seq != _seq) return;
+              setState(() {
+                _people = h;
+                _results = mergePeople(trimmed, _found, h.titles);
+              });
+            });
+          } finally {
+            if (mounted && seq == _seq && _pending) setState(() => _pending = false);
+          }
         });
       }
     }
@@ -243,6 +268,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _peopleT?.cancel();
     Engine.catalog.removeListener(_onCatalogChanged);
     ctrl.dispose();
     super.dispose();
@@ -264,7 +290,7 @@ class _SearchScreenState extends State<SearchScreen> {
               onChanged: (v) => _setQuery(v),
               style: const TextStyle(fontSize: 16),
               decoration: InputDecoration(
-                hintText: t('Movie, series or year…', 'মুভি, সিরিজ বা সাল লিখুন…'),
+                hintText: t('Movie, series, actor or year…', 'মুভি, সিরিজ, অভিনেতা বা সাল লিখুন…'),
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: q.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => _setQuery((ctrl..clear()).text, immediate: true)),
                 filled: true,
@@ -303,8 +329,10 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget _resultsView() {
     final movies = _results.where((x) => x.type != 'series').length;
     final series = _results.length - movies;
-    final kind = (movies == 0 || series == 0) ? 'all' : _kind;
-    final shown = kind == 'all' ? _results : _results.where((x) => (x.type == 'series') == (kind == 'series')).toList();
+    final both = movies > 0 && series > 0;
+    final byPerson = _people.titles.isNotEmpty;
+    final kind = _kind == 'person' ? (byPerson ? 'person' : 'all') : (both ? _kind : 'all');
+    final shown = kind == 'person' ? _people.titles : kind == 'all' ? _results : _results.where((x) => (x.type == 'series') == (kind == 'series')).toList();
     final n = _results.length;
     return PosterGrid(
       key: ValueKey('results-$kind'),
@@ -316,8 +344,8 @@ class _SearchScreenState extends State<SearchScreen> {
             n >= 60 ? t('Best 60 matches', 'সেরা ৬০টা মিল') : t('$n ${n == 1 ? 'result' : 'results'}', '${bnNum(n)}টা পাওয়া গেছে'),
             style: const TextStyle(color: Colors.white60, fontSize: 13, fontWeight: FontWeight.w600),
           ),
-          if (movies > 0 && series > 0)
-            for (final (id, en, bn, c) in [('all', 'All', 'সব', n), ('movie', 'Movies', 'মুভি', movies), ('series', 'Series', 'সিরিজ', series)])
+          if (both || byPerson)
+            for (final (id, en, bn, c) in [('all', 'All', 'সব', n), if (byPerson) ('person', '👤 ${_people.name}', '👤 ${_people.name}', _people.titles.length), if (both) ('movie', 'Movies', 'মুভি', movies), if (both) ('series', 'Series', 'সিরিজ', series)])
               ChoiceChip(
                 label: Text('${t(en, bn)} ${bnNum(c)}'),
                 selected: kind == id,
@@ -366,8 +394,8 @@ class _NoResults extends StatelessWidget {
                         ? (st.busy && st.total > 0
                             ? t('Checking servers ${st.done}/${st.total}. Results show up here by themselves.', 'সার্ভার যাচাই হচ্ছে ${bnNum(st.done)}/${bnNum(st.total)}। পাওয়া গেলে এখানেই চলে আসবে।')
                             : t('New titles are loading. Results show up here by themselves.', 'নতুন মুভি লোড হচ্ছে। পাওয়া গেলে এখানেই চলে আসবে।'))
-                        : t('Janala only shows what the servers on your internet have. Try the English name, a shorter word, or the year.',
-                            'আপনার ইন্টারনেটের সার্ভারে যা আছে জানালা শুধু তা-ই দেখায়। ইংরেজি নাম, ছোট শব্দ বা সাল দিয়ে চেষ্টা করুন।'),
+                        : t('Janala only shows what the servers on your internet have. Try the English name, a shorter word, the year, or an actor / director.',
+                            'আপনার ইন্টারনেটের সার্ভারে যা আছে জানালা শুধু তা-ই দেখায়। ইংরেজি নাম, ছোট শব্দ, সাল বা অভিনেতা/পরিচালকের নাম দিয়ে চেষ্টা করুন।'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white54, fontSize: 13.5, height: 1.35),
                   ),

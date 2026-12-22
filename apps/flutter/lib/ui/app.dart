@@ -182,6 +182,15 @@ class AppState {
   static bool get introSound => Engine.prefs.getBool(introSoundKey) ?? true;
   static set introSound(bool v) => Engine.prefs.setBool(introSoundKey, v);
 
+  /// #148: every movie / episode starts at this speed
+  static const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+  static double get defaultSpeed {
+    final v = Engine.prefs.getDouble('play:speed') ?? 1.0;
+    return speeds.contains(v) ? v : 1.0;
+  }
+
+  static set defaultSpeed(double v) => Engine.prefs.setDouble('play:speed', v);
+
   // ── #16: audio / subtitle language order, blocked languages, favourite servers (same as Normal Janala) ──
   /// bumps when any of these change, so Settings and title pages redraw
   static final langPrefs = ValueNotifier<int>(0);

@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.72';
+const kNewsId = 'next-0.5.73';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.72';
+const kVersion = '0.5.73';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,7 +32,10 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
-      ('Linked devices (Settings → Link Devices): watched marks, Live TV ♥ channels, languages and favourite servers will also stay the same on all your devices; a new device copies your Home layout and subtitle look once. Starts by itself in early January, when our server is updated. Servers you added yourself are never sent', 'লিংক করা ডিভাইস (Settings → ডিভাইস লিংক): দেখা হয়েছে চিহ্ন, লাইভ টিভির ♥ চ্যানেল, ভাষা আর প্রিয় সার্ভারও আপনার সব ডিভাইসে এক থাকবে; নতুন ডিভাইসে হোমের সাজ আর সাবটাইটেলের চেহারা একবার কপি হবে। জানুয়ারির শুরুতে আমাদের সার্ভার আপডেট হলে নিজে থেকেই চালু হবে। নিজে যোগ করা সার্ভার কখনো পাঠানো হয় না'),
+      ('Search by actor or director: type a name (e.g. Shah Rukh Khan, Christopher Nolan) to see their movies and series on your servers', 'অভিনেতা বা পরিচালকের নাম দিয়ে খোঁজা: নাম লিখলেই (যেমন Shah Rukh Khan, Christopher Nolan) আপনার সার্ভারে থাকা তাঁর মুভি-সিরিজ দেখাবে'),
+      ('Default speed and “Hide CAM prints” in Settings; press and hold the picture for 2× speed, let go to return (holding the subtitles still moves them)', 'Settings-এ ডিফল্ট স্পিড আর “CAM print লুকান”; ভিডিও চলার সময় স্ক্রিন চেপে ধরলে 2× স্পিড, ছাড়লে আগের মতো (সাবটাইটেল চেপে ধরলে আগের মতোই সরানো যায়)'),
+      ('Phone player: a Speed button, and every button stays on screen when the phone is upright (“Fit” no longer goes off the right edge)', 'ফোনের প্লেয়ার: Speed বোতাম যোগ হয়েছে, আর ফোন খাড়া রাখলেও সব বোতাম স্ক্রিনে থাকে (“Fit” আর ডানে হারিয়ে যায় না)'),
+      ('Linked devices (Settings → Link Devices): watched marks, Live TV ♥ channels, languages and favourite servers will also stay the same on all your devices; a new device copies your Home layout and subtitle look once. Starts by itself in early January. Servers you added yourself are never sent', 'লিংক করা ডিভাইস (Settings → ডিভাইস লিংক): দেখা হয়েছে চিহ্ন, লাইভ টিভির ♥ চ্যানেল, ভাষা আর প্রিয় সার্ভারও আপনার সব ডিভাইসে এক থাকবে; নতুন ডিভাইসে হোমের সাজ আর সাবটাইটেলের চেহারা একবার কপি হবে। জানুয়ারির শুরুতে নিজে থেকেই চালু হবে। নিজে যোগ করা সার্ভার কখনো পাঠানো হয় না'),
       ('Watched: marking an episode by press and hold now stays; before, sync took the mark away a moment later', 'দেখা হয়েছে: পর্ব চেপে ধরে দেওয়া চিহ্ন এখন থাকে; আগে sync চালু থাকলে একটু পরেই উঠে যেত'),
       ('Live TV: Full HD and HD channels come first in every category, and the best-picture copy of a channel plays first', 'লাইভ টিভি: প্রতিটা ক্যাটাগরিতে Full HD আর HD চ্যানেল আগে দেখায়, আর একই চ্যানেলের সবচেয়ে ভালো কোয়ালিটির কপি আগে চলে'),
       ('Live TV: the Bangla category no longer shows foreign channels with similar names (e.g. Dutch “RTV …”)', 'লাইভ টিভি: বাংলা ক্যাটাগরিতে আর একই রকম নামের বিদেশি চ্যানেল (যেমন ডাচ “RTV …”) দেখায় না'),
