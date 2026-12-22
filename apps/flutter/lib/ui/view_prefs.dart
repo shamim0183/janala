@@ -105,6 +105,19 @@ class ViewPrefs {
     Engine.prefs.remove(_orderKey);
   }
 
+  /// the one-time copy from a linked device (device sync); a part left out stays as it is
+  static void copyLayout({List<String>? home, List<String>? live, List<String>? order}) {
+    if (home != null) {
+      homeHidden.value = home.toSet();
+      Engine.prefs.setStringList(_homeKey, home);
+    }
+    if (live != null) {
+      liveHidden.value = live.toSet();
+      Engine.prefs.setStringList(_liveKey, live);
+    }
+    if (order != null) setHomeOrder(order);
+  }
+
   static bool showsHome(String id) => !homeHidden.value.contains(id);
   static bool showsLiveCat(String cat) => !liveHidden.value.contains(cat);
 

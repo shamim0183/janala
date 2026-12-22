@@ -11,8 +11,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import '../features/local/data/local_videos.dart' show LocalVideos, kSubColors;
+import '../features/playback/domain/lang_prefs.dart' show cleanOrder;
 import '../ui/app.dart';
+import '../ui/view_prefs.dart';
 import 'engine.dart';
+import 'sync_extras.dart';
 
 class SyncDeviceInfo {
   final String id, name, plat;
@@ -199,6 +203,8 @@ class SyncEngine {
     Progress.onChanged = pushSoon;
     MyLists.onChanged = pushSoon;
     AppTheme.onChanged = pushSoon;
+    AppState.lang.addListener(_onSettings);
+    AppState.langPrefs.addListener(_onSettings);
 
     if (paired.value) {
       unawaited(pull());
@@ -252,6 +258,8 @@ class SyncEngine {
 
   /// Requests (or refreshes) a short-lived 4-digit pairing PIN (e.g. `4829`) for this sync room.
   static Future<String?> createPairPin({bool refresh = false}) async {
+    // about to link a second device: this one may take its layout once
+    if (devices.value.length <= 1) await Engine.prefs.setInt(_copyKey, DateTime.now().millisecondsSinceEpoch);
     final k = await ensureRoom();
     try {
       final path = refresh ? '/v1/sync/pin?new=1' : '/v1/sync/pin';
@@ -310,12 +318,22 @@ class SyncEngine {
     final prevKey = syncKey;
     final prevAt = Engine.prefs.getInt('sync:at') ?? 0;
 
+    final prevSet = Engine.prefs.getString(_setKey), prevLive = Engine.prefs.getString(_liveKey), prevCopy = Engine.prefs.getInt(_copyKey);
+    if (k != prevKey) {
+      // another group of devices: what was chosen before joining must not beat the group's own changes
+      await Engine.prefs.remove(_setKey);
+      await Engine.prefs.remove(_liveKey);
+      await Engine.prefs.setInt(_copyKey, DateTime.now().millisecondsSinceEpoch);
+    }
     await Engine.prefs.setString('sync:key', k);
     await Engine.prefs.setInt('sync:at', 0);
     paired.value = true;
 
     final ok = await pushNow();
     if (!ok) {
+      prevSet == null ? await Engine.prefs.remove(_setKey) : await Engine.prefs.setString(_setKey, prevSet);
+      prevLive == null ? await Engine.prefs.remove(_liveKey) : await Engine.prefs.setString(_liveKey, prevLive);
+      prevCopy == null ? await Engine.prefs.remove(_copyKey) : await Engine.prefs.setInt(_copyKey, prevCopy);
       if (prevKey != null && prevKey.isNotEmpty) {
         await Engine.prefs.setString('sync:key', prevKey);
         await Engine.prefs.setInt('sync:at', prevAt);
@@ -346,6 +364,9 @@ class SyncEngine {
     await Engine.prefs.remove('sync:key');
     await Engine.prefs.remove('sync:at');
     await Engine.prefs.remove('sync:devs');
+    await Engine.prefs.remove(_setKey);
+    await Engine.prefs.remove(_liveKey);
+    await Engine.prefs.remove(_copyKey);
     paired.value = false;
     devices.value = [];
     pairPin.value = '';
@@ -357,6 +378,103 @@ class SyncEngine {
     if (!paired.value) return;
     _pushTimer?.cancel();
     _pushTimer = Timer(const Duration(seconds: 2), () => unawaited(pushNow()));
+  }
+
+  // ── settings + Live TV favourites (rules in sync_extras.dart) ──
+  static const _setKey = 'sync:set';
+  static const _liveKey = 'sync:live';
+  /// when this device was linked; gone once the one-time copy (Home layout, subtitle look) is done
+  static const _copyKey = 'sync:copy';
+  /// bumps when a linked device changed the Live TV hearts: open screens read them again
+  static final liveFavsChanged = ValueNotifier<int>(0);
+  /// something here changed and has not been sent yet
+  static bool _unsent = false;
+
+  static bool get _copyOpen {
+    final at = Engine.prefs.getInt(_copyKey) ?? 0;
+    return at > 0 && DateTime.now().millisecondsSinceEpoch - at < kCopyWindowMs;
+  }
+
+  static List<String> get _liveFavs => Engine.prefs.getStringList('live:favs') ?? const [];
+
+  /// servers / playlists the viewer added by hand: their star stays on this device
+  static bool _ownServer(String id) => Engine.server(id)?.source == 'user';
+
+  static Map<String, Object> _currentSet() => {
+        'lang': AppState.lang.value,
+        'aud': AppState.audioLangs,
+        'audx': AppState.audioBlock,
+        'sub': AppState.subLangs,
+        'subx': AppState.subBlock,
+        // until the server list is loaded, nobody knows which ones are the viewer's own
+        if (Engine.servers.value.isNotEmpty) 'fsrv': AppState.favServers.where((id) => !_ownServer(id)).toList(),
+        'hhide': ViewPrefs.homeHidden.value.toList(),
+        'horder': ViewPrefs.homeOrder.value,
+        'lhide': ViewPrefs.liveHidden.value.toList(),
+        'ssize': (LocalVideos.subScale * 100).round(),
+        'scol': LocalVideos.subColor,
+        'slift': (LocalVideos.subLift * 100).round(),
+      };
+
+  /// note what changed here since the last sync
+  static (SyncMeta, SyncMeta) _touchExtras() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final (set, a) = touchSet(_currentSet(), readSyncMeta(Engine.prefs.getString(_setKey)), now, justLinked: _copyOpen);
+    final (live, b) = touchLive(_liveFavs, readSyncMeta(Engine.prefs.getString(_liveKey)), now);
+    Engine.prefs.setString(_setKey, jsonEncode(set));
+    Engine.prefs.setString(_liveKey, jsonEncode(live));
+    if (a || b) _unsent = true;
+    return (set, live);
+  }
+
+  static void _onSettings() {
+    if (!paired.value || _inFlight) return;
+    _touchExtras();
+    if (_unsent) pushSoon();
+  }
+
+  @visibleForTesting
+  static Map<String, dynamic> exportExtras() {
+    final (set, live) = _touchExtras();
+    return {'set': exportSet(set), 'live': exportLive(live)};
+  }
+
+  @visibleForTesting
+  static void applyExtras(Map<String, dynamic> data) {
+    final (set, live) = _touchExtras();
+    final plan = planSet(data['set'], _currentSet(), set, copy: _copyOpen);
+    if (plan.isNotEmpty) {
+      List<String>? list(String k) => (plan[k]?['v'] as List?)?.cast<String>();
+      int? number(String k) => plan[k]?['v'] as int?;
+      final aud = list('aud'), audx = list('audx'), sub = list('sub'), subx = list('subx'), fsrv = list('fsrv');
+      if (aud != null) AppState.audioLangs = cleanOrder(aud);
+      if (audx != null) AppState.audioBlock = cleanOrder(audx);
+      if (sub != null) AppState.subLangs = cleanOrder(sub);
+      if (subx != null) AppState.subBlock = cleanOrder(subx);
+      if (fsrv != null) AppState.setFavServers([...fsrv, ...AppState.favServers.where((id) => _ownServer(id) && !fsrv.contains(id))]);
+      ViewPrefs.copyLayout(home: list('hhide'), live: list('lhide'), order: list('horder'));
+      final size = number('ssize'), color = number('scol'), lift = number('slift');
+      if (size != null) LocalVideos.subScale = size.clamp(60, 220) / 100;
+      if (color != null) LocalVideos.subColor = color.clamp(0, kSubColors.length - 1);
+      if (lift != null) LocalVideos.subLift = lift.clamp(0, 70) / 100;
+      final lang = plan['lang']?['v'] as String?;
+      if (lang != null) AppState.setLang(lang);
+      // remember what is really set now, so taking a change over never looks like a change made here
+      final now = _currentSet();
+      for (final k in plan.keys) {
+        set[k] = {'v': now[k], 'u': plan[k]!['u']};
+      }
+      Engine.prefs.setString(_setKey, jsonEncode(set));
+    }
+    final l = applyLive(data['live'], _liveFavs, live);
+    if (l != null) {
+      Engine.prefs.setStringList('live:favs', l.$1);
+      Engine.prefs.setString(_liveKey, jsonEncode(l.$2));
+      liveFavsChanged.value++;
+    }
+    // the other device has been here and the server knows settings: the one-time copy is over
+    final devs = data['devs'];
+    if (data['set'] is Map && devs is List && devs.length > 1) Engine.prefs.remove(_copyKey);
   }
 
   static Future<bool> pull({bool force = false}) async {
@@ -393,6 +511,7 @@ class SyncEngine {
     } finally {
       _inFlight = false;
       syncing.value = false;
+      if (_unsent) pushSoon();
     }
   }
 
@@ -404,18 +523,21 @@ class SyncEngine {
     syncing.value = true;
     try {
       final now = DateTime.now().millisecondsSinceEpoch;
-      final payload = {
+      final rest = <String, dynamic>{
         'v': 1,
         'theme': {'v': AppTheme.savedId, 'u': AppTheme.updatedAt},
         'continue': Progress.exportContinue(),
         'later': MyLists.exportList('later'),
         'fav': MyLists.exportList('fav'),
-        'prog': Progress.exportProg(),
         'ep': Progress.exportEp(),
         'devs': [
           {'id': deviceId, 'name': await _deviceName(), 'plat': _platTag(), 'at': now},
         ],
+        ...exportExtras(),
       };
+      _unsent = false;
+      // the server takes at most 32 KB and 150 entries: the newest ones go
+      final payload = {...rest, 'prog': newestProg(Progress.exportProg(), 150, 31000 - jsonEncode(rest).length)};
       final res = await http
           .post(
             dirUri('/v1/sync'),
@@ -439,6 +561,7 @@ class SyncEngine {
     } finally {
       _inFlight = false;
       syncing.value = false;
+      if (_unsent) pushSoon();
     }
   }
 
@@ -503,6 +626,7 @@ class SyncEngine {
     Progress.applyRemote(data);
     MyLists.applyRemote('later', data['later']);
     MyLists.applyRemote('fav', data['fav']);
+    applyExtras(data);
 
     final theme = data['theme'];
     if (theme is Map) {
