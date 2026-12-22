@@ -19,7 +19,8 @@ import { pcPlayerChosen, playInPcPlayer } from '../../../lib/pcPlayers';
 import { genericLogos, realLogo } from '../../../lib/channelLogo';
 import { listenAll, voiceSupported } from '../../../lib/native';
 import { directory, type FootballMatch } from '../../../lib/directory';
-import { channelHostLabel, channelQuality, cleanLiveCategory, isBanglaChannel } from '../domain/broadcasterRules';
+import { channelHostLabel, channelQuality } from '../domain/broadcasterRules';
+import { isLiveHidden, liveCatLabel, liveCatRank, liveInfo, liveInfoOfCopies } from '../domain/liveCats';
 import { probeChannelActive, resolveExclusiveActiveChannels } from '../data/ispChannelProber';
 import { toast, useStore } from '../../../lib/store';
 import { onLiveFavs, pushSyncSoon } from '../../../lib/sync';
@@ -72,13 +73,6 @@ function TeamBadge({ logo, name }: { logo?: string; name: string }) {
   return <img src={logo} alt="" loading="lazy" onError={() => setBad(true)} className="h-4 w-4 shrink-0 object-contain" />;
 }
 
-const CAT_ORDER = ['sport', 'bangla', 'news', 'entertain', 'movie', 'hindi', 'english', 'kid', 'music', 'docu', 'islam'];
-function catRank(name: string): number {
-  const l = name.toLowerCase();
-  const i = CAT_ORDER.findIndex((k) => l.includes(k));
-  return i >= 0 ? i : 50;
-}
-
 const FB_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FB_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function bdParts(iso: string) {
@@ -128,14 +122,15 @@ export function Live() {
   const homeHidden = useHomeHidden();
   const all = useMemo(() => {
     const ok = healthyChannels(rawAll);
-    return hiddenCats.size ? ok.filter((c) => !hiddenCats.has(cleanLiveCategory(c.category, c.name))) : ok;
+    return hiddenCats.size ? ok.filter((c) => !isLiveHidden(liveInfo(c).cats, hiddenCats)) : ok;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawAll, healthV, hiddenCats]);
   const servers = useStore((s) => s.servers);
   // opens where you left off: same category, same channel
   const [cat, setCatRaw] = useState(() => {
     try {
-      return localStorage.getItem('janala:live-cat') || 'all';
+      const last = localStorage.getItem('janala:live-cat') || 'all';
+      return last === 'Bangla' ? 'Bangladesh' : last; // one category until 22 Dec 2026
     } catch {
       return 'all';
     }
@@ -342,12 +337,13 @@ export function Live() {
     for (const [k, l] of groups) m.set(k, Math.max(...l.map((x) => channelQuality(x.name))));
     return m;
   }, [groups]);
-  // Bangla channels and Bangla news come first in every list
-  const bangla = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const [k, l] of groups) m.set(k, l.some((x) => isBanglaChannel(x.category, x.name)) ? 1 : 0);
+  // where each channel belongs (all its copies together): Bangladesh first in every list, then India Bangla
+  const info = useMemo(() => {
+    const m = new Map<string, ReturnType<typeof liveInfoOfCopies>>();
+    for (const [k, l] of groups) m.set(k, liveInfoOfCopies(l));
     return m;
   }, [groups]);
+  const catsOf = (c: Channel) => info.get(keyOf(c))?.cats ?? liveInfo(c).cats;
   const channels = useMemo(
     () =>
       [...groups.entries()]
@@ -361,20 +357,19 @@ export function Live() {
           if (cleanNamed.name === picked.name && own === picked.logo) return picked;
           return { ...picked, name: cleanNamed.name, logo: own };
         })
-        // every list (each category, All): Bangla first, then the best picture: 4K, Full HD, HD, then SD
+        // every list (each category, All): Bangladesh, India Bangla, the rest; inside each the best picture: 4K, Full HD, HD, then SD
         // (a channel counts as its best copy's quality, even when shown under a cleaner name)
-        .sort((a, b) => (bangla.get(keyOf(b)) ?? 0) - (bangla.get(keyOf(a)) ?? 0) || (best.get(keyOf(b)) ?? 2) - (best.get(keyOf(a)) ?? 2) || (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
-    [groups, rank, deadKeys, livePick, stamps, best, bangla],
+        .sort((a, b) => (info.get(keyOf(b))?.region ?? 0) - (info.get(keyOf(a))?.region ?? 0) || (best.get(keyOf(b)) ?? 2) - (best.get(keyOf(a)) ?? 2) || (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
+    [groups, rank, deadKeys, livePick, stamps, best, info],
   );
-  const cats = useMemo(() => {
+  // how many channels each category shows (after the check: only the ones that play here)
+  const catCount = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const c of channels) {
-      const g = cleanLiveCategory(c.category, c.name);
-      counts.set(g, (counts.get(g) ?? 0) + 1);
-    }
-    const sorted = [...counts.keys()].sort((a, b) => catRank(a) - catRank(b) || (counts.get(b) ?? 0) - (counts.get(a) ?? 0));
-    return ['all', '__fav__', ...sorted];
-  }, [channels]);
+    for (const c of channels) for (const g of catsOf(c)) if (!hiddenCats.has(g)) counts.set(g, (counts.get(g) ?? 0) + 1);
+    return counts;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channels, info, hiddenCats]);
+  const cats = useMemo(() => ['all', '__fav__', ...[...catCount.keys()].sort((a, b) => liveCatRank(a) - liveCatRank(b))], [catCount]);
   const [fbMatches, setFbMatches] = useState<FootballMatch[]>([]);
   const [crMatches, setCrMatches] = useState<FootballMatch[]>([]);
   const [sportTab, setSportTab] = useState<'football' | 'cricket'>('football');
@@ -504,7 +499,8 @@ export function Live() {
           : bn
             ? '♥ পছন্দের'
             : '♥ Favourites'
-        : c;
+        : liveCatLabel(c, bn);
+  const catNum = (c: string) => (c === 'all' ? channels.length : catCount.get(c)) || null;
   const list = useMemo(
     () =>
       searching
@@ -515,9 +511,11 @@ export function Live() {
           ? channels
           : cat === '__fav__'
             ? channels.filter((c) => favSet.has(keyOf(c)))
-            : channels.filter((c) => cleanLiveCategory(c.category, c.name) === cat),
+            : !cats.includes(cat)
+              ? channels // the category you left has no channels now
+              : channels.filter((c) => catsOf(c).includes(cat)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [searching, heard, dq, channels, cat, favSet],
+    [searching, heard, dq, channels, cat, cats, favSet],
   );
 
   // Background HTTP 200 probe for visible search results: promote working source, hide groups where 0/N sources return 200
@@ -910,6 +908,7 @@ export function Live() {
                 } [&.is-focused]:bg-brand [&.is-focused]:text-white [&.is-focused]:shadow-[0_0_0_3px_#fff]`}
               >
                 {catLabel(c)}
+                {catNum(c) && <span className="ml-1.5 text-[0.8em] font-semibold opacity-60">{catNum(c)}</span>}
               </F>
             ))}
           </Zone>
@@ -1134,6 +1133,7 @@ export function Live() {
         {cats.map((c) => (
           <Chip key={c} active={c === cat} onPress={() => setCat(c)}>
             {catLabel(c)}
+            {catNum(c) && <span className="ml-1.5 text-[0.8em] font-semibold opacity-60">{catNum(c)}</span>}
           </Chip>
         ))}
       </Zone>
