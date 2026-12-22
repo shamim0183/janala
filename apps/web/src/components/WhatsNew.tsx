@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-22d';
+const NEWS_ID = '2026-12-22h';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -26,6 +26,9 @@ export function showWhatsNew() {
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
   ['Privacy: anonymous statistics (device model, app opens, time used by hour) are now on by default, only ever used as totals to improve Janala and in summary reports that may be given or sold to partners such as ISPs; never your name, phone number or what you watch. If you said no before, it stays off. Switch it off any time: Settings → Anonymous statistics. Privacy policy: janalabd.cv/privacy.html', 'গোপনীয়তা: নাম-পরিচয়হীন পরিসংখ্যান (ডিভাইস মডেল, কতবার অ্যাপ খোলা হয়, কতক্ষণ ও কোন ঘণ্টায় চলে) এখন থেকে শুরুতেই চালু থাকবে। শুধু মোট হিসাবে ব্যবহার হয়, জানালা উন্নত করতে আর সারাংশ রিপোর্টে, যা ISP-র মতো পার্টনারদের দেওয়া বা বিক্রি করা হতে পারে; নাম, ফোন নম্বর বা কী দেখেন তা কখনো পাঠানো হয় না। আগে “না” বলে থাকলে বন্ধই থাকবে। যেকোনো সময় বন্ধ করুন: Settings → নাম-পরিচয়হীন পরিসংখ্যান। গোপনীয়তা নীতি: janalabd.cv/privacy.html'],
+  ['Live TV, newly organised: Bangladesh, Bangla News and India Bangla each have their own category, then Sports, Kids, Movies and the rest. Every category shows how many channels it has, with Bangla channels and the best picture (4K, Full HD) first', 'লাইভ টিভি নতুন করে সাজানো: বাংলাদেশ, বাংলা খবর আর ভারতীয় বাংলা এখন আলাদা ক্যাটাগরি, তারপর খেলা, কিডস, মুভি আর বাকিগুলো। কোন ক্যাটাগরিতে কতটা চ্যানেল তা পাশেই লেখা, আর বাংলা চ্যানেল ও সবচেয়ে ভালো ছবি (4K, Full HD) আগে'],
+  ['Live TV no longer stutters while Janala checks channels: the check waits while you watch. A channel that doesn’t open or keeps stopping moves to the same channel on another server by itself (Android: new app version 0.35)', 'চ্যানেল চেক চলার সময় লাইভ টিভি আর আটকাবে না: দেখার সময় চেক থেমে থাকে। কোনো চ্যানেল না খুললে বা বারবার আটকালে নিজে থেকেই একই চ্যানেলের অন্য সার্ভারে চলে যায় (Android-এ নতুন অ্যাপ 0.35)'],
+  ['Opening the app: “Nothing here yet” no longer shows while servers are still being checked', 'অ্যাপ খোলার সময়: সার্ভার চেক চলার মধ্যে আর ভুল করে “এখানে কিছু নেই” দেখায় না'],
   ['Search by actor or director: type a name (e.g. Shah Rukh Khan, Christopher Nolan) to see their movies and series on your servers', 'অভিনেতা বা পরিচালকের নাম দিয়ে খোঁজা: নাম লিখলেই (যেমন Shah Rukh Khan, Christopher Nolan) আপনার সার্ভারে থাকা তাঁর মুভি-সিরিজ দেখাবে'],
   ['Default speed and “Hide CAM prints” in Settings; press and hold the picture for 2× speed, let go to return (holding the subtitles still moves them) (Android: new app version 0.34)', 'Settings-এ ডিফল্ট স্পিড আর “CAM print লুকান”; ভিডিও চলার সময় স্ক্রিন চেপে ধরলে 2× স্পিড, ছাড়লে আগের মতো (সাবটাইটেল চেপে ধরলে আগের মতোই সরানো যায়) (Android-এ নতুন অ্যাপ 0.34)'],
   ['Phone player: all buttons stay on screen; “Fit” and “Next” no longer go off the right edge', 'ফোনের প্লেয়ার: সব বোতাম স্ক্রিনেই থাকে; “Fit” আর “Next” আর ডানে হারিয়ে যায় না'],

@@ -17,7 +17,8 @@ export interface Connector {
   /** Live TV servers only. */
   channels?(ctx: Ctx, server: ServerEntry): Promise<Channel[]>;
   /** Live TV stream URLs often carry short-lived tokens — fetch a fresh one at play time. */
-  freshChannelUrl?(ctx: Ctx, server: ServerEntry, channel: Channel): Promise<string>;
+  /** maxAgeMs: background checks may share an answer that is this old (0 = ask again) */
+  freshChannelUrl?(ctx: Ctx, server: ServerEntry, channel: Channel, maxAgeMs?: number): Promise<string>;
 }
 
 export function fileFormat(url: string): MediaFile['format'] {

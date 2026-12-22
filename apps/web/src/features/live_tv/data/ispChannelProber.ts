@@ -16,7 +16,7 @@ export async function probeChannelActive(c: Channel): Promise<boolean> {
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), 3000);
   try {
-    const url = await freshChannelUrl(c);
+    const url = await freshChannelUrl(c, 60_000);
     const res = await fetch(url, { method: 'GET', signal: ctrl.signal });
     const ok = res.status === 200;
     try {

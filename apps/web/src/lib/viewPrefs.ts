@@ -2,6 +2,7 @@
  * The viewer's own layout (same as Janala Next): which Home rows show, and which Live TV categories
  * show. Saved on this device, so a kids' TV and a dad's phone can look different.
  */
+import { currentHidden } from '../features/live_tv/domain/liveCats';
 import { useSyncExternalStore } from 'react';
 
 const HOME = 'janala:home-hidden';
@@ -12,7 +13,8 @@ const cache: Record<string, Set<string>> = {};
 function read(key: string): Set<string> {
   if (!cache[key]) {
     try {
-      cache[key] = new Set(JSON.parse(localStorage.getItem(key) || '[]') as string[]);
+      const ids = JSON.parse(localStorage.getItem(key) || '[]') as string[];
+      cache[key] = new Set(key === LIVE ? currentHidden(ids) : ids);
     } catch {
       cache[key] = new Set();
     }
@@ -99,7 +101,7 @@ export function copyLayout(l: { home?: string[]; live?: string[]; order?: string
   for (const [key, ids] of [[HOME, l.home], [LIVE, l.live]] as const) {
     if (!ids) continue;
     cache[key] = new Set();
-    write(key, ids, false);
+    write(key, key === LIVE ? currentHidden(ids) : ids, false);
   }
   if (l.order) saveOrder(l.order);
 }

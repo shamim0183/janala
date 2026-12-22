@@ -10,6 +10,7 @@ import { clampLift, loadLift, saveLift, stepLift } from './subLift';
 import { applySubStyle, loadSubStyle, saveSubStyle, SUB_COLOR_NAMES, SUB_COLORS, SUB_SIZE_NAMES, SUB_SIZES } from './subStyle';
 import { AvMovie, canAvPlay, type VideoLike } from './AvMovie';
 import { GestureLayer } from './GestureLayer';
+import { holdHealth } from '../../../lib/channelHealth';
 import { saveProgress, markWatched } from '../../../lib/engine';
 import { tEn as t, useLang } from '../../../lib/i18n';
 import { openExternal, playNative } from '../../../lib/native';
@@ -261,6 +262,7 @@ export function Player() {
   const [menu, setMenu] = useState<false | 'audio' | 'subs'>(false);
   // subtitle position (#120), kept for every video
   const [subLift, setSubLiftState] = useState(loadLift);
+  useEffect(() => holdHealth(), []); // the Live TV channel check waits while a video plays
   useEffect(() => applySubStyle(), []); // subtitle size and colour (#127)
   const setSubLift = (v: number, save = true) => {
     setSubLiftState(clampLift(v));

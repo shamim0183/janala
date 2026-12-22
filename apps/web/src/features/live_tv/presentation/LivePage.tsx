@@ -1,4 +1,4 @@
-import type { Channel } from '@janala/core';
+import { StallGuard, type Channel } from '@janala/core';
 import { ArrowLeft, Bell, BellRing, Heart, Maximize2, Mic, Minimize2, Radio, RefreshCw, Search as SearchIcon, Tv, X, RectangleHorizontal, VolumeX } from 'lucide-react';
 import { VolumeControl } from '../../playback/presentation/VolumeControl';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
@@ -9,7 +9,7 @@ import { PopupLangToggle } from '../../sync/presentation/SyncPanels';
 import { Video } from '../../playback/presentation/Video';
 import { AvVideo, avplay } from '../../playback/presentation/AvVideo';
 import { freshChannelUrl, reportChannelFailed } from '../../../lib/engine';
-import { healthyChannels, useHealthProgress, useHealthVersion } from '../../../lib/channelHealth';
+import { healthyChannels, holdHealth, useHealthProgress, useHealthVersion, useHealthWaiting } from '../../../lib/channelHealth';
 import { useHomeHidden, useLiveHidden } from '../../../lib/viewPrefs';
 import { t, useLang } from '../../../lib/i18n';
 import { backGuard, cancelMatchNotify, immersive, playNative, scheduleMatchNotify } from '../../../lib/native';
@@ -19,7 +19,9 @@ import { pcPlayerChosen, playInPcPlayer } from '../../../lib/pcPlayers';
 import { genericLogos, realLogo } from '../../../lib/channelLogo';
 import { listenAll, voiceSupported } from '../../../lib/native';
 import { directory, type FootballMatch } from '../../../lib/directory';
-import { channelHostLabel, channelQuality, cleanLiveCategory } from '../domain/broadcasterRules';
+import { channelHostLabel, channelQuality } from '../domain/broadcasterRules';
+import { isLiveHidden, liveCatLabel, liveCatRank, liveInfo, liveInfoOfCopies } from '../domain/liveCats';
+import { LiveCatChip } from './LiveCatChip';
 import { probeChannelActive, resolveExclusiveActiveChannels } from '../data/ispChannelProber';
 import { toast, useStore } from '../../../lib/store';
 import { onLiveFavs, pushSyncSoon } from '../../../lib/sync';
@@ -72,13 +74,6 @@ function TeamBadge({ logo, name }: { logo?: string; name: string }) {
   return <img src={logo} alt="" loading="lazy" onError={() => setBad(true)} className="h-4 w-4 shrink-0 object-contain" />;
 }
 
-const CAT_ORDER = ['sport', 'bangla', 'news', 'entertain', 'movie', 'hindi', 'english', 'kid', 'music', 'docu', 'islam'];
-function catRank(name: string): number {
-  const l = name.toLowerCase();
-  const i = CAT_ORDER.findIndex((k) => l.includes(k));
-  return i >= 0 ? i : 50;
-}
-
 const FB_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FB_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function bdParts(iso: string) {
@@ -95,6 +90,29 @@ function fbDateHeader(iso: string, bn: boolean) {
   return `${p.day} ${FB_MONTHS[p.m]} (${FB_DAYS[p.w]})`;
 }
 
+/** "Finding the channels that play…": on its own, so a step of the check doesn't redraw thousands of channels */
+function LiveCheckStrip({ bn }: { bn: boolean }) {
+  const p = useHealthProgress();
+  const waiting = useHealthWaiting();
+  if (!p) return null;
+  return (
+    <div className="mt-3">
+      <p className="text-xs font-semibold text-white/55">
+        {waiting
+          ? bn
+            ? `দেখার সময় চ্যানেল চেক থেমে আছে · ${p[0]} / ${p[1]}`
+            : `Channel check is waiting while you watch · ${p[0]} / ${p[1]}`
+          : bn
+            ? `আপনার ইন্টারনেটে যে চ্যানেলগুলো চলে সেগুলো খোঁজা হচ্ছে… ${p[0]} / ${p[1]}`
+            : `Finding the channels that play on your internet… ${p[0]} / ${p[1]}`}
+      </p>
+      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+        <div className="h-full bg-brand transition-all" style={{ width: `${Math.round((p[0] / Math.max(1, p[1])) * 100)}%` }} />
+      </div>
+    </div>
+  );
+}
+
 export function Live() {
   const bn = useLang() === 'bn';
   const nav = useNavigate();
@@ -103,17 +121,17 @@ export function Live() {
   const healthV = useHealthVersion();
   const hiddenCats = useLiveHidden();
   const homeHidden = useHomeHidden();
-  const checkProgress = useHealthProgress();
   const all = useMemo(() => {
     const ok = healthyChannels(rawAll);
-    return hiddenCats.size ? ok.filter((c) => !hiddenCats.has(cleanLiveCategory(c.category, c.name))) : ok;
+    return hiddenCats.size ? ok.filter((c) => !isLiveHidden(liveInfo(c).cats, hiddenCats)) : ok;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawAll, healthV, hiddenCats]);
   const servers = useStore((s) => s.servers);
   // opens where you left off: same category, same channel
   const [cat, setCatRaw] = useState(() => {
     try {
-      return localStorage.getItem('janala:live-cat') || 'all';
+      const last = localStorage.getItem('janala:live-cat') || 'all';
+      return last === 'Bangla' ? 'Bangladesh' : last; // one category until 22 Dec 2026
     } catch {
       return 'all';
     }
@@ -320,6 +338,13 @@ export function Live() {
     for (const [k, l] of groups) m.set(k, Math.max(...l.map((x) => channelQuality(x.name))));
     return m;
   }, [groups]);
+  // where each channel belongs (all its copies together): Bangladesh first in every list, then India Bangla
+  const info = useMemo(() => {
+    const m = new Map<string, ReturnType<typeof liveInfoOfCopies>>();
+    for (const [k, l] of groups) m.set(k, liveInfoOfCopies(l));
+    return m;
+  }, [groups]);
+  const catsOf = (c: Channel) => info.get(keyOf(c))?.cats ?? liveInfo(c).cats;
   const channels = useMemo(
     () =>
       [...groups.entries()]
@@ -333,20 +358,19 @@ export function Live() {
           if (cleanNamed.name === picked.name && own === picked.logo) return picked;
           return { ...picked, name: cleanNamed.name, logo: own };
         })
-        // every list (each category, All) shows the best-picture channels first: 4K, Full HD, HD, then SD
+        // every list (each category, All): Bangladesh, India Bangla, the rest; inside each the best picture: 4K, Full HD, HD, then SD
         // (a channel counts as its best copy's quality, even when shown under a cleaner name)
-        .sort((a, b) => (best.get(keyOf(b)) ?? 2) - (best.get(keyOf(a)) ?? 2) || (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
-    [groups, rank, deadKeys, livePick, stamps, best],
+        .sort((a, b) => (info.get(keyOf(b))?.region ?? 0) - (info.get(keyOf(a))?.region ?? 0) || (best.get(keyOf(b)) ?? 2) - (best.get(keyOf(a)) ?? 2) || (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
+    [groups, rank, deadKeys, livePick, stamps, best, info],
   );
-  const cats = useMemo(() => {
+  // how many channels each category shows (after the check: only the ones that play here)
+  const catCount = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const c of channels) {
-      const g = cleanLiveCategory(c.category, c.name);
-      counts.set(g, (counts.get(g) ?? 0) + 1);
-    }
-    const sorted = [...counts.keys()].sort((a, b) => catRank(a) - catRank(b) || (counts.get(b) ?? 0) - (counts.get(a) ?? 0));
-    return ['all', '__fav__', ...sorted];
-  }, [channels]);
+    for (const c of channels) for (const g of catsOf(c)) if (!hiddenCats.has(g)) counts.set(g, (counts.get(g) ?? 0) + 1);
+    return counts;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channels, info, hiddenCats]);
+  const cats = useMemo(() => ['all', '__fav__', ...[...catCount.keys()].sort((a, b) => liveCatRank(a) - liveCatRank(b))], [catCount]);
   const [fbMatches, setFbMatches] = useState<FootballMatch[]>([]);
   const [crMatches, setCrMatches] = useState<FootballMatch[]>([]);
   const [sportTab, setSportTab] = useState<'football' | 'cricket'>('football');
@@ -469,14 +493,11 @@ export function Live() {
     c === 'all'
       ? t('allChannels')
       : c === '__fav__'
-        ? favCount > 0
-          ? bn
-            ? `♥ পছন্দের (${favCount})`
-            : `♥ Favourites (${favCount})`
-          : bn
-            ? '♥ পছন্দের'
-            : '♥ Favourites'
-        : c;
+        ? bn
+          ? 'পছন্দের'
+          : 'Favourites'
+        : liveCatLabel(c, bn);
+  const catNum = (c: string) => (c === 'all' ? channels.length : c === '__fav__' ? favCount : catCount.get(c)) ?? 0;
   const list = useMemo(
     () =>
       searching
@@ -487,9 +508,11 @@ export function Live() {
           ? channels
           : cat === '__fav__'
             ? channels.filter((c) => favSet.has(keyOf(c)))
-            : channels.filter((c) => cleanLiveCategory(c.category, c.name) === cat),
+            : !cats.includes(cat)
+              ? channels // the category you left has no channels now
+              : channels.filter((c) => catsOf(c).includes(cat)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [searching, heard, dq, channels, cat, favSet],
+    [searching, heard, dq, channels, cat, cats, favSet],
   );
 
   // Background HTTP 200 probe for visible search results: promote working source, hide groups where 0/N sources return 200
@@ -606,7 +629,12 @@ export function Live() {
     const src = await freshChannelUrl(pick);
     if (attempt.current.n !== n) return; // viewer already switched to something else
     if (isAndroid() && !isTV()) {
-      const r = await playNative({ url: src, title: pick.name, engine: 'vlc', lang: bn ? 'bn' : 'en' });
+      const r = await playNative({ url: src, title: pick.name, engine: 'vlc', lang: bn ? 'bn' : 'en', liveAlt: (groups.get(key)?.length ?? 0) > alt + 1 });
+      // it didn't play or kept stalling: the same channel from the next server (each copy once)
+      if (r?.reason?.startsWith('error') && attempt.current.n === n) {
+        if ((groups.get(key)?.length ?? 0) > alt + 1) return void tune(c, alt + 1);
+        reportChannelFailed(groups.get(key) ?? [pick]);
+      }
       if (r !== null) return;
     }
     // PC app: a player chosen in Settings (VLC, PotPlayer …) plays the channel; the page stays as it is
@@ -639,6 +667,41 @@ export function Live() {
     });
     setDown(true);
   };
+
+  // a channel that opens but keeps stalling: the same channel from the next server, each copy once
+  const guard = useRef(new StallGuard());
+  const onStall = () => {
+    const a = attempt.current;
+    if (!guard.current.shown) return onStreamError(); // never started
+    if (cur && keyOf(cur) === a.key && (groups.get(a.key)?.length ?? 0) > a.alt + 1) void tune(cur, a.alt + 1);
+  };
+  const onStallRef = useRef(onStall);
+  onStallRef.current = onStall;
+  useEffect(() => {
+    if (!play || down) return;
+    const release = holdHealth(); // background checks wait while a channel plays
+    const g = guard.current;
+    g.opened(Date.now());
+    let at = -1;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      const v = video.current; // Samsung's own player reports its stops itself (onBuffering)
+      if (document.hidden || v?.paused) return g.idle(now);
+      if (v) {
+        if (v.currentTime > 0 && v.currentTime !== at) g.moved();
+        else g.stopped(now);
+        at = v.currentTime;
+      }
+      if (!g.bad(now)) return;
+      clearInterval(id); // decided once per copy
+      onStallRef.current();
+    }, 1000);
+    return () => {
+      clearInterval(id);
+      release();
+    };
+  }, [play?.n, down]);
+  const onAvBuffering = (on: boolean) => (on ? guard.current.stopped(Date.now()) : guard.current.moved());
 
   useEffect(() => {
     if (cur || !list[0]) return;
@@ -776,7 +839,7 @@ export function Live() {
   if (tv)
     return (
       <div className={`avplay-host fixed inset-0 z-50 ${useAv ? 'bg-transparent' : 'bg-black'}`}>
-        {play && !down && useAv && <AvVideo key={play.n} src={play.src} onError={onStreamError} />}
+        {play && !down && useAv && <AvVideo key={play.n} src={play.src} onError={onStreamError} onBuffering={onAvBuffering} />}
         {play && !down && !useAv && (
           <Video
             key={play.n}
@@ -828,7 +891,7 @@ export function Live() {
           {/* categories: moving onto one opens it straight away (one clear red style: where the
               remote is = the category you see) */}
           <Zone className="w-[min(46rem,100%)]">{searchBar(true)}</Zone>
-          <Zone className="no-scrollbar flex overflow-x-auto py-1.5">
+          <Zone className="no-scrollbar flex overflow-x-auto pb-1.5 pt-4">
             {cats.map((c) => (
               <F
                 key={c}
@@ -837,11 +900,11 @@ export function Live() {
                   clearTimeout(catTimer.current);
                   catTimer.current = window.setTimeout(() => setCat(c), 250);
                 }}
-                className={`mr-2 shrink-0 whitespace-nowrap rounded-full px-5 py-2 text-lg font-bold ${
+                className={`relative mr-6 shrink-0 scroll-mx-6 whitespace-nowrap rounded-full px-5 py-2 text-lg font-bold ${
                   c === cat ? 'bg-white/20 text-white ring-2 ring-inset ring-white/60' : 'bg-black/60 text-white/80'
                 } [&.is-focused]:bg-brand [&.is-focused]:text-white [&.is-focused]:shadow-[0_0_0_3px_#fff]`}
               >
-                {catLabel(c)}
+                <LiveCatChip id={c} label={catLabel(c)} count={catNum(c)} bn={bn} big />
               </F>
             ))}
           </Zone>
@@ -1062,26 +1125,15 @@ export function Live() {
       </div>
       )}
       {!searching && (
-      <Zone className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:mt-5 md:px-0">
+      <Zone className="no-scrollbar -mx-4 mt-1 flex gap-[1.1rem] overflow-x-auto px-4 pb-1 pt-3 md:mx-0 md:mt-4 md:pl-1 md:pr-4">
         {cats.map((c) => (
-          <Chip key={c} active={c === cat} onPress={() => setCat(c)}>
-            {catLabel(c)}
+          <Chip key={c} className="relative shrink-0 scroll-mx-5" active={c === cat} onPress={() => setCat(c)}>
+            <LiveCatChip id={c} label={catLabel(c)} count={catNum(c)} bn={bn} />
           </Chip>
         ))}
       </Zone>
       )}
-      {checkProgress && (
-        <div className="mt-3">
-          <p className="text-xs font-semibold text-white/55">
-            {bn
-              ? `আপনার ইন্টারনেটে যে চ্যানেলগুলো চলে সেগুলো খোঁজা হচ্ছে… ${checkProgress[0]} / ${checkProgress[1]}`
-              : `Finding the channels that play on your internet… ${checkProgress[0]} / ${checkProgress[1]}`}
-          </p>
-          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
-            <div className="h-full bg-brand transition-all" style={{ width: `${Math.round((checkProgress[0] / Math.max(1, checkProgress[1])) * 100)}%` }} />
-          </div>
-        </div>
-      )}
+      <LiveCheckStrip bn={bn} />
       <div className="mt-3">{!homeHidden.has('live-matches') && (fbMatches.length > 0 || crMatches.length > 0) && (
               <div className="mb-3">
                 <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-white/60">

@@ -17,6 +17,8 @@ export const resumeAt = (p?: Progress): number => (p && !isWatched(p) ? p.pos : 
 
 interface State {
   ready: boolean;
+  /** the first look for servers since the app opened is still running: too early to say "nothing found" */
+  starting: boolean;
   servers: ServerEntry[];
   catalog: Title[];
   rows: Row[];
@@ -50,6 +52,7 @@ export function indexProgress(progress: Record<string, Progress>): Record<string
 
 export const useStore = create<State>(() => ({
   ready: false,
+  starting: true,
   servers: [],
   catalog: [],
   rows: [],
