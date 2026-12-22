@@ -10,6 +10,7 @@ import 'package:flutter/material.dart' hide Title;
 import '../../../../core/chan_match.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
 import '../../../../ui/view_prefs.dart';
 import 'channel_search.dart';
@@ -64,6 +65,11 @@ class _LiveGuideState extends State<LiveGuide> {
     return fb.isNotEmpty ? fb : c.id;
   }
 
+  /// hearts changed on a linked device
+  void _onFavsSynced() {
+    if (mounted) setState(() => _favKeys = (Engine.prefs.getStringList('live:favs') ?? const []).toSet());
+  }
+
   void _toggleFav(Channel c) {
     final k = _chanKey(c);
     final next = Set<String>.from(_favKeys);
@@ -71,6 +77,7 @@ class _LiveGuideState extends State<LiveGuide> {
     if (!added) next.remove(k);
     setState(() => _favKeys = next);
     Engine.prefs.setStringList('live:favs', next.toList());
+    SyncEngine.pushSoon();
     toast(
       context,
       added
@@ -97,6 +104,7 @@ class _LiveGuideState extends State<LiveGuide> {
   void initState() {
     super.initState();
     _favKeys = (Engine.prefs.getStringList('live:favs') ?? const []).toSet();
+    SyncEngine.liveFavsChanged.addListener(_onFavsSynced);
     if (widget.initialGroup != null && widget.initialGroup!.isNotEmpty) {
       group = widget.initialGroup!;
     } else {
@@ -109,6 +117,7 @@ class _LiveGuideState extends State<LiveGuide> {
 
   @override
   void dispose() {
+    SyncEngine.liveFavsChanged.removeListener(_onFavsSynced);
     _row.dispose();
     super.dispose();
   }
