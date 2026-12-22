@@ -22,6 +22,7 @@ import { directory, type FootballMatch } from '../../../lib/directory';
 import { channelHostLabel, channelQuality, cleanLiveCategory } from '../domain/broadcasterRules';
 import { probeChannelActive, resolveExclusiveActiveChannels } from '../data/ispChannelProber';
 import { toast, useStore } from '../../../lib/store';
+import { onLiveFavs, pushSyncSoon } from '../../../lib/sync';
 
 function ChannelLogo({ c }: { c: Channel }) {
   const [bad, setBad] = useState(false);
@@ -133,6 +134,8 @@ export function Live() {
       return [];
     }
   });
+  // hearts changed on a linked device
+  useEffect(() => onLiveFavs(setFavKeys), []);
   const favSet = useMemo(() => new Set(favKeys), [favKeys]);
   const toggleFav = useCallback(
     (c: Channel) => {
@@ -145,6 +148,7 @@ export function Live() {
         } catch {
           /* ignore */
         }
+        pushSyncSoon();
         toast(has ? (bn ? `${c.name} পছন্দের তালিকা থেকে সরানো হয়েছে` : `Removed ${c.name} from Favourites`) : bn ? `${c.name} পছন্দের তালিকায় যোগ হয়েছে ♥` : `Added ${c.name} to Favourites ♥`);
         return next;
       });
