@@ -73,6 +73,12 @@ export function pendingUsage(): UsageDay[] {
     .slice(-7);
 }
 
+/**
+ * May this device's anonymous statistics go out today? On unless switched off in Settings. Without a choice they
+ * start the day after this version first ran, so "What's new" and the switch come before anything is sent.
+ */
+export const statsOn = (choice: boolean | undefined, from: string, today: string) => choice ?? (!!from && today > from);
+
 export function clearUsage(days: string[]) {
   const m = load();
   for (const d of days) delete m[d];

@@ -380,10 +380,10 @@ export function SettingsPage() {
         <ConnectionCheck />
         <Toggle on={s.shareServers} onPress={() => settings.set({ shareServers: !s.shareServers })} label={t('share')} sub={t('shareSub')} />
         <Toggle
-          on={s.shareStats === true}
-          onPress={() => settings.set({ shareStats: s.shareStats !== true })}
+          on={s.shareStats !== false}
+          onPress={() => settings.set({ shareStats: s.shareStats === false })}
           label={lang === 'bn' ? 'নাম-পরিচয়হীন পরিসংখ্যান' : 'Anonymous statistics'}
-          sub={lang === 'bn' ? 'কতক্ষণ/কোন ঘণ্টায় দেখা হয় আর ডিভাইস মডেল — শুধু মোট হিসাবে (গোপনীয়তা নীতি: janalabd.cv/privacy.html)' : 'Watch time by hour and device model — only ever used as totals (privacy policy: janalabd.cv/privacy.html)'}
+          sub={lang === 'bn' ? 'ডিভাইস মডেল, কতবার অ্যাপ খোলা হয়, কতক্ষণ ও কোন ঘণ্টায় চলে — শুধু মোট হিসাবে (গোপনীয়তা নীতি: janalabd.cv/privacy.html)' : 'Device model, app opens, and time used by hour — only ever used as totals (privacy policy: janalabd.cv/privacy.html)'}
         />
         <div className="rounded-2xl bg-white/5 p-4">
           <p className="font-semibold">{lang === 'bn' ? 'Home-এ সবার ওপরে' : 'Keep on top of Home'}</p>
