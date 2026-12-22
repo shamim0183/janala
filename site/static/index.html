@@ -335,7 +335,8 @@
 
   /* downloads */
   .next-pill{display:inline-flex;align-items:center;gap:10px;margin-top:16px;font-size:14.5px;color:#fde68a;text-decoration:none;border:1px solid #f59e0b44;background:#f59e0b14;border-radius:99px;padding:7px 14px 7px 7px}
-  .next-pill span{background:#e50914;color:#fff;font-weight:800;font-size:12px;border-radius:99px;padding:3px 9px}
+  .next-pill span{flex:none;white-space:nowrap;background:#e50914;color:#fff;font-weight:800;font-size:12px;border-radius:99px;padding:3px 9px}
+  @media (max-width:560px){.next-pill{flex-direction:column;gap:7px;border-radius:20px;padding:12px 16px}}
   .next-pill:hover{border-color:#f59e0b}
   .next{position:relative;margin-top:34px;display:grid;grid-template-columns:1.2fr 1fr;gap:32px;padding:34px;border-radius:28px;border:1px solid #e5091466;background:radial-gradient(640px circle at 0% 0%,#e5091426,transparent 60%),radial-gradient(520px circle at 100% 100%,#f59e0b1f,transparent 60%),var(--card);box-shadow:0 30px 90px -50px #e50914;overflow:hidden}
   .next::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,#e50914,#f59e0b,#22c55e)}
@@ -1248,7 +1249,7 @@
     }).catch(function(){err.textContent='ইন্টারনেট দেখে আবার চেষ্টা করুন';}).then(function(){send.disabled=false;send.textContent='পাঠান';});
   });
 
-  // Live latest version & build badges on every download button (Normal Janala + Janala Next)
+  // Live latest version badges on every download button (Normal Janala + Janala Next)
   (function(){
     function tagLinks(sel, label){
       if(!label) return;
@@ -1266,7 +1267,7 @@
       if(j&&j.version) tagLinks('a[href^="/download/Janala-"]', 'v'+j.version);
     }).catch(function(){});
     fetch('/download/next/next.json?t='+Date.now()).then(function(r){return r.ok?r.json():null;}).then(function(j){
-      if(j&&j.version) tagLinks('a[href^="/download/next/"]', 'v'+j.version+(j.build?' · Build '+j.build:''));
+      if(j&&j.version) tagLinks('a[href^="/download/next/"]', 'v'+j.version);
     }).catch(function(){});
     try{
       fetch('https://janala-directory.janala-bd.workers.dev/v1/visit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({page:location.pathname||'/',ref:document.referrer||''}),keepalive:true}).catch(function(){});
