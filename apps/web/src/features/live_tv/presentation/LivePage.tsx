@@ -900,7 +900,7 @@ export function Live() {
                   clearTimeout(catTimer.current);
                   catTimer.current = window.setTimeout(() => setCat(c), 250);
                 }}
-                className={`relative mr-6 shrink-0 whitespace-nowrap rounded-full px-5 py-2 text-lg font-bold ${
+                className={`relative mr-6 shrink-0 scroll-mx-6 whitespace-nowrap rounded-full px-5 py-2 text-lg font-bold ${
                   c === cat ? 'bg-white/20 text-white ring-2 ring-inset ring-white/60' : 'bg-black/60 text-white/80'
                 } [&.is-focused]:bg-brand [&.is-focused]:text-white [&.is-focused]:shadow-[0_0_0_3px_#fff]`}
               >
@@ -1127,7 +1127,7 @@ export function Live() {
       {!searching && (
       <Zone className="no-scrollbar -mx-4 mt-1 flex gap-[1.1rem] overflow-x-auto px-4 pb-1 pt-3 md:mx-0 md:mt-4 md:pl-1 md:pr-4">
         {cats.map((c) => (
-          <Chip key={c} className="relative shrink-0" active={c === cat} onPress={() => setCat(c)}>
+          <Chip key={c} className="relative shrink-0 scroll-mx-5" active={c === cat} onPress={() => setCat(c)}>
             <LiveCatChip id={c} label={catLabel(c)} count={catNum(c)} bn={bn} />
           </Chip>
         ))}
