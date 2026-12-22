@@ -3,7 +3,8 @@
  *  touch: drag sideways = seek (preview while dragging) · drag up/down on the right = volume,
  *         on the left = brightness · double-tap right/left = ±10 s (keeps adding) · tap = controls / play-pause
  *  mouse: click = play/pause · double-click = fullscreen
- *  both: press and hold the subtitles, then drag = move them up / down (#120)
+ *  both: press and hold the subtitles, then drag = move them up / down (#120);
+ *        press and hold anywhere else = 2× until let go, like YouTube
  */
 import { ChevronsLeft, ChevronsRight, Sun, Volume2 } from 'lucide-react';
 import { useRef, useState, type RefObject } from 'react';
@@ -21,6 +22,7 @@ type Hud =
   | { kind: 'seek'; to: number; delta: number }
   | { kind: 'volume'; value: number }
   | { kind: 'bright'; value: number }
+  | { kind: 'fast' }
   | { kind: 'skip'; side: 'left' | 'right'; secs: number };
 
 interface Props {
@@ -36,14 +38,16 @@ interface Props {
   /** while dragging (done = false) and when let go (done = true: save it) */
   onSubLift?: (v: number, done: boolean) => void;
   onSubDragStart?: () => void;
+  /** held on the picture (true) / let go (false): play at 2× meanwhile */
+  onFast?: (on: boolean) => void;
 }
 
-export function GestureLayer({ video, uiVisible, onShowUi, onToggleFull, onBrightness, brightness, disabled, subLift = 0, onSubLift, onSubDragStart }: Props) {
+export function GestureLayer({ video, uiVisible, onShowUi, onToggleFull, onBrightness, brightness, disabled, subLift = 0, onSubLift, onSubDragStart, onFast }: Props) {
   const [hud, setHud] = useState<Hud | null>(null);
   const hudTimer = useRef<number>();
   const tapTimer = useRef<number>();
   const clickTimer = useRef<number>();
-  const g = useRef<{ x: number; y: number; t: number; mode: 'none' | 'seek' | 'volume' | 'bright' | 'lift'; start: number; startVal: number; w: number; h: number; id: number; mouse: boolean; top: number } | null>(null);
+  const g = useRef<{ x: number; y: number; t: number; mode: 'none' | 'seek' | 'volume' | 'bright' | 'lift' | 'fast'; start: number; startVal: number; w: number; h: number; id: number; mouse: boolean; top: number } | null>(null);
   const holdTimer = useRef<number>();
   const lifted = useRef(false); // a drag of the subtitles just ended: the click after it is not a play / pause
   const lastTap = useRef<{ t: number; side: 'left' | 'right' | 'mid'; secs: number }>({ t: 0, side: 'mid', secs: 0 });
@@ -52,6 +56,11 @@ export function GestureLayer({ video, uiVisible, onShowUi, onToggleFull, onBrigh
     setHud(h);
     clearTimeout(hudTimer.current);
     hudTimer.current = window.setTimeout(() => setHud(null), keep);
+  };
+  const endFast = () => {
+    onFast?.(false);
+    clearTimeout(hudTimer.current);
+    setHud(null);
   };
   const togglePlay = () => {
     const el = video.current;
@@ -80,6 +89,13 @@ export function GestureLayer({ video, uiVisible, onShowUi, onToggleFull, onBrigh
               onSubDragStart?.();
             }
           }, 450);
+        else if (onFast)
+          holdTimer.current = window.setTimeout(() => {
+            if (g.current !== s || s.mode !== 'none' || !el || el.paused) return;
+            (g.current as { mode: string }).mode = 'fast';
+            onFast(true);
+            show({ kind: 'fast' }, 1e7);
+          }, 500);
       }}
       onPointerMove={(e) => {
         const s = g.current;
@@ -87,6 +103,7 @@ export function GestureLayer({ video, uiVisible, onShowUi, onToggleFull, onBrigh
         if (!s || !el || e.pointerId !== s.id) return;
         const dx = e.clientX - s.x;
         const dy = e.clientY - s.y;
+        if (s.mode === 'fast') return;
         if (s.mode === 'lift') {
           onSubLift?.(liftAfterDrag(s.startVal, s.y, e.clientY, s.h), false);
           return;
@@ -124,6 +141,11 @@ export function GestureLayer({ video, uiVisible, onShowUi, onToggleFull, onBrigh
         const s = g.current;
         g.current = null;
         clearTimeout(holdTimer.current);
+        if (s?.mode === 'fast') {
+          lifted.current = s.mouse; // the click after it is not a play / pause
+          endFast();
+          return;
+        }
         const el = video.current;
         if (!s || !el || e.pointerId !== s.id) return;
         if (s.mode === 'lift') {
@@ -166,6 +188,7 @@ export function GestureLayer({ video, uiVisible, onShowUi, onToggleFull, onBrigh
         }, side === 'mid' ? 0 : 260);
       }}
       onPointerCancel={() => {
+        if (g.current?.mode === 'fast') endFast();
         g.current = null;
         clearTimeout(holdTimer.current);
       }}
@@ -187,6 +210,7 @@ export function GestureLayer({ video, uiVisible, onShowUi, onToggleFull, onBrigh
     >
       {hud && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
+          {hud.kind === 'fast' && <div className="absolute top-[12%] rounded-full bg-black/60 px-5 py-2 text-lg font-bold backdrop-blur">2× ▶▶</div>}
           {hud.kind === 'seek' && (
             <div className="rounded-2xl bg-black/60 px-6 py-4 text-center backdrop-blur">
               <div className="text-3xl font-black tabular-nums">{fmt(hud.to)}</div>

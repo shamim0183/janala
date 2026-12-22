@@ -30,6 +30,29 @@ const LANGS: Record<string, string> = {
   kannada: 'Kannada',
 };
 
+/** a copy filmed in a cinema (CAM / TS), read from a file or folder name */
+const CAM_NAME = /\b((hd|hq)[ -]?cam|cam[ -]?rip|hd[ -]?t[sc]|telesync|predvd|(2160|1080|720|480)p (hindi |bangla |english )?cam)\b/i;
+export function isCamName(name: string): boolean {
+  let s = name;
+  if (s.includes('%'))
+    try {
+      s = decodeURIComponent(s);
+    } catch {
+      s = s.replace(/%[0-9a-f]{2}/gi, ' ');
+    }
+  return CAM_NAME.test(s.replace(/[._+]/g, ' '));
+}
+
+/** Settings → "Hide CAM prints" (#148): is this server copy a CAM print? */
+export function isCamItem(it: { tags?: string[]; title: string; ref: string }): boolean {
+  return !!it.tags?.includes('CAM') || isCamName(it.title) || isCamName(it.ref);
+}
+
+/** the files without CAM prints */
+export function withoutCam<T extends { name?: string; url: string }>(files: T[]): T[] {
+  return files.filter((f) => !isCamName(`${f.name ?? ''} ${f.url}`));
+}
+
 export function parseName(raw: string): ParsedName {
   let s = raw.replace(/\/+$/, '');
   s = s.replace(/\.(mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mpg|mpeg|flv|3gp)$/i, '');

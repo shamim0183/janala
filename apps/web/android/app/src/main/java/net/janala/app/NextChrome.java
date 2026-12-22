@@ -194,6 +194,15 @@ final class NextChrome {
                 host.touched();
             }
         });
+        // phones: the option buttons get a line of their own above the seek bar and wrap when it is full, so
+        // "Fit" and "Next" are never pushed off the right edge (#120). TV / big tablets keep one line.
+        ViewGroup opts = null;
+        if (!tv && !live && a.getResources().getConfiguration().smallestScreenWidthDp < 720) {
+            opts = new WrapRow(a, dp(6));
+            opts.setPadding(0, 0, 0, dp(2));
+            bottom.addView(opts, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            shadeBottom.getLayoutParams().height = dp(230);
+        }
         if (!live) bottom.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout row = new LinearLayout(a);
@@ -221,20 +230,23 @@ final class NextChrome {
         time = text(live ? "" : "0:00", 14, false);
         time.setTextColor(0xE6FFFFFF);
         time.setPadding(dp(10), 0, dp(6), 0);
-        row.addView(time);
-        row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
+        // the time takes what the buttons leave free (a long chapter name is cut, never the buttons)
+        time.setSingleLine(true);
+        time.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(time, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (opts == null) opts = row;
         speedBtn = live ? null : pill(0, "1×", "Speed", v -> host.speed());
-        if (speedBtn != null) row.addView(speedBtn);
+        if (speedBtn != null) opts.addView(speedBtn);
         qualityBtn = live ? null : pill(R.drawable.ic_n_hd, qualityLabel == null || qualityLabel.isEmpty() ? "Quality" : qualityLabel, "Quality", v -> host.quality());
-        if (qualityBtn != null) row.addView(qualityBtn);
-        row.addView(pill(R.drawable.ic_n_audio, L("অডিও", "Audio"), "Audio", v -> host.audio()));
-        row.addView(pill(R.drawable.ic_n_subs, L("সাবটাইটেল", "Subtitles"), "Subtitles", v -> host.subtitles()));
+        if (qualityBtn != null) opts.addView(qualityBtn);
+        opts.addView(pill(R.drawable.ic_n_audio, L("অডিও", "Audio"), "Audio", v -> host.audio()));
+        opts.addView(pill(R.drawable.ic_n_subs, L("সাবটাইটেল", "Subtitles"), "Subtitles", v -> host.subtitles()));
         chaptersBtn = pill(0, L("চ্যাপ্টার", "Chapters"), "Chapters", v -> host.chapters());
         chaptersBtn.setVisibility(View.GONE); // only for videos with chapters
-        row.addView(chaptersBtn);
+        opts.addView(chaptersBtn);
         fillBtn = pill(R.drawable.ic_n_fill, "Fit", "Picture size: Fit, Crop, Stretch, 16:9, 4:3, 100%", v -> host.fill());
-        row.addView(fillBtn);
-        if (hasNext) row.addView(pill(R.drawable.ic_n_next, L("পরের পর্ব", "Next"), "Next episode", v -> host.next()));
+        opts.addView(fillBtn);
+        if (hasNext) opts.addView(pill(R.drawable.ic_n_next, L("পরের পর্ব", "Next"), "Next episode", v -> host.next()));
         bottom.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         view.addView(bottom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
 

@@ -6,9 +6,9 @@
 import type { Meta } from '@janala/core';
 import { directory } from './directory';
 
-const CINEMETA = localStorage.getItem('janala:cinemeta') || 'https://v3-cinemeta.strem.io';
+export const CINEMETA = localStorage.getItem('janala:cinemeta') || 'https://v3-cinemeta.strem.io';
 
-interface CMeta {
+export interface CMeta {
   id: string;
   name: string;
   type?: string;
@@ -27,7 +27,7 @@ interface CMeta {
   trailerStreams?: { ytId: string }[];
 }
 
-async function getJson<T>(url: string, ms = 9000): Promise<T | null> {
+export async function getJson<T>(url: string, ms = 9000): Promise<T | null> {
   const r = await getJsonOnce<T>(url, ms);
   if (r.ok || !r.network || !url.startsWith('https:')) return r.data;
   // old TVs can't check some newer https certificates → same address over plain http

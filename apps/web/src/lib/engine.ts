@@ -27,6 +27,8 @@ import {
   autoindexList,
   h5aiList,
   type DirEntry,
+  isCamItem,
+  withoutCam,
 } from '@janala/core';
 import { db } from './db';
 import { directory } from './directory';
@@ -77,7 +79,8 @@ function rebuild() {
       .map((s) => s.id),
   );
   const all: RawItem[] = [];
-  for (const [id, list] of items) if (live.has(id)) for (const it of list) all.push(it);
+  const noCam = settings.get().hideCam;
+  for (const [id, list] of items) if (live.has(id)) for (const it of list) if (!noCam || !isCamItem(it)) all.push(it);
   const known = new Map<string, Meta>();
   for (const [k, v] of metas) if (v) known.set(k, v);
   const catalog = buildCatalog(all, known);
@@ -98,6 +101,9 @@ function rebuild() {
   useStore.setState({ catalog, rows });
   queueMeta(rows.flatMap((r) => r.items.slice(0, LITE ? 10 : 18)));
 }
+
+/** a setting that changes which titles show (hide CAM prints) */
+export const rebuildCatalog = () => rebuild();
 
 function scheduleRebuild(ms = 800) {
   if (rebuildTimer) return;
@@ -848,12 +854,15 @@ export async function resolveTitle(title: Title, onEach?: (o: SourceOption) => v
     srcs.map(async ({ it, s }) => {
       try {
         const r = await connectorFor(s.kind)!.resolve(ctx(), s, it);
-        if (!r.files.length && !r.episodes?.length) return;
+        const noCam = settings.get().hideCam;
+        const files = noCam ? withoutCam(r.files) : r.files;
+        const episodes = noCam ? r.episodes?.map((e) => ({ ...e, files: withoutCam(e.files) })).filter((e) => e.files.length) : r.episodes;
+        if (!files.length && !episodes?.length) return;
         const o: SourceOption = {
           server: s,
           item: it,
-          files: r.files,
-          episodes: r.episodes,
+          files,
+          episodes,
           overview: r.overview,
         };
         out.push(o);
