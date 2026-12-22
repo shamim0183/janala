@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backupCounts, backupName, cleanBackup } from '../../../apps/web/src/lib/backup';
+import { backupCounts, backupName, cleanBackup, reviveBackup } from '../../../apps/web/src/lib/backup';
 
 const NOW = 1_800_000_000_000;
 const base = { app: 'janala', kind: 'backup', v: 1, at: NOW };
@@ -56,6 +56,29 @@ describe('backup file (#148)', () => {
     const b = cleanBackup({ ...base, prog: { a: { p: 1, d: 2, u: NOW * 2 } }, fav: [{ k: 'x', u: 1e300 }] }, NOW)!;
     expect(b.prog.a.u).toBe(NOW);
     expect(b.fav[0].u).toBe(NOW);
+  });
+  it('restoring brings back what was removed after the backup, and leaves newer things alone', () => {
+    const file = cleanBackup({
+      ...base,
+      prog: { 's|1x1': { p: 5, d: 9, u: 90 }, 's|1x2': { p: 6, d: 9, u: 100 }, 'n|1': { p: 1, d: 9, u: 50 } },
+      continue: [{ k: 's', u: 100 }, { k: 'n', u: 50 }],
+      later: [{ k: 'a', u: 5 }],
+      live: [{ k: 'c1', u: 1 }, { k: 'c2', u: 2 }, { k: 'c3', u: 3 }, { k: 'c4', u: 4, del: 1 }],
+    }, NOW)!;
+    const mine = cleanBackup({
+      ...base,
+      prog: { 'n|1': { p: 9, d: 9, u: 300, w: 1 } },
+      continue: [{ k: 's', u: 200, del: 1 }, { k: 'n', u: 300, del: 1 }],
+      later: [{ k: 'a', u: 200, del: 1 }],
+      live: [{ k: 'c1', u: 200, del: 1 }, { k: 'c2', u: 200 }, { k: 'c3', u: 200, del: 1 }, { k: 'c4', u: 200 }],
+    }, NOW)!;
+    const b = reviveBackup(file, mine, NOW);
+    expect(b.live).toEqual([{ k: 'c3', u: NOW }, { k: 'c1', u: NOW - 1 }]);
+    expect(b.later).toEqual([{ k: 'a', u: NOW }]);
+    expect(b.continue).toEqual([{ k: 's', u: NOW }, { k: 'n', u: 50 }]);
+    expect(b.prog['s|1x2'].u).toBe(NOW);
+    expect(b.prog['s|1x1'].u).toBe(NOW - 10);
+    expect(b.prog['n|1'].u).toBe(50); // finished here since: not undone
   });
   it('file name has the date', () => expect(backupName(new Date(2026, 11, 2).getTime())).toBe('janala-backup-2026-12-02.json'));
 });

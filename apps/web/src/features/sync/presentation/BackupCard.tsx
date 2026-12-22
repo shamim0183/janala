@@ -49,8 +49,8 @@ export function BackupCard() {
         <div className="space-y-3 rounded-xl bg-black/40 p-4 ring-1 ring-white/15">
           <p className="text-sm text-white/85">
             {bn
-              ? `${new Date(found.at).toLocaleDateString('bn-BD')} তারিখের ব্যাকআপ: ${n.history}টি হিস্ট্রি, ${n.lists}টি তালিকার মুভি-সিরিজ, ${n.live}টি ♥ চ্যানেল। এখানকার হিস্ট্রি আর তালিকার সাথে যোগ হবে (নতুনটা থাকবে); সেটিংস ফাইলের মতো হয়ে যাবে।`
-              : `Backup of ${new Date(found.at).toLocaleDateString('en-GB')}: ${n.history} history entries, ${n.lists} listed titles, ${n.live} ♥ channels. History and lists are added to the ones here (the newer one stays); settings change to the ones in the file.`}
+              ? `${new Date(found.at).toLocaleDateString('bn-BD')} তারিখের ব্যাকআপ: ${n.history}টি হিস্ট্রি, ${n.lists}টি তালিকার মুভি-সিরিজ, ${n.live}টি ♥ চ্যানেল। সব ফিরে আসবে, পরে মুছে ফেলাগুলোও। পরে যা যোগ করেছেন তা থাকবে। সেটিংস ফাইলের মতো হয়ে যাবে।`
+              : `Backup of ${new Date(found.at).toLocaleDateString('en-GB')}: ${n.history} history entries, ${n.lists} listed titles, ${n.live} ♥ channels. They all come back, also the ones you removed since. What you added since stays. Settings change to the ones in the file.`}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button

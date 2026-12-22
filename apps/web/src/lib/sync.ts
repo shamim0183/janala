@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { cleanOrder } from '@janala/core';
-import { cleanBackup, type Backup } from './backup';
+import { cleanBackup, reviveBackup, type Backup } from './backup';
 import { db } from './db';
 import { exportListForSync, applyRemoteList, onListChange } from './mylist';
 import { platform } from './platform';
@@ -521,8 +521,12 @@ export function makeBackup(): Backup {
   return cleanBackup(raw, now)!; // the same filter on the way out: nothing unlisted can slip in
 }
 
-/** history and lists are added to what is here (the newer entry wins); settings are taken from the file */
-export function restoreBackup(b: Backup) {
+/**
+ * Lists and ♥ channels in the file come back and are added to what is here; of the history the newer entry wins;
+ * settings are taken from the file.
+ */
+export function restoreBackup(file: Backup) {
+  const b = reviveBackup(file, makeBackup(), Date.now());
   applyHistory({ prog: b.prog, continue: b.continue, later: b.later, fav: b.fav });
   const mine = touchExtras();
   const now = Date.now();

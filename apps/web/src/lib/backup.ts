@@ -88,6 +88,40 @@ export function cleanBackup(raw: unknown, now: number): Backup | null {
   };
 }
 
+/**
+ * Restoring is the viewer's own wish, so what is in the file comes back even when it was removed here after the
+ * backup was made (in a sync the later removal wins). `mine` is a backup of this device as it is now.
+ * What is here already, and anything watched since, stays as it is. Same rules as Next (reviveBackup in backup.dart).
+ */
+export function reviveBackup(b: Backup, mine: Backup, now: number): Backup {
+  const back = (name: 'later' | 'fav' | 'live') => {
+    const have = new Set(mine[name].filter((x) => !x.del).map((x) => x.k));
+    return b[name]
+      .filter((x) => !x.del && !have.has(x.k))
+      .sort((x, y) => y.u - x.u)
+      .map((x, i) => ({ k: x.k, u: now - i })); // same order as before
+  };
+  const titleOf = (k: string) => k.split('|')[0];
+  const newest = (x: Backup) => {
+    const out = new Map<string, number>();
+    for (const [k, v] of Object.entries(x.prog)) out.set(titleOf(k), Math.max(v.u, out.get(titleOf(k)) ?? 0));
+    return out;
+  };
+  // "Continue watching": a title taken off here comes back, unless it was watched here after the backup
+  const removed = new Map(mine.continue.filter((x) => x.del).map((x) => [x.k, x.u] as const));
+  const file = newest(b);
+  const here = newest(mine);
+  const shift = new Map<string, number>();
+  const cont = b.continue.map((x) => {
+    if (x.del || (removed.get(x.k) ?? -1) < x.u || (here.get(x.k) ?? 0) > (file.get(x.k) ?? 0)) return x;
+    shift.set(x.k, now - (file.get(x.k) ?? now));
+    return { k: x.k, u: now };
+  });
+  const prog: Backup['prog'] = {};
+  for (const [k, v] of Object.entries(b.prog)) prog[k] = { ...v, u: v.u + (shift.get(titleOf(k)) ?? 0) };
+  return { ...b, later: back('later'), fav: back('fav'), live: back('live'), continue: cont, prog };
+}
+
 /** what is in it, for the question before restoring */
 export const backupCounts = (b: Backup) => ({
   history: Object.keys(b.prog).length,
