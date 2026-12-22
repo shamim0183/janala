@@ -173,8 +173,20 @@ export async function immersive(on: boolean, landscape = false) {
   }
 }
 
-/** a screen can take the Back press first (e.g. leave full screen); return true = handled */
-export const backGuard: { fn: null | (() => boolean) } = { fn: null };
+const guards: (() => boolean)[] = [];
+/**
+ * A screen or popup can take the Back press first (e.g. leave full screen); return true = handled.
+ * The newest one is asked first. Returns the function that takes it off again, in any order
+ * (with one shared slot, closing two popups in the "wrong" order left Back dead).
+ */
+export function guardBack(fn: () => boolean): () => void {
+  guards.push(fn);
+  return () => {
+    const i = guards.lastIndexOf(fn);
+    if (i >= 0) guards.splice(i, 1);
+  };
+}
+export const backTaken = () => guards.slice().reverse().some((g) => g());
 
 export function onBack(handler: () => void): () => void {
   let last = 0;

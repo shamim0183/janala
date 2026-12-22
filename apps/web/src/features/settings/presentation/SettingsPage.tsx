@@ -7,7 +7,7 @@ import { t, useLang } from '../../../lib/i18n';
 import { isAndroid, isOldEngine, isTV, platform } from '../../../lib/platform';
 import { canPickFiles } from '../../../lib/localVideos';
 import { rebuildCatalog, refresh } from '../../../lib/engine';
-import { backGuard, openUrl } from '../../../lib/native';
+import { guardBack, openUrl } from '../../../lib/native';
 import { useStore } from '../../../lib/store';
 import { toast } from '../../../lib/store';
 import { checkNow, nativeLevel, nativeVersion } from '../../../lib/updater';
@@ -237,14 +237,10 @@ export function SettingsPage() {
 
   useEffect(() => {
     if (!tvModal) return;
-    const prev = backGuard.fn;
-    backGuard.fn = () => {
+    return guardBack(() => {
       if (!tvApplying) setTvModal(null);
       return true;
-    };
-    return () => {
-      backGuard.fn = prev;
-    };
+    });
   }, [tvModal, tvApplying]);
 
   const TV_MODES = {
@@ -640,11 +636,7 @@ function TvLoadProgress({ bar, bn, onHide }: { bar: string; bn: boolean; onHide:
     if (scan.server) setSeen((l) => (l.includes(scan.server!) ? l : [...l, scan.server!]));
   }, [scan.server]);
   useEffect(() => {
-    const prev = backGuard.fn;
-    backGuard.fn = () => (onHide(), true);
-    return () => {
-      backGuard.fn = prev;
-    };
+    return guardBack(() => (onHide(), true));
   }, [onHide]);
   const done = Math.max(0, seen.length - (scan.active ? 1 : 0));
   // servers read so far (the one being read counts half); time keeps it moving on a single big server

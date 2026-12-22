@@ -8,7 +8,7 @@ import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navi
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { directory, type Post } from '../lib/directory';
-import { backGuard, openUrl } from '../lib/native';
+import { guardBack, openUrl } from '../lib/native';
 import { isTV } from '../lib/platform';
 import { useLang } from '../lib/i18n';
 import { settings } from '../lib/settings';
@@ -80,10 +80,9 @@ export function PostPopup({ hidden }: { hidden?: boolean }) {
         /* ignore */
       }
     }, 60);
-    const prev = backGuard.fn;
-    backGuard.fn = () => (close(), true);
+    const freeBack = guardBack(() => (close(), true));
     return () => {
-      backGuard.fn = prev;
+      freeBack();
       setTimeout(() => {
         try {
           setFocus(before && before !== 'POST_OK' ? before : tv ? 'NAV' : before);
