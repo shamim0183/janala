@@ -13,6 +13,11 @@ import 'engine.dart';
 class Hello {
   static const _ch = MethodChannel('net.janala.next/update');
 
+  /// May the device model go along today? On unless switched off in Settings (null = no choice made). Without a
+  /// choice it starts the day after this version first ran, so "What's new" and the switch come before anything is
+  /// sent. Same rule as Normal Janala (usage.ts statsOn).
+  static bool statsOn(bool? choice, String? from, String today) => choice ?? (from != null && today.compareTo(from) > 0);
+
   static Future<void> send() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -25,8 +30,11 @@ class Hello {
         await prefs.setString('dev-id', dev);
       }
       var model = '';
-      // the device model only with the viewer's yes (StatsConsent); the random daily count always
-      final share = prefs.getBool('share-stats') == true;
+      // the device model unless switched off in Settings; the random daily count always
+      final from = prefs.getString('stats-from');
+      if (from == null) await prefs.setString('stats-from', day);
+      final choice = prefs.getBool('share-stats'); // false → off: 1, only added to the day's total of switched-off devices
+      final share = statsOn(choice, from, day);
       if (share && (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
         // "Windows PC (10.0.22631)"
         final v = RegExp(r'(\d+\.\d+\.\d+)').firstMatch(Platform.operatingSystemVersion)?.group(1);
@@ -38,7 +46,7 @@ class Hello {
       }
       final res = await http
           .post(dirUri('/v1/hello'),
-              headers: {'Content-Type': 'application/json'}, body: jsonEncode({'dev': dev, 'plat': 'next', 'model': model}))
+              headers: {'Content-Type': 'application/json'}, body: jsonEncode({'dev': dev, 'plat': 'next', 'model': model, if (choice == false) 'off': 1}))
           .timeout(const Duration(seconds: 10));
       if (res.statusCode == 200) await prefs.setString('hello-day', day);
     } catch (_) {
