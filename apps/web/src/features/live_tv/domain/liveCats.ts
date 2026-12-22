@@ -36,12 +36,14 @@ const BD_NAMES = names(
   'btv,btv world,btv news,btv chattogram,sangsad,atn bangla,atn news,channel i,ntv,rtv,boishakhi,banglavision,ekushey,etv,desh,mohona,' +
     'maasranga,gazi,gtv,somoy,somoy news,independent,channel 71,ekattor,jamuna,deepto,bijoy,nagorik,news24,news 24,asian,sa,channel 9,' +
     'my,dbc,dbc news,bangla,global,ananda,t sports,duronto,channel 24,channel s,ekhon,ekotar,green,deshi,channel 1,channel one,ena,' +
-    'iqra bangla,peace tv bangla,madani bangla,banglavision news,alpona,duronto kids,ntv europe,atn music,channel s uk',
+    'iqra bangla,peace tv bangla,madani bangla,banglavision news,alpona,duronto kids,ntv europe,atn music,channel s uk,deshebideshe,doyel,jonmobhumi,probashi news',
 );
 const IN_NAMES = names(
   'star jalsha,star jalsha movies,jalsha movies,zee bangla,zee bangla cinema,zee bangla sonar,colors bangla,colors bangla cinema,' +
     'sony aath,sun bangla,enterr10 bangla,aakash aath,akash aath,ruposhi bangla,abp ananda,zee 24 ghanta,24 ghanta,news18 bangla,' +
-    'news 18 bangla,republic bangla,tv9 bangla,r plus,kolkata,calcutta news,dd bangla,sangeet bangla,khushboo bangla',
+    'news 18 bangla,republic bangla,tv9 bangla,r plus,kolkata,calcutta news,dd bangla,sangeet bangla,khushboo bangla,' +
+    'aakaash aath,cine jomjomat,dd tripura,headlines tripura,akd calcutta news,ctvn akd plus,' +
+    'ananda barta,bhi channel,onkar news,zillarbarta news,zb bhakti,zb cartoon,zb cinema,zb music,jtbs classic,dhoom music,r plus gold,sristi',
 );
 const NEWS_NAMES = names(
   'btv news,atn news,somoy,somoy news,independent,channel 71,ekattor,jamuna,news24,news 24,dbc,dbc news,channel 24,ekhon,banglavision news,' +
@@ -49,6 +51,9 @@ const NEWS_NAMES = names(
 );
 /** short names that channels abroad use too: Bangla only from a plain local list (no "(1080p)" style tags) */
 const SHARED_NAMES = names('ntv,rtv,etv,gtv,sa,my,asian,global,green,desh,ena,independent,news24,news 24,channel 1,channel one,channel 9,channel s,ananda,bijoy,r plus,alpona');
+
+/** Kolkata channels with everyday names: only when the playlist id says India ("FriendsTV.in") */
+const IN_BY_ID = names('friends,globe,zodiak,tara,high news');
 
 const BANGLA_WORD = /bangla|bengali|kolkata|dhaka|বাংলা/i;
 const TAGGED = /\((\d{3,4}p|\d{3,4}i)\)|\[(geo-blocked|not 24\/7)\]/i;
@@ -88,15 +93,15 @@ function idCountry(id: string | undefined, name: string): string {
 function fromLabel(raw: string): string {
   const l = raw.toLowerCase();
   if (/sport|cricket|football/.test(l)) return 'Sports';
-  if (l.includes('news')) return 'News';
+  if (/news|business|weather/.test(l)) return 'News';
   if (/movie|cinema|film/.test(l)) return 'Movies';
   if (/kid|cartoon|anim/.test(l)) return 'Kids';
   if (/hindi|india|bollywood/.test(l)) return 'Hindi / India';
   if (/english|hollywood/.test(l)) return 'English';
   if (l.includes('music')) return 'Music';
-  if (/docu|science|nature|history/.test(l)) return 'Documentary';
+  if (/docu|science|nature|history|travel|educat|outdoor/.test(l)) return 'Documentary';
   if (/islam|relig|quran/.test(l)) return 'Islamic';
-  if (/entertain|general|drama|lifestyle/.test(l)) return 'Entertainment';
+  if (/entertain|general|drama|lifestyle|comedy|cultur|family|series|classic|cooking/.test(l)) return 'Entertainment';
   return '';
 }
 const VAGUE = new Set(['', 'Entertainment', 'English', 'Hindi / India']);
@@ -108,14 +113,15 @@ function regionOf(raw: string, name: string, id?: string): 0 | 1 | 2 {
   if (cc === 'bd') return 2;
   const label = raw.trim().toLowerCase();
   const banglaLabel = /bangla|bengali|kolkata/.test(label) || label === 'bd';
-  const known = BD_NAMES.has(key) || IN_NAMES.has(key);
+  const known = BD_NAMES.has(key) || IN_NAMES.has(key) || (cc === 'in' && IN_BY_ID.has(key));
   if (!BANGLA_WORD.test(name)) {
     // "RTV (Austria)", "NTV (Turkiye)": the same short names abroad
-    if (FOREIGN.test(name) || (cc && !/^(in|uk|us|ca)$/.test(cc))) return 0;
+    if (FOREIGN.test(name) || (cc && !/^(in|uk|us|ca|au)$/.test(cc))) return 0;
     if (cc === 'in' && BD_NAMES.has(key)) return 0; // News 24 of India is a Hindi channel
     // a playlist can call far too much "Bangla" (Dutch "RTV …"): a tagged, unknown name needs more than the label
     if (!known && (!banglaLabel || fromLabel(label) === 'Sports' || TAGGED.test(name))) return 0;
-    if (!banglaLabel && SHARED_NAMES.has(key) && TAGGED.test(name)) return 0;
+    const sure = cc === 'in' || (cc === 'uk' && key === 'channel s');
+    if (!banglaLabel && !sure && SHARED_NAMES.has(key) && TAGGED.test(name)) return 0;
   }
   if (cc === 'in' || IN_NAMES.has(key)) return 1;
   if (BD_NAMES.has(key)) return 2;
