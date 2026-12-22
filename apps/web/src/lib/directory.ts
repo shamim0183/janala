@@ -191,14 +191,14 @@ export function sayHello() {
     const dev = devId();
     if (!dev) return;
     // anonymous statistics unless switched off in Settings; the daily random count always
-    const choice = settings.get().shareStats;
+    const choice = settings.get().shareStats; // false → off: 1, only added to the day's total of switched-off devices
     const today = bdDay();
     let from = localStorage.getItem('janala:stats-from') ?? '';
     if (!from) localStorage.setItem('janala:stats-from', (from = today));
     const stats = statsOn(choice, from, today);
     // without a choice, minutes counted before the viewer was told are never sent
     const usage = !stats || settings.get().shareServers === false ? [] : pendingUsage().filter((u) => choice || u.day > from);
-    void call('/v1/hello', post({ dev, plat: usagePlatform(), model: stats ? deviceModel() : '', usage })).then((r) => {
+    void call('/v1/hello', post({ dev, plat: usagePlatform(), model: stats ? deviceModel() : '', usage, off: choice === false ? 1 : undefined })).then((r) => {
       if (!r) return;
       localStorage.setItem('janala:hello-day', day);
       // when off, the minutes counted on this device are dropped, not kept for later
