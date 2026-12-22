@@ -1276,13 +1276,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// live TV: switch to another channel without leaving the player
   Future<void> _switch(Channel c) async {
+    setState(() => _going = c); // the name and the mark move at once, so a quick second press goes on from here
+    _poke();
     final url = await Engine.channelUrl(c);
-    if (!mounted) return;
-    _open(PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true));
+    if (!mounted || !identical(_going, c)) return; // another one was picked meanwhile
+    _going = null;
+    _open(PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true, liveGroup: item.liveGroup));
     _poke();
   }
 
-  String get _playingId => item.titleKey.startsWith('live:') ? item.titleKey.substring(5) : '';
+  /// live TV: the channel being opened
+  Channel? _going;
+
+  /// one guide for both ways of holding the phone, so its open list stays when the phone is turned
+  final _guideKey = GlobalKey<LiveGuideState>();
+  void _step(int by) {
+    _poke();
+    _guideKey.currentState?.step(by);
+  }
+
+  String get _playingId => _going?.id ?? (item.titleKey.startsWith('live:') ? item.titleKey.substring(5) : '');
 
   @override
   Widget build(BuildContext context) {
@@ -1301,7 +1314,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           child: Column(children: [
             AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: Colors.black, child: _stage(context, portrait: true))),
             const SizedBox(height: 8),
-            Expanded(child: IgnorePointer(ignoring: locked, child: AnimatedOpacity(opacity: locked ? 0.35 : 1, duration: const Duration(milliseconds: 200), child: LiveGuide(playingId: _playingId, onPick: _switch, playingFocus: _guide, initialGroup: item.liveGroup)))),
+            Expanded(child: IgnorePointer(ignoring: locked, child: AnimatedOpacity(opacity: locked ? 0.35 : 1, duration: const Duration(milliseconds: 200), child: LiveGuide(key: _guideKey, playingId: _playingId, onPick: _switch, playingFocus: _guide, initialGroup: item.liveGroup)))),
           ]),
         ),
       ),
@@ -1581,6 +1594,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
             return KeyEventResult.ignored;
           }
           final k = e.logicalKey;
+          // the remote's CH+ / CH−
+          if (item.live && (k == LogicalKeyboardKey.channelUp || k == LogicalKeyboardKey.channelDown)) {
+            _step(k == LogicalKeyboardKey.channelUp ? 1 : -1);
+            return KeyEventResult.handled;
+          }
           final arrow = k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown;
           final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
           final wasUp = ui;
@@ -1990,7 +2008,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           onTap: () => Navigator.pop(context),
                         ),
                         const SizedBox(width: 6),
-                        Expanded(child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+                        Expanded(child: Text(_going?.name ?? item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
                         if (Engine.tv)
                           Padding(
                             padding: const EdgeInsets.only(right: 10),
@@ -2027,7 +2045,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             _Round(icon: Icons.replay_10_rounded, size: 34, onTap: () {
                               _jump(-10);
                               _poke();
-                            }),
+                            })
+                          else
+                            _Round(icon: Icons.skip_previous_rounded, size: 34, tooltip: t('Previous channel', 'আগের চ্যানেল'), onTap: () => _step(-1)),
                           const SizedBox(width: 36),
                           ValueListenableBuilder<bool>(
                             valueListenable: _bufferingVN,
@@ -2044,7 +2064,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             _Round(icon: Icons.forward_10_rounded, size: 34, onTap: () {
                               _jump(10);
                               _poke();
-                            }),
+                            })
+                          else
+                            _Round(icon: Icons.skip_next_rounded, size: 34, tooltip: t('Next channel', 'পরের চ্যানেল'), onTap: () => _step(1)),
                         ]),
                       const Spacer(),
                       // portrait live TV on phones: the options + one-tap rotate to landscape full screen
@@ -2063,6 +2085,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       // the options sit on the search-box row, right side
                       if (item.live && !portrait)
                         LiveGuide(
+                          key: _guideKey,
                           playingId: _playingId,
                           onPick: _switch,
                           strip: true,
@@ -2285,7 +2308,8 @@ class _PcButton extends StatelessWidget {
 }
 
 class _Round extends StatelessWidget {
-  const _Round({required this.icon, required this.size, required this.onTap});
+  const _Round({required this.icon, required this.size, required this.onTap, this.tooltip});
+  final String? tooltip;
   final IconData icon;
   final double size;
   final VoidCallback onTap;
@@ -2297,7 +2321,7 @@ class _Round extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.black.withValues(alpha: 0.35)),
-          child: Icon(icon, size: size, color: Colors.white),
+          child: Icon(icon, size: size, color: Colors.white, semanticLabel: tooltip),
         ),
       );
 }

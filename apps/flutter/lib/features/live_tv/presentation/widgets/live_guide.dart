@@ -43,10 +43,10 @@ class LiveGuide extends StatefulWidget {
   /// the viewer is using the guide (keep the controls up)
   final VoidCallback? onTouch;
   @override
-  State<LiveGuide> createState() => _LiveGuideState();
+  State<LiveGuide> createState() => LiveGuideState();
 }
 
-class _LiveGuideState extends State<LiveGuide> {
+class LiveGuideState extends State<LiveGuide> {
   String group = '';
   List<String> query = const [];
   Set<String> _favKeys = {};
@@ -138,6 +138,16 @@ class _LiveGuideState extends State<LiveGuide> {
     if (group.isEmpty) return all;
     final list = all.where((c) => liveInfo(c).cats.contains(group)).toList();
     return list.isEmpty ? all : list;
+  }
+
+  /// ⏮ ⏭ in the player (#173): the channel [by] places further in the open list; copies of one channel count once
+  void step(int by) {
+    final next = stepChannel(_list(), widget.playingId, by);
+    if (next == null || next.id == widget.playingId) return;
+    widget.onPick(next);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scrollToPlaying();
+    });
   }
 
   @override

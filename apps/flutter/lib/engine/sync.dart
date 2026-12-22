@@ -16,6 +16,7 @@ import '../features/playback/domain/lang_prefs.dart' show cleanOrder;
 import '../ui/app.dart';
 import '../ui/view_prefs.dart';
 import 'engine.dart';
+import 'backup.dart';
 import 'sync_extras.dart';
 
 class SyncDeviceInfo {
@@ -442,7 +443,14 @@ class SyncEngine {
   @visibleForTesting
   static void applyExtras(Map<String, dynamic> data) {
     final (set, live) = _touchExtras();
-    final plan = planSet(data['set'], _currentSet(), set, copy: _copyOpen);
+    _applySetPlan(planSet(data['set'], _currentSet(), set, copy: _copyOpen), set);
+    _applyLiveItems(data['live'], live);
+    // the other device has been here and the server knows settings: the one-time copy is over
+    final devs = data['devs'];
+    if (data['set'] is Map && devs is List && devs.length > 1) Engine.prefs.remove(_copyKey);
+  }
+
+  static void _applySetPlan(SyncMeta plan, SyncMeta set) {
     if (plan.isNotEmpty) {
       List<String>? list(String k) => (plan[k]?['v'] as List?)?.cast<String>();
       int? number(String k) => plan[k]?['v'] as int?;
@@ -466,15 +474,57 @@ class SyncEngine {
       }
       Engine.prefs.setString(_setKey, jsonEncode(set));
     }
-    final l = applyLive(data['live'], _liveFavs, live);
+  }
+
+  static void _applyLiveItems(Object? items, SyncMeta live) {
+    final l = applyLive(items, _liveFavs, live);
     if (l != null) {
       Engine.prefs.setStringList('live:favs', l.$1);
       Engine.prefs.setString(_liveKey, jsonEncode(l.$2));
       liveFavsChanged.value++;
     }
-    // the other device has been here and the server knows settings: the one-time copy is over
-    final devs = data['devs'];
-    if (data['set'] is Map && devs is List && devs.length > 1) Engine.prefs.remove(_copyKey);
+  }
+
+  // ── backup file (#148); see backup.dart for what is left out on purpose ──
+  static Map<String, dynamic> makeBackup() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final prog = Progress.exportProg();
+    // the synced list keeps the newest 150; older watched marks are only flags here
+    for (final k in Engine.prefs.getKeys()) {
+      if (k.startsWith('w:') && Engine.prefs.getBool(k) == true) prog.putIfAbsent(k.substring(2), () => {'p': 0, 'd': 1, 'u': 1, 'w': 1});
+    }
+    final raw = {
+      'app': 'janala', 'kind': 'backup', 'v': 1, 'at': now,
+      'prog': prog,
+      'continue': Progress.exportContinue(),
+      'later': MyLists.exportList('later'),
+      'fav': MyLists.exportList('fav'),
+      'ep': Progress.exportEp(),
+      'live': exportLive(_touchExtras().$2),
+      'set': _currentSet(),
+      'more': {'speed': AppState.defaultSpeed, 'hideCam': Engine.hideCam},
+    };
+    return cleanBackup(raw, now)!; // the same filter on the way out: nothing unlisted can slip in
+  }
+
+  /// [b] comes from [cleanBackup]. History and lists are added to what is here (the newer entry wins); settings are
+  /// taken from the file.
+  static void restoreBackup(Map<String, dynamic> b) {
+    Progress.applyRemote(b);
+    MyLists.applyRemote('later', b['later']);
+    MyLists.applyRemote('fav', b['fav']);
+    final (set, live) = _touchExtras();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final cur = _currentSet();
+    _applySetPlan({
+      for (final MapEntry(key: k, value: v) in (b['set'] as Map<String, Object>).entries)
+        if (cur.containsKey(k) && jsonEncode(cur[k]) != jsonEncode(v)) k: {'v': v, 'u': now},
+    }, set);
+    _applyLiveItems(b['live'], live);
+    final more = b['more'] as Map;
+    if (more['speed'] is num) AppState.defaultSpeed = (more['speed'] as num).toDouble();
+    if (more['hideCam'] is bool) Engine.hideCam = more['hideCam'] as bool;
+    pushSoon();
   }
 
   static Future<bool> pull({bool force = false}) async {

@@ -33,6 +33,16 @@ String liveKey(Channel c) {
   return k.isNotEmpty ? k : c.id;
 }
 
+/// the channel [by] places after the playing one (round at the ends); copies of one channel count once, null = empty list
+Channel? stepChannel(List<Channel> list, String playingId, int by) {
+  final seen = <String>{};
+  final one = [for (final c in list) if (seen.add(liveKey(c))) c];
+  if (one.isEmpty) return null;
+  final now = list.where((c) => c.id == playingId).firstOrNull ?? Engine.channels.value.where((c) => c.id == playingId).firstOrNull;
+  final i = now == null ? -1 : one.indexWhere((c) => liveKey(c) == liveKey(now));
+  return one[i < 0 ? 0 : (i + by) % one.length];
+}
+
 /// which copy of a channel to play: 0 = plays here · 1 = plays here but answers slowly · 2 = not checked yet
 int liveCopyStep(Channel c) => switch (ChannelHealth.speed(c)) { 3 => 2, 2 => 1, _ => 0 };
 

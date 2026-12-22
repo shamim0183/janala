@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.77';
+const kNewsId = 'next-0.5.78';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.77';
+const kVersion = '0.5.78';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,8 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Live TV in full screen: ⏮ ⏭ next to Play go to the previous / next channel of the list you are in (♥ Favourites stays Favourites), and turning the phone keeps that list open', 'লাইভ টিভি ফুল স্ক্রিনে: প্লে বোতামের পাশে ⏮ ⏭ চাপলে যে তালিকায় আছেন তার আগের / পরের চ্যানেল (♥ পছন্দের থেকে এলে সেটাই থাকে), ফোন ঘোরালেও তালিকা বদলায় না'),
+      ('Backup file (Settings, phone and PC): save your history, lists, ♥ channels and settings in one file and restore them on a new device, even when no linked device is left. Works between Janala and Janala Next', 'ফাইলে ব্যাকআপ (Settings, ফোন ও PC): হিস্ট্রি, তালিকা, ♥ চ্যানেল আর সেটিংস এক ফাইলে রাখুন, নতুন ডিভাইসে সেখান থেকে ফিরিয়ে আনুন, লিংক করা কোনো ডিভাইস না থাকলেও। Janala আর Janala Next দুটোতেই একই ফাইল চলে'),
       ('Live TV shows exactly how many channels play on your internet, counting up while the check runs (dimmed = not checked yet). Channels that answer fastest come first, and the page is smoother with thousands of channels', 'আপনার ইন্টারনেটে ঠিক কতটা চ্যানেল চলে লাইভ টিভি এখন সেটাই দেখায়, চেক চলার সাথে সংখ্যা বাড়ে (ঝাপসা = এখনো চেক হয়নি)। যেগুলো সবচেয়ে দ্রুত সাড়া দেয় সেগুলো আগে, আর হাজার হাজার চ্যানেলেও পাতাটা আরও মসৃণ'),
       ('Privacy: anonymous statistics (device model only) are now on by default, only ever used as totals to improve Janala and in summary reports that may be given or sold to partners such as ISPs; never your name, phone number or what you watch. If you said no before, it stays off. Switch it off any time: Settings → Anonymous statistics. Privacy policy: janalabd.cv/privacy.html', 'গোপনীয়তা: নাম-পরিচয়হীন পরিসংখ্যান (শুধু ডিভাইস মডেল) এখন থেকে শুরুতেই চালু থাকবে। শুধু মোট হিসাবে ব্যবহার হয়, জানালা উন্নত করতে আর সারাংশ রিপোর্টে, যা ISP-র মতো পার্টনারদের দেওয়া বা বিক্রি করা হতে পারে; নাম, ফোন নম্বর বা কী দেখেন তা কখনো পাঠানো হয় না। আগে “না” বলে থাকলে বন্ধই থাকবে। যেকোনো সময় বন্ধ করুন: সেটিংস → নাম-পরিচয়হীন পরিসংখ্যান। গোপনীয়তা নীতি: janalabd.cv/privacy.html'),
       ('Live TV, newly organised: Bangladesh, Bangla News and India Bangla each have their own category, then Sports, Kids, Movies and the rest. Every category shows how many channels it has, with Bangla channels and the best picture (4K, Full HD) first', 'লাইভ টিভি নতুন করে সাজানো: বাংলাদেশ, বাংলা খবর আর ভারতীয় বাংলা এখন আলাদা ক্যাটাগরি, তারপর খেলা, কিডস, মুভি আর বাকিগুলো। কোন ক্যাটাগরিতে কতটা চ্যানেল তা পাশেই লেখা, আর বাংলা চ্যানেল ও সবচেয়ে ভালো ছবি (4K, Full HD) আগে'),
