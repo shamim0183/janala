@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-21i';
+const NEWS_ID = '2026-12-22a';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Watched: marking an episode by press and hold now stays; before, sync took the mark away a moment later', 'দেখা হয়েছে: পর্ব চেপে ধরে দেওয়া চিহ্ন এখন থাকে; আগে sync চালু থাকলে একটু পরেই উঠে যেত'],
   ['Samsung / LG TV: the top Bank / bKash tabs switch as soon as the remote lands on them; the supporter-code box is always open; ▲ ▼ ✕ in language order are next to the number, so the remote reaches them; a search box never traps the remote (↑ ↓ and RETURN leave it), so RETURN leaves Live TV again and the cursor lands in the menu. Live TV: Full HD and HD channels come first in every category', 'Samsung / LG টিভি: উপরের ব্যাংক / বিকাশ ট্যাবে রিমোট গেলেই বদলে যায়; সাপোর্টার কোডের বক্স সবসময় খোলা; ভাষার ক্রমে ▲ ▼ ✕ নম্বরের পাশে, তাই রিমোট পৌঁছায়; সার্চ বক্স আর রিমোট আটকে রাখে না (↑ ↓ আর RETURN বের করে আনে), ফলে RETURN চাপলে লাইভ টিভি থেকে বের হওয়া যায় আর cursor মেনুতে বসে। লাইভ টিভি: প্রতিটা ক্যাটাগরিতে Full HD আর HD চ্যানেল আগে'],
   ['Samsung / LG TV: the remote now reaches bKash / Bank and every box on the payment form, Customize works after OK, ▲▼ in language order keep their place, Live TV search is reachable, cards no longer stick together on older TVs, and the library-loading box shows real progress and can be hidden. The Bangla live category no longer shows foreign “RTV …” channels', 'Samsung / LG টিভি: রিমোট এখন bKash / ব্যাংক ট্যাব আর পেমেন্ট ফর্মের সব বক্সে যায়, OK চাপার পর Customize কাজ করে, ভাষার ক্রমে ▲▼ চাপলে cursor হারায় না, লাইভ টিভির সার্চে যাওয়া যায়, পুরনো টিভিতে কার্ড আর গায়ে গায়ে লেগে থাকে না, আর লাইব্রেরি লোডিং-এ আসল অগ্রগতি দেখায় ও বন্ধ করা যায়। লাইভ টিভির বাংলা ক্যাটাগরিতে আর বিদেশি “RTV …” চ্যানেল নেই'],
   ['Privacy: Janala now asks once before sending anonymous statistics (watch time by hour, device model), only ever used as totals; change it in Settings. Privacy policy: janalabd.cv/privacy.html', 'গোপনীয়তা: নাম-পরিচয়হীন পরিসংখ্যান (কোন ঘণ্টায় কতক্ষণ দেখা হয়, ডিভাইস মডেল) পাঠানোর আগে জানালা এখন একবার জিজ্ঞেস করে, আর এগুলো শুধু মোট হিসাবে ব্যবহার হয়; Settings-এ বদলানো যায়। গোপনীয়তা নীতি: janalabd.cv/privacy.html'],

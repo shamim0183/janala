@@ -11,7 +11,7 @@ export interface Progress {
 /** 0..1 — how much of a video was watched (0 while its length is unknown) */
 export const watchedRatio = (p?: Progress): number => (p && p.dur > 0 ? Math.min(1, Math.max(0, p.pos / p.dur)) : 0);
 /** watched: 92 % or the last 3 minutes (the credits), even after skipping through it (#127) */
-export const isWatched = (p?: Progress): boolean => !!p && p.dur > 0 && (watchedRatio(p) >= 0.92 || p.dur - p.pos <= 180);
+export const isWatched = (p?: Progress): boolean => !!p && p.dur > 0 && p.pos > 0 && (watchedRatio(p) >= 0.92 || p.dur - p.pos <= 180);
 /** where to start playing: from the beginning again once it was watched to the end */
 export const resumeAt = (p?: Progress): number => (p && !isWatched(p) ? p.pos : 0);
 
