@@ -202,6 +202,12 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         player.setMediaItem(item.build(), startMs);
         player.prepare();
         player.play();
+        if (!live) {
+            // the viewer's default speed (#148)
+            rate = Math.max(0.5f, Math.min(2f, in.getFloatExtra("speed", 1f)));
+            if (rate != 1f) player.setPlaybackSpeed(rate);
+            chrome.setSpeed(rate);
+        }
         chrome.setBuffering(true);
         setControls(true);
         ui.post(tick);
@@ -523,6 +529,22 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         if (keepMs > 0) ui.postDelayed(hideHud, keepMs);
     }
 
+    /** press and hold the picture: 2× until the finger lifts, then the speed from before */
+    private void holdFast(View v) {
+        try { player.setPlaybackSpeed(2f); } catch (Exception ignored) { return; }
+        mode = 5;
+        v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        showHud("2×  ▶▶", 0);
+    }
+
+    private void endFast() {
+        if (mode != 5) return;
+        mode = 0;
+        try { player.setPlaybackSpeed(rate); } catch (Exception ignored) { }
+        ui.removeCallbacks(hideHud);
+        ui.post(hideHud);
+    }
+
     /** drag sideways = seek, right side up/down = volume, left side = brightness, double-tap sides = ±10 s */
     private void setupGestures() {
         GestureDetector gd = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
@@ -581,7 +603,11 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
 
             // press and hold the subtitles, then drag them up or down (#120)
             @Override public void onLongPress(MotionEvent e) {
-                if (mode != 0 || !SubLift.onSubtitles(e.getY(), view.getHeight(), subLift)) return;
+                if (mode != 0) return;
+                if (!SubLift.onSubtitles(e.getY(), view.getHeight(), subLift)) { // anywhere else: 2× while held, like YouTube
+                    if (player != null && player.isPlaying() && !player.isCurrentMediaItemLive()) holdFast(view);
+                    return;
+                }
                 mode = 4;
                 liftY0 = e.getY();
                 liftFrom = subLift;
@@ -590,7 +616,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
             }
         });
         view.setOnTouchListener((v, ev) -> {
-            if (inPip()) return false;
+            if (inPip()) { endFast(); return false; }
             if (chrome.locked) { // 🔒 nothing reacts; a tap shows the unlock button
                 if (ev.getActionMasked() == MotionEvent.ACTION_UP) chrome.showUnlock();
                 return true;
@@ -602,6 +628,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
                 return true;
             }
             if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && mode != 0) {
+                endFast();
                 if (mode == 4) { SubLift.save(this, subLift); showHud("Subtitle position saved", 900); }
                 if (mode == 1 && player != null) player.seekTo(seekTo);
                 ui.removeCallbacks(hideHud);

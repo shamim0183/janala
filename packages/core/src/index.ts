@@ -46,3 +46,4 @@ export const isLiveKind = (k: ServerKind) => k === 'livetv' || k === 'm3u';
 export * from './stremio';
 export * from './subFile';
 export * from './langPrefs';
+export * from './people';

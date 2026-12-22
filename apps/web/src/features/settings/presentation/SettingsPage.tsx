@@ -6,7 +6,7 @@ import { Button, Chip, F, FocusWrap, Zone } from '../../../components/ui';
 import { t, useLang } from '../../../lib/i18n';
 import { isAndroid, isOldEngine, isTV, platform } from '../../../lib/platform';
 import { canPickFiles } from '../../../lib/localVideos';
-import { refresh } from '../../../lib/engine';
+import { rebuildCatalog, refresh } from '../../../lib/engine';
 import { backGuard, openUrl } from '../../../lib/native';
 import { useStore } from '../../../lib/store';
 import { toast } from '../../../lib/store';
@@ -16,9 +16,10 @@ import { showWhatsNew } from '../../../components/WhatsNew';
 import { ShareJanalaCard } from '../../../components/ShareJanala';
 import { LanguagesCard } from './LangPrefs';
 import { LinkDevicesCard, SupportThemesCard } from '../../sync/presentation/SyncPanels';
-import { settings } from '../../../lib/settings';
+import { settings, SPEEDS } from '../../../lib/settings';
 import { listPcPlayers, pcPlayersSupported, pickPcPlayer, type PcPlayers } from '../../../lib/pcPlayers';
 import { deviceCode } from '../../../lib/directory';
+import { canAvPlay } from '../../playback/presentation/AvMovie';
 
 function Toggle({ on, onPress, label, sub }: { on: boolean; onPress: () => void; label: string; sub?: string }) {
   return (
@@ -209,6 +210,13 @@ async function pickPlayer(e: (typeof PLAYERS)[number][0], name: string, bn: bool
   toast(bn ? `সেভ হয়েছে ✓ এখন থেকে ${name}-এ চলবে` : `Saved ✓ Videos now play in ${name}`);
 }
 
+/** #148: the Android player reads the default speed from app 0.34 on */
+async function pickSpeed(x: number, bn: boolean) {
+  settings.set({ defaultSpeed: x });
+  if (isAndroid() && x !== 1 && (await nativeLevel()) < 34)
+    toast(bn ? 'সেভ হয়েছে। এই ফোন/টিভিতে কাজ করতে নতুন অ্যাপ (0.34) লাগবে' : 'Saved. This device needs the new app (0.34) for it to work', 'err');
+}
+
 export function SettingsPage() {
   const lang = useLang();
   const nav = useNavigate();
@@ -397,6 +405,37 @@ export function SettingsPage() {
             })}
           </Zone>
         </div>
+        {/* #148: default speed (Samsung's own hardware player has no speeds) + hide CAM prints */}
+        {!(isTV() && canAvPlay()) && (
+          <div>
+            <p className="font-semibold">{lang === 'bn' ? 'ডিফল্ট স্পিড' : 'Default speed'}</p>
+            <p className="mb-3 text-sm text-white/55">
+              {lang === 'bn'
+                ? 'প্রতিটা মুভি আর পর্ব এই স্পিডে শুরু হবে (জানালার নিজস্ব প্লেয়ারে; লাইভ টিভিতে নয়)। চলার সময় Speed বোতামে বদলানো যায়।'
+                : 'Every movie and episode starts at this speed (in Janala’s own player; not Live TV). Change it any time with the Speed button.'}
+            </p>
+            <Zone className="flex flex-wrap gap-2">
+              {SPEEDS.map((x) => (
+                <Button key={x} variant={s.defaultSpeed === x ? 'primary' : 'glass'} className="text-sm tabular-nums" onPress={() => void pickSpeed(x, lang === 'bn')}>
+                  {x}×
+                </Button>
+              ))}
+            </Zone>
+          </div>
+        )}
+        <Toggle
+          on={s.hideCam}
+          onPress={() => {
+            settings.set({ hideCam: !s.hideCam });
+            window.setTimeout(rebuildCatalog, 60); // the switch moves first; big lists take a moment
+          }}
+          label={lang === 'bn' ? 'CAM print লুকান' : 'Hide CAM prints'}
+          sub={
+            lang === 'bn'
+              ? 'হলে ক্যামেরায় তোলা কপি দেখাবে না। যে মুভির শুধু CAM আছে, ভালো কপি না আসা পর্যন্ত সেটাও লুকানো থাকবে।'
+              : 'Leaves out copies filmed in a cinema. A movie that only has a CAM copy stays hidden until a better one arrives.'
+          }
+        />
         <Toggle on={s.bgTrailer} onPress={() => settings.set({ bgTrailer: !s.bgTrailer })} label={t('bgTrailer')} sub={t('bgTrailerSub')} />
         {(isTV() || isOldEngine()) && (
           <div className="space-y-2.5 rounded-2xl border border-white/10 bg-white/5 p-4">

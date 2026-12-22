@@ -55,6 +55,8 @@ public class NativePlayerPlugin extends Plugin {
         i.putExtra("hasNext", Boolean.TRUE.equals(call.getBoolean("hasNext", false)));
         i.putExtra("lang", call.getString("lang", "en"));
         i.putExtra("startMs", (long) (call.getDouble("startSec", 0.0) * 1000));
+        // Settings → default speed (#148); 1 = normal
+        i.putExtra("speed", call.getDouble("speed", 1.0).floatValue());
         JSArray subs = call.getArray("subs", new JSArray());
         i.putExtra("subs", subs.toString());
         // other versions of the same video (4K / 1080p / 720p …): the player lists them, a pick comes back as "quality:N"
