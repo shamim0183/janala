@@ -82,8 +82,8 @@ class BackupTile extends StatelessWidget {
       builder: (d) => AlertDialog(
         title: Text(t('Restore this backup?', 'এই ব্যাকআপ ফিরিয়ে আনবেন?')),
         content: Text(t(
-          'Backup of $day: ${n.history} history entries, ${n.lists} listed titles, ${n.live} ♥ channels. History and lists are added to the ones here (the newer one stays); settings change to the ones in the file.',
-          '$day তারিখের ব্যাকআপ: ${n.history}টি হিস্ট্রি, ${n.lists}টি তালিকার মুভি-সিরিজ, ${n.live}টি ♥ চ্যানেল। এখানকার হিস্ট্রি আর তালিকার সাথে যোগ হবে (নতুনটা থাকবে); সেটিংস ফাইলের মতো হয়ে যাবে।',
+          'Backup of $day: ${n.history} history entries, ${n.lists} listed titles, ${n.live} ♥ channels. They all come back, also the ones you removed since. What you added since stays. Settings change to the ones in the file.',
+          '$day তারিখের ব্যাকআপ: ${n.history}টি হিস্ট্রি, ${n.lists}টি তালিকার মুভি-সিরিজ, ${n.live}টি ♥ চ্যানেল। সব ফিরে আসবে, পরে মুছে ফেলাগুলোও। পরে যা যোগ করেছেন তা থাকবে। সেটিংস ফাইলের মতো হয়ে যাবে।',
         )),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('Cancel', 'বাতিল'))),

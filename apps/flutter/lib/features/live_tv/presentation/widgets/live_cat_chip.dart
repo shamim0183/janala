@@ -27,7 +27,7 @@ const _icons = <String, IconData>{
 
 /// [id]: '' = all channels, '__fav__' = favourites, else a category from [liveCats]
 class LiveCatChip extends StatelessWidget {
-  const LiveCatChip({super.key, required this.id, required this.count, required this.on, required this.onTap, this.glass = false, this.light = false});
+  const LiveCatChip({super.key, required this.id, required this.count, required this.on, required this.onTap, this.glass = false, this.light = false, this.small = false});
   final String id;
   final int count;
   final bool on;
@@ -37,6 +37,9 @@ class LiveCatChip extends StatelessWidget {
 
   /// the chosen one is white (Live TV page) instead of red (player)
   final bool light;
+
+  /// phone held sideways: less of the picture covered
+  final bool small;
   final VoidCallback onTap;
 
   @override
@@ -52,7 +55,7 @@ class LiveCatChip extends StatelessWidget {
                 : brand;
     final fg = on && light && !fav ? Colors.black : Colors.white;
     final n = '$count';
-    const numStyle = TextStyle(fontSize: 10.5, height: 1.1, fontWeight: FontWeight.w800, color: Colors.white);
+    final numStyle = TextStyle(fontSize: small ? 9 : 10.5, height: 1.1, fontWeight: FontWeight.w800, color: Colors.white);
     // a long number gets its own room, so the badge (it sticks out 10) never covers the name
     final num = TextPainter(
       text: TextSpan(text: t(n, bnNum(count)), style: DefaultTextStyle.of(context).style.merge(numStyle)),
@@ -70,13 +73,13 @@ class LiveCatChip extends StatelessWidget {
           ringInside: true,
           onTap: onTap,
           child: Padding(
-            padding: EdgeInsets.only(left: 14, right: room > 14 ? room : 14),
+            padding: EdgeInsets.only(left: small ? 10 : 14, right: room > (small ? 10 : 14) ? room : (small ? 10 : 14)),
             child: Center(
               widthFactor: 1,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 _icon(fg, fav),
-                const SizedBox(width: 7),
-                Text(t(en, bn), style: TextStyle(fontSize: 13.5, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: fg)),
+                SizedBox(width: small ? 5 : 7),
+                Text(t(en, bn), style: TextStyle(fontSize: small ? 11.5 : 13.5, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: fg)),
               ]),
             ),
           ),
@@ -88,8 +91,8 @@ class LiveCatChip extends StatelessWidget {
           right: -10,
           child: IgnorePointer(
             child: Container(
-              constraints: const BoxConstraints(minWidth: 20),
-              height: 20,
+              constraints: BoxConstraints(minWidth: small ? 16 : 20),
+              height: small ? 16 : 20,
               padding: const EdgeInsets.symmetric(horizontal: 5),
               alignment: Alignment.center,
               decoration: BoxDecoration(
@@ -131,6 +134,6 @@ class LiveCatChip extends StatelessWidget {
         ),
       );
     }
-    return Icon(_icons[id] ?? Icons.grid_view_rounded, size: 16, color: fav && !on ? const Color(0xFFF43F5E) : fg.withValues(alpha: 0.85));
+    return Icon(_icons[id] ?? Icons.grid_view_rounded, size: small ? 13 : 16, color: fav && !on ? const Color(0xFFF43F5E) : fg.withValues(alpha: 0.85));
   }
 }

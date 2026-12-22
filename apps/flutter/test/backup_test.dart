@@ -85,6 +85,36 @@ void main() {
       expect(AppState.lang.value, 'bn');
     });
 
+    test('what was removed after the backup comes back; what was added since stays', () async {
+      await _device({'live:favs': ['ch1', 'ch2', 'ch3']});
+      MyLists.toggle('later', 'movie:a');
+      MyLists.toggle('fav', 'movie:b');
+      Progress.applyRemote({
+        'prog': {'tv:s|1x1': {'p': 300, 'd': 1000, 'u': 1000}},
+        'continue': [{'k': 'tv:s', 'u': 1000}],
+      });
+      final file = jsonDecode(jsonEncode(SyncEngine.makeBackup()));
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await Engine.prefs.setStringList('live:favs', ['ch2', 'ch9']);
+      MyLists.toggle('later', 'movie:a');
+      MyLists.toggle('later', 'movie:new');
+      MyLists.toggle('fav', 'movie:b');
+      Progress.applyRemote({'continue': [{'k': 'tv:s', 'u': 2000, 'del': 1}]});
+      SyncEngine.makeBackup(); // the removals are noted now
+      expect(Progress.continueKeys(), isEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+
+      SyncEngine.restoreBackup(cleanBackup(file, DateTime.now().millisecondsSinceEpoch)!);
+      expect(Engine.prefs.getStringList('live:favs')!.toSet(), {'ch1', 'ch2', 'ch3', 'ch9'});
+      expect(MyLists.keys('later').toSet(), {'movie:a', 'movie:new'});
+      expect(MyLists.keys('fav'), ['movie:b']);
+      expect(Progress.continueKeys(), ['tv:s']);
+      expect(Progress.pos('tv:s|1x1'), 300);
+      // and it stays: the next look at the lists doesn't take them away again
+      final after = SyncEngine.makeBackup();
+      expect((after['live'] as List).where((x) => x['del'] != 1).length, 4);
+    });
+
     test('an old file never undoes newer history here', () async {
       await _device({'sync:prog': jsonEncode({'m|1': {'p': 900, 'd': 1000, 'u': 50}})});
       SyncEngine.restoreBackup(cleanBackup({..._base, 'prog': {'m|1': {'p': 10, 'd': 1000, 'u': 40}}}, _now)!);

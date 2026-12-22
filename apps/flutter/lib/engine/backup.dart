@@ -81,6 +81,54 @@ Map<String, dynamic>? cleanBackup(Object? raw, int now) {
   };
 }
 
+/// Restoring is the viewer's own wish, so what is in the file comes back even when it was removed here after the
+/// backup was made (in a sync the later removal wins). [mine] is a backup of this device as it is now.
+/// What is here already, and anything watched since, stays as it is. Both come from [cleanBackup].
+Map<String, dynamic> reviveBackup(Map<String, dynamic> b, Map<String, dynamic> mine, int now) {
+  List<Map<String, dynamic>> items(Map<String, dynamic> x, String name) => (x[name] as List).cast<Map<String, dynamic>>();
+  List<Map<String, dynamic>> back(String name) {
+    final have = {for (final it in items(mine, name)) if (it['del'] != 1) it['k']};
+    final gone = [for (final it in items(b, name)) if (it['del'] != 1 && !have.contains(it['k'])) it]
+      ..sort((x, y) => (y['u'] as int).compareTo(x['u'] as int));
+    return [for (var i = 0; i < gone.length; i++) {'k': gone[i]['k'], 'u': now - i}]; // same order as before
+  }
+
+  Map<String, int> newest(Map<String, dynamic> x) {
+    final out = <String, int>{};
+    for (final MapEntry(key: k, value: v) in (x['prog'] as Map<String, dynamic>).entries) {
+      final tk = k.split('|').first, u = (v as Map)['u'] as int;
+      if (u > (out[tk] ?? -1)) out[tk] = u;
+    }
+    return out;
+  }
+
+  // "Continue watching": a title taken off here comes back, unless it was watched here after the backup
+  final removed = {for (final it in items(mine, 'continue')) if (it['del'] == 1) it['k'] as String: it['u'] as int};
+  final file = newest(b), here = newest(mine);
+  final shift = <String, int>{};
+  final cont = [
+    for (final it in items(b, 'continue'))
+      if (it['del'] != 1 && (removed[it['k']] ?? -1) >= (it['u'] as int) && (here[it['k']] ?? 0) <= (file[it['k']] ?? 0))
+        () {
+          shift[it['k'] as String] = now - (file[it['k']] ?? now);
+          return {'k': it['k'], 'u': now};
+        }()
+      else
+        it,
+  ];
+  return {
+    ...b,
+    'later': back('later'),
+    'fav': back('fav'),
+    'live': back('live'),
+    'continue': cont,
+    'prog': {
+      for (final MapEntry(key: k, value: v) in (b['prog'] as Map<String, dynamic>).entries)
+        k: shift.containsKey(k.split('|').first) ? {...v as Map<String, dynamic>, 'u': (v['u'] as int) + shift[k.split('|').first]!} : v,
+    },
+  };
+}
+
 /// what is in it, for the question before restoring
 ({int history, int lists, int live}) backupCounts(Map<String, dynamic> b) {
   int on(String k) => (b[k] as List).where((x) => (x as Map)['del'] != 1).length;

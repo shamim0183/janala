@@ -507,9 +507,10 @@ class SyncEngine {
     return cleanBackup(raw, now)!; // the same filter on the way out: nothing unlisted can slip in
   }
 
-  /// [b] comes from [cleanBackup]. History and lists are added to what is here (the newer entry wins); settings are
-  /// taken from the file.
-  static void restoreBackup(Map<String, dynamic> b) {
+  /// [file] comes from [cleanBackup]. Lists and ♥ channels in the file come back and are added to what is here; of the
+  /// history the newer entry wins; settings are taken from the file.
+  static void restoreBackup(Map<String, dynamic> file) {
+    final b = reviveBackup(file, makeBackup(), DateTime.now().millisecondsSinceEpoch);
     Progress.applyRemote(b);
     MyLists.applyRemote('later', b['later']);
     MyLists.applyRemote('fav', b['fav']);

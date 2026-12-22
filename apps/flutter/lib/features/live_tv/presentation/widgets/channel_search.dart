@@ -42,7 +42,7 @@ Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void 
 }
 
 class ChannelSearchBar extends StatefulWidget {
-  const ChannelSearchBar({super.key, required this.onChanged, this.onSubmit, this.onSpoken, this.glass = false, this.onTouch});
+  const ChannelSearchBar({super.key, required this.onChanged, this.onSubmit, this.onSpoken, this.glass = false, this.autofocus = false, this.onTouch});
 
   /// what to look for: what was typed, or every guess from the voice dialog
   final void Function(List<String> queries) onChanged;
@@ -52,7 +52,7 @@ class ChannelSearchBar extends StatefulWidget {
 
   /// after the voice dialog (the guesses are already passed to onChanged)
   final VoidCallback? onSpoken;
-  final bool glass;
+  final bool glass, autofocus;
   final VoidCallback? onTouch;
   @override
   State<ChannelSearchBar> createState() => _ChannelSearchBarState();
@@ -108,6 +108,7 @@ class _ChannelSearchBarState extends State<ChannelSearchBar> {
           child: TextField(
             controller: _text,
             focusNode: _focus,
+            autofocus: widget.autofocus,
             onChanged: (v) {
               widget.onTouch?.call();
               setState(() {});
