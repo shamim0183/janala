@@ -20,9 +20,9 @@ const _icons = <String, IconData>{
   'Islamic': Icons.nightlight_round,
   'News': Icons.public_rounded,
   'Documentary': Icons.explore_rounded,
+  'English': Icons.translate_rounded,
   'Entertainment': Icons.celebration_rounded,
 };
-const _letters = {'India Bangla': 'অ', 'English': 'A'};
 
 /// [id]: '' = all channels, '__fav__' = favourites, else a category from [liveCats]
 class LiveCatChip extends StatelessWidget {
@@ -104,14 +104,21 @@ class LiveCatChip extends StatelessWidget {
         child: Container(width: 7.5, height: 7.5, decoration: const BoxDecoration(color: Color(0xFFF42A41), shape: BoxShape.circle)),
       );
     }
-    final letter = _letters[id];
-    if (letter != null) {
-      return Container(
-        width: 17,
-        height: 17,
-        alignment: Alignment.center,
-        decoration: const BoxDecoration(color: Color(0xFFF59E0B), shape: BoxShape.circle),
-        child: Text(letter, style: const TextStyle(fontSize: 10.5, height: 1.1, fontWeight: FontWeight.w900, color: Colors.black)),
+    if (id == 'India Bangla') {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: SizedBox(
+          width: 19,
+          height: 13,
+          child: Stack(alignment: Alignment.center, children: [
+            const Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: ColoredBox(color: Color(0xFFFF9933))),
+              Expanded(child: ColoredBox(color: Colors.white)),
+              Expanded(child: ColoredBox(color: Color(0xFF138808))),
+            ]),
+            Container(width: 4, height: 4, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFF000080), width: 0.8))),
+          ]),
+        ),
       );
     }
     return Icon(_icons[id] ?? Icons.grid_view_rounded, size: 16, color: fav && !on ? const Color(0xFFF43F5E) : fg.withValues(alpha: 0.85));
