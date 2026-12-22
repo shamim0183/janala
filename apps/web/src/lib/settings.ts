@@ -40,7 +40,13 @@ export interface Settings {
   subBlock: string[];
   /** #16 favourite servers (server ids): their files are offered and played first */
   favServers: string[];
+  /** #148 every movie / episode starts at this speed (0.5 … 2) */
+  defaultSpeed: number;
+  /** #148 leave out copies filmed in a cinema (CAM) */
+  hideCam: boolean;
 }
+
+export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 const DEFAULTS: Settings = {
   lang: 'en',
@@ -63,6 +69,8 @@ const DEFAULTS: Settings = {
   subLangs: [],
   subBlock: [],
   favServers: [],
+  defaultSpeed: 1,
+  hideCam: false,
   directoryUrl: (import.meta.env.VITE_DIRECTORY_URL as string) || 'https://janala-directory.janala-bd.workers.dev',
 };
 
@@ -85,6 +93,7 @@ function load(): Settings {
     const sb = cleanOrder(saved.subBlock);
     Object.assign(saved, { audioBlock: ab, subBlock: sb, audioLangs: cleanOrder(saved.audioLangs, ab), subLangs: cleanOrder(saved.subLangs, sb) });
     if (!Array.isArray(saved.favServers)) saved.favServers = [];
+    if (SPEEDS.indexOf(saved.defaultSpeed as number) < 0) saved.defaultSpeed = 1;
     return { ...DEFAULTS, ...saved };
   } catch {
     return { ...DEFAULTS };

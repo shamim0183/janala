@@ -141,6 +141,9 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         setupGestures(touch);
 
         chrome = new NextChrome(this, this, title, shortQuality(), hasNext, live, "bn".equals(lang));
+        // the viewer's default speed (#148), set on the player once it runs; never for live TV
+        rate = live ? 1f : Math.max(0.5f, Math.min(2f, in.getFloatExtra("speed", 1f)));
+        chrome.setSpeed(rate);
         int rs = dp(72);
         root.addView(chrome.ring(), new FrameLayout.LayoutParams(rs, rs, Gravity.CENTER));
         root.addView(chrome.view, match());
@@ -231,6 +234,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                 if (!started) {
                     started = true;
                     ring(false);
+                    if (rate != 1f) try { mp.setRate(rate); } catch (Exception ignored) { }
                     addSubtitles();
                     preferLanguages();
                     // chapters are known a moment after the file opens; never slows the start (plan 12)
@@ -647,6 +651,22 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         if (mp != null && mp.isPlaying()) ui.postDelayed(hideControls, 4000);
     }
 
+    /** press and hold the picture: 2× until the finger lifts, then the speed from before */
+    private void holdFast(View v) {
+        try { mp.setRate(2f); } catch (Exception ignored) { return; }
+        mode = 5;
+        v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        showHud("2×  ▶▶", 0);
+    }
+
+    private void endFast() {
+        if (mode != 5) return;
+        mode = 0;
+        try { mp.setRate(rate); } catch (Exception ignored) { }
+        ui.removeCallbacks(hideHud);
+        ui.post(hideHud);
+    }
+
     // ── gestures ──
     private void setupGestures(View v) {
         GestureDetector gd = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
@@ -705,7 +725,11 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
             // press and hold the subtitles, then drag them up or down (#120)
             @Override public void onLongPress(MotionEvent e) {
-                if (mode != 0 || !SubLift.onSubtitles(e.getY(), v.getHeight(), subLift)) return;
+                if (mode != 0) return;
+                if (!SubLift.onSubtitles(e.getY(), v.getHeight(), subLift)) { // anywhere else: 2× while held, like YouTube
+                    if (mp != null && mp.isPlaying() && !isLive) holdFast(v);
+                    return;
+                }
                 mode = 4;
                 liftY0 = e.getY();
                 liftFrom = subLift;
@@ -714,7 +738,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             }
         });
         v.setOnTouchListener((view, ev) -> {
-            if (inPip()) return false;
+            if (inPip()) { endFast(); return false; }
             if (chrome.locked) { // 🔒 nothing reacts; a tap shows the unlock button
                 if (ev.getActionMasked() == MotionEvent.ACTION_UP) chrome.showUnlock();
                 return true;
@@ -726,6 +750,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                 return true;
             }
             if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && mode != 0) {
+                endFast();
                 if (mode == 4) { SubLift.save(this, subLift); showHud(L("সাবটাইটেলের জায়গা মনে রাখা হলো", "Subtitle position saved"), 900); }
                 if (mode == 1 && mp != null) { mp.setTime(seekTo); lastTimeMs = seekTo; }
                 ui.post(() -> { ui.removeCallbacks(hideHud); ui.postDelayed(hideHud, 500); });
@@ -893,6 +918,36 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             chrome.lockLayer.setVisibility(View.VISIBLE);
             immersive();
         }
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        reattachPicture();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        // after unlocking, some phones swap the surface once more just after onStart: look again a moment later
+        ui.postDelayed(this::reattachPicture, 600);
+    }
+
+    /** Back from the subtitle file picker, the lock screen, Home or another app (#148): Android took the picture's surface away
+     *  while we were hidden. libVLC then lets go of its views, switches the video track off and never takes them
+     *  back by itself, so only the sound went on, with no picture and no subtitles. Give it the views again. */
+    private void reattachPicture() {
+        if (mp == null) return;
+        try {
+            if (mp.isReleased() || mp.getVLCVout().areViewsAttached()) return;
+            mp.detachViews(); // clears the old view listeners
+            mp.attachViews(videoLayout, null, true, false);
+            applyScale(false);
+            ui.post(this::applySubLift);
+        } catch (Throwable t) {
+            return;
+        }
+        // jump to the same spot, so the picture is there at once instead of at the next key frame
+        if (!isLive && started && lengthMs > 0)
+            ui.postDelayed(() -> { if (mp != null && mp.isSeekable() && lastTimeMs > 0) mp.setTime(lastTimeMs); }, 400);
     }
 
     @Override protected void onPause() {

@@ -1,5 +1,6 @@
-import { banglaToLatin } from '@janala/core';
+import { banglaToLatin, mergePeople } from '@janala/core';
 import { searchCatalogAsync } from '../../../lib/searchWorker';
+import { findPeople, NO_PEOPLE, type PeopleHit } from '../../../lib/people';
 import { navigateByDirection, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { Mic, Radio, Search as SearchIcon, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -24,7 +25,7 @@ export function Search() {
   const [q, setQ] = useState(() => sessionStorage.getItem('q') ?? '');
   const [debouncedQ, setDebouncedQ] = useState(q);
   const [listening, setListening] = useState(false);
-  const [kind, setKind] = useState<'all' | 'movie' | 'series'>('all');
+  const [kind, setKind] = useState<'all' | 'movie' | 'series' | 'person'>('all');
   const [vlang, setVlang] = useState<VoiceLang>(voiceLang());
   const input = useRef<HTMLInputElement>(null);
 
@@ -42,26 +43,48 @@ export function Search() {
     return () => clearTimeout(id);
   }, [q]);
 
-  const [results, setResults] = useState<typeof catalog>([]);
+  const [found, setFound] = useState<typeof catalog>([]);
   // the query the shown results belong to: while it differs from the box, a search is still running,
   // so old results stay on screen and "not found" is never shown too early (same as Janala Next)
   const [doneQ, setDoneQ] = useState('');
   useEffect(() => {
     let alive = true;
     if (!debouncedQ.trim()) {
-      setResults([]);
+      setFound([]);
       setDoneQ('');
       return;
     }
     void searchCatalogAsync(catalog, debouncedQ, LITE ? 40 : 80).then((r) => {
       if (!alive) return;
-      setResults(r);
+      setFound(r);
       setDoneQ(debouncedQ);
     });
     return () => {
       alive = false;
     };
   }, [catalog, debouncedQ]);
+  // films of an actor / director with this name (#148): what the known details say at once, then the
+  // online filmography once typing stops
+  const [people, setPeople] = useState<PeopleHit>(NO_PEOPLE);
+  const [peopleBusy, setPeopleBusy] = useState(false);
+  const peopleFor = useRef('');
+  useEffect(() => {
+    // a new text starts clean; the same text again (the library grew) keeps what is on screen
+    const fresh = peopleFor.current !== debouncedQ;
+    peopleFor.current = debouncedQ;
+    if (fresh) setPeople(NO_PEOPLE);
+    if (!debouncedQ.trim()) return setPeopleBusy(false);
+    let alive = true;
+    if (fresh) setPeopleBusy(true);
+    const id = window.setTimeout(() => {
+      void findPeople(catalog, debouncedQ, (h) => alive && setPeople(h)).finally(() => alive && setPeopleBusy(false));
+    }, 600);
+    return () => {
+      alive = false;
+      clearTimeout(id);
+    };
+  }, [catalog, debouncedQ]);
+  const results = useMemo(() => mergePeople(debouncedQ, found, people.titles), [debouncedQ, found, people]);
   const chans = useMemo(() => {
     const raw = debouncedQ.trim().toLowerCase();
     const n = banglaToLatin(debouncedQ).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -154,14 +177,15 @@ export function Search() {
   };
 
   const totalFound = results.length + chans.length;
-  const pending = q.trim() !== '' && (q !== debouncedQ || doneQ !== debouncedQ);
+  const pending = q.trim() !== '' && (q !== debouncedQ || doneQ !== debouncedQ || peopleBusy);
   const working = pending || busy;
   // All / Movies / Series chips (only when both kinds were found), same as Janala Next
   const nSeries = results.filter((x) => x.type === 'series').length;
   const nMovies = results.length - nSeries;
   const both = nMovies > 0 && nSeries > 0;
-  const shownKind = both ? kind : 'all';
-  const shown = shownKind === 'all' ? results : results.filter((x) => (x.type === 'series') === (shownKind === 'series'));
+  const byPerson = people.titles.length > 0;
+  const shownKind = kind === 'person' ? (byPerson ? kind : 'all') : both ? kind : 'all';
+  const shown = shownKind === 'person' ? people.titles : shownKind === 'all' ? results : results.filter((x) => (x.type === 'series') === (shownKind === 'series'));
   const bnUi = t('myList') === 'আমার তালিকা';
   const L = (en: string, bn: string) => (bnUi ? bn : en);
 
@@ -270,12 +294,15 @@ export function Search() {
             <span>
               {totalFound} {t('items')}
             </span>
-            {both &&
-              ([
-                ['all', L('All', 'সব'), results.length],
-                ['movie', L('Movies', 'মুভি'), nMovies],
-                ['series', L('Series', 'সিরিজ'), nSeries],
-              ] as const).map(([id, label, c]) => (
+            {(both || byPerson) &&
+              (
+                [
+                  ['all', L('All', 'সব'), results.length],
+                  ['person', `👤 ${people.name}`, people.titles.length],
+                  ['movie', L('Movies', 'মুভি'), nMovies],
+                  ['series', L('Series', 'সিরিজ'), nSeries],
+                ] as const
+              ).filter(([id]) => (id === 'person' ? byPerson : id === 'all' || both)).map(([id, label, c]) => (
                 <F
                   key={id}
                   onPress={() => setKind(id)}
@@ -319,7 +346,7 @@ export function Search() {
           <p className="mt-2 text-sm leading-relaxed">
             {working
               ? L('Servers are still being checked. Results show up here by themselves.', 'সার্ভার যাচাই হচ্ছে। পাওয়া গেলে এখানেই চলে আসবে।')
-              : L('Janala only shows what the servers on your internet have. Try the English name, a shorter word, or the year.', 'আপনার ইন্টারনেটের সার্ভারে যা আছে জানালা শুধু তা-ই দেখায়। ইংরেজি নাম, ছোট শব্দ বা সাল দিয়ে চেষ্টা করুন।')}
+              : L('Janala only shows what the servers on your internet have. Try the English name, a shorter word, the year, or an actor / director.', 'আপনার ইন্টারনেটের সার্ভারে যা আছে জানালা শুধু তা-ই দেখায়। ইংরেজি নাম, ছোট শব্দ, সাল বা অভিনেতা/পরিচালকের নাম দিয়ে চেষ্টা করুন।')}
           </p>
           {busy && (
             <p className="mt-3 inline-flex items-center gap-2 text-sm text-emerald-400">

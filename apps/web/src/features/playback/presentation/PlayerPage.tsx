@@ -15,7 +15,7 @@ import { tEn as t, useLang } from '../../../lib/i18n';
 import { openExternal, playNative } from '../../../lib/native';
 import { onlineSubs, type OnlineSub } from '../../../lib/onlineSubs';
 import { isAndroid, isTV } from '../../../lib/platform';
-import { settings } from '../../../lib/settings';
+import { settings, SPEEDS } from '../../../lib/settings';
 import { toast, useStore, resumeAt } from '../../../lib/store';
 import { trackMinutes } from '../../../lib/usage';
 import { versions } from '../../../lib/quality';
@@ -267,7 +267,8 @@ export function Player() {
     if (save) saveLift(v);
   };
   const [bright, setBright] = useState(1);
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState(() => settings.get().defaultSpeed); // Settings → default speed (#148)
+  const [fast, setFast] = useState(false); // the picture is held: 2× until let go
   const [speedMenu, setSpeedMenu] = useState(false);
   const [qMenu, setQMenu] = useState(false);
   /** every version of this video (other qualities / servers), best first */
@@ -395,6 +396,7 @@ export function Player() {
           subLangs: settings.get().subLang === 'off' ? '' : settings.get().subLangs.join(','),
           subBlock: settings.get().subBlock.join(','),
           startSec: from,
+          speed: settings.get().defaultSpeed,
           engine,
           subs: [...(p.file.subs ?? []), ...extra],
           hasNext: !!p.next?.(),
@@ -570,7 +572,7 @@ export function Player() {
         poster={pb.poster}
         className="h-full w-full bg-black object-contain"
         style={bright !== 1 ? { filter: `brightness(${bright})` } : undefined}
-        rate={speed}
+        rate={fast ? 2 : speed}
         subs={allSubs}
         autoSub={autoSub}
         onTracks={onTracks}
@@ -603,6 +605,7 @@ export function Player() {
           if (done) toast(t('subSaved'));
         }}
         onSubDragStart={() => toast(t('subDragNow'))}
+        onFast={useAv ? undefined : setFast}
       />
 
       {noSound && !error && (
@@ -652,7 +655,8 @@ export function Player() {
               subtitles under it can be pressed and dragged (#120) */}
           <Zone className="!pointer-events-none bg-gradient-to-t from-black/90 to-transparent p-4 pb-6 md:p-8 [&>*]:pointer-events-auto">
             <SeekBar pos={pos} dur={dur} onSeek={(x) => v.current && (v.current.currentTime = x)} />
-            <div className="mt-3 flex items-center gap-2 !pointer-events-none [&>*]:pointer-events-auto">
+            {/* phones: the option buttons go to a second line instead of off the right edge (#120) */}
+            <div className="mt-3 flex flex-wrap items-center gap-2 lg:flex-nowrap !pointer-events-none [&>*]:pointer-events-auto">
               <Button variant="ghost" className="px-3" icon={<RotateCcw className="h-6 w-6" />} onPress={() => v.current && (v.current.currentTime -= 10)} />
               <Button
                 autoFocus
@@ -662,11 +666,11 @@ export function Player() {
                 onPress={() => (v.current?.paused ? v.current.play() : v.current?.pause())}
               />
               <Button variant="ghost" className="px-3" icon={<RotateCw className="h-6 w-6" />} onPress={() => v.current && (v.current.currentTime += 10)} />
-              <span className="ml-2 text-sm tabular-nums text-white/80">
+              <span className="ml-2 whitespace-nowrap text-sm tabular-nums text-white/80">
                 {fmt(pos)} / {fmt(dur)}
               </span>
               {!useAv && <VolumeControl videoRef={v} className="ml-2" />}
-              <div className="ml-auto flex gap-2">
+              <div className="ml-auto flex flex-wrap justify-end gap-2 lg:flex-nowrap">
                 {/* the TV's hardware player has no in-between speeds */}
                 {!useAv && <div className="relative">
                   <Button variant="glass" onPress={() => setSpeedMenu((x) => !x)} className="min-w-[3.5rem] text-sm font-bold tabular-nums">
@@ -674,7 +678,7 @@ export function Player() {
                   </Button>
                   {speedMenu && (
                     <Zone trapVertical className="absolute bottom-14 left-1/2 z-20 flex -translate-x-1/2 flex-col gap-1 rounded-2xl bg-neutral-900/95 p-2 shadow-2xl backdrop-blur animate-popIn">
-                      {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((x) => (
+                      {SPEEDS.map((x) => (
                         <Button key={x} variant={x === speed ? 'primary' : 'ghost'} className="justify-center px-5 text-sm tabular-nums" onPress={() => (setSpeed(x), setSpeedMenu(false))}>
                           {x}×
                         </Button>

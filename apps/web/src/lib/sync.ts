@@ -4,12 +4,20 @@
  * Shares the exact `/v1/sync` format with Janala Next (Flutter).
  */
 import { useSyncExternalStore } from 'react';
+import { cleanOrder } from '@janala/core';
 import { db } from './db';
 import { exportListForSync, applyRemoteList, onListChange } from './mylist';
 import { platform } from './platform';
 import { settings } from './settings';
 import { indexProgress, isWatched, toast, useStore, type Progress } from './store';
 import { deviceModel } from './usage';
+import { loadLift, saveLift } from '../features/playback/presentation/subLift';
+import { loadSubStyle, saveSubStyle, SUB_COLORS, SUB_SIZES } from '../features/playback/presentation/subStyle';
+import { copyLayout, homeHidden, homeOrder, liveHidden } from './viewPrefs';
+import {
+  applyLive, COPY_WINDOW_MS, exportLive, exportSet, newestProg, planSet, touchLive, touchSet,
+  type LiveMeta, type SetMeta, type SetVals,
+} from './syncExtras';
 
 export interface SyncDeviceInfo {
   id: string;
@@ -341,6 +349,108 @@ function writeContDel(m: Record<string, number>) {
   lsSet(KEY_CONT_DEL, JSON.stringify(m));
 }
 
+// ── settings + Live TV favourites (rules in syncExtras.ts) ──
+const KEY_SET = 'janala:sync:set';
+const KEY_LIVE_META = 'janala:sync:live';
+/** when this device was linked; gone once the one-time copy (Home layout, subtitle look) is done */
+const KEY_COPY = 'janala:sync:copy';
+const KEY_LIVE_FAVS = 'janala:live-favs';
+let liveFavsCb: ((favs: string[]) => void) | null = null;
+export function onLiveFavs(cb: (favs: string[]) => void): () => void {
+  liveFavsCb = cb;
+  return () => {
+    if (liveFavsCb === cb) liveFavsCb = null;
+  };
+}
+
+function readObj<T>(k: string): T | null {
+  try {
+    const v = JSON.parse(lsGet(k) || 'null');
+    return v && typeof v === 'object' ? (v as T) : null;
+  } catch {
+    return null;
+  }
+}
+const copyOpen = () => {
+  const at = Number(lsGet(KEY_COPY) || '0') || 0;
+  return at > 0 && Date.now() - at < COPY_WINDOW_MS;
+};
+const liveFavs = () => {
+  const v = readObj<unknown[]>(KEY_LIVE_FAVS);
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+};
+/** servers / playlists the viewer added by hand: their star stays on this device */
+const ownServer = (id: string) => useStore.getState().servers.some((x) => x.id === id && x.source === 'user');
+
+function currentSet(): SetVals {
+  const s = settings.get();
+  const st = loadSubStyle();
+  return {
+    lang: s.lang, aud: s.audioLangs, audx: s.audioBlock, sub: s.subLangs, subx: s.subBlock, subl: s.subLang || 'auto',
+    // until the server list is loaded, nobody knows which ones are the viewer's own
+    ...(useStore.getState().servers.length ? { fsrv: s.favServers.filter((id) => !ownServer(id)) } : {}),
+    hhide: [...homeHidden()], horder: homeOrder(), hpin: s.pinRows || [], lhide: [...liveHidden()],
+    ssize: Math.round(SUB_SIZES[st.size] * 100), scol: st.color, slift: Math.round(loadLift() * 100),
+  };
+}
+
+/** something here changed and has not been sent yet */
+let unsent = false;
+/** note what changed here since the last sync */
+function touchExtras(): { set: SetMeta; live: LiveMeta } {
+  const a = touchSet(currentSet(), readObj<SetMeta>(KEY_SET), Date.now(), copyOpen());
+  const b = touchLive(liveFavs(), readObj<LiveMeta>(KEY_LIVE_META), Date.now());
+  const json = JSON.stringify(a.meta);
+  lsSet(KEY_SET, json);
+  lsSet(KEY_LIVE_META, JSON.stringify(b.meta));
+  // full / private storage can't remember: then don't send again and again
+  if ((a.changed || b.changed) && lsGet(KEY_SET) === json) unsent = true;
+  return { set: a.meta, live: b.meta };
+}
+
+function applyExtras(data: Record<string, unknown>) {
+  const mine = touchExtras();
+  const plan = planSet(data.set, currentSet(), mine.set, copyOpen());
+  const keys = Object.keys(plan);
+  if (keys.length) {
+    const g = <T,>(k: string) => plan[k]?.v as T | undefined;
+    const cur = settings.get();
+    const fsrv = g<string[]>('fsrv');
+    settings.set({
+      lang: g<'bn' | 'en'>('lang') ?? cur.lang,
+      audioLangs: plan.aud ? cleanOrder(g('aud')) : cur.audioLangs,
+      audioBlock: plan.audx ? cleanOrder(g('audx')) : cur.audioBlock,
+      subLangs: plan.sub ? cleanOrder(g('sub')) : cur.subLangs,
+      subBlock: plan.subx ? cleanOrder(g('subx')) : cur.subBlock,
+      subLang: g<string>('subl') ?? cur.subLang,
+      pinRows: g<string[]>('hpin') ?? cur.pinRows,
+      favServers: fsrv ? [...fsrv, ...cur.favServers.filter((id) => ownServer(id) && fsrv.indexOf(id) < 0)] : cur.favServers,
+    });
+    copyLayout({ home: g<string[]>('hhide'), live: g<string[]>('lhide'), order: g<string[]>('horder') });
+    const size = g<number>('ssize');
+    const color = g<number>('scol');
+    if (size !== undefined || color !== undefined) {
+      const st = loadSubStyle();
+      const near = (v: number) => SUB_SIZES.reduce((b, x, i) => (Math.abs(x * 100 - v) < Math.abs(SUB_SIZES[b] * 100 - v) ? i : b), 0);
+      saveSubStyle({ size: size === undefined ? st.size : near(size), color: color !== undefined && SUB_COLORS[color] ? color : st.color });
+    }
+    const lift = g<number>('slift');
+    if (lift !== undefined) saveLift(lift / 100);
+    // remember what is really set now, so taking a change over never looks like a change made here
+    const now = currentSet();
+    for (const k of keys) mine.set[k] = { v: now[k], u: plan[k].u };
+    lsSet(KEY_SET, JSON.stringify(mine.set));
+  }
+  const live = applyLive(data.live, liveFavs(), mine.live);
+  if (live) {
+    lsSet(KEY_LIVE_FAVS, JSON.stringify(live.favs));
+    lsSet(KEY_LIVE_META, JSON.stringify(live.meta));
+    liveFavsCb?.(live.favs);
+  }
+  // the other device has been here and the server knows settings: the one-time copy is over
+  if (lsGet(KEY_COPY) && data.set && Array.isArray(data.devs) && data.devs.length > 1) lsDel(KEY_COPY);
+}
+
 function buildPayload() {
   const progStore = useStore.getState().progress;
   const delMap = readContDel();
@@ -369,16 +479,21 @@ function buildPayload() {
     cont.push({ k, u, del: 1 });
   }
 
-  return {
+  const extras = touchExtras();
+  unsent = false;
+  const rest = {
     v: 1,
     theme: { v: savedBeforePreview || snapshot.theme, u: Number(lsGet(KEY_THEME_AT) || '0') || 0 },
     continue: cont,
     later: exportListForSync('later'),
     fav: exportListForSync('fav'),
-    prog,
     ep,
+    set: exportSet(extras.set),
+    live: exportLive(extras.live),
     devs: [{ id: devId(), name: deviceModel() || 'Janala App', plat: platTag(), at: Date.now() }],
   };
+  // the server takes at most 32 KB and 150 entries: the newest ones go
+  return { ...rest, prog: newestProg(prog, 150, 31_000 - JSON.stringify(rest).length) };
 }
 
 function applySupporterMeta(sup: boolean, until: number, pend: boolean, supName: string) {
@@ -451,6 +566,11 @@ function applyRemote(data: Record<string, unknown>, sup: boolean, until: number,
           const d = rv.w === 1 ? Math.max(rv.d || 0, 1) : rv.d || 0;
           cur[k] = { pos: rv.w === 1 ? d : rv.p || 0, dur: d, at: rv.u || Date.now(), ...(rv.l ? { label: rv.l } : {}) };
           changed = true;
+        } else if (rv.w === 1 && rv.u === lv.at && !isWatched(lv)) {
+          // the same play, but it reached this device before the server passed "watched" on
+          const d = Math.max(rv.d || 0, lv.dur, 1);
+          cur[k] = { ...lv, pos: d, dur: d };
+          changed = true;
         }
       }
     }
@@ -471,6 +591,7 @@ function applyRemote(data: Record<string, unknown>, sup: boolean, until: number,
 
   applyRemoteList('later', data.later);
   applyRemoteList('fav', data.fav);
+  applyExtras(data);
 
   if (Array.isArray(data.devs)) {
     const devs = data.devs as SyncDeviceInfo[];
@@ -541,6 +662,7 @@ export async function pullSync(force = false): Promise<boolean> {
   } finally {
     inFlight = false;
     emit({ syncing: false });
+    if (unsent) pushSyncSoon();
   }
 }
 
@@ -580,6 +702,7 @@ export async function pushSyncNow(): Promise<boolean> {
   } finally {
     inFlight = false;
     emit({ syncing: false });
+    if (unsent) pushSyncSoon();
   }
 }
 
@@ -595,6 +718,8 @@ export async function ensureSyncRoom(): Promise<string> {
 }
 
 export async function createPairPin(refresh = false): Promise<string | null> {
+  // about to link a second device: this one may take its layout once
+  if (snapshot.devices.length <= 1) lsSet(KEY_COPY, String(Date.now()));
   const k = await ensureSyncRoom();
   try {
     const path = refresh ? '/v1/sync/pin?new=1' : '/v1/sync/pin';
@@ -651,12 +776,20 @@ export async function pairWithInputResult(raw: string): Promise<{ ok: boolean; m
 
   const prevKey = getSyncKey();
   const prevAt = lsGet(KEY_AT);
+  const prevExtras = [KEY_SET, KEY_LIVE_META, KEY_COPY].map((x) => [x, lsGet(x)] as const);
+  if (k !== prevKey) {
+    // another group of devices: what was chosen before joining must not beat the group's own changes
+    lsDel(KEY_SET);
+    lsDel(KEY_LIVE_META);
+    lsSet(KEY_COPY, String(Date.now()));
+  }
   lsSet(KEY_SYNC, k);
   lsSet(KEY_AT, '0');
   emit({ paired: true });
 
   const ok = await pushSyncNow();
   if (!ok) {
+    for (const [x, v] of prevExtras) v ? lsSet(x, v) : lsDel(x);
     if (prevKey) {
       lsSet(KEY_SYNC, prevKey);
       if (prevAt) lsSet(KEY_AT, prevAt);
@@ -691,6 +824,9 @@ export function unlinkSync() {
   lsDel(KEY_SYNC);
   lsDel(KEY_AT);
   lsDel(KEY_DEVS);
+  lsDel(KEY_SET);
+  lsDel(KEY_LIVE_META);
+  lsDel(KEY_COPY);
   emit({ paired: false, devices: [], pairPin: '', pairPinExpiresAt: 0, lastSyncAt: 0 });
 }
 
@@ -958,6 +1094,11 @@ export function initSync() {
   if (!lsGet(KEY_FIRST)) lsSet(KEY_FIRST, String(Date.now()));
   applyThemeDom(snapshot.theme);
   onListChange(pushSyncSoon);
+  settings.subscribe(() => {
+    if (!getSyncKey() || inFlight) return;
+    touchExtras();
+    if (unsent) pushSyncSoon();
+  });
   if (getSyncKey()) pullSync();
   void checkDeviceBan();
   handleIncomingPairUrl(window.location.href);
