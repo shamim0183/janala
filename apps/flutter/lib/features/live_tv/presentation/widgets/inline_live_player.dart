@@ -14,11 +14,12 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/bg_music.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/live_switch.dart';
 import '../../../../ui/app.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
 
 class InlineLivePlayer extends StatefulWidget {
-  const InlineLivePlayer({super.key, required this.channel, required this.onFullScreen, required this.onClose, this.logo, this.channelCount = 0});
+  const InlineLivePlayer({super.key, required this.channel, required this.onFullScreen, required this.onClose, this.onCopy, this.logo, this.channelCount = 0});
   final Channel channel;
 
   /// the channel's own logo (not a playlist stamp), shown beside the picture on wide screens
@@ -26,6 +27,9 @@ class InlineLivePlayer extends StatefulWidget {
   final int channelCount;
   final VoidCallback onFullScreen;
   final VoidCallback onClose;
+
+  /// which server's copy plays now (it changes by itself when one stalls)
+  final ValueChanged<Channel>? onCopy;
 
   @override
   State<InlineLivePlayer> createState() => _InlineLivePlayerState();
@@ -50,6 +54,8 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   final _box = FocusNode(debugLabel: 'live-inline');
   bool loading = true;
   bool failed = false;
+  bool switching = false; // on the way to another server's copy
+  late final LiveWatch _watch;
   bool muted = false;
   /// sound 0–100, remembered (Normal Janala's live player has the same bar)
   double vol = (Engine.prefs.getDouble('live-inline-vol') ?? 100).clamp(0, 100).toDouble();
@@ -62,7 +68,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   @override
   void initState() {
     super.initState();
-    Engine.setPlaybackActive(true);
+    _hold();
     subs.addAll([
       // the theme music stays quiet exactly while this small player plays (paused on another tab → music may return)
       player.stream.playing.listen((v) => BgMusic.hold(this, v)),
@@ -70,19 +76,19 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
         if (mounted && v != loading && !failed) setState(() => loading = v);
       }),
       player.stream.width.listen((w) {
-        if (mounted && (w ?? 0) > 0 && loading) setState(() => loading = false);
-      }),
-      player.stream.error.listen((_) {
-        // same as the big player: a channel that doesn't play here is left out of Live TV on this internet
-        unawaited(Engine.channelFailed(widget.channel.id));
-        if (mounted) {
-          setState(() {
-            failed = true;
-            loading = false;
-          });
-        }
+        if (mounted && (w ?? 0) > 0 && (loading || switching)) setState(() => loading = switching = false);
       }),
     ]);
+    // same as the big player: another server's copy when this one doesn't open or keeps stalling
+    _watch = LiveWatch(
+      player,
+      play: (c) {
+        if (!mounted) return;
+        switching = true;
+        _open(c);
+      },
+      gaveUp: _fail,
+    );
     // another tab, or the app in the background: no sound from a picture nobody sees
     AppState.tab.addListener(_onTab);
     PlayerScreen.open.addListener(_onTab);
@@ -92,10 +98,29 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
         if (_onLiveTab && !failed) player.play();
       },
     );
-    _open();
+    _pick();
+  }
+
+  /// background work (channel checks, scans) waits exactly while this picture is on screen
+  void _hold() => Engine.setPlaybackActive(_onLiveTab && !failed, this);
+
+  void _fail() {
+    if (!mounted) return;
+    setState(() {
+      failed = true;
+      loading = switching = false;
+    });
+    _hold();
+  }
+
+  void _pick() {
+    switching = false;
+    _watch.picked(widget.channel);
+    _open(widget.channel);
   }
 
   void _onTab() {
+    _hold();
     if (_onLiveTab) {
       if (!failed) player.play();
     } else {
@@ -106,28 +131,28 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   @override
   void didUpdateWidget(covariant InlineLivePlayer old) {
     super.didUpdateWidget(old);
-    if (old.channel.id != widget.channel.id) _open();
+    if (old.channel.id != widget.channel.id) _pick();
   }
 
-  Future<void> _open() async {
+  Future<void> _open(Channel c) async {
     final n = ++_seq;
     loading = true;
     failed = false;
+    _hold();
+    widget.onCopy?.call(c);
     if (n > 1) setState(() {}); // the first open runs from initState, before the first build
     try {
       // session tokens on live panels last minutes: always ask right before playing
-      final url = await Engine.channelUrl(widget.channel);
+      final url = await Engine.channelUrl(c);
       if (!mounted || n != _seq) return;
       await tuneMpvPlayer(player, live: true);
       if (!mounted || n != _seq) return;
       await player.open(Media(url), play: _onLiveTab);
       await player.setVolume(muted ? 0 : vol);
     } catch (_) {
-      if (mounted && n == _seq) {
-        setState(() {
-          failed = true;
-          loading = false;
-        });
+      if (n == _seq) {
+        _watch.stop();
+        _fail();
       }
     }
   }
@@ -190,7 +215,8 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
       s.cancel();
     }
     BgMusic.hold(this, false);
-    Engine.setPlaybackActive(false);
+    _watch.dispose();
+    Engine.setPlaybackActive(false, this);
     player.dispose();
     _box.dispose();
     super.dispose();
@@ -236,6 +262,11 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
               child: Stack(fit: StackFit.expand, children: [
                 Video(controller: vc, controls: NoVideoControls, fit: BoxFit.contain),
                 if (loading && !failed) const Center(child: SizedBox(width: 30, height: 30, child: CircularProgressIndicator(strokeWidth: 2.5, color: brand))),
+                if (switching && !failed)
+                  Align(
+                    alignment: const Alignment(0, 0.45),
+                    child: Text(t('Trying another server…', 'অন্য সার্ভারে চেষ্টা হচ্ছে…'), style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
+                  ),
                 if (failed)
                   Center(
                     child: Padding(
@@ -248,7 +279,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
                         ),
                         const SizedBox(height: 8),
                         FilledButton.icon(
-                          onPressed: _open,
+                          onPressed: _pick,
                           icon: const Icon(Icons.refresh_rounded, size: 18),
                           label: Text(t('Try again', 'আবার চেষ্টা করুন')),
                           style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white),

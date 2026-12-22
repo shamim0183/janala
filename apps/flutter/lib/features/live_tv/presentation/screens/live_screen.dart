@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/chan_match.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/live_switch.dart';
 import '../../../../engine/sync.dart';
 import '../../../../engine/channel_health.dart';
 import '../../../../ui/view_prefs.dart';
@@ -47,6 +48,9 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
 
   /// the channel in the small player at the top (like Normal Janala); null = none
   Channel? _cur;
+
+  /// the copy the small player really shows (it moves to another server by itself when one stalls)
+  Channel? _curCopy;
   /// true while the full-screen player is open: the small one is taken down so only one plays
   bool _fullOpen = false;
   List<Channel> _allChannels = const [];
@@ -72,22 +76,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     );
   }
 
-  static final _leadNumRe = RegExp(r'^\s*\d+[\s.\-_:)\]]+');
-  static final _parenRe = RegExp(r'\([^)]*\)|\[[^\]]*\]');
-  static final _noiseRe = RegExp(r'\b(hd|fhd|uhd|sd|4k|720p|1080p|live|bd|backup|server|tv)\b', caseSensitive: false);
-  static final _keepRe = RegExp(r'[^a-z0-9\u0980-\u09ff]');
-
-  String _chanKey(Channel c) {
-    final cleaned = c.name
-        .toLowerCase()
-        .replaceFirst(_leadNumRe, '')
-        .replaceAll(_parenRe, ' ')
-        .replaceAll(_noiseRe, ' ')
-        .replaceAll(_keepRe, '');
-    if (cleaned.isNotEmpty) return cleaned;
-    final fb = c.name.toLowerCase().replaceAll(_keepRe, '');
-    return fb.isNotEmpty ? fb : c.id;
-  }
+  String _chanKey(Channel c) => liveKey(c);
 
   final Map<String, int> _best = {};
   (List<Channel>, Map<String, List<Channel>>) _dedupe(List<Channel> raw) {
@@ -102,7 +91,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
       if (_deadKeys.contains(e.key)) continue;
       // the best picture of the same channel first (Full HD before HD before SD), keeping the playlist order otherwise
       final list = [...e.value]..sort((a, b) => channelQuality(b.name).compareTo(channelQuality(a.name)));
-      final picked = _livePick[e.key] ?? list.firstWhere((x) => !_leadNumRe.hasMatch(x.name), orElse: () => list.first);
+      final picked = _livePick[e.key] ?? list.firstWhere((x) => !liveLeadNum.hasMatch(x.name), orElse: () => list.first);
       // a playlist's stamp ("IPTV NETWORK" on every channel) is no logo: another copy's own logo, else the name
       final shown = withBestLogo(picked, list, generic);
       _tileLogo[e.key] = shown.logo;
@@ -235,7 +224,8 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
   Future<void> _play(Channel c) async {
     final external = _externalPlayer;
     if (external) return _openFull(c);
-    if (_cur?.id == c.id) return _openFull(c);
+    if (_cur?.id == c.id) return _openFull(_curCopy ?? c);
+    _curCopy = null;
     setState(() => _cur = c);
   }
 
@@ -267,7 +257,10 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
         final external = _externalPlayer;
         setState(() {
           _fullOpen = false;
-          if (!external) _cur = last ?? c;
+          if (!external) {
+            _cur = last ?? c;
+            _curCopy = null;
+          }
         });
       }
     }
@@ -314,7 +307,8 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                   channel: _cur!,
                   logo: realLogo(_cur!, genericLogos(_allChannels)) ?? _shownLogo(_cur!),
                   channelCount: all.length,
-                  onFullScreen: () => _openFull(_cur!),
+                  onCopy: (c) => _curCopy = c,
+                  onFullScreen: () => _openFull(_curCopy ?? _cur!),
                   onClose: () => setState(() => _cur = null),
                 ),
               Expanded(
@@ -660,14 +654,16 @@ class LiveCheckStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<(int, int)?>(
         valueListenable: ChannelHealth.progress,
-        builder: (_, p, __) {
+        builder: (_, p, __) => ValueListenableBuilder<bool>(valueListenable: ChannelHealth.paused, builder: (_, wait, __) {
           if (p == null || p.$2 == 0) return const SizedBox.shrink();
           final (done, total) = p;
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(
-                t('Finding the channels that play on your internet… $done / $total', 'আপনার ইন্টারনেটে যে চ্যানেলগুলো চলে সেগুলো খোঁজা হচ্ছে… ${bnNum(done)} / ${bnNum(total)}'),
+                wait
+                    ? t('Channel check is waiting while you watch · $done / $total', 'দেখার সময় চ্যানেল চেক থেমে আছে · ${bnNum(done)} / ${bnNum(total)}')
+                    : t('Finding the channels that play on your internet… $done / $total', 'আপনার ইন্টারনেটে যে চ্যানেলগুলো চলে সেগুলো খোঁজা হচ্ছে… ${bnNum(done)} / ${bnNum(total)}'),
                 style: const TextStyle(fontSize: 12.5, color: Colors.white60, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 5),
@@ -677,7 +673,7 @@ class LiveCheckStrip extends StatelessWidget {
               ),
             ]),
           );
-        },
+        }),
       );
 }
 

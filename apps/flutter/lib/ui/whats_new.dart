@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.73';
+const kNewsId = 'next-0.5.74';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.73';
+const kVersion = '0.5.74';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Live TV no longer stutters while Janala checks channels: the check waits while you watch. A channel that doesn’t open or keeps stopping moves to the same channel on another server by itself', 'চ্যানেল চেক চলার সময় লাইভ টিভি আর আটকাবে না: দেখার সময় চেক থেমে থাকে। কোনো চ্যানেল না খুললে বা বারবার আটকালে নিজে থেকেই একই চ্যানেলের অন্য সার্ভারে চলে যায়'),
       ('Search by actor or director: type a name (e.g. Shah Rukh Khan, Christopher Nolan) to see their movies and series on your servers', 'অভিনেতা বা পরিচালকের নাম দিয়ে খোঁজা: নাম লিখলেই (যেমন Shah Rukh Khan, Christopher Nolan) আপনার সার্ভারে থাকা তাঁর মুভি-সিরিজ দেখাবে'),
       ('Default speed and “Hide CAM prints” in Settings; press and hold the picture for 2× speed, let go to return (holding the subtitles still moves them)', 'Settings-এ ডিফল্ট স্পিড আর “CAM print লুকান”; ভিডিও চলার সময় স্ক্রিন চেপে ধরলে 2× স্পিড, ছাড়লে আগের মতো (সাবটাইটেল চেপে ধরলে আগের মতোই সরানো যায়)'),
       ('Phone player: a Speed button, and every button stays on screen when the phone is upright (“Fit” no longer goes off the right edge)', 'ফোনের প্লেয়ার: Speed বোতাম যোগ হয়েছে, আর ফোন খাড়া রাখলেও সব বোতাম স্ক্রিনে থাকে (“Fit” আর ডানে হারিয়ে যায় না)'),

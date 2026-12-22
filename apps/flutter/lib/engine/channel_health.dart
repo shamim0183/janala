@@ -9,6 +9,7 @@
 /// • Then each channel on the living hosts: a 4 KB GET of its playlist.
 /// • Results last 3 days (working) / 2 days (not working); only expired or new ones are re-checked.
 /// • A channel that fails to play is marked "not working" at once.
+/// • Waits while something plays: the picture gets the whole phone and the whole line.
 /// • Fail-open: if nothing at all passes (e.g. a broken check on an old phone), nothing is hidden.
 library;
 
@@ -30,6 +31,22 @@ class ChannelHealth {
 
   /// bumps whenever results change (Live TV rebuilds its list)
   static final version = ValueNotifier<int>(0);
+
+  /// a video or channel is playing: no new checks until it stops
+  static final paused = ValueNotifier<bool>(false);
+
+  static Future<void> _whenIdle() {
+    if (!paused.value) return Future.value();
+    final c = Completer<void>();
+    void on() {
+      if (paused.value) return;
+      paused.removeListener(on);
+      c.complete();
+    }
+
+    paused.addListener(on);
+    return c.future;
+  }
 
   static int _asn = 0;
   static Map<String, List<int>> _m = {}; // key → [ok 1/0, checkedAt ms]
@@ -138,6 +155,12 @@ class ChannelHealth {
       return;
     }
     _running = true;
+    Future<bool> check(Channel c) async {
+      await _whenIdle();
+      if (_asn != asnAtStart) throw StateError('network changed');
+      return probe(c);
+    }
+
     var done = 0;
     final total = todo.length;
     progress.value = (0, total);
@@ -167,7 +190,7 @@ class ChannelHealth {
         final samples = list.take(2).toList();
         var alive = false;
         for (final s in samples) {
-          final ok = await probe(s);
+          final ok = await check(s);
           mark(s, ok);
           tick(1);
           if (ok) {
@@ -194,7 +217,7 @@ class ChannelHealth {
           tick(1);
           return;
         }
-        mark(c, await probe(c));
+        mark(c, await check(c));
         tick(1);
       });
       if (_asn == asnAtStart) _fullPass = true;

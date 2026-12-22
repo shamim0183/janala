@@ -17,6 +17,7 @@ import '../../../../core/parse.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/bg_music.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/live_switch.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
 import '../../../live_tv/presentation/widgets/live_guide.dart';
@@ -552,7 +553,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _onTop = this;
     unawaited(_findOtherPlayer());
     BgMusic.setVideoActive(true);
-    Engine.setPlaybackActive(true);
+    Engine.setPlaybackActive(true, this);
     if (_vol > 0) _lastNonZeroVol = _vol;
     unawaited(_tuneMpv(live: widget.item.live));
     player.setVolume(_vol);
@@ -617,13 +618,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       // "Skip intro" follows the picture (plan 12)
       player.stream.position.map((p) => p.inSeconds).distinct().listen((_) => _updateSkip()),
       player.stream.error.listen((e) {
-        // a live channel that doesn't play here: leave it out of Live TV on this internet
-        final k = item.titleKey;
-        if (item.live && k.startsWith('live:')) unawaited(Engine.channelFailed(k.substring(5)));
-        if (!mounted) return;
-        _showError(item.live
-            ? t('This channel is not playing right now — try another one', 'এই চ্যানেলটা এখন চলছে না — অন্য চ্যানেল দেখুন')
-            : t('Could not play this copy — try another copy', 'এই কপিটা চালানো গেল না — অন্য কপি দেখুন'));
+        if (!mounted || item.live) return; // live TV: _watch decides
+        _showError(t('Could not play this copy — try another copy', 'এই কপিটা চালানো গেল না — অন্য কপি দেখুন'));
       }),
     ]);
     if (_touch) {
@@ -693,7 +689,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final wasTop = _isTop;
     if (wasTop) _onTop = (_below != null && _below!.mounted) ? _below : null;
     BgMusic.setVideoActive(false);
-    Engine.setPlaybackActive(false);
+    _watch.dispose();
+    Engine.setPlaybackActive(false, this);
     _save(flush: true);
     if (full) windowManager.setFullScreen(false);
     for (final s in subs) {
@@ -731,6 +728,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
     super.dispose();
   }
 
+  /// live TV: another server's copy of the same channel when this one doesn't open or keeps stalling.
+  /// The item keeps its key, so the guide still marks the picked channel.
+  late final LiveWatch _watch = LiveWatch(
+    player,
+    play: (c) async {
+      final key = item.titleKey;
+      final url = await Engine.channelUrl(c);
+      if (!mounted || !item.live || item.titleKey != key) return;
+      _flash(t('Trying another server…', 'অন্য সার্ভারে চেষ্টা হচ্ছে…'));
+      item = item.withFile(MediaFile(url: url, name: item.file.name, format: 'hls'));
+      _bufferingVN.value = buffering = true;
+      await player.open(Media(url));
+    },
+    gaveUp: () {
+      if (mounted) _showError(t('This channel is not playing right now — try another one', 'এই চ্যানেলটা এখন চলছে না — অন্য চ্যানেল দেখুন'));
+    },
+  );
+
   Future<void> _open(PlayItem it, {Duration? at}) async {
     buffering = true;
     _bufferingVN.value = true;
@@ -741,6 +756,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     it.onStart?.call();
     if (it.live) PlayerScreen.lastLiveKey = it.titleKey;
+    if (it.live && it.titleKey.startsWith('live:')) {
+      _watch.picked(Engine.liveChannel(it.titleKey.substring(5), it.title, it.file.url));
+    } else {
+      _watch.stop();
+    }
     _orientSet = false; // the next video decides again (tall or wide)
     await _tuneMpv(live: it.live);
     // the viewer's audio / subtitle language order (#16); empty = mpv's own choice, as before

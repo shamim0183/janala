@@ -10,6 +10,7 @@ import 'package:flutter/material.dart' hide Title;
 import '../../../../core/chan_match.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/live_switch.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
 import '../../../../ui/view_prefs.dart';
@@ -48,22 +49,7 @@ class _LiveGuideState extends State<LiveGuide> {
   Set<String> _favKeys = {};
   final _row = ScrollController();
 
-  static final _leadNumRe = RegExp(r'^\s*\d+[\s.\-_:)\]]+');
-  static final _parenRe = RegExp(r'\([^)]*\)|\[[^\]]*\]');
-  static final _noiseRe = RegExp(r'\b(hd|fhd|uhd|sd|4k|720p|1080p|live|bd|backup|server|tv)\b', caseSensitive: false);
-  static final _keepRe = RegExp(r'[^a-z0-9\u0980-\u09ff]');
-
-  String _chanKey(Channel c) {
-    final cleaned = c.name
-        .toLowerCase()
-        .replaceFirst(_leadNumRe, '')
-        .replaceAll(_parenRe, ' ')
-        .replaceAll(_noiseRe, ' ')
-        .replaceAll(_keepRe, '');
-    if (cleaned.isNotEmpty) return cleaned;
-    final fb = c.name.toLowerCase().replaceAll(_keepRe, '');
-    return fb.isNotEmpty ? fb : c.id;
-  }
+  String _chanKey(Channel c) => liveKey(c);
 
   /// hearts changed on a linked device
   void _onFavsSynced() {

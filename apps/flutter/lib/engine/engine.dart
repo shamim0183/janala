@@ -23,9 +23,11 @@ import '../core/net.dart';
 import '../core/parse.dart' show isCamItem, withoutCam;
 import '../core/search.dart' as s;
 import '../core/types.dart';
+import '../features/live_tv/domain/isp_channel_probe.dart' show channelQuality;
 import 'meta.dart';
 import 'store.dart';
 import 'channel_health.dart';
+import 'live_switch.dart';
 
 String directoryUrl = 'https://janala-directory.janala-bd.workers.dev';
 
@@ -210,13 +212,17 @@ class Engine {
   // ── start-up ──────────────────────────────────────────────────────────────
 
   static bool _running = false;
-  static bool _playbackActive = false;
+  static final _players = <Object>{};
+  static bool get _playbackActive => _players.isNotEmpty;
 
   /// Pause background catalog scanning and metadata fetching while a video is actively playing
   /// so TVs, 2 GB RAM projectors, and phones dedicate 100% of CPU & Wi-Fi bandwidth to smooth playback.
-  static void setPlaybackActive(bool active) {
-    _playbackActive = active;
-    if (active) {
+  /// [owner]: the small and the big Live TV player overlap for a moment when one takes over from the other.
+  static void setPlaybackActive(bool active, Object owner) {
+    active ? _players.add(owner) : _players.remove(owner);
+    // after this frame's work: players start and end inside a build, and Live TV's strip listens to this
+    scheduleMicrotask(() => ChannelHealth.paused.value = _playbackActive);
+    if (_playbackActive) {
       _cancel = true;
     } else {
       _pumpMeta();
@@ -827,7 +833,7 @@ class Engine {
   /// can this copy be played here? (4 KB of its playlist / stream, real status code)
   static Future<bool> _probeChannel(Channel c) async {
     try {
-      final url = await channelUrl(c).timeout(const Duration(seconds: 6));
+      final url = await channelUrl(c, maxAge: const Duration(seconds: 60)).timeout(const Duration(seconds: 6));
       final r = await _ctx.http(HttpReq(url, headers: const {'User-Agent': 'VLC/3.0.18'}, timeout: const Duration(seconds: 4), maxBytes: 4096));
       if (r.status < 200 || r.status >= 400) return false;
       final head = r.text.trimLeft();
@@ -896,12 +902,38 @@ class Engine {
     }
   }
 
+  /// the listed channel behind a player item (its id can repeat on another server, so the name counts too)
+  static Channel liveChannel(String id, String name, String url) {
+    Channel? byId;
+    for (final c in _copies) {
+      if (c.id != id) continue;
+      if (c.url == url || c.name == name) return c;
+      byId ??= c;
+    }
+    return byId ?? Channel(id: id, serverId: '', name: name, url: url);
+  }
+
+  /// Every copy of [c]'s channel that may play here: [c] first, then the best picture, then the fastest server.
+  static List<Channel> liveCopies(Channel c) {
+    final k = liveKey(c);
+    final l = [
+      for (final x in _copies)
+        if (x.url != c.url && liveKey(x) == k && ChannelHealth.state(x) != false) x,
+    ];
+    final at = {for (final (i, x) in l.indexed) x: i};
+    l.sort((a, b) {
+      final q = channelQuality(b.name).compareTo(channelQuality(a.name));
+      return q != 0 ? q : at[a]!.compareTo(at[b]!);
+    });
+    return [c, ...l];
+  }
+
   /// On-demand Live TV refresh (used by LiveScreen auto-heal & Refresh button).
   static Future<void> refreshChannels() => _loadChannels(probeIfEmpty: true);
 
-  static Future<String> channelUrl(Channel c) async {
+  static Future<String> channelUrl(Channel c, {Duration maxAge = Duration.zero}) async {
     final sv = server(c.serverId);
-    return sv == null ? c.url : freshChannelUrl(_ctx, sv, c);
+    return sv == null ? c.url : freshChannelUrl(_ctx, sv, c, maxAge: maxAge);
   }
 
   // ── opening a title ───────────────────────────────────────────────────────
