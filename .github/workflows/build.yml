@@ -12,6 +12,12 @@ permissions:
 env:
   APP_VERSION: 0.2.${{ github.run_number }}
 
+# main: one release at a time, in merge order. Two merges within a minute ran side by side and the older one
+# finished last, so it overwrote the newer release (22 Dec 2026). PR builds still run side by side.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && 'release-main' || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: ubuntu-latest
