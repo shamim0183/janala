@@ -21,6 +21,7 @@ import { listenAll, voiceSupported } from '../../../lib/native';
 import { directory, type FootballMatch } from '../../../lib/directory';
 import { channelHostLabel, channelQuality } from '../domain/broadcasterRules';
 import { isLiveHidden, liveCatLabel, liveCatRank, liveInfo, liveInfoOfCopies } from '../domain/liveCats';
+import { LiveCatChip } from './LiveCatChip';
 import { probeChannelActive, resolveExclusiveActiveChannels } from '../data/ispChannelProber';
 import { toast, useStore } from '../../../lib/store';
 import { onLiveFavs, pushSyncSoon } from '../../../lib/sync';
@@ -492,15 +493,11 @@ export function Live() {
     c === 'all'
       ? t('allChannels')
       : c === '__fav__'
-        ? favCount > 0
-          ? bn
-            ? `♥ পছন্দের (${favCount})`
-            : `♥ Favourites (${favCount})`
-          : bn
-            ? '♥ পছন্দের'
-            : '♥ Favourites'
+        ? bn
+          ? 'পছন্দের'
+          : 'Favourites'
         : liveCatLabel(c, bn);
-  const catNum = (c: string) => (c === 'all' ? channels.length : catCount.get(c)) || null;
+  const catNum = (c: string) => (c === 'all' ? channels.length : c === '__fav__' ? favCount : catCount.get(c)) ?? 0;
   const list = useMemo(
     () =>
       searching
@@ -894,7 +891,7 @@ export function Live() {
           {/* categories: moving onto one opens it straight away (one clear red style: where the
               remote is = the category you see) */}
           <Zone className="w-[min(46rem,100%)]">{searchBar(true)}</Zone>
-          <Zone className="no-scrollbar flex overflow-x-auto py-1.5">
+          <Zone className="no-scrollbar flex overflow-x-auto pb-1.5 pt-4">
             {cats.map((c) => (
               <F
                 key={c}
@@ -903,12 +900,11 @@ export function Live() {
                   clearTimeout(catTimer.current);
                   catTimer.current = window.setTimeout(() => setCat(c), 250);
                 }}
-                className={`mr-2 shrink-0 whitespace-nowrap rounded-full px-5 py-2 text-lg font-bold ${
+                className={`relative mr-6 shrink-0 whitespace-nowrap rounded-full px-5 py-2 text-lg font-bold ${
                   c === cat ? 'bg-white/20 text-white ring-2 ring-inset ring-white/60' : 'bg-black/60 text-white/80'
                 } [&.is-focused]:bg-brand [&.is-focused]:text-white [&.is-focused]:shadow-[0_0_0_3px_#fff]`}
               >
-                {catLabel(c)}
-                {catNum(c) && <span className="ml-1.5 text-[0.8em] font-semibold opacity-60">{catNum(c)}</span>}
+                <LiveCatChip id={c} label={catLabel(c)} count={catNum(c)} bn={bn} big />
               </F>
             ))}
           </Zone>
@@ -1129,11 +1125,10 @@ export function Live() {
       </div>
       )}
       {!searching && (
-      <Zone className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:mt-5 md:px-0">
+      <Zone className="no-scrollbar -mx-4 mt-1 flex gap-[1.1rem] overflow-x-auto px-4 pb-1 pt-3 md:mx-0 md:mt-4 md:pl-1 md:pr-4">
         {cats.map((c) => (
-          <Chip key={c} active={c === cat} onPress={() => setCat(c)}>
-            {catLabel(c)}
-            {catNum(c) && <span className="ml-1.5 text-[0.8em] font-semibold opacity-60">{catNum(c)}</span>}
+          <Chip key={c} className="relative shrink-0" active={c === cat} onPress={() => setCat(c)}>
+            <LiveCatChip id={c} label={catLabel(c)} count={catNum(c)} bn={bn} />
           </Chip>
         ))}
       </Zone>
