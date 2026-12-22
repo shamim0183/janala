@@ -2,7 +2,7 @@
  * What a Live TV category button shows (same look as Janala Next): a small picture, the name, and the number of
  * channels in a round badge on the corner, like the unread count in Messenger. The button itself needs `relative`.
  */
-import { Baby, Clapperboard, Compass, Film, Globe, Heart, LayoutGrid, Moon, Music, Newspaper, PartyPopper, Trophy, Tv, type LucideIcon } from 'lucide-react';
+import { Baby, Clapperboard, Compass, Film, Globe, Heart, Languages, LayoutGrid, Moon, Music, Newspaper, PartyPopper, Trophy, Tv, type LucideIcon } from 'lucide-react';
 
 const ICONS: Record<string, LucideIcon> = {
   all: Tv,
@@ -16,9 +16,9 @@ const ICONS: Record<string, LucideIcon> = {
   Islamic: Moon,
   News: Globe,
   Documentary: Compass,
+  English: Languages,
   Entertainment: PartyPopper,
 };
-const LETTERS: Record<string, string> = { 'India Bangla': 'অ', English: 'A' };
 
 function CatIcon({ id }: { id: string }) {
   if (id === 'Bangladesh')
@@ -28,11 +28,14 @@ function CatIcon({ id }: { id: string }) {
         <circle cx="9" cy="7" r="4" fill="#f42a41" />
       </svg>
     );
-  if (LETTERS[id])
+  if (id === 'India Bangla')
     return (
-      <span className="mr-2 inline-block h-[1.35em] w-[1.35em] rounded-full bg-amber-500 text-center text-[0.85em] font-black leading-[1.35em] text-black" aria-hidden>
-        {LETTERS[id]}
-      </span>
+      <svg viewBox="0 0 20 14" className="mr-2 inline-block h-[0.85em] w-[1.25em] align-[-0.08em]" aria-hidden>
+        <rect width="20" height="14" rx="3" fill="#fff" />
+        <path d="M3 0h14a3 3 0 0 1 3 3v1.7H0V3a3 3 0 0 1 3-3z" fill="#ff9933" />
+        <path d="M0 9.3h20V11a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3z" fill="#138808" />
+        <circle cx="10" cy="7" r="1.6" fill="none" stroke="#000080" strokeWidth="0.8" />
+      </svg>
     );
   const I = ICONS[id] ?? LayoutGrid;
   return <I className={`mr-2 inline-block h-[1.1em] w-[1.1em] align-[-0.18em] ${id === '__fav__' ? 'fill-rose-500 text-rose-500' : 'opacity-80'}`} aria-hidden />;
