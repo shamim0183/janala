@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-22h';
+const NEWS_ID = '2026-12-22i';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,8 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Live TV on the phone: tapping a channel now plays it small at the top while the list stays; the full-screen button or a second tap opens it big. The list is also much smoother with thousands of channels', 'ফোনে লাইভ টিভি: চ্যানেলে চাপলে এখন আগে উপরে ছোট করে চলে, নিচে তালিকা থাকে; ফুল স্ক্রিন বোতাম বা আরেকবার চাপলে বড় হয়। হাজার হাজার চ্যানেলেও তালিকা এখন অনেক মসৃণ'],
+  ['Live TV shows exactly how many channels play on your internet, counting up while the check runs (dimmed = not checked yet). Channels that answer fastest come first', 'আপনার ইন্টারনেটে ঠিক কতটা চ্যানেল চলে লাইভ টিভি এখন সেটাই দেখায়, চেক চলার সাথে সংখ্যা বাড়ে (ঝাপসা = এখনো চেক হয়নি)। যেগুলো সবচেয়ে দ্রুত সাড়া দেয় সেগুলো আগে'],
   ['Privacy: anonymous statistics (device model, app opens, time used by hour) are now on by default, only ever used as totals to improve Janala and in summary reports that may be given or sold to partners such as ISPs; never your name, phone number or what you watch. If you said no before, it stays off. Switch it off any time: Settings → Anonymous statistics. Privacy policy: janalabd.cv/privacy.html', 'গোপনীয়তা: নাম-পরিচয়হীন পরিসংখ্যান (ডিভাইস মডেল, কতবার অ্যাপ খোলা হয়, কতক্ষণ ও কোন ঘণ্টায় চলে) এখন থেকে শুরুতেই চালু থাকবে। শুধু মোট হিসাবে ব্যবহার হয়, জানালা উন্নত করতে আর সারাংশ রিপোর্টে, যা ISP-র মতো পার্টনারদের দেওয়া বা বিক্রি করা হতে পারে; নাম, ফোন নম্বর বা কী দেখেন তা কখনো পাঠানো হয় না। আগে “না” বলে থাকলে বন্ধই থাকবে। যেকোনো সময় বন্ধ করুন: Settings → নাম-পরিচয়হীন পরিসংখ্যান। গোপনীয়তা নীতি: janalabd.cv/privacy.html'],
   ['Live TV, newly organised: Bangladesh, Bangla News and India Bangla each have their own category, then Sports, Kids, Movies and the rest. Every category shows how many channels it has, with Bangla channels and the best picture (4K, Full HD) first', 'লাইভ টিভি নতুন করে সাজানো: বাংলাদেশ, বাংলা খবর আর ভারতীয় বাংলা এখন আলাদা ক্যাটাগরি, তারপর খেলা, কিডস, মুভি আর বাকিগুলো। কোন ক্যাটাগরিতে কতটা চ্যানেল তা পাশেই লেখা, আর বাংলা চ্যানেল ও সবচেয়ে ভালো ছবি (4K, Full HD) আগে'],
   ['Live TV no longer stutters while Janala checks channels: the check waits while you watch. A channel that doesn’t open or keeps stopping moves to the same channel on another server by itself (Android: new app version 0.35)', 'চ্যানেল চেক চলার সময় লাইভ টিভি আর আটকাবে না: দেখার সময় চেক থেমে থাকে। কোনো চ্যানেল না খুললে বা বারবার আটকালে নিজে থেকেই একই চ্যানেলের অন্য সার্ভারে চলে যায় (Android-এ নতুন অ্যাপ 0.35)'],
