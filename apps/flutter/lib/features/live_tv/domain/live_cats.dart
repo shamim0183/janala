@@ -19,6 +19,7 @@ const liveCats = [
   ('Hindi / India', 'Hindi / India', 'হিন্দি / ইন্ডিয়া'),
   ('Music', 'Music', 'গান'),
   ('Islamic', 'Islamic', 'ইসলামিক'),
+  ('Religious', 'Religious', 'ধর্মীয়'),
   ('News', 'World News', 'বিশ্বের খবর'),
   ('Documentary', 'Documentary', 'ডকুমেন্টারি'),
   ('English', 'English', 'ইংরেজি'),
@@ -73,15 +74,26 @@ final _tagged = RegExp(r'\((\d{3,4}p|\d{3,4}i)\)|\[(geo-blocked|not 24/7)\]', ca
 final _foreign = RegExp(r'(^|[^a-z])(austria|osterreich|österreich|germany|deutschland|switzerland|netherlands|belgium|france|spain|portugal|italy|greece|cyprus|turkey|turkiye|türkiye|russia|ukraine|belarus|poland|romania|moldova|bulgaria|serbia|croatia|slovenia|slovakia|czechia|czech|hungary|bosnia|kosovo|albania|macedonia|montenegro|kazakhstan|azerbaijan|georgia|armenia|mongolia|china|taiwan|hong kong|japan|korea|vietnam|thailand|indonesia|philippines|nepal|sri lanka|pakistan|iran|iraq|egypt|algeria|morocco|tunisia|nigeria|ghana|kenya|uganda|tanzania|rwanda|south africa|brazil|argentina|chile|peru|bolivia|colombia|ecuador|venezuela|mexico|panama|costa rica|guatemala|honduras|dominican|australia|newfoundland)([^a-z]|$)', caseSensitive: false);
 
 /// brands whose Bangla channels are Indian
-final _indian = RegExp(r'(^|[^a-z])(india|indian|kolkata|calcutta|west bengal|tripura|assam|jalsha|zee|star|sony|colors|sun bangla|a?akash|ruposhi|abp|24 ghanta|news ?18|dd|sangeet|khushboo|r plus|enterr ?10|tv ?9|republic|nick|sonic|pogo|disney|discovery|nat ?geo|history|cartoon network)([^a-z]|$)', caseSensitive: false);
+final _indian = RegExp(r'(^|[^a-z])(india|indian|kolkata|calcutta|west bengal|tripura|assam|jalsha|zee|star|sony|colors|sun bangla|a?akash|ruposhi|abp|24 ghanta|news ?18|dd|sangeet|khushboo|r plus|enterr ?10|tv ?9|republic|nick|sonic|pogo|disney|discovery|nat ?geo|history|cartoon network|travel ?xp|animal planet|tlc)([^a-z]|$)', caseSensitive: false);
 
-/// what a well-known channel is, from its name (first match wins)
+/// well-known channels: their name counts more than the playlist's label (Travelxp is no Hindi film channel)
+final _brands = [
+  ('Islamic', RegExp(r"(^|[^a-z0-9])(quran|qur'an|makkah|mecca|madinah?|madani|islam|islamic|peace tv|iqra|sunnah|qtv|azan|deen)([^a-z0-9]|$)", caseSensitive: false)),
+  ('Sports', RegExp(r'(^|[^a-z0-9])(star sports|sony sports|sony ten|ten [1-5]|eurosport|espn|willow|wwe|bein|t sports|ptv sports)([^a-z0-9]|$)', caseSensitive: false)),
+  ('Kids', RegExp(r'(^|[^a-z0-9])(cartoon network|discovery kids|nick|nickelodeon|nick jr|sonic|pogo|disney (channel|junior|jr|xd|international)|hungama|cbeebies|boomerang|baby ?tv)([^a-z0-9]|$)', caseSensitive: false)),
+  ('Documentary', RegExp(r'(^|[^a-z0-9])(discovery|nat ?geo|national geographic|animal planet|history ?tv ?18|tlc|bbc earth|love nature|travel ?xp|food ?xp|food food|fox life)([^a-z0-9]|$)', caseSensitive: false)),
+  ('Movies', RegExp(r'(^|[^a-z0-9])(star gold|star movies|sony max|sony pix|zee cinema|zee action|zee bollywood|zee classic|colors cineplex|and pictures|hbo|b4u movies|movies now|mnx|romedy now)([^a-z0-9]|$)', caseSensitive: false)),
+  ('Music', RegExp(r'(^|[^a-z0-9])(mtv|9xm|9x jalwa|b4u music|zee music|mastii|vh1)([^a-z0-9]|$)', caseSensitive: false)),
+  ('News', RegExp(r'(^|[^a-z0-9])(aaj ?tak|ndtv|cnn|cnbc|al ?jazeera|republic|wion|times now|france 24|trt world|bbc (world|news)|abp news|zee news)([^a-z0-9]|$)', caseSensitive: false)),
+  ('Hindi / India', RegExp(r'(^|[^a-z0-9])(star plus|star bharat|star utsav|sony (tv|sab|pal|entertainment)|zee tv|zee anmol|and tv|dangal|shemaroo tv|big magic)([^a-z0-9]|$)', caseSensitive: false)),
+];
+
+/// otherwise the label counts, and words in the name only where the label says little (first match wins)
 final _byName = [
   ('Sports', RegExp(r'(^|[^a-z])(sports?|cricket|football|sony ten|ten [1-5]|eurosport|espn|willow|wwe|bein|laliga|nba|fifa)([^a-z]|$)', caseSensitive: false)),
   ('Kids', RegExp(r'(^|[^a-z])(kids?|cartoons?|cartoon network|nick|nickelodeon|sonic|pogo|disney|hungama|baby ?tv|cbeebies|junior|boomerang|toons?|duronto)([^a-z]|$)', caseSensitive: false)),
-  ('Islamic', RegExp(r"(^|[^a-z])(quran|qur'an|makkah|mecca|madinah?|madani|islam|islamic|peace tv|iqra|sunnah|qtv)([^a-z]|$)", caseSensitive: false)),
   ('Music', RegExp(r'(^|[^a-z])(music|mtv|9x ?m|9x jalwa|zoom|mastii|vh1|sangeet)([^a-z]|$)', caseSensitive: false)),
-  ('Documentary', RegExp(r'(^|[^a-z])(discovery|nat ?geo|national geographic|animal planet|history|tlc|bbc earth|love nature|science)([^a-z]|$)', caseSensitive: false)),
+  ('Documentary', RegExp(r'(^|[^a-z])(discovery|nat ?geo|national geographic|animal planet|history|tlc|bbc earth|love nature|science|travel ?xp|travel)([^a-z]|$)', caseSensitive: false)),
   ('Movies', RegExp(r'(^|[^a-z])(movies?|cinema|cineplex|films?|hbo|star gold|sony max|sony pix|and pictures|b4u|mnx|romedy|flix|axn)([^a-z]|$)|&pictures', caseSensitive: false)),
   ('News', RegExp(r'(^|[^a-z])(news|aaj ?tak|ndtv|cnn|cnbc|bbc world|al ?jazeera|republic|dw|france 24|trt world|bloomberg|wion|times now|news ?18)([^a-z]|$)', caseSensitive: false)),
   ('Hindi / India', RegExp(r'(^|[^a-z])(star plus|star bharat|star utsav|sony (tv|sab|pal|entertainment)|sony sab|zee tv|zee anmol|colors|and tv|dangal|shemaroo|big magic)([^a-z]|$)|&tv', caseSensitive: false)),
@@ -116,7 +128,8 @@ String _fromLabel(String raw) {
   if (has(['english', 'hollywood'])) return 'English';
   if (has(['music'])) return 'Music';
   if (has(['docu', 'science', 'nature', 'history', 'travel', 'educat', 'outdoor'])) return 'Documentary';
-  if (has(['islam', 'relig', 'quran'])) return 'Islamic';
+  if (has(['islam', 'quran'])) return 'Islamic';
+  if (has(['relig', 'devotion', 'bhakti'])) return 'Religious'; // of any faith: only a name or label that says so is Islamic
   if (has(['entertain', 'general', 'drama', 'lifestyle', 'comedy', 'cultur', 'family', 'series', 'classic', 'cooking'])) return 'Entertainment';
   return '';
 }
@@ -158,19 +171,18 @@ LiveInfo liveInfo(Channel c) {
   return _memo[k] = _work(c.category ?? '', c.name, c.id);
 }
 
+String? _match(List<(String, RegExp)> rules, String name) => rules.where((r) => r.$2.hasMatch(name)).firstOrNull?.$1;
+
 LiveInfo _work(String raw, String name, String id) {
   final region = _regionOf(raw, name, id);
   var type = _fromLabel(raw);
   if (region > 0 && _newsNames.contains(_liveKey(name))) {
     type = 'News';
-  } else if (_vague.contains(type)) {
-    for (final (cat, re) in _byName) {
-      if (re.hasMatch(name)) {
-        type = cat;
-        break;
-      }
-    }
+  } else {
+    type = _match(_brands, name) ?? (_vague.contains(type) ? _match(_byName, name) : null) ?? type;
   }
+  // Indian channels in every language of India
+  if (region == 0 && (type.isEmpty || type == 'Entertainment') && _idCountry(id, name) == 'in') type = 'Hindi / India';
   if (region == 0) return (region: 0, cats: [type.isEmpty ? 'Other' : type]);
   final home = region == 2 ? 'Bangladesh' : 'India Bangla';
   if (_vague.contains(type)) return (region: region, cats: [home]);

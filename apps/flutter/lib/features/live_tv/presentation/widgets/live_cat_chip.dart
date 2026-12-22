@@ -18,6 +18,7 @@ const _icons = <String, IconData>{
   'Hindi / India': Icons.theaters_rounded,
   'Music': Icons.music_note_rounded,
   'Islamic': Icons.nightlight_round,
+  'Religious': Icons.auto_awesome_rounded,
   'News': Icons.public_rounded,
   'Documentary': Icons.explore_rounded,
   'English': Icons.translate_rounded,

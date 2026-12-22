@@ -36,6 +36,22 @@ void main() {
       ('Culture', 'Channel S (United Kingdom) (1080p)', 'ChannelS.uk', 'Bangladesh'),
       ('Entertainment', 'Friends TV', '', 'Entertainment'),
       ('Business', 'ET Now', 'ETNow.in', 'News'),
+      // a well-known name counts more than a wrong label
+      ('Movies', 'Travelxp HD', '', 'Documentary'),
+      ('Hindi', 'Travelxp 4K', '', 'Documentary'),
+      ('Hindi', 'Travelxp Bangla', '', 'India Bangla, Documentary'),
+      ('Hindi Movies', 'Star Plus HD', '', 'Hindi / India'),
+      ('Entertainment', 'Star Sports 1 Hindi', '', 'Sports'),
+      ('Movies', 'Discovery Bangla', '', 'India Bangla, Documentary'),
+      ('News', 'Nick Jr', '', 'Kids'),
+      ('Kids', 'Zee Cinema', '', 'Movies'),
+      // religious is not Islamic by itself; Indian channels go to Hindi / India
+      ('Religious', 'Aastha HD (1080p)', 'Aastha.in@HD', 'Religious'),
+      ('Religious', 'ZB Bhakti', 'ZBBhakti.in', 'India Bangla, Religious'),
+      ('Religious', 'Madani Channel Bangla (720p)', 'MadaniChannelBangla.bd', 'Bangladesh, Islamic'),
+      ('Religious', 'Peace TV Urdu', '', 'Islamic'),
+      ('Entertainment', 'Zee Marathi HD (1080p)', 'ZeeMarathi.in@HD', 'Hindi / India'),
+      ('Entertainment', 'Show Channel', '', 'Entertainment'),
       // same short names abroad
       ('Bangla', 'RTV (Austria) (1080p)', '', 'Other'),
       ('Bangla', 'NTV (Turkiye)', '', 'Other'),
