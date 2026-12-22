@@ -4,9 +4,10 @@
  */
 import type { Title } from '@janala/core';
 import { Bookmark, Heart, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { TitleCard } from './TitleCard';
 import { Chip, Zone } from '../../../components/ui';
+import { useKept } from '../../../lib/keepPlace';
 import { useLang } from '../../../lib/i18n';
 import { toggleList, useList, type ListName } from '../../../lib/mylist';
 import { getSyncKey, pullSync } from '../../../lib/sync';
@@ -23,7 +24,7 @@ function labelFromKey(key: string): { title: string; meta: string } {
 
 export function MyList() {
   const bn = useLang() === 'bn';
-  const [which, setWhich] = useState<ListName>('later');
+  const [which, setWhich] = useKept<ListName>('list', 'later');
   const keys = useList(which);
   const catalog = useStore((s) => s.catalog);
 

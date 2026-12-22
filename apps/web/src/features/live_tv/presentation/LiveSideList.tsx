@@ -1,0 +1,82 @@
+import type { Channel } from '@janala/core';
+import { ChevronRight } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+
+const ROW = 60;
+
+/** Full-screen Live TV: a see-through channel list at the right edge, folded away until asked for (#173). */
+export function LiveSideList(p: {
+  tabs: { id: string; label: string; list: Channel[] }[];
+  tab: number;
+  onTab: (i: number) => void;
+  cur: string;
+  keyOf: (c: Channel) => string;
+  logo: (c: Channel) => ReactNode;
+  onPick: (c: Channel) => void;
+  onClose: () => void;
+  bn: boolean;
+}) {
+  const tab = p.tabs[p.tab] ? p.tab : 0;
+  const list = p.tabs[tab]?.list ?? [];
+  const box = useRef<HTMLDivElement>(null);
+  // thousands of channels: only the rows in view are drawn
+  const [top, setTop] = useState(0);
+  const [height, setHeight] = useState(800);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    setHeight(el.clientHeight);
+    const i = list.findIndex((c) => p.keyOf(c) === p.cur);
+    el.scrollTop = Math.max(0, i * ROW - el.clientHeight / 2 + ROW / 2); // opens on the channel that plays
+    setTop(el.scrollTop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
+  const from = Math.max(0, Math.floor(top / ROW) - 4);
+  const shown = list.slice(from, from + Math.ceil(height / ROW) + 8);
+  return (
+    <div
+      className="absolute inset-y-0 right-0 z-10 flex w-[min(20rem,70vw)] flex-col bg-black/70 text-left backdrop-blur-md"
+      style={{ paddingRight: 'env(safe-area-inset-right)' }}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      <div className="flex items-center border-b border-white/10 p-2">
+        <div className="no-scrollbar flex min-w-0 flex-1 overflow-x-auto">
+          {p.tabs.map((x, i) => (
+            <button
+              key={x.id + i}
+              type="button"
+              onClick={() => p.onTab(i)}
+              className={`mr-1.5 shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${i === tab ? 'bg-white text-black' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" aria-label={p.bn ? 'তালিকা বন্ধ করুন' : 'Close the list'} onClick={p.onClose} className="ml-1 grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-white/15">
+          <ChevronRight className="h-6 w-6" />
+        </button>
+      </div>
+      <div ref={box} onScroll={(e) => setTop(e.currentTarget.scrollTop)} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="relative" style={{ height: list.length * ROW }}>
+          {shown.map((c, i) => {
+            const on = p.keyOf(c) === p.cur;
+            return (
+              <button
+                key={p.keyOf(c)}
+                type="button"
+                aria-current={on}
+                onClick={() => !on && p.onPick(c)}
+                className={`absolute inset-x-0 flex items-center px-3 text-left ${on ? 'bg-brand/80' : 'hover:bg-white/10'}`}
+                style={{ top: (from + i) * ROW, height: ROW }}
+              >
+                <span className="flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white">{p.logo(c)}</span>
+                <span className="ml-3 min-w-0 flex-1 truncate text-sm font-semibold text-white">{c.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

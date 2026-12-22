@@ -1,0 +1,70 @@
+package net.janala.app;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Live TV in the full-screen player (#173): the channels of the page and its lists (the open category, Favourites, All).
+ * Kept in memory, not in the Intent: thousands of channels are more than Android lets an Intent carry.
+ */
+final class LiveChans {
+    final String[] keys, names, logos;
+    final String[] tabs;
+    /** per tab: positions in [keys] */
+    final int[][] at;
+    int tab = 0, cur;
+
+    LiveChans(String[] keys, String[] names, String[] logos, String[] tabs, int[][] at, int cur) {
+        this.keys = keys; this.names = names; this.logos = logos; this.tabs = tabs; this.at = at; this.cur = cur;
+    }
+
+    static LiveChans parse(JSONObject o) {
+        if (o == null) return null;
+        try {
+            JSONArray c = o.getJSONArray("channels"), t = o.getJSONArray("tabs");
+            int n = c.length();
+            if (n == 0 || t.length() == 0) return null;
+            String[] k = new String[n], nm = new String[n], lg = new String[n], tl = new String[t.length()];
+            String curKey = o.optString("cur");
+            int cur = -1;
+            for (int i = 0; i < n; i++) {
+                JSONObject x = c.getJSONObject(i);
+                k[i] = x.getString("key");
+                nm[i] = x.optString("name");
+                lg[i] = x.optString("logo");
+                if (k[i].equals(curKey)) cur = i;
+            }
+            int[][] at = new int[tl.length][];
+            for (int i = 0; i < tl.length; i++) {
+                JSONObject x = t.getJSONObject(i);
+                tl[i] = x.optString("label");
+                JSONArray a = x.getJSONArray("at");
+                at[i] = new int[a.length()];
+                for (int j = 0; j < at[i].length; j++) at[i][j] = Math.max(0, Math.min(n - 1, a.getInt(j)));
+            }
+            return new LiveChans(k, nm, lg, tl, at, cur);
+        } catch (Exception e) {
+            return null; // the player then works as before, without the list
+        }
+    }
+
+    /** where the playing channel is in the open list, -1 = not in it */
+    int row() {
+        int[] l = at[tab];
+        for (int i = 0; i < l.length; i++) if (l[i] == cur) return i;
+        return -1;
+    }
+
+    /** the channel [by] places further in the open list (round at the ends), -1 = the list is empty */
+    int step(int by) {
+        int[] l = at[tab];
+        if (l.length == 0) return -1;
+        int r = row();
+        return l[r < 0 ? 0 : ((r + by) % l.length + l.length) % l.length];
+    }
+
+    private static LiveChans next;
+    static synchronized void put(LiveChans c) { next = c; }
+    /** handed to the player that opens now */
+    static synchronized LiveChans take() { LiveChans c = next; next = null; return c; }
+}

@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { TitleCard } from './TitleCard';
 import { F, FocusWrap, Zone } from '../../../components/ui';
 import { t, useLang } from '../../../lib/i18n';
+import { useKept } from '../../../lib/keepPlace';
 import { listen, setVoiceLang, voiceLang, voiceSupported, VOICE_LANGS, type VoiceLang } from '../../../lib/native';
 import { isOldEngine, isTV } from '../../../lib/platform';
 import { toast, useStore } from '../../../lib/store';
@@ -25,7 +26,7 @@ export function Search() {
   const [q, setQ] = useState(() => sessionStorage.getItem('q') ?? '');
   const [debouncedQ, setDebouncedQ] = useState(q);
   const [listening, setListening] = useState(false);
-  const [kind, setKind] = useState<'all' | 'movie' | 'series' | 'person'>('all');
+  const [kind, setKind] = useKept<'all' | 'movie' | 'series' | 'person'>('kind', 'all');
   const [vlang, setVlang] = useState<VoiceLang>(voiceLang());
   const input = useRef<HTMLInputElement>(null);
 

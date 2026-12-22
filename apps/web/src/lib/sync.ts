@@ -5,10 +5,11 @@
  */
 import { useSyncExternalStore } from 'react';
 import { cleanOrder } from '@janala/core';
+import { cleanBackup, reviveBackup, type Backup } from './backup';
 import { db } from './db';
 import { exportListForSync, applyRemoteList, onListChange } from './mylist';
 import { platform } from './platform';
-import { settings } from './settings';
+import { settings, SPEEDS } from './settings';
 import { indexProgress, isWatched, toast, useStore, type Progress } from './store';
 import { deviceModel } from './usage';
 import { loadLift, saveLift } from '../features/playback/presentation/subLift';
@@ -410,7 +411,13 @@ function touchExtras(): { set: SetMeta; live: LiveMeta } {
 
 function applyExtras(data: Record<string, unknown>) {
   const mine = touchExtras();
-  const plan = planSet(data.set, currentSet(), mine.set, copyOpen());
+  applySetPlan(planSet(data.set, currentSet(), mine.set, copyOpen()), mine.set);
+  applyLiveItems(data.live, mine.live);
+  // the other device has been here and the server knows settings: the one-time copy is over
+  if (lsGet(KEY_COPY) && data.set && Array.isArray(data.devs) && data.devs.length > 1) lsDel(KEY_COPY);
+}
+
+function applySetPlan(plan: SetMeta, meta: SetMeta) {
   const keys = Object.keys(plan);
   if (keys.length) {
     const g = <T,>(k: string) => plan[k]?.v as T | undefined;
@@ -438,20 +445,22 @@ function applyExtras(data: Record<string, unknown>) {
     if (lift !== undefined) saveLift(lift / 100);
     // remember what is really set now, so taking a change over never looks like a change made here
     const now = currentSet();
-    for (const k of keys) mine.set[k] = { v: now[k], u: plan[k].u };
-    lsSet(KEY_SET, JSON.stringify(mine.set));
+    for (const k of keys) meta[k] = { v: now[k], u: plan[k].u };
+    lsSet(KEY_SET, JSON.stringify(meta));
   }
-  const live = applyLive(data.live, liveFavs(), mine.live);
+}
+
+function applyLiveItems(items: unknown, meta: LiveMeta) {
+  const live = applyLive(items, liveFavs(), meta);
   if (live) {
     lsSet(KEY_LIVE_FAVS, JSON.stringify(live.favs));
     lsSet(KEY_LIVE_META, JSON.stringify(live.meta));
     liveFavsCb?.(live.favs);
   }
-  // the other device has been here and the server knows settings: the one-time copy is over
-  if (lsGet(KEY_COPY) && data.set && Array.isArray(data.devs) && data.devs.length > 1) lsDel(KEY_COPY);
 }
 
-function buildPayload() {
+/** history and lists in the shape devices exchange */
+function historyPayload() {
   const progStore = useStore.getState().progress;
   const delMap = readContDel();
   const prog: Record<string, { p: number; d: number; u: number; l?: string; w?: 1 }> = {};
@@ -479,21 +488,57 @@ function buildPayload() {
     cont.push({ k, u, del: 1 });
   }
 
+  return { prog, continue: cont, later: exportListForSync('later'), fav: exportListForSync('fav'), ep };
+}
+
+function buildPayload() {
+  const { prog, ...history } = historyPayload();
   const extras = touchExtras();
   unsent = false;
   const rest = {
     v: 1,
     theme: { v: savedBeforePreview || snapshot.theme, u: Number(lsGet(KEY_THEME_AT) || '0') || 0 },
-    continue: cont,
-    later: exportListForSync('later'),
-    fav: exportListForSync('fav'),
-    ep,
+    ...history,
     set: exportSet(extras.set),
     live: exportLive(extras.live),
     devs: [{ id: devId(), name: deviceModel() || 'Janala App', plat: platTag(), at: Date.now() }],
   };
   // the server takes at most 32 KB and 150 entries: the newest ones go
   return { ...rest, prog: newestProg(prog, 150, 31_000 - JSON.stringify(rest).length) };
+}
+
+/** everything the backup file holds (#148); see backup.ts for what is left out on purpose */
+export function makeBackup(): Backup {
+  const s = settings.get();
+  const now = Date.now();
+  const raw = {
+    app: 'janala', kind: 'backup', v: 1, at: now,
+    ...historyPayload(),
+    live: exportLive(touchExtras().live),
+    set: currentSet(),
+    more: { speed: s.defaultSpeed, hideCam: s.hideCam },
+  };
+  return cleanBackup(raw, now)!; // the same filter on the way out: nothing unlisted can slip in
+}
+
+/**
+ * Lists and ♥ channels in the file come back and are added to what is here; of the history the newer entry wins;
+ * settings are taken from the file.
+ */
+export function restoreBackup(file: Backup) {
+  const b = reviveBackup(file, makeBackup(), Date.now());
+  applyHistory({ prog: b.prog, continue: b.continue, later: b.later, fav: b.fav });
+  const mine = touchExtras();
+  const now = Date.now();
+  const cur = currentSet();
+  const plan: SetMeta = {};
+  for (const k of Object.keys(b.set)) if (k in cur && JSON.stringify(cur[k]) !== JSON.stringify(b.set[k])) plan[k] = { v: b.set[k], u: now };
+  applySetPlan(plan, mine.set);
+  applyLiveItems(b.live, mine.live);
+  const { speed, hideCam } = b.more;
+  settings.set({ ...(speed && SPEEDS.indexOf(speed) >= 0 ? { defaultSpeed: speed } : {}), ...(hideCam === undefined ? {} : { hideCam }) });
+  onRebuildRows?.();
+  pushSyncSoon();
 }
 
 function applySupporterMeta(sup: boolean, until: number, pend: boolean, supName: string) {
@@ -528,6 +573,17 @@ function applyRemote(data: Record<string, unknown>, sup: boolean, until: number,
     setAppTheme(th.v, th.u, false);
   }
 
+  applyHistory(data);
+  applyExtras(data);
+
+  if (Array.isArray(data.devs)) {
+    const devs = data.devs as SyncDeviceInfo[];
+    lsSet(KEY_DEVS, JSON.stringify(devs));
+    emit({ devices: devs });
+  }
+}
+
+function applyHistory(data: Record<string, unknown>) {
   const delMap = readContDel();
   let delChanged = false;
   if (Array.isArray(data.continue)) {
@@ -591,13 +647,6 @@ function applyRemote(data: Record<string, unknown>, sup: boolean, until: number,
 
   applyRemoteList('later', data.later);
   applyRemoteList('fav', data.fav);
-  applyExtras(data);
-
-  if (Array.isArray(data.devs)) {
-    const devs = data.devs as SyncDeviceInfo[];
-    lsSet(KEY_DEVS, JSON.stringify(devs));
-    emit({ devices: devs });
-  }
 }
 
 function applySupportDecision(dec?: { id?: number; status?: string; at?: number; amount?: number; name?: string } | null) {
