@@ -10,11 +10,14 @@ import 'package:flutter/material.dart' hide Title;
 import '../../../../core/chan_match.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/live_switch.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
 import '../../../../ui/view_prefs.dart';
 import 'channel_search.dart';
 import '../../domain/channel_logo.dart';
+import '../../domain/live_cats.dart';
+import 'live_cat_chip.dart';
 import '../../../../ui/widgets.dart';
 
 class LiveGuide extends StatefulWidget {
@@ -48,22 +51,7 @@ class _LiveGuideState extends State<LiveGuide> {
   Set<String> _favKeys = {};
   final _row = ScrollController();
 
-  static final _leadNumRe = RegExp(r'^\s*\d+[\s.\-_:)\]]+');
-  static final _parenRe = RegExp(r'\([^)]*\)|\[[^\]]*\]');
-  static final _noiseRe = RegExp(r'\b(hd|fhd|uhd|sd|4k|720p|1080p|live|bd|backup|server|tv)\b', caseSensitive: false);
-  static final _keepRe = RegExp(r'[^a-z0-9\u0980-\u09ff]');
-
-  String _chanKey(Channel c) {
-    final cleaned = c.name
-        .toLowerCase()
-        .replaceFirst(_leadNumRe, '')
-        .replaceAll(_parenRe, ' ')
-        .replaceAll(_noiseRe, ' ')
-        .replaceAll(_keepRe, '');
-    if (cleaned.isNotEmpty) return cleaned;
-    final fb = c.name.toLowerCase().replaceAll(_keepRe, '');
-    return fb.isNotEmpty ? fb : c.id;
-  }
+  String _chanKey(Channel c) => liveKey(c);
 
   /// hearts changed on a linked device
   void _onFavsSynced() {
@@ -85,8 +73,6 @@ class _LiveGuideState extends State<LiveGuide> {
           : t('Removed ${c.name} from Favourites', '${c.name} পছন্দের তালিকা থেকে সরানো হয়েছে'),
     );
   }
-
-  String _cat(Channel c) => c.category?.trim().isNotEmpty == true ? c.category!.trim() : t('Other', 'অন্যান্য');
 
   List<Channel> _favChannels(List<Channel> all) {
     final byKey = <String, Channel>{};
@@ -110,7 +96,7 @@ class _LiveGuideState extends State<LiveGuide> {
     } else {
       // open on the playing channel's category, scrolled to it
       final now = Engine.channels.value.where((c) => c.id == widget.playingId).firstOrNull;
-      if (now != null) group = _cat(now);
+      if (now != null) group = liveInfo(now).cats.first;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToPlaying());
   }
@@ -132,11 +118,25 @@ class _LiveGuideState extends State<LiveGuide> {
 
   static const _tileW = 112.0;
 
+  List<Channel>? _from, _ordered;
+
+  /// same order as the Live TV page; sorted once per channel list
+  List<Channel> _all() {
+    final now = Engine.channels.value;
+    if (!identical(_from, now)) {
+      _from = now;
+      _ordered = liveOrder(now);
+    }
+    return ViewPrefs.liveChannels(_ordered!);
+  }
+
   List<Channel> _list() {
-    final all = ViewPrefs.liveChannels(Engine.channels.value);
+    final all = _all();
     if (query.isNotEmpty) return searchByName<Channel>(all, (c) => c.name, query);
     if (group == '__fav__') return _favChannels(all);
-    return group.isEmpty ? all : all.where((c) => _cat(c) == group).toList();
+    if (group.isEmpty) return all;
+    final list = all.where((c) => liveInfo(c).cats.contains(group)).toList();
+    return list.isEmpty ? all : list;
   }
 
   @override
@@ -147,29 +147,27 @@ class _LiveGuideState extends State<LiveGuide> {
         final all = ViewPrefs.liveChannels(raw);
         final counts = <String, int>{};
         for (final c in all) {
-          counts[_cat(c)] = (counts[_cat(c)] ?? 0) + 1;
+          for (final g in liveInfo(c).cats) {
+            if (!ViewPrefs.liveHidden.value.contains(g)) counts[g] = (counts[g] ?? 0) + 1;
+          }
         }
-        final cats = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+        final cats = counts.keys.toList()..sort((a, b) => liveCatRank(a) - liveCatRank(b)); // same chips as the Live TV page
         final favCount = _favChannels(all).length;
         final list = _list();
         final chips = SizedBox(
-          height: 44,
+          height: 52, // room above for the count badges
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.symmetric(horizontal: widget.strip ? 4 : 12),
             children: [
               for (final g in ['', '__fav__', ...cats])
                 Padding(
-                  padding: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
-                  child: _Chip(
-                    label: g.isEmpty
-                        ? t('All (${all.length})', 'সব (${bnNum(all.length)})')
-                        : g == '__fav__'
-                            ? (favCount > 0 ? t('♥ Favourites ($favCount)', '♥ পছন্দের (${bnNum(favCount)})') : t('♥ Favourites', '♥ পছন্দের'))
-                            : g,
+                  padding: const EdgeInsets.only(right: 17, top: 11, bottom: 4),
+                  child: LiveCatChip(
+                    id: g,
+                    count: g.isEmpty ? all.length : g == '__fav__' ? favCount : counts[g]!,
                     on: group == g,
                     glass: widget.strip,
-                    fav: g == '__fav__',
                     onTap: () {
                       widget.onTouch?.call();
                       setState(() => group = g);
@@ -263,27 +261,6 @@ class _LiveGuideState extends State<LiveGuide> {
       },
     );
   }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.on, required this.onTap, this.glass = false, this.fav = false});
-  final String label;
-  final bool on, glass, fav;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Material(
-        color: on ? (fav ? const Color(0xFFE11D48) : brand) : (glass ? Colors.black.withValues(alpha: 0.45) : ink700),
-        shape: StadiumBorder(side: BorderSide(color: on ? Colors.white : Colors.white.withValues(alpha: glass ? 0.25 : 0.08))),
-        child: Pressable(
-          radius: 22,
-          ringInside: true,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Center(child: Text(label, style: TextStyle(fontSize: 13.5, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: Colors.white))),
-          ),
-        ),
-      );
 }
 
 class _Tile extends StatelessWidget {

@@ -51,15 +51,24 @@ Future<List<Channel>> channelsOf(Ctx ctx, ServerEntry s) async {
 }
 
 /// Live TV links often carry short-lived tokens — ask the panel again right before playing.
-Future<String> freshChannelUrl(Ctx ctx, ServerEntry s, Channel c) async {
+/// [maxAge]: background checks share one answer for a moment. The panel sends its WHOLE channel list each time;
+/// asking once per checked channel froze the app and took the bandwidth of the channel being watched.
+Future<String> freshChannelUrl(Ctx ctx, ServerEntry s, Channel c, {Duration maxAge = Duration.zero}) async {
   if (s.kind != 'livetv') return c.url;
   try {
-    final list = await _panelChannels(ctx, s);
-    return list.firstWhere((x) => x.id == c.id, orElse: () => c).url;
+    if (maxAge > Duration.zero) {
+      final hit = _panelUrls[s.url];
+      if (hit != null && DateTime.now().difference(hit.$1) < maxAge) return (await hit.$2)[c.id] ?? c.url;
+    }
+    final urls = _panelChannels(ctx, s).then((l) => {for (final x in l.reversed) x.id: x.url});
+    _panelUrls[s.url] = (DateTime.now(), urls);
+    return (await urls)[c.id] ?? c.url;
   } catch (_) {
     return c.url;
   }
 }
+
+final _panelUrls = <String, (DateTime, Future<Map<String, String>>)>{};
 
 // ── Live TV ─────────────────────────────────────────────────────────────────
 

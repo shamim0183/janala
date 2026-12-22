@@ -45,7 +45,7 @@ class IspChannelProber {
     }
     final client = http.Client();
     try {
-      final url = await Engine.channelUrl(channel);
+      final url = await Engine.channelUrl(channel, maxAge: const Duration(seconds: 60));
       final uri = Uri.tryParse(url);
       if (uri == null || !uri.hasScheme) {
         _set(channel.id, false);

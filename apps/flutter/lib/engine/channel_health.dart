@@ -7,8 +7,9 @@
 /// • Servers first: all channels of one host share a fate, so a dead / other-ISP host (e.g. a
 ///   10.x.x.x box of another ISP) is ruled out with 2 quick checks instead of hundreds.
 /// • Then each channel on the living hosts: a 4 KB GET of its playlist.
-/// • Results last 3 days (working) / 2 days (not working); only expired or new ones are re-checked.
+/// • Results last 14 days (working) / 7 days (not working); only expired or new ones are re-checked.
 /// • A channel that fails to play is marked "not working" at once.
+/// • Waits while something plays: the picture gets the whole phone and the whole line.
 /// • Fail-open: if nothing at all passes (e.g. a broken check on an old phone), nothing is hidden.
 library;
 
@@ -22,14 +23,30 @@ import 'store.dart';
 class ChannelHealth {
   ChannelHealth._();
 
-  static const _okTtl = Duration(days: 3);
-  static const _badTtl = Duration(days: 2);
+  static const _okTtl = Duration(days: 14);
+  static const _badTtl = Duration(days: 7);
 
   /// (checked, total) while a check runs; null when idle
   static final progress = ValueNotifier<(int, int)?>(null);
 
   /// bumps whenever results change (Live TV rebuilds its list)
   static final version = ValueNotifier<int>(0);
+
+  /// a video or channel is playing: no new checks until it stops
+  static final paused = ValueNotifier<bool>(false);
+
+  static Future<void> _whenIdle() {
+    if (!paused.value) return Future.value();
+    final c = Completer<void>();
+    void on() {
+      if (paused.value) return;
+      paused.removeListener(on);
+      c.complete();
+    }
+
+    paused.addListener(on);
+    return c.future;
+  }
 
   static int _asn = 0;
   static Map<String, List<int>> _m = {}; // key → [ok 1/0, checkedAt ms]
@@ -40,10 +57,22 @@ class ChannelHealth {
 
   static String _store(int asn) => 'chhealth-$asn';
 
+  static final _secretParam = RegExp(r'^(sess|session|sessionid|sid|token|auth|key|hash|sig|sign|signature|exp|expire|expires|wmsauthsign|hdnts|st|e|ts|nonce)=', caseSensitive: false);
+
+  /// the address without its session code: the code changes with every new list, the channel doesn't
+  static String stableUrl(String url) {
+    final q = url.indexOf('?');
+    if (q < 0) return url;
+    final parts = url.substring(q + 1).split('&');
+    final keep = parts.where((p) => !_secretParam.hasMatch(p)).toList();
+    if (keep.length == parts.length) return url;
+    return keep.isEmpty ? url.substring(0, q) : '${url.substring(0, q)}?${keep.join('&')}';
+  }
+
   /// stable short key for one copy of a channel (its playlist URL)
   static String keyOf(Channel c) {
     var h = 0x811c9dc5;
-    for (final u in c.url.codeUnits) {
+    for (final u in stableUrl(c.url).codeUnits) {
       h ^= u;
       h = (h * 0x01000193) & 0xffffffff;
     }
@@ -109,8 +138,8 @@ class ChannelHealth {
   static Future<void> _flush() async {
     if (!_dirty) return;
     _dirty = false;
-    // drop results older than two weeks so the file stays small
-    final cut = DateTime.now().millisecondsSinceEpoch - const Duration(days: 14).inMilliseconds;
+    // drop results older than three weeks so the file stays small
+    final cut = DateTime.now().millisecondsSinceEpoch - const Duration(days: 21).inMilliseconds;
     _m.removeWhere((_, v) => v[1] < cut);
     await Store.write(_store(_asn), {'m': _m, 'full': _fullPass});
   }
@@ -138,6 +167,12 @@ class ChannelHealth {
       return;
     }
     _running = true;
+    Future<bool> check(Channel c) async {
+      await _whenIdle();
+      if (_asn != asnAtStart) throw StateError('network changed');
+      return probe(c);
+    }
+
     var done = 0;
     final total = todo.length;
     progress.value = (0, total);
@@ -167,7 +202,7 @@ class ChannelHealth {
         final samples = list.take(2).toList();
         var alive = false;
         for (final s in samples) {
-          final ok = await probe(s);
+          final ok = await check(s);
           mark(s, ok);
           tick(1);
           if (ok) {
@@ -194,7 +229,7 @@ class ChannelHealth {
           tick(1);
           return;
         }
-        mark(c, await probe(c));
+        mark(c, await check(c));
         tick(1);
       });
       if (_asn == asnAtStart) _fullPass = true;

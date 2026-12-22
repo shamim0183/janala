@@ -1,0 +1,107 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:janala_next/core/connectors.dart';
+import 'package:janala_next/core/http.dart';
+import 'package:janala_next/core/types.dart';
+import 'package:janala_next/engine/channel_health.dart';
+import 'package:janala_next/engine/live_switch.dart';
+
+Channel ch(String name, String url, {String? id}) => Channel(id: id ?? name, serverId: 's', name: name, url: url);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('background checks share one channel list; playing always asks for a fresh link', () async {
+    var lists = 0;
+    final ctx = Ctx((req) async {
+      lists++;
+      return HttpRes(200, req.url, jsonEncode([for (var i = 0; i < 50; i++) {'id': i, 'name': 'C$i', 'url': 'http://p/$i.m3u8?session=$lists'}]));
+    });
+    final s = ServerEntry.fromJson({'id': 's', 'name': 's', 'url': 'http://p', 'kind': 'livetv', 'enabled': true});
+    const age = Duration(seconds: 60);
+    final urls = await Future.wait([for (var i = 0; i < 50; i++) freshChannelUrl(ctx, s, ch('C$i', 'old', id: '$i'), maxAge: age)]);
+    expect(lists, 1);
+    expect(urls[7], 'http://p/7.m3u8?session=1');
+    expect(await freshChannelUrl(ctx, s, ch('C7', 'old', id: '7')), 'http://p/7.m3u8?session=2');
+    expect(lists, 2);
+  });
+
+  test('channel checks stop while something plays and go on afterwards', () async {
+    final all = [for (var i = 0; i < 30; i++) ch('C$i', 'http://h/$i.m3u8')];
+    var n = 0;
+    final run = ChannelHealth.run(all, (c) async {
+      n++;
+      if (n == 5) ChannelHealth.paused.value = true;
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+      return true;
+    }, workers: 3, onChange: () {}).catchError((_) {}); // no storage in tests
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final held = n;
+    expect(held, lessThanOrEqualTo(7)); // only the ones already on their way finish
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(n, held);
+    ChannelHealth.paused.value = false;
+    await run;
+    expect(n, 30);
+  });
+
+  test('a new session code is still the same channel; a channel number is not dropped', () {
+    expect(ChannelHealth.stableUrl('http://h/5/index.m3u8?session=abc'), 'http://h/5/index.m3u8');
+    expect(ChannelHealth.stableUrl('http://h/play?id=5&Token=abc'), 'http://h/play?id=5');
+    expect(ChannelHealth.stableUrl('http://h/play?id=5'), 'http://h/play?id=5');
+  });
+
+  test('same channel, different spelling → same key', () {
+    expect(liveKey(ch('01. T Sports HD', 'a')), liveKey(ch('T Sports (1080p)', 'b')));
+    expect(liveKey(ch('ATN Bangla', 'a')), isNot(liveKey(ch('ATN News', 'b'))));
+  });
+
+  group('StallGuard', () {
+    test('never starts → bad after 12 s; a slow start is fine', () {
+      final g = StallGuard()..opened(0);
+      expect(g.bad(11000), false);
+      expect(g.bad(12000), true);
+      g.opened(20000);
+      g.moved(30000);
+      expect(g.bad(60000), false);
+    });
+    test('short stops now and then are fine, four in a minute or one long stop are not', () {
+      final g = StallGuard()..opened(0);
+      g.moved(1000);
+      for (final at in [5000, 40000, 80000, 120000, 160000]) {
+        g.buffering(true, at);
+        expect(g.bad(at + 2000), false);
+        g.moved(at + 2000);
+      }
+      for (final at in [300000, 310000, 320000, 330000]) {
+        g.buffering(true, at);
+        g.moved(at + 1000);
+      }
+      expect(g.bad(331000), true);
+      g.opened(400000);
+      g.moved(401000);
+      g.buffering(true, 500000);
+      expect(g.bad(509000), false);
+      expect(g.bad(510000), true);
+    });
+    test('time spent paused does not count', () {
+      final g = StallGuard()..opened(0);
+      for (var t = 1000; t <= 60000; t += 1000) {
+        g.idle(t);
+      }
+      expect(g.bad(61000), false);
+    });
+  });
+
+  test('every copy once, then stop: no endless hopping', () {
+    final a = ch('A', 'u1'), b = ch('A HD', 'u2'), c = ch('A SD', 'u3');
+    final q = CopyQueue(a, [a, b, c]);
+    expect(q.next(retry: false), b);
+    expect(q.next(retry: false), c);
+    expect(q.next(retry: false), null);
+    expect(q.next(retry: true), c); // the last one: one more try with a fresh link
+    expect(q.next(retry: true), null);
+  });
+}

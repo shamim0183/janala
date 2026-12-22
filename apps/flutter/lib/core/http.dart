@@ -75,7 +75,11 @@ Future<HttpRes> defaultHttp(HttpReq req) async {
     onError: (Object e) => done.isCompleted ? null : done.completeError(e),
     cancelOnError: true,
   );
-  await done.future.timeout(req.timeout);
+  try {
+    await done.future.timeout(req.timeout);
+  } finally {
+    unawaited(sub.cancel()); // timed out: stop downloading too, or it keeps taking bandwidth in the background
+  }
   final text = utf8.decode(bytes.length > limit ? bytes.sublist(0, limit) : bytes, allowMalformed: true);
   return HttpRes(res.statusCode, res.request?.url.toString() ?? req.url, text);
 }
