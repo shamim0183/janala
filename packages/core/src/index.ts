@@ -47,3 +47,4 @@ export * from './stremio';
 export * from './subFile';
 export * from './langPrefs';
 export * from './people';
+export * from './stall';

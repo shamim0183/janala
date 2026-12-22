@@ -8,6 +8,7 @@
  *  • then each channel on the hosts that answer (a small GET of its .m3u8, or a HEAD for other streams)
  *  • results last 3 days (works) / 2 days (doesn't); only expired or new ones are re-checked
  *  • a channel that fails to play is checked once more and hidden if it really doesn't answer
+ *  • waits while something plays: the picture gets the whole device and the whole line
  *  • fail-open: if nothing passes at all (a broken check), nothing is hidden
  */
 import { useSyncExternalStore } from 'react';
@@ -31,6 +32,31 @@ const emit = () => {
   version++;
   subs.forEach((f) => f());
 };
+
+// ── a video or channel is playing: no new checks until it stops ──
+const players = new Set<unknown>();
+let resume: (() => void)[] = [];
+/** returns the release; call it when the playing stops */
+export function holdHealth(): () => void {
+  const me = {};
+  players.add(me);
+  subs.forEach((f) => f());
+  return () => {
+    if (!players.delete(me) || players.size) return;
+    const go = resume;
+    resume = [];
+    go.forEach((f) => f());
+    subs.forEach((f) => f());
+  };
+}
+const whenIdle = () => (players.size ? new Promise<void>((r) => resume.push(r)) : Promise.resolve());
+/** React: true while the check waits for the player */
+export function useHealthWaiting(): boolean {
+  return useSyncExternalStore(
+    (f) => (subs.add(f), () => subs.delete(f)),
+    () => players.size > 0,
+  );
+}
 
 const SHOW_ALL = 'janala:live-show-all';
 export function liveShowAll(): boolean {
@@ -168,6 +194,11 @@ export async function runHealth(copies: Channel[], probe: (c: Channel) => Promis
     return;
   }
   running = true;
+  const check = async (c: Channel) => {
+    await whenIdle();
+    if (asn !== asnAtStart) throw new Error('network changed');
+    return probe(c);
+  };
   let done = 0;
   let sinceUi = 0;
   const total = todo.length;
@@ -197,7 +228,7 @@ export async function runHealth(copies: Channel[], probe: (c: Channel) => Promis
       const samples = list.slice(0, 2);
       let alive = false;
       for (const s of samples) {
-        const ok = await probe(s);
+        const ok = await check(s);
         mark(s, ok);
         tick(1);
         if (ok) {
@@ -214,7 +245,7 @@ export async function runHealth(copies: Channel[], probe: (c: Channel) => Promis
     await pool(perChannel, workers, async (c) => {
       if (asn !== asnAtStart) return;
       const v = m[keyOf(c)];
-      if (!(v && fresh(v))) mark(c, await probe(c));
+      if (!(v && fresh(v))) mark(c, await check(c));
       tick(1);
     });
     if (asn === asnAtStart) fullPass = true;

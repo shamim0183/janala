@@ -36,6 +36,10 @@ async function panelChannels(ctx: Ctx, server: ServerEntry): Promise<Channel[]> 
     }));
 }
 
+// The panel sends its WHOLE channel list each time. Background checks share one answer for a moment: asking once per
+// checked channel kept the page's one thread busy and took the bandwidth of the channel being watched.
+const panelUrls = new Map<string, { at: number; urls: Promise<Map<string, string>> }>();
+
 export const livetv: Connector = {
   kind: 'livetv',
   async *scan() {
@@ -43,10 +47,13 @@ export const livetv: Connector = {
   },
   resolve: async () => ({ files: [] }),
   channels: panelChannels,
-  async freshChannelUrl(ctx, server, channel) {
-    // session tokens expire within minutes → always ask the panel again
-    const list = await panelChannels(ctx, server);
-    return list.find((c) => c.id === channel.id)?.url ?? channel.url;
+  async freshChannelUrl(ctx, server, channel, maxAgeMs = 0) {
+    const hit = maxAgeMs > 0 ? panelUrls.get(server.url) : undefined;
+    if (hit && Date.now() - hit.at < maxAgeMs) return (await hit.urls).get(channel.id) ?? channel.url;
+    // session tokens expire within minutes → always ask the panel again before playing
+    const urls = panelChannels(ctx, server).then((l) => new Map(l.reverse().map((c) => [c.id, c.url] as [string, string])));
+    panelUrls.set(server.url, { at: Date.now(), urls });
+    return (await urls).get(channel.id) ?? channel.url;
   },
 };
 

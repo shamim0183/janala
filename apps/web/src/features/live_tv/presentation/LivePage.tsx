@@ -1,4 +1,4 @@
-import type { Channel } from '@janala/core';
+import { StallGuard, type Channel } from '@janala/core';
 import { ArrowLeft, Bell, BellRing, Heart, Maximize2, Mic, Minimize2, Radio, RefreshCw, Search as SearchIcon, Tv, X, RectangleHorizontal, VolumeX } from 'lucide-react';
 import { VolumeControl } from '../../playback/presentation/VolumeControl';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
@@ -9,7 +9,7 @@ import { PopupLangToggle } from '../../sync/presentation/SyncPanels';
 import { Video } from '../../playback/presentation/Video';
 import { AvVideo, avplay } from '../../playback/presentation/AvVideo';
 import { freshChannelUrl, reportChannelFailed } from '../../../lib/engine';
-import { healthyChannels, useHealthProgress, useHealthVersion } from '../../../lib/channelHealth';
+import { healthyChannels, holdHealth, useHealthProgress, useHealthVersion, useHealthWaiting } from '../../../lib/channelHealth';
 import { useHomeHidden, useLiveHidden } from '../../../lib/viewPrefs';
 import { t, useLang } from '../../../lib/i18n';
 import { backGuard, cancelMatchNotify, immersive, playNative, scheduleMatchNotify } from '../../../lib/native';
@@ -95,6 +95,29 @@ function fbDateHeader(iso: string, bn: boolean) {
   return `${p.day} ${FB_MONTHS[p.m]} (${FB_DAYS[p.w]})`;
 }
 
+/** "Finding the channels that play…": on its own, so a step of the check doesn't redraw thousands of channels */
+function LiveCheckStrip({ bn }: { bn: boolean }) {
+  const p = useHealthProgress();
+  const waiting = useHealthWaiting();
+  if (!p) return null;
+  return (
+    <div className="mt-3">
+      <p className="text-xs font-semibold text-white/55">
+        {waiting
+          ? bn
+            ? `দেখার সময় চ্যানেল চেক থেমে আছে · ${p[0]} / ${p[1]}`
+            : `Channel check is waiting while you watch · ${p[0]} / ${p[1]}`
+          : bn
+            ? `আপনার ইন্টারনেটে যে চ্যানেলগুলো চলে সেগুলো খোঁজা হচ্ছে… ${p[0]} / ${p[1]}`
+            : `Finding the channels that play on your internet… ${p[0]} / ${p[1]}`}
+      </p>
+      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+        <div className="h-full bg-brand transition-all" style={{ width: `${Math.round((p[0] / Math.max(1, p[1])) * 100)}%` }} />
+      </div>
+    </div>
+  );
+}
+
 export function Live() {
   const bn = useLang() === 'bn';
   const nav = useNavigate();
@@ -103,7 +126,6 @@ export function Live() {
   const healthV = useHealthVersion();
   const hiddenCats = useLiveHidden();
   const homeHidden = useHomeHidden();
-  const checkProgress = useHealthProgress();
   const all = useMemo(() => {
     const ok = healthyChannels(rawAll);
     return hiddenCats.size ? ok.filter((c) => !hiddenCats.has(cleanLiveCategory(c.category, c.name))) : ok;
@@ -606,7 +628,12 @@ export function Live() {
     const src = await freshChannelUrl(pick);
     if (attempt.current.n !== n) return; // viewer already switched to something else
     if (isAndroid() && !isTV()) {
-      const r = await playNative({ url: src, title: pick.name, engine: 'vlc', lang: bn ? 'bn' : 'en' });
+      const r = await playNative({ url: src, title: pick.name, engine: 'vlc', lang: bn ? 'bn' : 'en', liveAlt: (groups.get(key)?.length ?? 0) > alt + 1 });
+      // it didn't play or kept stalling: the same channel from the next server (each copy once)
+      if (r?.reason?.startsWith('error') && attempt.current.n === n) {
+        if ((groups.get(key)?.length ?? 0) > alt + 1) return void tune(c, alt + 1);
+        reportChannelFailed(groups.get(key) ?? [pick]);
+      }
       if (r !== null) return;
     }
     // PC app: a player chosen in Settings (VLC, PotPlayer …) plays the channel; the page stays as it is
@@ -639,6 +666,41 @@ export function Live() {
     });
     setDown(true);
   };
+
+  // a channel that opens but keeps stalling: the same channel from the next server, each copy once
+  const guard = useRef(new StallGuard());
+  const onStall = () => {
+    const a = attempt.current;
+    if (!guard.current.shown) return onStreamError(); // never started
+    if (cur && keyOf(cur) === a.key && (groups.get(a.key)?.length ?? 0) > a.alt + 1) void tune(cur, a.alt + 1);
+  };
+  const onStallRef = useRef(onStall);
+  onStallRef.current = onStall;
+  useEffect(() => {
+    if (!play || down) return;
+    const release = holdHealth(); // background checks wait while a channel plays
+    const g = guard.current;
+    g.opened(Date.now());
+    let at = -1;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      const v = video.current; // Samsung's own player reports its stops itself (onBuffering)
+      if (document.hidden || v?.paused) return g.idle(now);
+      if (v) {
+        if (v.currentTime > 0 && v.currentTime !== at) g.moved();
+        else g.stopped(now);
+        at = v.currentTime;
+      }
+      if (!g.bad(now)) return;
+      clearInterval(id); // decided once per copy
+      onStallRef.current();
+    }, 1000);
+    return () => {
+      clearInterval(id);
+      release();
+    };
+  }, [play?.n, down]);
+  const onAvBuffering = (on: boolean) => (on ? guard.current.stopped(Date.now()) : guard.current.moved());
 
   useEffect(() => {
     if (cur || !list[0]) return;
@@ -776,7 +838,7 @@ export function Live() {
   if (tv)
     return (
       <div className={`avplay-host fixed inset-0 z-50 ${useAv ? 'bg-transparent' : 'bg-black'}`}>
-        {play && !down && useAv && <AvVideo key={play.n} src={play.src} onError={onStreamError} />}
+        {play && !down && useAv && <AvVideo key={play.n} src={play.src} onError={onStreamError} onBuffering={onAvBuffering} />}
         {play && !down && !useAv && (
           <Video
             key={play.n}
@@ -1070,18 +1132,7 @@ export function Live() {
         ))}
       </Zone>
       )}
-      {checkProgress && (
-        <div className="mt-3">
-          <p className="text-xs font-semibold text-white/55">
-            {bn
-              ? `আপনার ইন্টারনেটে যে চ্যানেলগুলো চলে সেগুলো খোঁজা হচ্ছে… ${checkProgress[0]} / ${checkProgress[1]}`
-              : `Finding the channels that play on your internet… ${checkProgress[0]} / ${checkProgress[1]}`}
-          </p>
-          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
-            <div className="h-full bg-brand transition-all" style={{ width: `${Math.round((checkProgress[0] / Math.max(1, checkProgress[1])) * 100)}%` }} />
-          </div>
-        </div>
-      )}
+      <LiveCheckStrip bn={bn} />
       <div className="mt-3">{!homeHidden.has('live-matches') && (fbMatches.length > 0 || crMatches.length > 0) && (
               <div className="mb-3">
                 <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-white/60">

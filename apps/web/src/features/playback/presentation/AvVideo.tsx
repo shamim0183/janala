@@ -89,13 +89,13 @@ function start(
   };
 }
 
-export function AvVideo({ src, onError }: { src: string; onError?: (m: string) => void }) {
+export function AvVideo({ src, onError, onBuffering }: { src: string; onError?: (m: string) => void; onBuffering?: (on: boolean) => void }) {
   const [buffering, setBuffering] = useState(true);
   useEffect(
     () =>
       start(src, {
-        playing: () => setBuffering(false),
-        buffering: setBuffering,
+        playing: () => (setBuffering(false), onBuffering?.(false)),
+        buffering: (b) => (setBuffering(b), onBuffering?.(b)),
         error: (m) => onError?.(m),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

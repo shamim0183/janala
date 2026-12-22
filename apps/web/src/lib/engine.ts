@@ -890,7 +890,7 @@ function scheduleHealth() {
 /** can this copy be played here? .m3u8 → its playlist must answer; other streams → a HEAD */
 export async function probeChannel(c: Channel): Promise<boolean> {
   try {
-    const url = await freshChannelUrl(c);
+    const url = await freshChannelUrl(c, 60_000);
     const hls = /\.m3u8?(\?|$)/i.test(url) || /m3u8|playlist|\/hls\//i.test(url);
     const r = await ctx().http({ url, method: hls ? 'GET' : 'HEAD', timeoutMs: 4000, headers: { 'User-Agent': 'VLC/3.0.18' } });
     // a HEAD that the server doesn't allow still proves the host and path answer
@@ -908,12 +908,12 @@ export function reportChannelFailed(copies: Channel[]) {
   void healthFailed(copies, probeChannel);
 }
 
-export async function freshChannelUrl(c: Channel): Promise<string> {
+export async function freshChannelUrl(c: Channel, maxAgeMs = 0): Promise<string> {
   const s = useStore.getState().servers.find((x) => x.id === c.serverId);
   const conn = s && connectorFor(s.kind);
   if (!s || !conn?.freshChannelUrl) return c.url;
   try {
-    return await conn.freshChannelUrl(ctx(), s, c);
+    return await conn.freshChannelUrl(ctx(), s, c, maxAgeMs);
   } catch {
     return c.url;
   }
