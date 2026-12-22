@@ -172,6 +172,35 @@ class SettingsScreen extends StatelessWidget {
             ),
             if (ExternalPlayers.supported) _Head(t('Player', 'প্লেয়ার')),
             if (ExternalPlayers.supported) const _PcPlayerPicker(),
+            _Head(t('Default speed', 'ডিফল্ট স্পিড')),
+            StatefulBuilder(
+              builder: (context, set) => _Choice(
+                options: [for (final s in AppState.speeds) ('$s', '${s == s.roundToDouble() ? s.round() : s}×')],
+                value: '${AppState.defaultSpeed}',
+                onPick: (v) => set(() => AppState.defaultSpeed = double.parse(v)),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                t('Every movie and episode starts at this speed (in Janala’s own player; not Live TV). Change it any time with the Speed button.',
+                    'প্রতিটা মুভি আর পর্ব এই স্পিডে শুরু হবে (জানালার নিজস্ব প্লেয়ারে; লাইভ টিভিতে নয়)। চলার সময় Speed বোতামে বদলানো যায়।'),
+                style: const TextStyle(color: Colors.white60, fontSize: 13),
+              ),
+            ),
+            StatefulBuilder(
+              builder: (context, set) => SwitchListTile(
+                secondary: Icon(Icons.videocam_off_outlined, color: Engine.hideCam ? amber : Colors.white54),
+                title: Text(t('Hide CAM prints', 'CAM print লুকান')),
+                subtitle: Text(
+                    t('Leaves out copies filmed in a cinema. A movie that only has a CAM copy stays hidden until a better one arrives.',
+                        'হলে ক্যামেরায় তোলা কপি দেখাবে না। যে মুভির শুধু CAM আছে, ভালো কপি না আসা পর্যন্ত সেটাও লুকানো থাকবে।'),
+                    style: const TextStyle(color: Colors.white60)),
+                activeThumbColor: bdGreen,
+                value: Engine.hideCam,
+                onChanged: (v) => set(() => Engine.hideCam = v),
+              ),
+            ),
             if (isAndroidApp)
               StatefulBuilder(
                 builder: (context, set) => SwitchListTile(

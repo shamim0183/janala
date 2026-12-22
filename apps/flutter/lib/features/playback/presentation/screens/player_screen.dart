@@ -297,8 +297,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (save) LocalVideos.subLift = l;
   }
 
+  /// held anywhere but on the subtitles: 2× until let go, like YouTube
+  bool _fast = false;
+  void _fastStart() {
+    if (item.live || !playing) return;
+    HapticFeedback.selectionClick();
+    setState(() => _fast = true);
+    unawaited(player.setRate(2));
+  }
+
+  void _fastEnd() {
+    if (!_fast) return;
+    if (mounted) setState(() => _fast = false);
+    unawaited(player.setRate(rate));
+  }
+
   void _liftStart(Offset p, double h) {
-    if (!onSubtitles(p.dy, h, _subLift)) return;
+    if (!onSubtitles(p.dy, h, _subLift)) return _fastStart();
     hideT?.cancel();
     _liftFromY = p.dy;
     _liftFrom = _subLift;
@@ -312,6 +327,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _liftEnd() {
+    _fastEnd();
     if (_liftFromY == null) return;
     _liftFromY = null;
     LocalVideos.subLift = _subLift;
@@ -449,7 +465,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  double rate = 1;
+  double rate = AppState.defaultSpeed; // Settings → default speed (#148)
   String? flash;
   Timer? hideT, flashT, saveT, _orientT;
   double? drag; // seek bar while dragging
@@ -462,6 +478,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _topAudio = FocusNode(debugLabel: 'player-audio');
   final _topSubs = FocusNode(debugLabel: 'player-subs');
   final _topFit = FocusNode(debugLabel: 'player-fit');
+  final _topSpeed = FocusNode(debugLabel: 'player-speed');
   final _topChap = FocusNode(debugLabel: 'player-chapters');
   final _skipNode = FocusNode(debugLabel: 'player-skip-intro');
   final _guide = FocusNode(debugLabel: 'player-guide');
@@ -470,6 +487,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// right above the channels / seek bar, so the remote reaches them straight from the guide (↑)
   List<FocusNode> get _optNodes => [
         if (!isDesktop) _topVol,
+        if (!item.live && !isDesktop) _topSpeed,
         if (!item.live && !isDesktop) _topQual,
         if (!isDesktop) _topAudio,
         if (!isDesktop) _topSubs,
@@ -704,6 +722,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _topAudio.dispose();
     _topSubs.dispose();
     _topFit.dispose();
+    _topSpeed.dispose();
     _topChap.dispose();
     _skipNode.dispose();
     _guide.dispose();
@@ -733,6 +752,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _skipDone.clear();
     await _setMpv('alang', it.live ? '' : mpvLangList(AppState.audioLangs));
     await _setMpv('slang', it.live ? '' : mpvLangList(AppState.subLangs));
+    // live TV always plays at normal speed; a film keeps the speed picked last in this player (#148)
+    await player.setRate(it.live ? 1 : rate);
     await player.open(Media(it.file.url));
     // the viewer's own subtitle file (loaded earlier for this video) wins over one next to the file
     final mine = it.live ? null : LocalVideos.userSub(it.progressKey);
@@ -1000,7 +1021,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _speed() async {
     hideT?.cancel();
-    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
     final pick = await showModalBottomSheet<double>(
       context: context,
       backgroundColor: const Color(0xF0141418),
@@ -1008,7 +1028,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       builder: (ctx) => SafeArea(
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(8, 0, 8, 12), children: [
           Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: Text(t('Speed', 'স্পিড'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
-          for (final s in speeds)
+          for (final s in AppState.speeds)
             ListTile(
               title: Text('${s == s.roundToDouble() ? s.round() : s}×'),
               trailing: rate == s ? const Icon(Icons.check, color: brand) : null,
@@ -1754,6 +1774,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
       if (!item.live)
         _TvTopButton(
+          focusNode: _topSpeed,
+          icon: Icons.speed_rounded,
+          label: '${rate == rate.roundToDouble() ? rate.round() : rate}×',
+          tooltip: t('Speed', 'স্পিড'),
+          onTap: _speed,
+        ),
+      if (!item.live)
+        _TvTopButton(
           focusNode: _topQual,
           icon: Icons.hd_outlined,
           label: qualityOf(item.file) ?? t('Quality', 'কোয়ালিটি'),
@@ -1832,6 +1860,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               onLongPressStart: (d) => _liftStart(d.localPosition, context.size?.height ?? 0),
               onLongPressMoveUpdate: (d) => _liftMove(d.localPosition, context.size?.height ?? 0),
               onLongPressEnd: (_) => _liftEnd(),
+              onLongPressCancel: _liftEnd,
             ),
           )
         else if (locked)
@@ -1849,9 +1878,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   onLongPressStart: (d) => _liftStart(d.localPosition, box.maxHeight),
                   onLongPressMoveUpdate: (d) => _liftMove(d.localPosition, box.maxHeight),
                   onLongPressEnd: (_) => _liftEnd(),
+                  onLongPressCancel: _liftEnd,
                 );
             return Row(children: [Expanded(child: side(true)), Expanded(child: side(false))]);
           }),
+        if (_fast)
+          const IgnorePointer(
+            child: Align(
+              alignment: Alignment(0, -0.75),
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.all(Radius.circular(20))),
+                child: Padding(padding: EdgeInsets.symmetric(horizontal: 18, vertical: 8), child: Text('2× ▶▶', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+              ),
+            ),
+          ),
         // loading ring: in the middle of the picture while the controls are hidden; while they show,
         // it takes the Play / Pause button's place (so the two never sit on top of each other)
         if (!centerShown)
@@ -2015,7 +2055,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       if (!item.live && !isDesktop) ...[
                         Align(
                           alignment: Alignment.centerRight,
-                          child: Row(mainAxisSize: MainAxisSize.min, children: _optionButtons(portrait: false)),
+                          // a narrow (upright) phone: a second line, so Fit and the last buttons stay on screen (#120)
+                          child: Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, children: _optionButtons(portrait: false)),
                         ),
                         const SizedBox(height: 4),
                         Row(children: [

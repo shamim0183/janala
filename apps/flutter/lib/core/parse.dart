@@ -3,6 +3,8 @@
 ///   → title "Death of a Unicorn", year 2025, quality "1080p", tags Dual Audio, Hindi, English, HEVC
 library;
 
+import 'types.dart';
+
 class ParsedName {
   final String title;
   final int? year;
@@ -183,3 +185,23 @@ List<String> categorize(List<String?> texts) {
 
 bool looksLikeSeriesContainer(String path) =>
     _re(r'\b(tv|web)[ &-]*(series|shows?)\b|\bseries\b|\bserials?\b|\bseason\b|\bdrama\b|\banime & cartoon tv\b').hasMatch(path);
+
+/// a copy filmed in a cinema (CAM / TS), read from a file or folder name (same rule as packages/core parse.ts)
+final _camName = RegExp(r'\b((hd|hq)[ -]?cam|cam[ -]?rip|hd[ -]?t[sc]|telesync|predvd|(2160|1080|720|480)p (hindi |bangla |english )?cam)\b', caseSensitive: false);
+bool isCamName(String name) {
+  var s = name;
+  if (s.contains('%')) {
+    try {
+      s = Uri.decodeComponent(s);
+    } catch (_) {
+      s = s.replaceAll(RegExp(r'%[0-9a-fA-F]{2}'), ' ');
+    }
+  }
+  return _camName.hasMatch(s.replaceAll(RegExp(r'[._+]'), ' '));
+}
+
+/// Settings → "Hide CAM prints" (#148): is this server copy a CAM print?
+bool isCamItem(RawItem it) => it.tags.contains('CAM') || isCamName(it.title) || isCamName(it.ref);
+
+/// the files without CAM prints
+List<MediaFile> withoutCam(List<MediaFile> files) => [for (final f in files) if (!isCamName('${f.name} ${f.url}')) f];

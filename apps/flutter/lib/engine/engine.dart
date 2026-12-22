@@ -20,6 +20,7 @@ import '../core/connectors.dart';
 import '../core/detect.dart';
 import '../core/http.dart';
 import '../core/net.dart';
+import '../core/parse.dart' show isCamItem, withoutCam;
 import '../core/search.dart' as s;
 import '../core/types.dart';
 import 'meta.dart';
@@ -155,19 +156,27 @@ class Engine {
     for (final e in _items.entries) {
       if (ok.contains(e.key)) all.addAll(e.value);
     }
+    final noCam = hideCam;
     final metaCopy = <String, Meta>{for (final e in _metas.entries) if (e.value != null) e.key: e.value!};
     final seq = ++_rebuildSeq;
     // Offload large catalog merges/sorts to a background Dart Isolate so 2 GB RAM Android TVs never stutter.
     if (!kIsWeb && all.length > 500) {
       building.value = true;
-      compute(_buildCatalogIsolate, (all, metaCopy)).then((built) {
+      compute(_buildCatalogIsolate, (all, metaCopy, noCam)).then((built) {
         if (seq == _rebuildSeq) _applyCatalog(built);
       }).catchError((_) {
-        if (seq == _rebuildSeq) _applyCatalog(buildCatalog(all, metaCopy));
+        if (seq == _rebuildSeq) _applyCatalog(_buildCatalogIsolate((all, metaCopy, noCam)));
       });
       return;
     }
-    _applyCatalog(buildCatalog(all, metaCopy));
+    _applyCatalog(_buildCatalogIsolate((all, metaCopy, noCam)));
+  }
+
+  /// #148: leave out copies filmed in a cinema (CAM); a title with only a CAM copy is hidden until a better one arrives
+  static bool get hideCam => prefs.getBool('ui:hide-cam') ?? false;
+  static set hideCam(bool v) {
+    prefs.setBool('ui:hide-cam', v);
+    _rebuild();
   }
 
   static void _rebuildSoon() {
@@ -905,7 +914,19 @@ class Engine {
     await Future.wait(srcs.map((r) async {
       final sv = server(r.serverId)!;
       try {
-        final res = await resolveItem(_ctx, sv, r).timeout(const Duration(seconds: 20));
+        var res = await resolveItem(_ctx, sv, r).timeout(const Duration(seconds: 20));
+        if (hideCam) {
+          res = Resolved(
+            files: withoutCam(res.files),
+            episodes: res.episodes == null
+                ? null
+                : [
+                    for (final e in res.episodes!)
+                      if (withoutCam(e.files) case final f when f.isNotEmpty) Episode(season: e.season, episode: e.episode, title: e.title, files: f),
+                  ],
+            poster: res.poster,
+          );
+        }
         if (res.files.isNotEmpty || (res.episodes?.isNotEmpty ?? false)) out.add((sv, res));
         if (res.poster != null && t.poster == null) {
           t.poster = res.poster;
@@ -1004,7 +1025,8 @@ class ServerCheckResult {
   final String? error;
 }
 
-List<Title> _buildCatalogIsolate((List<RawItem>, Map<String, Meta>) args) => buildCatalog(args.$1, args.$2);
+List<Title> _buildCatalogIsolate((List<RawItem>, Map<String, Meta>, bool) args) =>
+    buildCatalog(args.$3 ? [for (final it in args.$1) if (!isCamItem(it)) it] : args.$1, args.$2);
 
 /// a server's saved titles (JSON list) → items; [cap] keeps TVs inside their RAM limit
 List<RawItem> _parseItems(dynamic items, int? cap) {
