@@ -1,0 +1,119 @@
+/// A Live TV category button (same look as Normal Janala): a small picture, the name, and the number of
+/// channels in a round badge on the corner, like the unread count in Messenger.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../../../../ui/app.dart';
+import '../../../../ui/widgets.dart';
+import '../../domain/live_cats.dart';
+
+const _icons = <String, IconData>{
+  '': Icons.live_tv_rounded,
+  '__fav__': Icons.favorite_rounded,
+  'Bangla News': Icons.newspaper_rounded,
+  'Sports': Icons.emoji_events_rounded,
+  'Kids': Icons.child_care_rounded,
+  'Movies': Icons.movie_rounded,
+  'Hindi / India': Icons.theaters_rounded,
+  'Music': Icons.music_note_rounded,
+  'Islamic': Icons.nightlight_round,
+  'News': Icons.public_rounded,
+  'Documentary': Icons.explore_rounded,
+  'Entertainment': Icons.celebration_rounded,
+};
+const _letters = {'India Bangla': 'অ', 'English': 'A'};
+
+/// [id]: '' = all channels, '__fav__' = favourites, else a category from [liveCats]
+class LiveCatChip extends StatelessWidget {
+  const LiveCatChip({super.key, required this.id, required this.count, required this.on, required this.onTap, this.glass = false, this.light = false});
+  final String id;
+  final int count;
+  final bool on;
+
+  /// over the video
+  final bool glass;
+
+  /// the chosen one is white (Live TV page) instead of red (player)
+  final bool light;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fav = id == '__fav__';
+    final (en, bn) = id.isEmpty ? ('All', 'সব') : fav ? ('Favourites', 'পছন্দের') : liveCatNames(id);
+    final fill = !on
+        ? (glass ? Colors.black.withValues(alpha: 0.45) : ink700)
+        : fav
+            ? const Color(0xFFE11D48)
+            : light
+                ? Colors.white
+                : brand;
+    final fg = on && light && !fav ? Colors.black : Colors.white;
+    final n = count > 999 ? '999' : '$count';
+    return Stack(clipBehavior: Clip.none, children: [
+      Material(
+        color: fill,
+        shape: StadiumBorder(side: BorderSide(color: on ? Colors.white : Colors.white.withValues(alpha: glass ? 0.25 : 0.08))),
+        child: Pressable(
+          radius: 22,
+          ringInside: true,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Center(
+              widthFactor: 1,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                _icon(fg, fav),
+                const SizedBox(width: 7),
+                Text(t(en, bn), style: TextStyle(fontSize: 13.5, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: fg)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+      if (count > 0)
+        Positioned(
+          top: -7,
+          right: -10,
+          child: IgnorePointer(
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 20),
+              height: 20,
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: fav ? const Color(0xFFE11D48) : const Color(0xFF16A34A),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: bg, width: 1.5),
+              ),
+              child: Text('${t(n, bnNum(count > 999 ? 999 : count))}${count > 999 ? '+' : ''}', style: const TextStyle(fontSize: 10.5, height: 1.1, fontWeight: FontWeight.w800, color: Colors.white)),
+            ),
+          ),
+        ),
+    ]);
+  }
+
+  Widget _icon(Color fg, bool fav) {
+    if (id == 'Bangladesh') {
+      return Container(
+        width: 19,
+        height: 13,
+        alignment: const Alignment(-0.15, 0),
+        decoration: BoxDecoration(color: const Color(0xFF006A4E), borderRadius: BorderRadius.circular(3)),
+        child: Container(width: 7.5, height: 7.5, decoration: const BoxDecoration(color: Color(0xFFF42A41), shape: BoxShape.circle)),
+      );
+    }
+    final letter = _letters[id];
+    if (letter != null) {
+      return Container(
+        width: 17,
+        height: 17,
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(color: Color(0xFFF59E0B), shape: BoxShape.circle),
+        child: Text(letter, style: const TextStyle(fontSize: 10.5, height: 1.1, fontWeight: FontWeight.w900, color: Colors.black)),
+      );
+    }
+    return Icon(_icons[id] ?? Icons.grid_view_rounded, size: 16, color: fav && !on ? const Color(0xFFF43F5E) : fg.withValues(alpha: 0.85));
+  }
+}

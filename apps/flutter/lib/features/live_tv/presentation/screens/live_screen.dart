@@ -17,6 +17,7 @@ import '../../data/isp_channel_prober.dart';
 import '../../domain/channel_logo.dart';
 import '../../domain/isp_channel_probe.dart';
 import '../../domain/live_cats.dart';
+import '../widgets/live_cat_chip.dart';
 import '../providers/live_tv_providers.dart';
 import '../score_only_dialog.dart';
 import '../../../../ui/app.dart';
@@ -494,29 +495,18 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                 if (!searching)
                 SliverToBoxAdapter(
                   child: SizedBox(
-                    height: 46,
-                    child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), children: [
+                    height: 54,
+                    // room above for the count badges
+                    child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(16, 11, 16, 6), children: [
                       for (final g in ['', '__fav__', ...names])
                         Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(
-                              g.isEmpty
-                                  ? t('All (${all.length})', 'সব (${bnNum(all.length)})')
-                                  : g == '__fav__'
-                                      ? (favCount > 0 ? t('♥ Favourites ($favCount)', '♥ পছন্দের (${bnNum(favCount)})') : t('♥ Favourites', '♥ পছন্দের'))
-                                      : t('${liveCatNames(g).$1} (${groups[g]})', '${liveCatNames(g).$2} (${bnNum(groups[g]!)})'),
-                            ),
-                            selected: group == g,
-                            onSelected: (_) => setState(() => group = g),
-                            selectedColor: g == '__fav__' ? const Color(0xFFE11D48) : Colors.white,
-                            labelStyle: TextStyle(
-                              color: group == g ? (g == '__fav__' ? Colors.white : Colors.black) : Colors.white,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            backgroundColor: ink700,
-                            side: BorderSide.none,
-                            showCheckmark: false,
+                          padding: const EdgeInsets.only(right: 17),
+                          child: LiveCatChip(
+                            id: g,
+                            count: g.isEmpty ? all.length : g == '__fav__' ? favCount : groups[g]!,
+                            on: group == g,
+                            light: true,
+                            onTap: () => setState(() => group = g),
                           ),
                         ),
                     ]),

@@ -17,6 +17,7 @@ import '../../../../ui/view_prefs.dart';
 import 'channel_search.dart';
 import '../../domain/channel_logo.dart';
 import '../../domain/live_cats.dart';
+import 'live_cat_chip.dart';
 import '../../../../ui/widgets.dart';
 
 class LiveGuide extends StatefulWidget {
@@ -154,23 +155,19 @@ class _LiveGuideState extends State<LiveGuide> {
         final favCount = _favChannels(all).length;
         final list = _list();
         final chips = SizedBox(
-          height: 44,
+          height: 52, // room above for the count badges
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.symmetric(horizontal: widget.strip ? 4 : 12),
             children: [
               for (final g in ['', '__fav__', ...cats])
                 Padding(
-                  padding: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
-                  child: _Chip(
-                    label: g.isEmpty
-                        ? t('All (${all.length})', 'সব (${bnNum(all.length)})')
-                        : g == '__fav__'
-                            ? (favCount > 0 ? t('♥ Favourites ($favCount)', '♥ পছন্দের (${bnNum(favCount)})') : t('♥ Favourites', '♥ পছন্দের'))
-                            : t('${liveCatNames(g).$1} (${counts[g]})', '${liveCatNames(g).$2} (${bnNum(counts[g]!)})'),
+                  padding: const EdgeInsets.only(right: 17, top: 11, bottom: 4),
+                  child: LiveCatChip(
+                    id: g,
+                    count: g.isEmpty ? all.length : g == '__fav__' ? favCount : counts[g]!,
                     on: group == g,
                     glass: widget.strip,
-                    fav: g == '__fav__',
                     onTap: () {
                       widget.onTouch?.call();
                       setState(() => group = g);
@@ -264,27 +261,6 @@ class _LiveGuideState extends State<LiveGuide> {
       },
     );
   }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.on, required this.onTap, this.glass = false, this.fav = false});
-  final String label;
-  final bool on, glass, fav;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Material(
-        color: on ? (fav ? const Color(0xFFE11D48) : brand) : (glass ? Colors.black.withValues(alpha: 0.45) : ink700),
-        shape: StadiumBorder(side: BorderSide(color: on ? Colors.white : Colors.white.withValues(alpha: glass ? 0.25 : 0.08))),
-        child: Pressable(
-          radius: 22,
-          ringInside: true,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Center(child: Text(label, style: TextStyle(fontSize: 13.5, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: Colors.white))),
-          ),
-        ),
-      );
 }
 
 class _Tile extends StatelessWidget {
