@@ -5,7 +5,7 @@
  * public servers only, only changes are uploaded, and off when "share servers" is off.
  * On a PC with the hub, the hub does this instead.
  */
-import { connectorFor, hasPersonalToken, titleKey, type RawItem, type ServerEntry, type StreamSource, type Title } from '@janala/core';
+import { connectorFor, hasPersonalToken, mayShare, titleKey, type RawItem, type ServerEntry, type StreamSource, type Title } from '@janala/core';
 import { db, onHub } from './db';
 import { httpClient } from './http';
 import { isAndroid } from './platform';
@@ -46,7 +46,7 @@ export async function shareFromPhone(itemsOf: (id: string) => RawItem[]) {
   const http = httpClient();
   try {
     const byKey = new Map<string, Title>(useStore.getState().catalog.map((t) => [t.key, t]));
-    const servers = useStore.getState().servers.filter((s: ServerEntry) => s.enabled !== false && s.reachable && !s.secret && connectorFor(s.kind));
+    const servers = useStore.getState().servers.filter((s: ServerEntry) => s.enabled !== false && s.reachable && !s.secret && mayShare(s) && connectorFor(s.kind));
     for (const s of servers) {
       const newest = itemsOf(s.id)
         .filter((it) => !it.tags?.includes('CAM'))
@@ -125,7 +125,7 @@ export async function shareChannels() {
   try {
     const chans = useStore.getState().channels;
     let sent = 0;
-    for (const s of useStore.getState().servers.filter((x) => (x.kind === 'm3u' || x.kind === 'livetv') && x.reachable && !x.secret && x.enabled !== false)) {
+    for (const s of useStore.getState().servers.filter((x) => (x.kind === 'm3u' || x.kind === 'livetv') && x.reachable && !x.secret && mayShare(x) && x.enabled !== false)) {
       // LiveTV panel links carry a personal session that expires in minutes → those stay on this device
       const list = chans.filter((c) => c.serverId === s.id && !hasPersonalToken(c.url)).map((c) => ({ name: c.name, logo: c.logo, category: c.category, url: c.url }));
       if (!list.length) continue;
