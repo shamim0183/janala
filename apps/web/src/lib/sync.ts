@@ -8,7 +8,7 @@ import { db } from './db';
 import { exportListForSync, applyRemoteList, onListChange } from './mylist';
 import { platform } from './platform';
 import { settings } from './settings';
-import { indexProgress, toast, useStore, type Progress } from './store';
+import { indexProgress, isWatched, toast, useStore, type Progress } from './store';
 import { deviceModel } from './usage';
 
 export interface SyncDeviceInfo {
@@ -344,7 +344,7 @@ function writeContDel(m: Record<string, number>) {
 function buildPayload() {
   const progStore = useStore.getState().progress;
   const delMap = readContDel();
-  const prog: Record<string, { p: number; d: number; u: number; l?: string }> = {};
+  const prog: Record<string, { p: number; d: number; u: number; l?: string; w?: 1 }> = {};
   const contMap: Record<string, number> = {};
   const ep: Record<string, { v: string; u: number }> = {};
 
@@ -354,6 +354,7 @@ function buildPayload() {
     const done = v.pos > v.dur - 120 || v.pos > v.dur * 0.95;
     const savedPos = done ? 0 : Math.floor(v.pos);
     prog[k] = v.label ? { p: savedPos, d: Math.floor(v.dur), u, l: v.label.slice(0, 32) } : { p: savedPos, d: Math.floor(v.dur), u };
+    if (isWatched(v)) prog[k].w = 1; // p goes back to 0 at the end, so "watched" travels on its own (same as Next)
     const parts = k.split('|');
     const tk = parts[0];
     if (!done && v.pos >= 60 && (!delMap[tk] || u > delMap[tk]) && (!contMap[tk] || u > contMap[tk])) contMap[tk] = u;
@@ -433,7 +434,7 @@ function applyRemote(data: Record<string, unknown>, sup: boolean, until: number,
     if (delChanged) writeContDel(delMap);
   }
 
-  const remoteProg = data.prog as Record<string, { p: number; d: number; u: number; l?: string }> | undefined;
+  const remoteProg = data.prog as Record<string, { p: number; d: number; u: number; l?: string; w?: number }> | undefined;
   {
     const cur = { ...useStore.getState().progress };
     let changed = false;
@@ -442,17 +443,21 @@ function applyRemote(data: Record<string, unknown>, sup: boolean, until: number,
         if (!rv || typeof rv !== 'object') continue;
         const tk = k.split('|')[0];
         const dAt = delMap[tk] || 0;
-        if (dAt && (rv.u || 0) <= dAt) continue;
+        if (dAt && (rv.u || 0) <= dAt && rv.w !== 1) continue;
         const lv: Progress | undefined = cur[k];
-        if (!lv || (rv.u || 0) >= (lv.at || 0)) {
-          cur[k] = { pos: rv.p || 0, dur: rv.d || 0, at: rv.u || Date.now(), ...(rv.l ? { label: rv.l } : {}) };
+        // only a NEWER entry wins: the same time is our own push coming back (with p = 0 once watched),
+        // and taking it undid "watched" right after it was marked (#127)
+        if (!lv || (rv.u || 0) > (lv.at || 0)) {
+          const d = rv.w === 1 ? Math.max(rv.d || 0, 1) : rv.d || 0;
+          cur[k] = { pos: rv.w === 1 ? d : rv.p || 0, dur: d, at: rv.u || Date.now(), ...(rv.l ? { label: rv.l } : {}) };
           changed = true;
         }
       }
     }
     for (const [k, v] of Object.entries(cur)) {
       const dAt = delMap[k.split('|')[0]] || 0;
-      if (dAt && (v.at || 0) <= dAt) {
+      // off "Continue watching" (Next also does this when an episode ends): watched marks stay
+      if (dAt && (v.at || 0) <= dAt && !isWatched(v)) {
         delete cur[k];
         changed = true;
       }
