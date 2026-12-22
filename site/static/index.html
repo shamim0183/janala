@@ -334,10 +334,12 @@
   .step p{color:var(--muted);font-size:15.5px}
 
   /* downloads */
-  .next-pill{display:inline-flex;align-items:center;gap:10px;margin-top:16px;font-size:14.5px;color:#fde68a;text-decoration:none;border:1px solid #f59e0b44;background:#f59e0b14;border-radius:99px;padding:7px 14px 7px 7px}
-  .next-pill span{flex:none;white-space:nowrap;background:#e50914;color:#fff;font-weight:800;font-size:12px;border-radius:99px;padding:3px 9px}
-  @media (max-width:560px){.next-pill{flex-direction:column;gap:7px;border-radius:20px;padding:12px 16px}}
-  .next-pill:hover{border-color:#f59e0b}
+  .hero .btn.primary{padding-top:32px}
+  .btn-tag{position:absolute;top:0;right:0;font:normal 700 12px/1 'Hind Siliguri',Inter;color:#14532d;background:#dcfce7;padding:6px 13px 6px;border-radius:0 0 0 13px}
+  .next-link{display:block;width:fit-content;margin-top:18px;font-size:15.5px;color:var(--muted);text-decoration:none}
+  .next-link b{color:#86efac;white-space:nowrap}
+  .next-link:hover b{text-decoration:underline;text-underline-offset:4px}
+  @media (max-width:900px){.next-link{margin-left:auto;margin-right:auto}}
   .next{position:relative;margin-top:34px;display:grid;grid-template-columns:1.2fr 1fr;gap:32px;padding:34px;border-radius:28px;border:1px solid #e5091466;background:radial-gradient(640px circle at 0% 0%,#e5091426,transparent 60%),radial-gradient(520px circle at 100% 100%,#f59e0b1f,transparent 60%),var(--card);box-shadow:0 30px 90px -50px #e50914;overflow:hidden}
   .next::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,#e50914,#f59e0b,#22c55e)}
   .next-tag{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800;letter-spacing:.1em;color:#fbbf24;background:#f59e0b1f;border:1px solid #f59e0b55;border-radius:99px;padding:5px 12px}
@@ -680,10 +682,10 @@
       <h1 class="rv">আপনার ISP-র সব<br /><span class="typer"><span class="grad" id="typed">মুভি</span><i class="caret"></i></span><br />এক <span class="grad">জানালায়</span></h1>
       <p class="lead rv">বাংলাদেশের BDIX FTP আর লাইভ টিভি সার্ভারগুলো অ্যাপ নিজেই খুঁজে নেয়, তারপর Netflix-এর মতো সুন্দর করে সাজিয়ে দেখায় — ফোনে, টিভিতে, পিসিতে।</p>
       <div class="btns rv">
-        <a class="btn primary" href="/download/next/Janala-Next-armv7.apk"><svg class="i"><use href="#i-down"/></svg><span>Janala Next নামান (Android 11+)<small>ফোন · Android TV · TV বক্স (armv7 — সবার জন্য)</small></span></a>
+        <a class="btn primary" href="/download/next/Janala-Next-armv7.apk"><svg class="i"><use href="#i-down"/></svg><span>Janala Next নামান (Android 11+)<small>ফোন · Android TV · TV বক্স (armv7 — সবার জন্য)</small></span><em class="btn-tag">রেকমেন্ডেড</em></a>
         <a class="btn outline" href="#download"><svg class="i"><use href="#i-pc"/></svg>PC / TV / অন্য ডিভাইস</a>
       </div>
-      <a class="next-pill rv" href="#next"><span>⭐ রেকমেন্ডেড</span>Janala Next — দ্রুত, অফলাইন ডাউনলোড, নিজস্ব প্লেয়ার · ফোন, TV ও Windows-এ →</a>
+      <a class="next-link rv" href="#next">দ্রুত, অফলাইন ডাউনলোড আর নিজস্ব প্লেয়ার। <b>কেন Janala Next? →</b></a>
       <div class="trust rv">
         <span><svg class="i"><use href="#i-check"/></svg>লগইন লাগে না</span>
         <span><svg class="i"><use href="#i-check"/></svg>কোনো বিজ্ঞাপন নেই</span>
@@ -1302,7 +1304,8 @@
       ['.hero .lead','Janala automatically discovers your Bangladesh BDIX FTP &amp; Live TV servers and organizes everything Netflix-style — on Phone, TV, and PC.'],
       ['.hero .btns .btn.primary > span','Download Janala Next (Android 11+)<small>Phone · Android TV · TV Box (armv7 — universal)</small>'],
       ['.hero .btns .btn.outline','<svg class="i"><use href="#i-pc"/></svg>PC / TV / Other Devices'],
-      ['.hero .next-pill','<span>⭐ Recommended</span>Janala Next — Faster, offline downloads, built-in player · Phone, TV &amp; Windows →'],
+      ['.hero .next-link','Faster, with offline downloads and a built-in player. <b>Why Janala Next? →</b>'],
+      ['.hero .btn-tag','Recommended'],
       ['.hero .trust span:nth-child(1)','<svg class="i"><use href="#i-check"/></svg>No login required'],
       ['.hero .trust span:nth-child(2)','<svg class="i"><use href="#i-check"/></svg>Zero ads'],
       ['.hero .trust span:nth-child(3)','<svg class="i"><use href="#i-check"/></svg>Auto updates'],
