@@ -170,6 +170,16 @@ function work(raw: string, name: string, id?: string): LiveInfo {
   return { region, cats: [home, type === 'News' ? 'Bangla News' : type] };
 }
 
+/**
+ * A channel abroad with the name of a Bangla channel ("NTV (Turkiye)", "RTV (Austria)") is a channel of its own, not one
+ * more copy of the Bangla one: added to the key that puts copies together. '' for every other channel.
+ */
+export function abroadTag(c: { category?: string; name: string; id?: string }): string {
+  const key = liveKey(c.name);
+  if (!(BD_NAMES.has(key) || IN_NAMES.has(key)) || liveInfo(c).region) return '';
+  return '~' + (c.name.match(FOREIGN)?.[2]?.toLowerCase() || idCountry(c.id, c.name) || 'abroad');
+}
+
 /** One channel, many copies with different labels: the copy that says the most speaks for all. */
 export function liveInfoOfCopies(copies: { category?: string; name: string; id?: string }[]): LiveInfo {
   const all = copies.map(liveInfo);

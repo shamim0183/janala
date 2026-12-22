@@ -29,6 +29,7 @@ import {
   type DirEntry,
   isCamItem,
   withoutCam,
+  isPlaylist,
 } from '@janala/core';
 import { db } from './db';
 import { directory } from './directory';
@@ -40,7 +41,7 @@ import { isOldEngine, isTV } from './platform';
 import { shareChannels, shareFromPhone } from './shelf';
 import { indexProgress, useStore, toast, type Progress } from './store';
 import { t } from './i18n';
-import { loadHealth, runHealth, channelFailed as healthFailed } from './channelHealth';
+import { loadHealth, runHealth, channelFailed as healthFailed, type Probed } from './channelHealth';
 
 const ctx = (): Ctx => ({ http: httpClient() });
 /** TVs stay on one ISP */
@@ -892,19 +893,19 @@ function scheduleHealth() {
   }, isTV() ? 25000 : 8000);
 }
 
-/** can this copy be played here? .m3u8 → its playlist must answer; other streams → a HEAD */
-export async function probeChannel(c: Channel): Promise<boolean> {
+/** can this copy be played here, and how many ms does it take to answer? .m3u8 → its playlist must list video; other streams → a HEAD */
+export async function probeChannel(c: Channel): Promise<Probed> {
   try {
     const url = await freshChannelUrl(c, 60_000);
     const hls = /\.m3u8?(\?|$)/i.test(url) || /m3u8|playlist|\/hls\//i.test(url);
+    const t0 = Date.now();
     const r = await ctx().http({ url, method: hls ? 'GET' : 'HEAD', timeoutMs: 4000, headers: { 'User-Agent': 'VLC/3.0.18' } });
     // a HEAD that the server doesn't allow still proves the host and path answer
-    if (!hls && (r.status === 405 || r.status === 501)) return true;
-    if (r.status < 200 || r.status >= 400) return false;
-    const head = (r.text || '').trimStart().slice(0, 20).toLowerCase();
-    return !(head.startsWith('<!') || head.startsWith('<html'));
+    if (!hls && (r.status === 405 || r.status === 501)) return Date.now() - t0;
+    if (r.status < 200 || r.status >= 400) return 'no';
+    return /\.m3u8?(\?|$)/i.test(url) && !isPlaylist(r.text || '') ? 'no' : /^\s*<(!|html)/i.test(r.text || '') ? 'no' : Date.now() - t0;
   } catch {
-    return false;
+    return 'silent';
   }
 }
 

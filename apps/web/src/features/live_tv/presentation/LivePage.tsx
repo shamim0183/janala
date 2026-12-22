@@ -2,14 +2,14 @@ import { StallGuard, type Channel } from '@janala/core';
 import { ArrowLeft, Bell, BellRing, Heart, Maximize2, Mic, Minimize2, Radio, RefreshCw, Search as SearchIcon, Tv, X, RectangleHorizontal, VolumeX } from 'lucide-react';
 import { VolumeControl } from '../../playback/presentation/VolumeControl';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Chip, Empty, F, FocusWrap, LoaderRing, Zone } from '../../../components/ui';
 import { PopupLangToggle } from '../../sync/presentation/SyncPanels';
 import { Video } from '../../playback/presentation/Video';
 import { AvVideo, avplay } from '../../playback/presentation/AvVideo';
 import { freshChannelUrl, reportChannelFailed } from '../../../lib/engine';
-import { healthyChannels, holdHealth, useHealthProgress, useHealthVersion, useHealthWaiting } from '../../../lib/channelHealth';
+import { channelPlayed, healthyChannels, holdHealth, playsHere, speedHere, useHealthProgress, useHealthRuns, useHealthVersion, useHealthWaiting } from '../../../lib/channelHealth';
 import { useHomeHidden, useLiveHidden } from '../../../lib/viewPrefs';
 import { t, useLang } from '../../../lib/i18n';
 import { backGuard, cancelMatchNotify, immersive, playNative, scheduleMatchNotify } from '../../../lib/native';
@@ -20,7 +20,7 @@ import { genericLogos, realLogo } from '../../../lib/channelLogo';
 import { listenAll, voiceSupported } from '../../../lib/native';
 import { directory, type FootballMatch } from '../../../lib/directory';
 import { channelHostLabel, channelQuality } from '../domain/broadcasterRules';
-import { isLiveHidden, liveCatLabel, liveCatRank, liveInfo, liveInfoOfCopies } from '../domain/liveCats';
+import { abroadTag, isLiveHidden, liveCatLabel, liveCatRank, liveInfo, liveInfoOfCopies } from '../domain/liveCats';
 import { LiveCatChip } from './LiveCatChip';
 import { probeChannelActive, resolveExclusiveActiveChannels } from '../data/ispChannelProber';
 import { toast, useStore } from '../../../lib/store';
@@ -46,7 +46,13 @@ function ChannelLogo({ c }: { c: Channel }) {
  * "Jamuna TV HD", "JAMUNA TV" → "jamuna"
  * Keeps interior numbers ("Star Sports 1" vs "Star Sports 2") and Bangla letters intact.
  */
+const keys = new WeakMap<Channel, string>(); // thousands of channels, asked for again and again
 const keyOf = (c: Channel) => {
+  let k = keys.get(c);
+  if (!k) keys.set(c, (k = nameKey(c) + abroadTag(c)));
+  return k;
+};
+const nameKey = (c: Channel) => {
   const cleaned = c.name
     .toLowerCase()
     .replace(/^\s*\d+[\s.\-_:)\]]+/, '') // strip leading playlist numbering like "18." or "01 -"
@@ -90,21 +96,27 @@ function fbDateHeader(iso: string, bn: boolean) {
   return `${p.day} ${FB_MONTHS[p.m]} (${FB_DAYS[p.w]})`;
 }
 
-/** "Finding the channels that play…": on its own, so a step of the check doesn't redraw thousands of channels */
-function LiveCheckStrip({ bn }: { bn: boolean }) {
+const bnNum = (n: number) => String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]);
+
+/** how many channels play on this internet: counts up while the check runs, the final number after it.
+ *  On its own, so a step of the check doesn't redraw thousands of channels. */
+function LiveCheckStrip({ bn, works }: { bn: boolean; works: number }) {
   const p = useHealthProgress();
   const waiting = useHealthWaiting();
-  if (!p) return null;
+  const found = bn ? `আপনার ইন্টারনেটে ${bnNum(works)}টি চ্যানেল চলে` : `${works} channels play on your internet`;
+  if (!p) return works ? <p className="mt-3 text-xs font-semibold text-emerald-400/90">✓ {found}</p> : null;
   return (
     <div className="mt-3">
       <p className="text-xs font-semibold text-white/55">
+        <span className="text-emerald-400/90">{found}</span>
+        {' · '}
         {waiting
           ? bn
-            ? `দেখার সময় চ্যানেল চেক থেমে আছে · ${p[0]} / ${p[1]}`
-            : `Channel check is waiting while you watch · ${p[0]} / ${p[1]}`
+            ? `দেখার সময় চেক থেমে আছে (${bnNum(p[0])} / ${bnNum(p[1])})`
+            : `the check waits while you watch (${p[0]} / ${p[1]})`
           : bn
-            ? `আপনার ইন্টারনেটে যে চ্যানেলগুলো চলে সেগুলো খোঁজা হচ্ছে… ${p[0]} / ${p[1]}`
-            : `Finding the channels that play on your internet… ${p[0]} / ${p[1]}`}
+            ? `চেক চলছে ${bnNum(p[0])} / ${bnNum(p[1])}`
+            : `checking ${p[0]} / ${p[1]}`}
       </p>
       <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
         <div className="h-full bg-brand transition-all" style={{ width: `${Math.round((p[0] / Math.max(1, p[1])) * 100)}%` }} />
@@ -112,6 +124,40 @@ function LiveCheckStrip({ bn }: { bn: boolean }) {
     </div>
   );
 }
+
+/** one channel in the grid. Drawn again only when something on it changes, not on every step of the channel check. */
+const ChannelTile = memo(function ChannelTile({ c, fav, on, sure, bn, onPick, onFav }: { c: Channel; fav: boolean; on: boolean; sure: boolean; bn: boolean; onPick: (c: Channel) => void; onFav: (c: Channel) => void }) {
+  return (
+    <F
+      onPress={() => onPick(c)}
+      className={`group relative flex flex-col items-center gap-2 rounded-2xl p-3 transition-transform duration-200 hover:-translate-y-1 ${on ? 'bg-white/15 ring-2 ring-brand' : 'bg-white/5 hover:bg-white/10'} [&.is-focused]:scale-105 [&.is-focused]:bg-white [&.is-focused]:text-black`}
+    >
+      <div className={`relative grid aspect-video w-full place-items-center overflow-hidden rounded-xl bg-white ${sure ? '' : 'opacity-50'}`}>
+        <ChannelLogo c={c} />
+        <span
+          role="button"
+          tabIndex={-1}
+          title={fav ? (bn ? 'পছন্দের তালিকা থেকে সরান' : 'Remove from Favourites') : bn ? 'পছন্দের তালিকায় যোগ করুন' : 'Add to Favourites'}
+          aria-label={fav ? 'Remove from Favourites' : 'Add to Favourites'}
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            onFav(c);
+          }}
+          className={`absolute right-1.5 top-1.5 grid h-6 w-6 cursor-pointer place-items-center rounded-full transition active:scale-90 ${
+            fav ? 'bg-rose-600 text-white shadow' : 'bg-black/55 text-white/85 hover:bg-black/75'
+          }`}
+        >
+          <Heart className={`h-3.5 w-3.5 ${fav ? 'fill-current' : ''}`} />
+        </span>
+      </div>
+      <span className={`line-clamp-1 text-xs font-semibold ${sure ? '' : 'opacity-60'}`}>{c.name}</span>
+    </F>
+  );
+});
+
+/** channels drawn at first, and added each time the end of the list comes near */
+const STEP = 60;
 
 export function Live() {
   const bn = useLang() === 'bn';
@@ -212,6 +258,8 @@ export function Live() {
       return !f;
     });
   const fullRef = useRef(false);
+  const playRef = useRef(play);
+  playRef.current = play;
   // Keep player controls hidden until mouse/touch interaction, then auto-hide after 3 seconds
   const [chrome, setChrome] = useState(false);
   const chromeT = useRef<ReturnType<typeof setTimeout>>();
@@ -279,7 +327,8 @@ export function Live() {
   useEffect(() => {
     if (isTV() || !isAndroid()) return;
     const mq = matchMedia('(orientation: landscape)');
-    const onTurn = () => (mq.matches ? enterFull(false) : exitFull());
+    // only a playing channel follows the phone; without one, turning just turns the list
+    const onTurn = () => (!mq.matches ? exitFull() : playRef.current && enterFull(false));
     mq.addEventListener('change', onTurn);
     backGuard.fn = () => {
       if (!fullRef.current) return false;
@@ -294,6 +343,7 @@ export function Live() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const video = useRef<HTMLVideoElement | null>(null);
+  const androidPhone = isAndroid() && !isTV();
 
   // Only servers that are switched on AND answer on this network. Channels saved from a server that
   // works somewhere else (office ISP, another area) are listed but can never play here.
@@ -309,9 +359,28 @@ export function Live() {
   const [deadKeys, setDeadKeys] = useState<Set<string>>(() => new Set());
   const [livePick, setLivePick] = useState<Record<string, Channel>>({});
 
+  // The order (what plays here first, the quick ones before the slow ones) is set when the page or a category opens and
+  // when a check finishes while the top of the list shows. In between nothing moves under the viewer's finger.
+  const runs = useHealthRuns();
+  const [sortedRun, setSortedRun] = useState(runs);
+  useEffect(() => {
+    if ((document.scrollingElement?.scrollTop ?? 0) < 200) setSortedRun(runs);
+  }, [runs]);
+  const speed = useMemo(() => {
+    const m = new Map<string, number>(); // 0 fast · 1 normal · 2 slow · 3 not checked yet
+    for (const c of rawAll) {
+      const v = playsHere(c) ? speedHere(c) : 3;
+      const k = keyOf(c);
+      m.set(k, Math.min(v, m.get(k) ?? 3));
+    }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawAll, cat, sortedRun]);
+
   // same channel on several servers → shown once; the fastest/verified working server plays, the others are fallbacks
   const groups = useMemo(() => {
     const g = new Map<string, Channel[]>();
+    const copyStep = (c: Channel) => (!playsHere(c) ? 2 : speedHere(c) === 2 ? 1 : 0);
     for (const c of all) {
       if (!rank.has(c.serverId)) continue;
       const k = keyOf(c);
@@ -322,8 +391,10 @@ export function Live() {
     for (const list of g.values()) {
       list.sort(
         (a, b) =>
-          // the best picture of the same channel first (Full HD before HD before SD), then the preferred server
+          // a copy that plays here and isn't slow, then the best picture (Full HD before HD before SD), then the quickest
+          (copyStep(a) - copyStep(b)) ||
           (channelQuality(b.name) - channelQuality(a.name)) ||
+          (speedHere(a) - speedHere(b)) ||
           (rank.get(a.serverId)! - rank.get(b.serverId)!) ||
           (Number(hasLeadingNum(a.name)) - Number(hasLeadingNum(b.name))) ||
           (Number(!a.logo) - Number(!b.logo)),
@@ -345,6 +416,8 @@ export function Live() {
     return m;
   }, [groups]);
   const catsOf = (c: Channel) => info.get(keyOf(c))?.cats ?? liveInfo(c).cats;
+  // the same tile object as long as nothing on it changed, so it isn't drawn again
+  const shown = useRef(new Map<string, { from: Channel; c: Channel }>());
   const channels = useMemo(
     () =>
       [...groups.entries()]
@@ -356,20 +429,32 @@ export function Live() {
           // a playlist's stamp ("IPTV NETWORK" on every channel) is no logo: another copy's own logo, else the name
           const own = realLogo(picked, stamps) ?? l.map((x) => realLogo(x, stamps)).find(Boolean);
           if (cleanNamed.name === picked.name && own === picked.logo) return picked;
-          return { ...picked, name: cleanNamed.name, logo: own };
+          const had = shown.current.get(k);
+          if (had?.from === picked && had.c.name === cleanNamed.name && had.c.logo === own) return had.c;
+          const c = { ...picked, name: cleanNamed.name, logo: own };
+          shown.current.set(k, { from: picked, c });
+          return c;
         })
-        // every list (each category, All): Bangladesh, India Bangla, the rest; inside each the best picture: 4K, Full HD, HD, then SD
+        // every list (each category, All): Bangladesh, India Bangla, the rest; inside each what answers quickest here (in steps),
+        // then the best picture: 4K, Full HD, HD, then SD
         // (a channel counts as its best copy's quality, even when shown under a cleaner name)
-        .sort((a, b) => (info.get(keyOf(b))?.region ?? 0) - (info.get(keyOf(a))?.region ?? 0) || (best.get(keyOf(b)) ?? 2) - (best.get(keyOf(a)) ?? 2) || (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
-    [groups, rank, deadKeys, livePick, stamps, best, info],
+        .sort((a, b) => (info.get(keyOf(b))?.region ?? 0) - (info.get(keyOf(a))?.region ?? 0) || (speed.get(keyOf(a)) ?? 3) - (speed.get(keyOf(b)) ?? 3) || (best.get(keyOf(b)) ?? 2) - (best.get(keyOf(a)) ?? 2) || (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
+    [groups, rank, deadKeys, livePick, stamps, best, info, speed],
   );
-  // how many channels each category shows (after the check: only the ones that play here)
+  // the channels that were checked and play here: only these are counted, the rest are shown dimmed until their check
+  const works = useMemo(() => {
+    const s = new Set<string>();
+    for (const c of channels) if (groups.get(keyOf(c))?.some(playsHere)) s.add(keyOf(c));
+    return s;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channels, groups, healthV]);
+  // each category in use, with how many of its channels play here
   const catCount = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const c of channels) for (const g of catsOf(c)) if (!hiddenCats.has(g)) counts.set(g, (counts.get(g) ?? 0) + 1);
+    for (const c of channels) for (const g of catsOf(c)) if (!hiddenCats.has(g)) counts.set(g, (counts.get(g) ?? 0) + (works.has(keyOf(c)) ? 1 : 0));
     return counts;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channels, info, hiddenCats]);
+  }, [channels, works, info, hiddenCats]);
   const cats = useMemo(() => ['all', '__fav__', ...[...catCount.keys()].sort((a, b) => liveCatRank(a) - liveCatRank(b))], [catCount]);
   const [fbMatches, setFbMatches] = useState<FootballMatch[]>([]);
   const [crMatches, setCrMatches] = useState<FootballMatch[]>([]);
@@ -497,7 +582,7 @@ export function Live() {
           ? 'পছন্দের'
           : 'Favourites'
         : liveCatLabel(c, bn);
-  const catNum = (c: string) => (c === 'all' ? channels.length : c === '__fav__' ? favCount : catCount.get(c)) ?? 0;
+  const catNum = (c: string) => (c === 'all' ? works.size : c === '__fav__' ? favCount : catCount.get(c)) ?? 0;
   const list = useMemo(
     () =>
       searching
@@ -628,15 +713,6 @@ export function Live() {
     // session tokens on LiveTV panels last minutes → always ask the panel right before playing
     const src = await freshChannelUrl(pick);
     if (attempt.current.n !== n) return; // viewer already switched to something else
-    if (isAndroid() && !isTV()) {
-      const r = await playNative({ url: src, title: pick.name, engine: 'vlc', lang: bn ? 'bn' : 'en', liveAlt: (groups.get(key)?.length ?? 0) > alt + 1 });
-      // it didn't play or kept stalling: the same channel from the next server (each copy once)
-      if (r?.reason?.startsWith('error') && attempt.current.n === n) {
-        if ((groups.get(key)?.length ?? 0) > alt + 1) return void tune(c, alt + 1);
-        reportChannelFailed(groups.get(key) ?? [pick]);
-      }
-      if (r !== null) return;
-    }
     // PC app: a player chosen in Settings (VLC, PotPlayer …) plays the channel; the page stays as it is
     if (pcPlayerChosen()) {
       const r = await playInPcPlayer({ url: src, title: pick.name });
@@ -651,25 +727,67 @@ export function Live() {
     setPlay({ src, n });
   };
 
+  /**
+   * Phone: a channel plays small at the top first; the big player (libVLC, turns sideways) opens only when asked: the
+   * full-screen button, a double tap, or a second tap on the channel. Closing it goes back to the small picture.
+   */
+  const openFull = async (c: Channel, alt = 0) => {
+    const key = keyOf(c);
+    const copies = groups.get(key) ?? [c];
+    const pick = copies[alt] ?? c;
+    const n = attempt.current.n + 1;
+    attempt.current = { key, alt, again: false, n };
+    setDown(false);
+    setPlay(null); // only one picture and one sound
+    const src = await freshChannelUrl(pick);
+    if (attempt.current.n !== n) return;
+    const r = await playNative({ url: src, title: pick.name, engine: 'vlc', lang: bn ? 'bn' : 'en', liveAlt: copies.length > alt + 1 });
+    if (attempt.current.n !== n) return;
+    if (r === null) {
+      // no big player on this phone: the small one fills the screen
+      setPlay({ src, n });
+      return enterFull(true);
+    }
+    if (r.reason?.startsWith('error')) {
+      // it didn't play or kept stalling: the same channel from the next server (each copy once)
+      if (copies.length > alt + 1) return void openFull(c, alt + 1);
+      reportChannelFailed(copies);
+      return setDown(true);
+    }
+    void tune(c, alt);
+  };
+  const closePreview = () => {
+    attempt.current = { key: '', alt: 0, again: false, n: attempt.current.n + 1 };
+    exitFull();
+    setPlay(null);
+    setDown(false);
+    setCur(null);
+  };
+  useEffect(() => () => void attempt.current.n++, []); // the page is left: nothing starts any more
+
   // a stream that fails: once more with a fresh session, then the same channel on the next server, then "off air"
   const onStreamError = () => {
     const a = attempt.current;
     if (!cur || keyOf(cur) !== a.key) return;
-    if (!a.again) return void tune(cur, a.alt, true);
+    if (!a.again && !androidPhone) return void tune(cur, a.alt, true);
     if ((groups.get(a.key)?.length ?? 0) > a.alt + 1) return void tune(cur, a.alt + 1);
     // every copy failed: check them once more, and hide them on this internet if they really don't answer
     reportChannelFailed(groups.get(a.key) ?? [cur]);
-    setDeadKeys((prev) => {
-      if (prev.has(a.key)) return prev;
-      const next = new Set(prev);
-      next.add(a.key);
-      return next;
-    });
+    // (phone: the big player can play more kinds of video than the small one, so the channel stays in the list)
+    if (!androidPhone)
+      setDeadKeys((prev) => {
+        if (prev.has(a.key)) return prev;
+        const next = new Set(prev);
+        next.add(a.key);
+        return next;
+      });
     setDown(true);
   };
 
   // a channel that opens but keeps stalling: the same channel from the next server, each copy once
   const guard = useRef(new StallGuard());
+  // the picture moves but no sound was ever decoded: some channels use sound that only the big player knows
+  const [silent, setSilent] = useState(false);
   const onStall = () => {
     const a = attempt.current;
     if (!guard.current.shown) return onStreamError(); // never started
@@ -682,7 +800,9 @@ export function Live() {
     const release = holdHealth(); // background checks wait while a channel plays
     const g = guard.current;
     g.opened(Date.now());
+    setSilent(false);
     let at = -1;
+    let moving = 0;
     const id = window.setInterval(() => {
       const now = Date.now();
       const v = video.current; // Samsung's own player reports its stops itself (onBuffering)
@@ -690,6 +810,10 @@ export function Live() {
       if (v) {
         if (v.currentTime > 0 && v.currentTime !== at) g.moved();
         else g.stopped(now);
+        if (androidPhone && v.currentTime > 0 && v.currentTime !== at && ++moving === 5) {
+          const d = v as unknown as { webkitAudioDecodedByteCount?: number; webkitVideoDecodedByteCount?: number };
+          if (d.webkitAudioDecodedByteCount === 0 && d.webkitVideoDecodedByteCount) setSilent(true);
+        }
         at = v.currentTime;
       }
       if (!g.bad(now)) return;
@@ -701,6 +825,13 @@ export function Live() {
       release();
     };
   }, [play?.n, down]);
+  // phone: no sound from a picture nobody sees (another app, screen off)
+  useEffect(() => {
+    if (!androidPhone) return;
+    const on = () => (document.hidden ? video.current?.pause() : void video.current?.play().catch(() => {}));
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, [androidPhone]);
   const onAvBuffering = (on: boolean) => (on ? guard.current.stopped(Date.now()) : guard.current.moved());
 
   useEffect(() => {
@@ -807,6 +938,22 @@ export function Live() {
   listRef.current = list;
   const curRef = useRef(cur);
   curRef.current = cur;
+  // phone: a tap on the channel that is already playing opens the big player
+  const pickRef = useRef<(c: Channel) => void>(() => {});
+  pickRef.current = (c) => (androidPhone && cur && !down && keyOf(cur) === keyOf(c) ? void openFull(cur, attempt.current.alt) : void tune(c));
+  const pickTile = useCallback((c: Channel) => pickRef.current(c), []);
+  // thousands of tiles at once made phones crawl: the next ones are drawn when the end of the list comes near
+  const [shownN, setShownN] = useState(typeof IntersectionObserver === 'undefined' ? Infinity : STEP);
+  useEffect(() => {
+    if (typeof IntersectionObserver !== 'undefined') setShownN(STEP);
+  }, [cat, dq, heard]);
+  const moreWatch = useRef<IntersectionObserver>();
+  const more = useCallback((el: HTMLDivElement | null) => {
+    moreWatch.current?.disconnect();
+    if (!el) return;
+    moreWatch.current = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setShownN((n) => n + STEP), { rootMargin: '1500px' });
+    moreWatch.current.observe(el);
+  }, []);
   // when the bar appears, the remote starts on the channel that is playing
   // (also once the first channel is ready: opening Live TV from the menu leaves the cursor there)
   const curKey = cur ? keyOf(cur) : '';
@@ -961,17 +1108,16 @@ export function Live() {
       </div>
     );
 
-  const androidPhone = isAndroid() && !isTV();
   return (
     <div className="px-4 pb-10 pt-4 md:px-12 md:pt-8">
       {androidPhone && (
         <div className="mb-3 flex items-center justify-between">
           <h1 className="text-2xl font-black tracking-tight">{t('live')}</h1>
-          <span className="text-xs font-semibold text-white/50">{channels.length} {bn ? 'চ্যানেল' : 'channels'}</span>
+          <span className="text-xs font-semibold text-white/50">{works.size > 0 && (bn ? `${bnNum(works.size)} চ্যানেল` : `${works.size} channels`)}</span>
         </div>
       )}
-      {/* Desktop / web / TV inline player (Android phones launch native libVLC directly on tap for instant zero-CORS playback) */}
-      {!androidPhone && (
+      {/* the small player; on phones only once a channel is picked (full screen = the libVLC player) */}
+      {(!androidPhone || cur) && (
       <div
         className={`sticky top-0 ${full ? 'z-[90]' : 'z-30'} -mx-4 grid gap-6 bg-ink-950 px-4 pb-3 pt-1 md:-mx-12 md:px-12 lg:static lg:mx-0 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0`}
       >
@@ -982,7 +1128,7 @@ export function Live() {
           onMouseMove={pokeChrome}
           onMouseLeave={hideChromeNow}
           onTouchStart={pokeChrome}
-          onDoubleClick={isAndroid() ? undefined : () => (document.fullscreenElement ? exitFull() : enterFull(false))}
+          onDoubleClick={androidPhone ? () => !full && cur && void openFull(cur, attempt.current.alt) : () => (document.fullscreenElement ? exitFull() : enterFull(false))}
         >
           {play && !down && (
             <Video
@@ -990,13 +1136,14 @@ export function Live() {
               ref={video}
               src={play.src}
               hls
+              viaApp={androidPhone}
               className={`h-full w-full ${full && fill ? 'object-fill' : 'object-contain'}`}
               onError={onStreamError}
               onMuted={() => setMuted(true)}
-              onPlaying={() => (setMuted(!!video.current?.muted), setLive(true))}
+              onPlaying={() => (setMuted(!!video.current?.muted), setLive(true), cur && channelPlayed(cur))}
             />
           )}
-          {play && !down && !live && (
+          {(play || androidPhone) && !down && !(play && live) && (
             <div className="pointer-events-none absolute inset-0 grid place-items-center">
               <LoaderRing size={64} />
             </div>
@@ -1005,13 +1152,13 @@ export function Live() {
             <div className="absolute inset-0 grid place-items-center p-6 text-center text-white/70">
               <div className="flex flex-col items-center gap-3">
                 <Radio className="h-10 w-10 opacity-60" />
-                <div>{t('offAir')}</div>
-                {isAndroid() && play?.src && cur && (
+                <div>{androidPhone ? (bn ? 'ছোট প্লেয়ারে চ্যানেলটা চলছে না' : 'This channel does not play in the small player') : t('offAir')}</div>
+                {androidPhone && cur && (
                   <Button
                     variant="glass"
-                    onPress={() => void playNative({ url: play.src, title: cur.name, engine: 'vlc', lang: bn ? 'bn' : 'en' })}
+                    onPress={() => void openFull(cur)}
                   >
-                    {bn ? 'VLC প্লেয়ারে চালান' : 'Try in VLC player'}
+                    {bn ? 'ফুল স্ক্রিনে চালিয়ে দেখুন' : 'Try full screen'}
                   </Button>
                 )}
               </div>
@@ -1030,6 +1177,27 @@ export function Live() {
               {t('tapSound')}
             </Button>
           )}
+          {silent && !muted && !down && !full && cur && (
+            <Button variant="glass" icon={<VolumeX className="h-5 w-5" />} onPress={() => void openFull(cur, attempt.current.alt)} className="absolute bottom-3 left-3">
+              {bn ? 'শব্দ পেতে ফুল স্ক্রিন' : 'Full screen for sound'}
+            </Button>
+          )}
+          {androidPhone && !full && cur && (
+            <>
+              <div className="pointer-events-none absolute left-3 top-3 flex max-w-[75%] items-center gap-2 rounded-lg bg-black/55 px-2.5 py-1 text-xs font-bold">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-brand" />
+                <span className="truncate">{cur.name}</span>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={(e) => (e.stopPropagation(), closePreview())}
+                className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-black/50 text-white active:scale-90"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </>
+          )}
           {!useAv && !full && (
             <div className={`absolute bottom-3 right-16 transition-opacity ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
               <VolumeControl videoRef={video} compact onInteract={pokeChrome} />
@@ -1042,9 +1210,10 @@ export function Live() {
             onClick={(e) => {
               e.stopPropagation();
               if (full || pcFull) exitFull();
+              else if (androidPhone && cur) void openFull(cur, attempt.current.alt);
               else enterFull(true);
             }}
-            className={`absolute bottom-3 right-3 grid h-11 w-11 place-items-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm transition active:scale-90 ${full ? 'hidden' : chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+            className={`absolute bottom-3 right-3 grid h-11 w-11 place-items-center rounded-full bg-black/40 text-white/90 backdrop-blur-sm transition active:scale-90 ${full ? 'hidden' : chrome || androidPhone ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
             style={
               full
                 ? {
@@ -1119,7 +1288,7 @@ export function Live() {
             <h1 className="text-3xl font-black md:text-4xl">{t('live')}</h1>
           )}
           <p className="text-white/50">
-            {t('live')} · {channels.length} {bn ? 'চ্যানেল' : 'channels'} · CH+ / CH−
+            {t('live')} · {works.size || channels.length} {bn ? 'চ্যানেল' : 'channels'} · CH+ / CH−
           </p>
         </div>
       </div>
@@ -1133,7 +1302,7 @@ export function Live() {
         ))}
       </Zone>
       )}
-      <LiveCheckStrip bn={bn} />
+      <LiveCheckStrip bn={bn} works={works.size} />
       <div className="mt-3">{!homeHidden.has('live-matches') && (fbMatches.length > 0 || crMatches.length > 0) && (
               <div className="mb-3">
                 <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-white/60">
@@ -1217,38 +1386,12 @@ export function Live() {
         </p>
       )}
       <Zone className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3 md:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))]">
-        {list.map((c) => {
-          const isFav = favSet.has(keyOf(c));
-          return (
-            <F
-              key={c.serverId + c.id}
-              onPress={() => tune(c)}
-              className={`group relative flex flex-col items-center gap-2 rounded-2xl p-3 transition-transform duration-200 hover:-translate-y-1 ${cur && keyOf(cur) === keyOf(c) ? 'bg-white/15 ring-2 ring-brand' : 'bg-white/5 hover:bg-white/10'} [&.is-focused]:scale-105 [&.is-focused]:bg-white [&.is-focused]:text-black`}
-            >
-              <div className="relative grid aspect-video w-full place-items-center overflow-hidden rounded-xl bg-white">
-                <ChannelLogo c={c} />
-                <span
-                  role="button"
-                  tabIndex={-1}
-                  title={isFav ? (bn ? 'পছন্দের তালিকা থেকে সরান' : 'Remove from Favourites') : bn ? 'পছন্দের তালিকায় যোগ করুন' : 'Add to Favourites'}
-                  aria-label={isFav ? 'Remove from Favourites' : 'Add to Favourites'}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    toggleFav(c);
-                  }}
-                  className={`absolute right-1.5 top-1.5 grid h-6 w-6 cursor-pointer place-items-center rounded-full transition active:scale-90 ${
-                    isFav ? 'bg-rose-600 text-white shadow' : 'bg-black/55 text-white/85 hover:bg-black/75'
-                  }`}
-                >
-                  <Heart className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
-                </span>
-              </div>
-              <span className="line-clamp-1 text-xs font-semibold">{c.name}</span>
-            </F>
-          );
+        {list.slice(0, shownN).map((c) => {
+          const k = keyOf(c);
+          return <ChannelTile key={c.serverId + c.id} c={c} fav={favSet.has(k)} on={!!cur && keyOf(cur) === k} sure={!works.size || works.has(k)} bn={bn} onPick={pickTile} onFav={toggleFav} />;
         })}
       </Zone>
+      {shownN < list.length && <div key={shownN} ref={more} className="h-px" />}
       {fbOpen && (() => {
         const leagues = [...new Set(matches.map((m) => m.league).filter(Boolean))];
         const filtered = fbLeague ? matches.filter((m) => m.league === fbLeague) : matches;

@@ -24,6 +24,8 @@ export interface Tracks {
 export interface VideoProps {
   src: string;
   hls?: boolean;
+  /** Android app, live TV: hls.js with playlists read by the app; the phone's own player only if that fails */
+  viaApp?: boolean;
   startAt?: number;
   autoPlay?: boolean;
   className?: string;
@@ -105,7 +107,7 @@ type NativeAudio = { length: number; [i: number]: { label: string; language: str
 
 /** <video> that plays files and HLS everywhere (hls.js where the browser can't). */
 export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Video(
-  { src, hls, startAt, autoPlay = true, className, style, rate = 1, poster, subs, autoSub, onError, onTime, onPlaying, onState, onTracks, onMuted, subLift = 0 },
+  { src, hls, viaApp, startAt, autoPlay = true, className, style, rate = 1, poster, subs, autoSub, onError, onTime, onPlaying, onState, onTracks, onMuted, subLift = 0 },
   outer,
 ) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -284,20 +286,22 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
         v.play().catch(() => {});
       });
     const isHls = hls || /\.m3u8(\?|$)/i.test(src);
-    if (isHls && !v.canPlayType('application/vnd.apple.mpegurl')) {
+    if (isHls && (viaApp || !v.canPlayType('application/vnd.apple.mpegurl'))) {
       // hls.js (~400 KB) is downloaded only the first time someone plays a stream
-      import('hls.js').then(({ default: HlsCtor }) => {
+      Promise.all([import('hls.js'), viaApp ? import('../../live_tv/data/appPlaylistLoader') : null]).then(([{ default: HlsCtor }, app]) => {
         if (cancelled) return;
         if (!HlsCtor.isSupported()) return onError?.('HLS not supported');
-        h = new HlsCtor({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 30, renderTextTracksNatively: true });
+        h = new HlsCtor({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 30, renderTextTracksNatively: true, ...(app && { pLoader: app.AppPlaylistLoader }) });
         hlsRef.current = h;
         h.loadSource(src);
         h.attachMedia(v);
         let nativeFallback = false;
+        let mediaErrors = 0;
         h.on(HlsCtor.Events.ERROR, (_e, d) => {
           if (!d.fatal) return;
-          if (d.type === HlsCtor.ErrorTypes.MEDIA_ERROR) h?.recoverMediaError();
-          else if (!nativeFallback && d.type === HlsCtor.ErrorTypes.NETWORK_ERROR) {
+          const media = d.type === HlsCtor.ErrorTypes.MEDIA_ERROR;
+          if (media && !(viaApp && ++mediaErrors > 1)) h?.recoverMediaError();
+          else if (!nativeFallback && (media || d.type === HlsCtor.ErrorTypes.NETWORK_ERROR)) {
             // CORS / XHR blocked on external IPTV in Android WebView → try native <video src> directly
             nativeFallback = true;
             h?.destroy();

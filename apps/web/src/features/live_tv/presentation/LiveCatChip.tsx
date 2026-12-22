@@ -1,5 +1,5 @@
 /**
- * What a Live TV category button shows (same look as Janala Next): a small picture, the name, and the number of
+ * What a Live TV category button shows (same look as Janala Next): a small picture, the name, and the exact number of
  * channels in a round badge on the corner, like the unread count in Messenger. The button itself needs `relative`.
  */
 import { Baby, Clapperboard, Compass, Film, Globe, Heart, Languages, LayoutGrid, Moon, Music, Newspaper, PartyPopper, Sparkles, Trophy, Tv, type LucideIcon } from 'lucide-react';
@@ -45,11 +45,13 @@ function CatIcon({ id }: { id: string }) {
 const bnDigits = (s: string) => s.replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]);
 
 export function LiveCatChip({ id, label, count, bn, big }: { id: string; label: string; count: number; bn: boolean; big?: boolean }) {
-  const n = count > 999 ? '999+' : String(count);
+  const n = String(count);
   return (
     <>
       <CatIcon id={id} />
       {label}
+      {/* a long number gets its own room, so the badge never covers the name */}
+      {n.length > 2 && <span className="inline-block" style={{ width: (n.length - 2) * (big ? 9 : 7) }} />}
       {count > 0 && (
         <span
           className={`absolute rounded-full text-center font-bold text-white ${id === '__fav__' ? 'bg-rose-600' : 'bg-green-600'} ${

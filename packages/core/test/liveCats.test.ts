@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentHidden, isLiveHidden, liveInfo, liveInfoOfCopies } from '../../../apps/web/src/features/live_tv/domain/liveCats';
+import { abroadTag, currentHidden, isLiveHidden, liveInfo, liveInfoOfCopies } from '../../../apps/web/src/features/live_tv/domain/liveCats';
 
 // same cases as Janala Next (live_category_test.dart): label, name, playlist id, categories
 const CASES: [string, string, string, string][] = [
@@ -80,5 +80,14 @@ describe('Live TV categories', () => {
     expect(currentHidden(['Bangla', 'Kids'])).toEqual(['Bangladesh', 'India Bangla', 'Kids']);
     expect(isLiveHidden(['Bangladesh', 'Sports'], new Set(['Bangladesh']))).toBe(false);
     expect(isLiveHidden(['Bangladesh', 'Sports'], new Set(['Bangladesh', 'Sports']))).toBe(true);
+  });
+});
+
+describe('same name abroad', () => {
+  it('NTV of Turkiye is its own channel, not a copy of the Bangla NTV', () => {
+    expect(abroadTag({ category: 'Bangla', name: 'NTV (Turkiye)' })).toBe('~turkiye');
+    expect(abroadTag({ category: 'News', name: 'NTV (1080p)', id: 'NTV.tr@SD' })).toBe('~tr');
+    expect(abroadTag({ category: 'Bangla', name: 'NTV HD' })).toBe('');
+    expect(abroadTag({ category: 'Sports', name: 'Star Sports 1 HD' })).toBe('');
   });
 });

@@ -9,6 +9,7 @@
  *  • results last 14 days (works) / 7 days (doesn't); only expired or new ones are re-checked
  *  • a channel that fails to play is checked once more and hidden if it really doesn't answer
  *  • waits while something plays: the picture gets the whole device and the whole line
+ *  • how fast each one answered is kept too: Live TV shows the quick ones first
  *  • fail-open: if nothing passes at all (a broken check), nothing is hidden
  */
 import { useSyncExternalStore } from 'react';
@@ -18,7 +19,13 @@ import { db } from './db';
 const OK_TTL = 14 * 864e5;
 const BAD_TTL = 7 * 864e5;
 
-type Rec = [ok: 0 | 1, at: number];
+/** [works, when checked, how many ms the answer took (not in results saved before 22 Dec 2026)] */
+type Rec = [ok: 0 | 1, at: number, ms?: number];
+/** 2: a playlist must really list video. Older "works" results still count, but are checked again. */
+const RULES = 2;
+/** a check: the answer time in ms · 'no' = the server answers but this channel doesn't play · 'silent' = no answer at all */
+export type Probed = number | 'no' | 'silent';
+export type Probe = (c: Channel) => Promise<Probed>;
 let asn = 0;
 let m: Record<string, Rec> = {};
 let fullPass = false;
@@ -26,9 +33,12 @@ let running = false;
 let dirty = false;
 let saveT: ReturnType<typeof setTimeout> | null = null;
 let version = 0;
+let runs = 0;
+let lastEmit = 0;
 let progress: [number, number] | null = null;
 const subs = new Set<() => void>();
 const emit = () => {
+  lastEmit = Date.now();
   version++;
   subs.forEach((f) => f());
 };
@@ -76,14 +86,19 @@ export function setLiveShowAll(v: boolean) {
 }
 
 /** stable short key for one copy of a channel (its playlist URL) */
+const keys = new WeakMap<Channel, string>(); // asked for thousands of channels on every step of the check
 function keyOf(c: Channel): string {
+  const known = keys.get(c);
+  if (known) return known;
   const u = stableUrl(c.url);
   let h = 0x811c9dc5;
   for (let i = 0; i < u.length; i++) {
     h ^= u.charCodeAt(i);
     h = Math.imul(h, 0x01000193) >>> 0;
   }
-  return h.toString(36);
+  const k = h.toString(36);
+  keys.set(c, k);
+  return k;
 }
 const fresh = (v: Rec) => Date.now() - v[1] < (v[0] ? OK_TTL : BAD_TTL);
 
@@ -94,9 +109,10 @@ export async function loadHealth(forAsn: number) {
   m = {};
   fullPass = false;
   try {
-    const j = await db.get<{ m: Record<string, Rec>; full: boolean }>('chhealth:' + forAsn);
+    const j = await db.get<{ m: Record<string, Rec>; full: boolean; rules?: number }>('chhealth:' + forAsn);
     if (j?.m) m = j.m;
     fullPass = !!j?.full;
+    if (j?.rules !== RULES) for (const v of Object.values(m)) if (v[0]) v[1] = Math.min(v[1], Date.now() - OK_TTL);
   } catch {
     /* nothing saved */
   }
@@ -111,8 +127,8 @@ function state(c: Channel): boolean | undefined {
   return v[0] === 1;
 }
 
-function mark(c: Channel, ok: boolean) {
-  m[keyOf(c)] = [ok ? 1 : 0, Date.now()];
+function mark(c: Channel, r: Probed) {
+  m[keyOf(c)] = typeof r === 'string' ? [0, Date.now()] : [1, Date.now(), Math.round(r)];
   dirty = true;
   if (!saveT) saveT = setTimeout(() => ((saveT = null), void flush()), 4000);
 }
@@ -122,7 +138,21 @@ async function flush() {
   dirty = false;
   const cut = Date.now() - 21 * 864e5;
   for (const k of Object.keys(m)) if (m[k][1] < cut) delete m[k];
-  await db.set('chhealth:' + asn, { m, full: fullPass });
+  await db.set('chhealth:' + asn, { m, full: fullPass, rules: RULES });
+}
+
+/** checked, and it plays on this internet */
+export const playsHere = (c: Channel) => state(c) === true;
+/** how quickly it answered here: 0 fast · 1 normal (or not measured) · 2 slow. Steps, not exact times: those change every minute. */
+export function speedHere(c: Channel): 0 | 1 | 2 {
+  const ms = m[keyOf(c)]?.[2];
+  return ms === undefined ? 1 : ms < 400 ? 0 : ms < 1200 ? 1 : 2;
+}
+/** a picture came: it plays here, whatever the check said */
+export function channelPlayed(c: Channel) {
+  if (!asn || playsHere(c)) return;
+  mark(c, 800); // the time wasn't measured: "normal"
+  emit();
 }
 
 /** the channels to show: working copies first, then (before the first full check) unchecked ones */
@@ -144,6 +174,13 @@ export function useHealthVersion(): number {
   return useSyncExternalStore(
     (f) => (subs.add(f), () => subs.delete(f)),
     () => version,
+  );
+}
+/** React: how many checks have finished (a good moment to put the list in order) */
+export function useHealthRuns(): number {
+  return useSyncExternalStore(
+    (f) => (subs.add(f), () => subs.delete(f)),
+    () => runs,
   );
 }
 /** React: [checked, total] while a check runs, else null */
@@ -177,8 +214,8 @@ async function pool<T>(items: T[], n: number, work: (x: T) => Promise<void>) {
   await Promise.all(Array.from({ length: Math.max(1, Math.min(16, n)) }, worker));
 }
 
-/** check every copy without a fresh result; probe = can this copy be played here */
-export async function runHealth(copies: Channel[], probe: (c: Channel) => Promise<boolean>, workers: number) {
+/** check every copy without a fresh result; probe = can this copy be played here, and how fast does it answer */
+export async function runHealth(copies: Channel[], probe: Probe, workers: number) {
   if (running || !copies.length || !asn) return;
   const asnAtStart = asn;
   const todo = copies.filter((c) => {
@@ -201,16 +238,13 @@ export async function runHealth(copies: Channel[], probe: (c: Channel) => Promis
     return probe(c);
   };
   let done = 0;
-  let sinceUi = 0;
   const total = todo.length;
   const tick = (n: number) => {
     done += n;
-    sinceUi += n;
     progress = [done, total];
-    if (sinceUi >= 40) {
-      sinceUi = 0;
-      emit();
-    } else subs.forEach((f) => f());
+    // the list and its counts move on every second and a half: often enough to watch, rarely enough to stay smooth
+    if (Date.now() - lastEmit >= 1500) emit();
+    else subs.forEach((f) => f());
   };
   progress = [0, total];
   emit();
@@ -226,20 +260,26 @@ export async function runHealth(copies: Channel[], probe: (c: Channel) => Promis
     const perChannel: Channel[] = [];
     await pool(hosts, workers, async (list) => {
       if (asn !== asnAtStart) return;
-      const samples = list.slice(0, 2);
+      // a silent host is out after 2; one that answers gets up to 8, spread over its list (a few channels are always off air)
+      const step = Math.max(1, Math.floor(list.length / 8));
+      const spread = list.length > 8 ? Array.from({ length: 8 }, (_, i) => list[i * step]) : list;
+      const samples: Channel[] = [];
       let alive = false;
-      for (const s of samples) {
-        const ok = await check(s);
-        mark(s, ok);
+      let silent = 0;
+      for (const s of spread) {
+        const r = await check(s);
+        samples.push(s);
+        mark(s, r);
         tick(1);
-        if (ok) {
+        if (r === 'silent' && ++silent === 2) break;
+        if (typeof r === 'number') {
           alive = true;
           break;
         }
       }
       const rest = list.filter((c) => !samples.includes(c) || (alive && !m[keyOf(c)]));
       if (!alive) {
-        for (const c of rest) mark(c, false);
+        for (const c of rest) mark(c, 'silent');
         tick(rest.length);
       } else perChannel.push(...rest);
     });
@@ -254,13 +294,17 @@ export async function runHealth(copies: Channel[], probe: (c: Channel) => Promis
     await flush();
   } finally {
     running = false;
+    runs++;
     progress = null;
     emit();
   }
 }
 
 /** the player could not play it: check once more, hide it here if it really doesn't answer */
-export async function channelFailed(copies: Channel[], probe: (c: Channel) => Promise<boolean>) {
-  for (const c of copies) if (!(await probe(c))) mark(c, false);
+export async function channelFailed(copies: Channel[], probe: Probe) {
+  for (const c of copies) {
+    const r = await probe(c);
+    if (typeof r === 'string') mark(c, r);
+  }
   emit();
 }

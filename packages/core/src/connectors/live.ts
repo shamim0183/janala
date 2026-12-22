@@ -36,6 +36,14 @@ async function panelChannels(ctx: Ctx, server: ServerEntry): Promise<Channel[]> 
     }));
 }
 
+/** is this what a .m3u8 address should send: a list with some video in it (or the stream itself)? Panels also answer
+ *  "200 OK" with an empty list or an error text for channels that are off. */
+export function isPlaylist(text: string): boolean {
+  const s = text.replace(/^\uFEFF/, '').trimStart();
+  if (s.startsWith('G')) return true; // MPEG-TS itself
+  return s.startsWith('#EXTM3U') && (/#EXT(INF|-X-STREAM-INF|-X-PART|-X-MAP)/.test(s) || s.length > 3000);
+}
+
 const SECRET_PARAM = /^(sess|session|sessionid|sid|token|auth|key|hash|sig|sign|signature|exp|expire|expires|wmsauthsign|hdnts|st|e|ts|nonce)=/i;
 /** the address without its session code: the code changes with every new list, the channel doesn't */
 export function stableUrl(url: string): string {

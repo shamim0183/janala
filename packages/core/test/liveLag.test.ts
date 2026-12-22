@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { livetv, stableUrl } from '../src/connectors/live';
+import { isPlaylist, livetv, stableUrl } from '../src/connectors/live';
 import { StallGuard } from '../src/stall';
 import type { Channel, ServerEntry } from '../src/types';
 
@@ -48,5 +48,11 @@ describe('live TV lag', () => {
     g.opened(500_000);
     for (let t = 501_000; t < 560_000; t += 1000) g.idle(t);
     expect(g.bad(560_000)).toBe(false);
+  });
+
+  it('a channel works only when its playlist really lists video', () => {
+    expect(isPlaylist('#EXTM3U\n#EXTINF:6,\na.ts')).toBe(true);
+    expect(isPlaylist('\uFEFF#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8')).toBe(true);
+    for (const bad of ['', '#EXTM3U\n#EXT-X-TARGETDURATION:6\n', '{"error":"offline"}', '<html>login</html>', 'Stream not found']) expect(isPlaylist(bad)).toBe(false);
   });
 });
