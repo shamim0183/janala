@@ -23,6 +23,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 
 /** Opens Janala's player (VLC engine, ExoPlayer as fallback) and returns where the viewer stopped (for "Continue watching"). */
 @CapacitorPlugin(name = "NativePlayer")
@@ -70,8 +71,72 @@ public class NativePlayerPlugin extends Plugin {
         } catch (Exception ignored) {
         }
         i.putExtra("qualityCur", call.getInt("qualityCur", 0));
+        // live TV: the channels to move through inside the player (#173)
+        final LiveChans chans = exo ? null : LiveChans.parse(call.getObject("live"));
+        self = new WeakReference<>(this);
         // a player still open (PiP window) closes first and saves its spot, then this one opens (#92)
-        PlayerSlot.replaceThen(() -> startActivityForResult(call, i, "onDone"));
+        PlayerSlot.replaceThen(() -> {
+            LiveChans.put(chans);
+            startActivityForResult(call, i, "onDone");
+        });
+    }
+
+    private static WeakReference<NativePlayerPlugin> self = new WeakReference<>(null);
+
+    /** the viewer picked another channel in the player: the page finds its address and answers with liveOpen */
+    static void liveTune(String key, int n) {
+        NativePlayerPlugin p = self.get();
+        if (p == null) return;
+        JSObject o = new JSObject();
+        o.put("key", key);
+        o.put("n", n);
+        p.notifyListeners("liveTune", o);
+    }
+
+    @PluginMethod
+    public void liveOpen(PluginCall call) {
+        String url = call.getString("url");
+        JanalaVlcActivity a = JanalaVlcActivity.front.get();
+        if (a != null && url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+            int n = call.getInt("n", 0);
+            boolean alt = Boolean.TRUE.equals(call.getBoolean("liveAlt", false));
+            a.runOnUiThread(() -> a.liveOpen(n, url, alt));
+        }
+        call.resolve();
+    }
+
+    // ── backup file (#148): saved where the viewer chooses ──
+    @PluginMethod
+    public void saveText(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/json");
+        i.putExtra(Intent.EXTRA_TITLE, call.getString("name", "janala-backup.json"));
+        try {
+            startActivityForResult(call, i, "onTextPlace");
+        } catch (Exception e) {
+            call.reject("No file picker on this device", "unsupported");
+        }
+    }
+
+    @ActivityCallback
+    private void onTextPlace(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Uri u = result.getData() == null ? null : result.getData().getData();
+        String text = call.getString("text");
+        if (u == null) {
+            call.reject("cancelled", "cancel");
+            return;
+        }
+        // "wt": choosing an older, longer backup must not leave its end behind the new one
+        try (OutputStream os = getContext().getContentResolver().openOutputStream(u, "wt")) {
+            if (os == null || text == null) throw new Exception("nothing to write");
+            os.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            call.reject("Could not save the file", "failed");
+            return;
+        }
+        call.resolve();
     }
 
     private static final String MX_PRO = "com.mxtech.videoplayer.pro", MX_FREE = "com.mxtech.videoplayer.ad", VLC = "org.videolan.vlc";

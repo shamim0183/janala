@@ -63,6 +63,9 @@ final class NextChrome {
         default void rotate() {}
         /** the video's chapters (plan 12): shown only when it has some */
         default void chapters() {}
+        /** live TV: the channel before (-1) / after (1), and the channel list at the side (#173) */
+        default void channel(int by) {}
+        default void channels() {}
         /** "Skip intro" pressed */
         default void skipIntro() {}
     }
@@ -91,7 +94,7 @@ final class NextChrome {
     private LinearLayout unlockPill;
     private final Runnable hideUnlock = () -> { if (unlockPill != null) unlockPill.setVisibility(View.GONE); };
     private final ImageView playBtn;
-    private final TextView time, qualityBtn, fillBtn, speedBtn;
+    private final TextView name, time, qualityBtn, fillBtn, speedBtn;
     private final SeekBar bar;
     private final ProgressBar ring;
     private long lengthMs = 0;
@@ -102,6 +105,11 @@ final class NextChrome {
     }
 
     NextChrome(Activity a, Host host, String title, String qualityLabel, boolean hasNext, boolean live, boolean bn) {
+        this(a, host, title, qualityLabel, hasNext, live, bn, false);
+    }
+
+    /** channels: live TV with a channel list to move through */
+    NextChrome(Activity a, Host host, String title, String qualityLabel, boolean hasNext, boolean live, boolean bn, boolean channels) {
         this.a = a;
         this.host = host;
         this.bn = bn;
@@ -118,7 +126,7 @@ final class NextChrome {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(dp(14), dp(8), dp(16), 0);
         top.addView(icon(R.drawable.ic_n_back, 26, "Back", v -> host.back()));
-        TextView name = text(title == null ? "" : title, 18, true);
+        name = text(title == null ? "" : title, 18, true);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(dp(8), 0, dp(8), 0);
@@ -208,6 +216,11 @@ final class NextChrome {
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
         if (!live) row.addView(icon(R.drawable.ic_n_replay10, 24, "Back 10 seconds", v -> host.skip(-10)));
+        if (channels) {
+            ImageView prev = icon(R.drawable.ic_n_next, 24, L("আগের চ্যানেল", "Previous channel"), v -> host.channel(-1));
+            prev.setRotation(180);
+            row.addView(prev);
+        }
         // the play button: a white rounded square with a dark icon, like the PC player
         playBtn = new ImageView(a);
         playBtn.setImageResource(R.drawable.ic_n_play);
@@ -227,6 +240,7 @@ final class NextChrome {
         plp.setMargins(dp(6), 0, dp(6), 0);
         row.addView(playBtn, plp);
         if (!live) row.addView(icon(R.drawable.ic_n_forward10, 24, "Forward 10 seconds", v -> host.skip(10)));
+        if (channels) row.addView(icon(R.drawable.ic_n_next, 24, L("পরের চ্যানেল", "Next channel"), v -> host.channel(1)));
         time = text(live ? "" : "0:00", 14, false);
         time.setTextColor(0xE6FFFFFF);
         time.setPadding(dp(10), 0, dp(6), 0);
@@ -239,6 +253,7 @@ final class NextChrome {
         if (speedBtn != null) opts.addView(speedBtn);
         qualityBtn = live ? null : pill(R.drawable.ic_n_hd, qualityLabel == null || qualityLabel.isEmpty() ? "Quality" : qualityLabel, "Quality", v -> host.quality());
         if (qualityBtn != null) opts.addView(qualityBtn);
+        if (channels) opts.addView(pill(R.drawable.ic_n_list, L("চ্যানেল", "Channels"), "Channel list", v -> host.channels()));
         opts.addView(pill(R.drawable.ic_n_audio, L("অডিও", "Audio"), "Audio", v -> host.audio()));
         opts.addView(pill(R.drawable.ic_n_subs, L("সাবটাইটেল", "Subtitles"), "Subtitles", v -> host.subtitles()));
         chaptersBtn = pill(0, L("চ্যাপ্টার", "Chapters"), "Chapters", v -> host.chapters());
@@ -306,6 +321,8 @@ final class NextChrome {
     ProgressBar ring() { return ring; }
 
     View playButton() { return playBtn; }
+
+    void setTitle(String title) { name.setText(title); }
 
     void setPlaying(boolean playing) {
         playBtn.setImageResource(playing ? R.drawable.ic_n_pause : R.drawable.ic_n_play);

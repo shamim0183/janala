@@ -15,6 +15,7 @@ import { APP_VERSION } from '../../../lib/version';
 import { showWhatsNew } from '../../../components/WhatsNew';
 import { ShareJanalaCard } from '../../../components/ShareJanala';
 import { LanguagesCard } from './LangPrefs';
+import { BackupCard } from '../../sync/presentation/BackupCard';
 import { LinkDevicesCard, SupportThemesCard } from '../../sync/presentation/SyncPanels';
 import { settings, SPEEDS } from '../../../lib/settings';
 import { listPcPlayers, pcPlayersSupported, pickPcPlayer, type PcPlayers } from '../../../lib/pcPlayers';
@@ -312,6 +313,7 @@ export function SettingsPage() {
     <Zone className="mx-auto max-w-2xl space-y-8 px-4 pb-16 pt-6 md:pt-10">
       <h1 className="text-3xl font-black md:text-4xl">{t('settings')}</h1>
       <LinkDevicesCard />
+      <BackupCard />
       <SupportThemesCard />
       {canPickFiles() && (
         <F

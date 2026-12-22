@@ -67,11 +67,15 @@ const ExternalPlayer = registerPlugin<ExternalPlayerPlugin>('ExternalPlayer');
 
 interface NativePlayerPlugin {
   play(o: { url: string; speed?: number; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string }): Promise<{ position: number; duration: number; reason: string }>;
+  /** live TV: the channel the page found for a "liveTune" event, played in the open player */
+  liveOpen(o: { n: number; url: string; liveAlt: boolean }): Promise<void>;
+  saveText(o: { name: string; text: string }): Promise<void>;
+  addListener(event: 'liveTune', fn: (e: { key: string; n: number }) => void): Promise<{ remove(): Promise<void> }>;
 }
 const NativePlayer = registerPlugin<NativePlayerPlugin>('NativePlayer');
 
 /** Android: play in Janala's built-in ExoPlayer (all codecs, audio & subtitle tracks). null = not available. */
-export async function playNative(o: { url: string; speed?: number; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string; qualities?: string[]; qualityCur?: number; liveAlt?: boolean }) {
+export async function playNative(o: { url: string; speed?: number; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string; qualities?: string[]; qualityCur?: number; liveAlt?: boolean; live?: LiveList }) {
   if (!isAndroid() || settings.get().nativePlayer === false) return null;
   const release = holdHealth(); // background checks wait until the player closes
   try {
@@ -83,6 +87,52 @@ export async function playNative(o: { url: string; speed?: number; key?: string;
   } finally {
     release();
   }
+}
+
+/** the channels the full-screen player offers: ⏮ ⏭ and the list at the side (#173) */
+export interface LiveList {
+  channels: { key: string; name: string; logo?: string }[];
+  /** the lists to choose from, as positions in [channels]; ⏮ ⏭ follow the chosen one */
+  tabs: { label: string; at: number[] }[];
+  cur: string;
+}
+
+/** The big player with a channel list. [tune] is asked for a channel's address each time the viewer picks another one there. */
+export async function playNativeLive(
+  o: Parameters<typeof playNative>[0] & { live: LiveList },
+  tune: (key: string) => Promise<{ url: string; liveAlt: boolean } | null>,
+) {
+  if (!isAndroid()) return null;
+  const sub = await NativePlayer.addListener('liveTune', ({ key, n }) => {
+    void tune(key).then((r) => r && NativePlayer.liveOpen({ n, ...r })).catch(() => {});
+  }).catch(() => null);
+  try {
+    return await playNative(o);
+  } finally {
+    void sub?.remove();
+  }
+}
+
+/** Saves a small text file where the viewer chooses (Android) or in the browser's downloads. 'old' = this app version can't yet. */
+export async function saveTextFile(name: string, text: string): Promise<'saved' | 'cancelled' | 'old' | 'failed'> {
+  if (isAndroid()) {
+    try {
+      await NativePlayer.saveText({ name, text });
+      return 'saved';
+    } catch (e) {
+      const code = (e as { code?: string })?.code;
+      return code === 'cancel' ? 'cancelled' : code === 'UNIMPLEMENTED' ? 'old' : 'failed';
+    }
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return 'saved';
 }
 
 export async function openExternal(url: string, title?: string): Promise<boolean> {
