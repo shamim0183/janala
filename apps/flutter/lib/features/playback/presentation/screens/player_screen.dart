@@ -1276,13 +1276,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// live TV: switch to another channel without leaving the player
   Future<void> _switch(Channel c) async {
+    setState(() => _going = c); // the name and the mark move at once, so a quick second press goes on from here
+    _poke();
     final url = await Engine.channelUrl(c);
-    if (!mounted) return;
-    _open(PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true));
+    if (!mounted || !identical(_going, c)) return; // another one was picked meanwhile
+    _going = null;
+    _open(PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true, liveGroup: item.liveGroup));
     _poke();
   }
 
-  String get _playingId => item.titleKey.startsWith('live:') ? item.titleKey.substring(5) : '';
+  /// live TV: the channel being opened
+  Channel? _going;
+
+  /// one guide for both ways of holding the phone, so its open list stays when the phone is turned
+  final _guideKey = GlobalKey<LiveGuideState>();
+  void _step(int by) {
+    _poke();
+    _guideKey.currentState?.step(by);
+  }
+
+  String get _playingId => _going?.id ?? (item.titleKey.startsWith('live:') ? item.titleKey.substring(5) : '');
 
   @override
   Widget build(BuildContext context) {
@@ -1301,7 +1314,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           child: Column(children: [
             AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: Colors.black, child: _stage(context, portrait: true))),
             const SizedBox(height: 8),
-            Expanded(child: IgnorePointer(ignoring: locked, child: AnimatedOpacity(opacity: locked ? 0.35 : 1, duration: const Duration(milliseconds: 200), child: LiveGuide(playingId: _playingId, onPick: _switch, playingFocus: _guide, initialGroup: item.liveGroup)))),
+            Expanded(child: IgnorePointer(ignoring: locked, child: AnimatedOpacity(opacity: locked ? 0.35 : 1, duration: const Duration(milliseconds: 200), child: LiveGuide(key: _guideKey, playingId: _playingId, onPick: _switch, playingFocus: _guide, initialGroup: item.liveGroup)))),
           ]),
         ),
       ),
@@ -1581,6 +1594,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
             return KeyEventResult.ignored;
           }
           final k = e.logicalKey;
+          // the remote's CH+ / CH−
+          if (item.live && (k == LogicalKeyboardKey.channelUp || k == LogicalKeyboardKey.channelDown)) {
+            _step(k == LogicalKeyboardKey.channelUp ? 1 : -1);
+            return KeyEventResult.handled;
+          }
           final arrow = k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown;
           final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
           final wasUp = ui;
@@ -1764,7 +1782,28 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// Volume · Quality · Audio/Subs · Picture size (· full screen): one row, bottom right.
   /// TV / phone use the remote-friendly buttons (focus ring), PC live TV the PC controls.
-  List<Widget> _optionButtons({required bool portrait}) {
+  /// live TV on a phone or tablet held sideways: small controls, so the picture stays free
+  bool _compactLive(bool portrait) => item.live && !portrait && _touch;
+
+  /// ♥ for the channel on screen
+  Widget _favButton() {
+    final c = Engine.channels.value.where((x) => x.id == _playingId).firstOrNull;
+    if (c == null) return const SizedBox.shrink();
+    final on = (Engine.prefs.getStringList('live:favs') ?? const []).contains(liveKey(c));
+    return _TvTopButton(
+      icon: on ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+      color: on ? const Color(0xFFF43F5E) : Colors.white,
+      tooltip: t('Favourite', 'পছন্দের'),
+      onTap: () {
+        _guideKey.currentState?.toggleFav(c);
+        _poke();
+        setState(() {});
+      },
+    );
+  }
+
+  /// [icons]: pictures only, no words next to them
+  List<Widget> _optionButtons({required bool portrait, bool icons = false}) {
     if (isDesktop) {
       return [
         _pcVolumeControl(compact: true),
@@ -1787,7 +1826,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _TvTopButton(
         focusNode: _topVol,
         icon: _volIcon,
-        label: '${_vol.round()}%',
+        label: icons ? null : '${_vol.round()}%',
         color: _vol <= 0 ? Colors.white54 : (_vol > 100 ? amber : Colors.white),
         tooltip: t('Volume', 'ভলিউম'),
         onTap: _volumeDialog,
@@ -1833,7 +1872,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _TvTopButton(
         focusNode: _topFit,
         icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded,
-        label: _modeNames[mode],
+        label: icons ? null : _modeNames[mode],
         tooltip: t('Picture size', 'ছবির মাপ'),
         onTap: _nextMode,
       ),
@@ -1861,6 +1900,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final hasNext = item.next != null;
     // the round Play / Pause button is on screen (it then also shows the loading ring)
     final centerShown = ui && !locked && (!isDesktop || item.live);
+    final compact = _compactLive(portrait);
     final stage = Stack(fit: StackFit.expand, children: [
         _video(),
         // gestures: tap = controls, double-tap a side = jump (PC: move the mouse = controls,
@@ -1921,7 +1961,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ),
         if (flash != null)
           Align(
-            alignment: const Alignment(0, -0.45),
+            alignment: Alignment(0, compact ? -0.62 : -0.45), // above the buttons in the middle
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(20)),
@@ -1990,7 +2030,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           onTap: () => Navigator.pop(context),
                         ),
                         const SizedBox(width: 6),
-                        Expanded(child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+                        Expanded(child: Text(_going?.name ?? item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
                         if (Engine.tv)
                           Padding(
                             padding: const EdgeInsets.only(right: 10),
@@ -2007,6 +2047,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(6)),
                             child: const Text('LIVE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
                           ),
+                        if (compact) ...[const SizedBox(width: 4), _favButton(), ..._optionButtons(portrait: false, icons: true)],
                         if (_pipOk)
                           _TvTopButton(
                             icon: Icons.picture_in_picture_alt_rounded,
@@ -2027,14 +2068,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             _Round(icon: Icons.replay_10_rounded, size: 34, onTap: () {
                               _jump(-10);
                               _poke();
-                            }),
+                            })
+                          else
+                            _Round(icon: Icons.skip_previous_rounded, size: compact ? 26 : 34, tooltip: t('Previous channel', 'আগের চ্যানেল'), onTap: () => _step(-1)),
                           const SizedBox(width: 36),
                           ValueListenableBuilder<bool>(
                             valueListenable: _bufferingVN,
                             builder: (_, isBuf, __) => isBuf
                                 // same footprint as the round button, so nothing jumps when it switches
-                                ? const SizedBox(width: 74, height: 74, child: Center(child: IgnorePointer(child: LoaderRing(size: 72))))
-                                : _Round(icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 54, onTap: () {
+                                ? SizedBox(width: compact ? 58 : 74, height: compact ? 58 : 74, child: Center(child: IgnorePointer(child: LoaderRing(size: compact ? 56 : 72))))
+                                : _Round(icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: compact ? 38 : 54, onTap: () {
                                     player.playOrPause();
                                     _poke();
                                   }),
@@ -2044,7 +2087,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             _Round(icon: Icons.forward_10_rounded, size: 34, onTap: () {
                               _jump(10);
                               _poke();
-                            }),
+                            })
+                          else
+                            _Round(icon: Icons.skip_next_rounded, size: compact ? 26 : 34, tooltip: t('Next channel', 'পরের চ্যানেল'), onTap: () => _step(1)),
                         ]),
                       const Spacer(),
                       // portrait live TV on phones: the options + one-tap rotate to landscape full screen
@@ -2063,13 +2108,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       // the options sit on the search-box row, right side
                       if (item.live && !portrait)
                         LiveGuide(
+                          key: _guideKey,
                           playingId: _playingId,
                           onPick: _switch,
                           strip: true,
+                          compact: compact,
                           onTouch: _poke,
                           playingFocus: _guide,
                           initialGroup: item.liveGroup,
-                          trailing: Row(mainAxisSize: MainAxisSize.min, children: _optionButtons(portrait: false)),
+                          trailing: compact ? null : Row(mainAxisSize: MainAxisSize.min, children: _optionButtons(portrait: false)),
                         ),
                       if (!item.live && isDesktop) _pcBar(p, hasNext),
                       if (!item.live && !isDesktop) ...[
@@ -2285,7 +2332,8 @@ class _PcButton extends StatelessWidget {
 }
 
 class _Round extends StatelessWidget {
-  const _Round({required this.icon, required this.size, required this.onTap});
+  const _Round({required this.icon, required this.size, required this.onTap, this.tooltip});
+  final String? tooltip;
   final IconData icon;
   final double size;
   final VoidCallback onTap;
@@ -2297,7 +2345,7 @@ class _Round extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.black.withValues(alpha: 0.35)),
-          child: Icon(icon, size: size, color: Colors.white),
+          child: Icon(icon, size: size, color: Colors.white, semanticLabel: tooltip),
         ),
       );
 }

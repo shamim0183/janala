@@ -11,6 +11,7 @@ import '../../../../engine/engine.dart';
 import '../../../../engine/sync.dart';
 import '../../../../engine/wifi_hub.dart';
 import '../../../../ui/app.dart';
+import '../../../sync/presentation/widgets/backup_tile.dart';
 import '../../../sync/presentation/widgets/sync_widgets.dart';
 import '../widgets/share_janala.dart';
 import '../../../../ui/whats_new.dart';
@@ -51,6 +52,7 @@ class SettingsScreen extends StatelessWidget {
               trailing: const Row(mainAxisSize: MainAxisSize.min, children: [SyncStatusPill(), SizedBox(width: 4), Icon(Icons.chevron_right_rounded, color: Colors.white38)]),
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LinkDevicesPage())),
             ),
+            if (!Engine.tv) const BackupTile(), // TVs have no files to pick
             if (WifiHub.supported)
               ListTile(
                 leading: Icon(Icons.wifi_tethering_rounded, color: WifiHub.running.value ? bdGreen : amber),
