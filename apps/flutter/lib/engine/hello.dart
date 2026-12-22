@@ -33,7 +33,8 @@ class Hello {
       // the device model unless switched off in Settings; the random daily count always
       final from = prefs.getString('stats-from');
       if (from == null) await prefs.setString('stats-from', day);
-      final share = statsOn(prefs.getBool('share-stats'), from, day);
+      final choice = prefs.getBool('share-stats'); // false → off: 1, only added to the day's total of switched-off devices
+      final share = statsOn(choice, from, day);
       if (share && (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
         // "Windows PC (10.0.22631)"
         final v = RegExp(r'(\d+\.\d+\.\d+)').firstMatch(Platform.operatingSystemVersion)?.group(1);
@@ -45,7 +46,7 @@ class Hello {
       }
       final res = await http
           .post(dirUri('/v1/hello'),
-              headers: {'Content-Type': 'application/json'}, body: jsonEncode({'dev': dev, 'plat': 'next', 'model': model}))
+              headers: {'Content-Type': 'application/json'}, body: jsonEncode({'dev': dev, 'plat': 'next', 'model': model, if (choice == false) 'off': 1}))
           .timeout(const Duration(seconds: 10));
       if (res.statusCode == 200) await prefs.setString('hello-day', day);
     } catch (_) {
