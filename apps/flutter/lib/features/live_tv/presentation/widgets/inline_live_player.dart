@@ -80,7 +80,10 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
         });
       }),
       player.stream.width.listen((w) {
-        if (mounted && (w ?? 0) > 0 && (loading || switching)) setState(() => loading = switching = false);
+        if (!mounted || (w ?? 0) <= 0) return;
+        final c = _watch.current;
+        if (c != null) Engine.channelPlayed(c);
+        if (loading || switching) setState(() => loading = switching = false);
       }),
     ]);
     // same as the big player: another server's copy when this one doesn't open or keeps stalling

@@ -9,6 +9,7 @@
 /// • Then each channel on the living hosts: a 4 KB GET of its playlist.
 /// • Results last 14 days (working) / 7 days (not working); only expired or new ones are re-checked.
 /// • A channel that fails to play is marked "not working" at once.
+/// • How fast each one answered is kept too: Live TV shows the quick ones first.
 /// • Waits while something plays: the picture gets the whole phone and the whole line.
 /// • Fail-open: if nothing at all passes (e.g. a broken check on an old phone), nothing is hidden.
 library;
@@ -19,6 +20,9 @@ import 'package:flutter/foundation.dart';
 
 import '../core/types.dart';
 import 'store.dart';
+
+/// one check: the answer time ([ms] null = the channel doesn't play here) and whether the server answered at all
+typedef Probed = ({int? ms, bool answered});
 
 class ChannelHealth {
   ChannelHealth._();
@@ -49,7 +53,15 @@ class ChannelHealth {
   }
 
   static int _asn = 0;
-  static Map<String, List<int>> _m = {}; // key → [ok 1/0, checkedAt ms]
+
+  /// key → [ok 1/0, checkedAt ms, answer time in ms (not in results saved before 22 Dec 2026)]
+  static Map<String, List<int>> _m = {};
+
+  /// 2: a playlist must really list video. Older "works" results still count, but are checked again.
+  static const _rules = 2;
+
+  /// how many checks have finished (a good moment to put the list in order)
+  static final runs = ValueNotifier<int>(0);
   static bool _fullPass = false; // every channel has a fresh result on this network
   static bool _running = false;
   static bool _dirty = false;
@@ -70,7 +82,9 @@ class ChannelHealth {
   }
 
   /// stable short key for one copy of a channel (its playlist URL)
-  static String keyOf(Channel c) {
+  static final _keys = Expando<String>(); // asked for thousands of channels on every step of the check
+  static String keyOf(Channel c) => _keys[c] ??= _hash(c);
+  static String _hash(Channel c) {
     var h = 0x811c9dc5;
     for (final u in stableUrl(c.url).codeUnits) {
       h ^= u;
@@ -90,10 +104,16 @@ class ChannelHealth {
         if (m is Map) {
           for (final e in m.entries) {
             final v = e.value;
-            if (v is List && v.length == 2) _m['${e.key}'] = [(v[0] as num).toInt(), (v[1] as num).toInt()];
+            if (v is List && v.length >= 2) _m['${e.key}'] = [for (final x in v) (x as num).toInt()];
           }
         }
         _fullPass = j['full'] == true;
+        if (j['rules'] != _rules) {
+          final old = DateTime.now().subtract(_okTtl).millisecondsSinceEpoch;
+          for (final v in _m.values) {
+            if (v[0] == 1 && v[1] > old) v[1] = old;
+          }
+        }
       }
     } catch (_) {}
     version.value++;
@@ -126,8 +146,22 @@ class ChannelHealth {
   /// nothing passed at all → the check itself is suspect: hide nothing
   static bool get anyOk => _m.values.any((v) => v[0] == 1);
 
-  static void mark(Channel c, bool ok) {
-    _m[keyOf(c)] = [ok ? 1 : 0, DateTime.now().millisecondsSinceEpoch];
+  /// checked, and it plays on this internet
+  static bool playsHere(Channel c) => state(c) == true;
+
+  /// How quickly it answered here: 0 fast · 1 normal (or not measured) · 2 slow · 3 not known to play here.
+  /// Steps, not exact times: those change every minute.
+  static int speed(Channel c) {
+    if (!playsHere(c)) return 3;
+    final v = _m[keyOf(c)]!;
+    if (v.length < 3) return 1;
+    return v[2] < 400 ? 0 : v[2] < 1200 ? 1 : 2;
+  }
+
+  /// [ms]: the answer time, null = it doesn't play here
+  static void mark(Channel c, int? ms) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _m[keyOf(c)] = ms == null ? [0, now] : [1, now, ms];
     _dirty = true;
     _saveT ??= Timer(const Duration(seconds: 4), () {
       _saveT = null;
@@ -141,7 +175,7 @@ class ChannelHealth {
     // drop results older than three weeks so the file stays small
     final cut = DateTime.now().millisecondsSinceEpoch - const Duration(days: 21).inMilliseconds;
     _m.removeWhere((_, v) => v[1] < cut);
-    await Store.write(_store(_asn), {'m': _m, 'full': _fullPass});
+    await Store.write(_store(_asn), {'m': _m, 'full': _fullPass, 'rules': _rules});
   }
 
   static String _host(Channel c) {
@@ -149,8 +183,8 @@ class ChannelHealth {
     return u == null || u.host.isEmpty ? c.url : '${u.host}:${u.hasPort ? u.port : 0}';
   }
 
-  /// Check every channel copy that has no fresh result. [probe] = can this copy be played here.
-  static Future<void> run(List<Channel> copies, Future<bool> Function(Channel c) probe, {required int workers, required VoidCallback onChange}) async {
+  /// Check every channel copy that has no fresh result. [probe] = can this copy be played here, and how fast.
+  static Future<void> run(List<Channel> copies, Future<Probed> Function(Channel c) probe, {required int workers, required VoidCallback onChange}) async {
     if (_running || copies.isEmpty) return;
     final asnAtStart = _asn;
     final todo = copies.where((c) {
@@ -167,7 +201,7 @@ class ChannelHealth {
       return;
     }
     _running = true;
-    Future<bool> check(Channel c) async {
+    Future<Probed> check(Channel c) async {
       await _whenIdle();
       if (_asn != asnAtStart) throw StateError('network changed');
       return probe(c);
@@ -176,20 +210,21 @@ class ChannelHealth {
     var done = 0;
     final total = todo.length;
     progress.value = (0, total);
-    var sinceUi = 0;
+    final sinceUi = Stopwatch()..start();
     void tick(int n) {
       done += n;
-      sinceUi += n;
       progress.value = (done, total);
-      if (sinceUi >= 60) {
-        sinceUi = 0;
+      // the list and its counts move on every second and a half: often enough to watch, rarely enough to stay smooth
+      if (sinceUi.elapsedMilliseconds >= 1500) {
+        sinceUi.reset();
         version.value++;
         onChange();
       }
     }
 
     try {
-      // 1) hosts: two samples each; both fail → every channel on that host is out
+      // 1) hosts: a silent one is out after 2 samples; one that answers gets up to 8, spread over its list (a few
+      //    channels are always off air); all fail → every channel on that host is out
       final byHost = <String, List<Channel>>{};
       for (final c in todo) {
         (byHost[_host(c)] ??= []).add(c);
@@ -199,13 +234,18 @@ class ChannelHealth {
       await _pool<MapEntry<String, List<Channel>>>(hosts, workers, (e) async {
         if (_asn != asnAtStart) return;
         final list = e.value;
-        final samples = list.take(2).toList();
+        final step = list.length > 8 ? list.length ~/ 8 : 1;
+        final samples = <Channel>[];
+        var silent = 0;
         var alive = false;
-        for (final s in samples) {
-          final ok = await check(s);
-          mark(s, ok);
+        for (var i = 0; i < list.length && samples.length < 8; i += step) {
+          final s = list[i];
+          final r = await check(s);
+          samples.add(s);
+          mark(s, r.ms);
           tick(1);
-          if (ok) {
+          if (!r.answered && ++silent == 2) break;
+          if (r.ms != null) {
             alive = true;
             break;
           }
@@ -214,7 +254,7 @@ class ChannelHealth {
         if (!alive && samples.length == list.length) return;
         if (!alive) {
           for (final c in rest) {
-            mark(c, false);
+            mark(c, null);
           }
           tick(rest.length);
         } else {
@@ -229,7 +269,7 @@ class ChannelHealth {
           tick(1);
           return;
         }
-        mark(c, await check(c));
+        mark(c, (await check(c)).ms);
         tick(1);
       });
       if (_asn == asnAtStart) _fullPass = true;
@@ -237,6 +277,7 @@ class ChannelHealth {
       await _flush();
     } finally {
       _running = false;
+      runs.value++;
       progress.value = null;
       version.value++;
       onChange();

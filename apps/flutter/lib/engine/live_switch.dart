@@ -7,28 +7,34 @@ import 'dart:async';
 import 'package:media_kit/media_kit.dart';
 
 import '../core/types.dart';
+import '../features/live_tv/domain/live_cats.dart' show abroadTag;
+import 'channel_health.dart';
 import 'engine.dart';
 
 final liveLeadNum = RegExp(r'^\s*\d+[\s.\-_:)\]]+');
 final _parenRe = RegExp(r'\([^)]*\)|\[[^\]]*\]');
 final _noiseRe = RegExp(r'\b(hd|fhd|uhd|sd|4k|720p|1080p|live|bd|backup|server|tv)\b', caseSensitive: false);
 final _keepRe = RegExp(r'[^a-z0-9\u0980-\u09ff]');
-final _keys = <String, String>{};
+final _keys = Expando<String>();
 
-/// Same channel on several servers → same key ("01. T Sports HD" = "T Sports (1080p)"). Remembered per name:
-/// Live TV asks for thousands of keys on every rebuild.
+/// Same channel on several servers → same key ("01. T Sports HD" = "T Sports (1080p)"), but "NTV (Turkiye)" is not a copy
+/// of the Bangla NTV. Remembered: Live TV asks for thousands of keys on every rebuild.
 String liveKey(Channel c) {
-  final k = _keys[c.name] ??= () {
+  final k = _keys[c] ??= () {
     final cleaned = c.name
         .toLowerCase()
         .replaceFirst(liveLeadNum, '')
         .replaceAll(_parenRe, ' ')
         .replaceAll(_noiseRe, ' ')
         .replaceAll(_keepRe, '');
-    return cleaned.isNotEmpty ? cleaned : c.name.toLowerCase().replaceAll(_keepRe, '');
+    final base = cleaned.isNotEmpty ? cleaned : c.name.toLowerCase().replaceAll(_keepRe, '');
+    return base.isEmpty ? '' : base + abroadTag(c);
   }();
   return k.isNotEmpty ? k : c.id;
 }
+
+/// which copy of a channel to play: 0 = plays here · 1 = plays here but answers slowly · 2 = not checked yet
+int liveCopyStep(Channel c) => switch (ChannelHealth.speed(c)) { 3 => 2, 2 => 1, _ => 0 };
 
 /// Decides when a live picture is "bad": it never starts, stops for long, or stops again and again.
 /// Times are in ms, given by the caller (so it can be tested without waiting).

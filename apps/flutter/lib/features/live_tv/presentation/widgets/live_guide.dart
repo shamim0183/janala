@@ -9,6 +9,7 @@ import 'package:flutter/material.dart' hide Title;
 
 import '../../../../core/chan_match.dart';
 import '../../../../core/types.dart';
+import '../../../../engine/channel_health.dart';
 import '../../../../engine/engine.dart';
 import '../../../../engine/live_switch.dart';
 import '../../../../engine/sync.dart';
@@ -125,7 +126,7 @@ class _LiveGuideState extends State<LiveGuide> {
     final now = Engine.channels.value;
     if (!identical(_from, now)) {
       _from = now;
-      _ordered = liveOrder(now);
+      _ordered = liveOrder(now, speed: ChannelHealth.speed);
     }
     return ViewPrefs.liveChannels(_ordered!);
   }
@@ -146,9 +147,12 @@ class _LiveGuideState extends State<LiveGuide> {
       builder: (context, raw, _) {
         final all = ViewPrefs.liveChannels(raw);
         final counts = <String, int>{};
+        var works = 0; // checked, and plays on this internet: only these are counted
         for (final c in all) {
+          final ok = ChannelHealth.playsHere(c) ? 1 : 0;
+          works += ok;
           for (final g in liveInfo(c).cats) {
-            if (!ViewPrefs.liveHidden.value.contains(g)) counts[g] = (counts[g] ?? 0) + 1;
+            if (!ViewPrefs.liveHidden.value.contains(g)) counts[g] = (counts[g] ?? 0) + ok;
           }
         }
         final cats = counts.keys.toList()..sort((a, b) => liveCatRank(a) - liveCatRank(b)); // same chips as the Live TV page
@@ -165,7 +169,7 @@ class _LiveGuideState extends State<LiveGuide> {
                   padding: const EdgeInsets.only(right: 17, top: 11, bottom: 4),
                   child: LiveCatChip(
                     id: g,
-                    count: g.isEmpty ? all.length : g == '__fav__' ? favCount : counts[g]!,
+                    count: g.isEmpty ? works : g == '__fav__' ? favCount : counts[g]!,
                     on: group == g,
                     glass: widget.strip,
                     onTap: () {

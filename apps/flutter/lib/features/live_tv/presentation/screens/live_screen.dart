@@ -80,6 +80,60 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
 
   String _chanKey(Channel c) => liveKey(c);
 
+  /// The order (what plays here first, the quick ones before the slow ones) is set when the page or a category opens and
+  /// when a check finishes while the top of the list shows. In between nothing moves under the viewer's finger.
+  final _scroll = ScrollController();
+  final Map<String, int> _speed = {}; // 0 fast · 1 normal · 2 slow · 3 not checked yet
+  final Map<String, int> _place = {};
+  bool _sortDue = true;
+  void _sortAgain() {
+    if (mounted) setState(() => _sortDue = true);
+  }
+
+  void _sortIfAtTop() {
+    if (!_scroll.hasClients || _scroll.offset < 200) _sortAgain();
+  }
+
+  void _onTab() {
+    if (AppState.tab.value == 3) _sortIfAtTop();
+  }
+
+  /// Everything the page works out from thousands of channels; kept until something it depends on changes.
+  _LiveList? _view;
+  List<Channel>? _viewOf;
+  Set<String>? _viewHidden;
+  int _changes = 0, _viewChanges = -1; // dead channels and better copies found while searching
+
+  _LiveList _list(List<Channel> raw) {
+    final hidden = ViewPrefs.liveHidden.value;
+    if (_view != null && !_sortDue && identical(_viewOf, raw) && identical(_viewHidden, hidden) && _viewChanges == _changes) return _view!;
+    _viewOf = raw;
+    _viewHidden = hidden;
+    _viewChanges = _changes;
+    if (_sortDue) {
+      _sortDue = false;
+      _speed.clear();
+      _place.clear();
+      for (final c in raw) {
+        final k = _chanKey(c), v = ChannelHealth.speed(c);
+        if (v < (_speed[k] ?? 9)) _speed[k] = v;
+        _place.putIfAbsent(k, () => _place.length);
+      }
+    }
+    final (all, copies) = _dedupe(ViewPrefs.liveChannels(raw));
+    final works = <String>{
+      for (final c in all)
+        if (copies[_chanKey(c)]!.any(ChannelHealth.playsHere)) _chanKey(c),
+    };
+    final groups = <String, int>{};
+    for (final c in all) {
+      for (final g in _catsOf(c)) {
+        if (!hidden.contains(g)) groups[g] = (groups[g] ?? 0) + (works.contains(_chanKey(c)) ? 1 : 0);
+      }
+    }
+    return _view = (all: all, copies: copies, works: works, groups: groups);
+  }
+
   final Map<String, int> _best = {};
   final Map<String, LiveInfo> _info = {};
   (List<Channel>, Map<String, List<Channel>>) _dedupe(List<Channel> raw) {
@@ -92,9 +146,18 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     final generic = genericLogos(_allChannels.isNotEmpty ? _allChannels : raw);
     for (final e in grouped.entries) {
       if (_deadKeys.contains(e.key)) continue;
-      // the best picture of the same channel first (Full HD before HD before SD), keeping the playlist order otherwise
-      final list = [...e.value]..sort((a, b) => channelQuality(b.name).compareTo(channelQuality(a.name)));
-      final picked = _livePick[e.key] ?? list.firstWhere((x) => !liveLeadNum.hasMatch(x.name), orElse: () => list.first);
+      // a copy that plays here and isn't slow, then the best picture (Full HD before HD before SD), then the quickest
+      final list = [...e.value];
+      if (list.length > 1) {
+        list.sort((a, b) {
+          final s = liveCopyStep(a) - liveCopyStep(b);
+          if (s != 0) return s;
+          final q = channelQuality(b.name).compareTo(channelQuality(a.name));
+          return q != 0 ? q : ChannelHealth.speed(a) - ChannelHealth.speed(b);
+        });
+      }
+      final step = liveCopyStep(list.first);
+      final picked = _livePick[e.key] ?? list.firstWhere((x) => !liveLeadNum.hasMatch(x.name) && liveCopyStep(x) == step, orElse: () => list.first);
       // a playlist's stamp ("IPTV NETWORK" on every channel) is no logo: another copy's own logo, else the name
       final shown = withBestLogo(picked, list, generic);
       _tileLogo[e.key] = shown.logo;
@@ -102,13 +165,15 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
       _info[e.key] = liveInfoOfCopies(list);
       _best[e.key] = list.map((x) => channelQuality(x.name)).fold(1, (a, b) => a > b ? a : b);
     }
-    // every list (each category, All): Bangladesh, India Bangla, the rest; inside each the best picture: 4K, Full HD, HD, then SD (stable)
-    final idx = {for (var i = 0; i < out.length; i++) out[i]: i};
+    // every list (each category, All): Bangladesh, India Bangla, the rest; inside each what answers quickest here (in steps),
+    // then the best picture: 4K, Full HD, HD, then SD
     out.sort((a, b) {
       final bn = (_info[_chanKey(b)]?.region ?? 0).compareTo(_info[_chanKey(a)]?.region ?? 0);
       if (bn != 0) return bn;
+      final v = (_speed[_chanKey(a)] ?? 3).compareTo(_speed[_chanKey(b)] ?? 3);
+      if (v != 0) return v;
       final q = (_best[_chanKey(b)] ?? 2).compareTo(_best[_chanKey(a)] ?? 2);
-      return q != 0 ? q : idx[a]!.compareTo(idx[b]!);
+      return q != 0 ? q : (_place[_chanKey(a)] ?? 1 << 30).compareTo(_place[_chanKey(b)] ?? 1 << 30);
     });
     return (out, grouped);
   }
@@ -129,12 +194,17 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
           if (!mounted || seq != _probeSeq) return;
           if (await IspChannelProber.isActiveOnIsp(v)) {
             if (!mounted || seq != _probeSeq) return;
-            if (_livePick[k]?.id != v.id) setState(() => _livePick[k] = v);
+            if (_livePick[k]?.id != v.id) {
+              setState(() {
+                _livePick[k] = v;
+                _changes++;
+              });
+            }
             return;
           }
         }
         if (!mounted || seq != _probeSeq) return;
-        if (_deadKeys.add(k)) setState(() {});
+        if (_deadKeys.add(k)) setState(() => _changes++);
       }));
     }
   }
@@ -145,6 +215,9 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     _favKeys = (Engine.prefs.getStringList('live:favs') ?? const []).toSet();
     Engine.channels.addListener(_onChannelsReady);
     SyncEngine.liveFavsChanged.addListener(_onFavsSynced);
+    Engine.channelLists.addListener(_sortIfAtTop);
+    ChannelHealth.runs.addListener(_sortIfAtTop);
+    AppState.tab.addListener(_onTab);
     if (Engine.channels.value.isEmpty) {
       unawaited(_refreshLiveNow());
     }
@@ -167,6 +240,10 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
   @override
   void dispose() {
     SyncEngine.liveFavsChanged.removeListener(_onFavsSynced);
+    Engine.channelLists.removeListener(_sortIfAtTop);
+    ChannelHealth.runs.removeListener(_sortIfAtTop);
+    AppState.tab.removeListener(_onTab);
+    _scroll.dispose();
     Engine.channels.removeListener(_onChannelsReady);
     _fbT?.cancel();
     super.dispose();
@@ -282,13 +359,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
       listenable: Listenable.merge([AppState.lang, ViewPrefs.homeHidden, ViewPrefs.liveHidden]),
       builder: (context, _) {
         _allChannels = liveState.channels;
-        final (all, groupedByKey) = _dedupe(ViewPrefs.liveChannels(liveState.channels));
-        final groups = <String, int>{};
-        for (final c in all) {
-          for (final g in _catsOf(c)) {
-            if (!ViewPrefs.liveHidden.value.contains(g)) groups[g] = (groups[g] ?? 0) + 1;
-          }
-        }
+        final (:all, copies: groupedByKey, :works, :groups) = _list(liveState.channels);
         final names = groups.keys.toList()..sort((a, b) => liveCatRank(a) - liveCatRank(b));
         final searching = query.isNotEmpty;
         final favCount = all.where((c) => _favKeys.contains(_chanKey(c))).length;
@@ -308,13 +379,13 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                 InlineLivePlayer(
                   channel: _cur!,
                   logo: realLogo(_cur!, genericLogos(_allChannels)) ?? _shownLogo(_cur!),
-                  channelCount: all.length,
+                  channelCount: works.isEmpty ? all.length : works.length,
                   onCopy: (c) => _curCopy = c,
                   onFullScreen: () => _openFull(_curCopy ?? _cur!),
                   onClose: () => setState(() => _cur = null),
                 ),
               Expanded(
-                child: CustomScrollView(slivers: [
+                child: CustomScrollView(controller: _scroll, slivers: [
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
@@ -322,7 +393,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                 ),
               ),
               const SliverToBoxAdapter(child: StatusStrip()),
-              const SliverToBoxAdapter(child: LiveCheckStrip()),
+              SliverToBoxAdapter(child: LiveCheckStrip(works: works.length)),
               if (all.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
@@ -503,10 +574,13 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                           padding: const EdgeInsets.only(right: 17),
                           child: LiveCatChip(
                             id: g,
-                            count: g.isEmpty ? all.length : g == '__fav__' ? favCount : groups[g]!,
+                            count: g.isEmpty ? works.length : g == '__fav__' ? favCount : groups[g]!,
                             on: group == g,
                             light: true,
-                            onTap: () => setState(() => group = g),
+                            onTap: () => setState(() {
+                              group = g;
+                              _sortDue = true;
+                            }),
                           ),
                         ),
                     ]),
@@ -543,6 +617,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                         (_, i) => _ChannelTile(
                           c: list[i],
                           isFav: _favKeys.contains(_chanKey(list[i])),
+                          sure: works.isEmpty || works.contains(_chanKey(list[i])),
                           playing: !_fullOpen && _cur?.id == list[i].id,
                           onTap: () => _play(list[i]),
                           onToggleFav: () => _toggleFav(list[i]),
@@ -562,9 +637,14 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
   }
 }
 
+typedef _LiveList = ({List<Channel> all, Map<String, List<Channel>> copies, Set<String> works, Map<String, int> groups});
+
 class _ChannelTile extends StatelessWidget {
-  const _ChannelTile({required this.c, required this.onTap, required this.isFav, required this.onToggleFav, this.playing = false});
+  const _ChannelTile({required this.c, required this.onTap, required this.isFav, required this.onToggleFav, this.playing = false, this.sure = true});
   final Channel c;
+
+  /// checked: it plays here. Not yet checked ones are dimmed.
+  final bool sure;
   /// now in the small player at the top
   final bool playing;
   final VoidCallback onTap;
@@ -583,17 +663,20 @@ class _ChannelTile extends StatelessWidget {
         InkWell(
           onTap: onTap,
           onLongPress: onToggleFav,
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Column(children: [
-              Expanded(
-                child: c.logo == null
-                    ? _NameLogo(name: c.name)
-                    : CachedNetworkImage(imageUrl: c.logo!, fit: BoxFit.contain, errorWidget: (_, __, ___) => const Icon(Icons.live_tv_rounded, size: 36, color: Colors.white38)),
-              ),
-              const SizedBox(height: 6),
-              Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-            ]),
+          child: Opacity(
+            opacity: sure ? 1 : 0.45,
+              child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(children: [
+                Expanded(
+                  child: c.logo == null
+                      ? _NameLogo(name: c.name)
+                      : CachedNetworkImage(imageUrl: c.logo!, fit: BoxFit.contain, errorWidget: (_, __, ___) => const Icon(Icons.live_tv_rounded, size: 36, color: Colors.white38)),
+                ),
+                const SizedBox(height: 6),
+                Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+              ]),
+            ),
           ),
         ),
         if (!AppState.tv || isFav)
@@ -639,23 +722,33 @@ class _TeamRow extends StatelessWidget {
 }
 
 
-/// "Checking which channels play on your internet… 340 / 6012" while the background check runs.
+/// How many channels play on this internet: counts up while the background check runs, the final number after it.
 class LiveCheckStrip extends StatelessWidget {
-  const LiveCheckStrip({super.key});
+  const LiveCheckStrip({super.key, required this.works});
+  final int works;
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<(int, int)?>(
         valueListenable: ChannelHealth.progress,
         builder: (_, p, __) => ValueListenableBuilder<bool>(valueListenable: ChannelHealth.paused, builder: (_, wait, __) {
-          if (p == null || p.$2 == 0) return const SizedBox.shrink();
+          const green = TextStyle(fontSize: 12.5, color: Color(0xFF34D399), fontWeight: FontWeight.w600);
+          final found = t('$works channels play on your internet', 'আপনার ইন্টারনেটে ${bnNum(works)}টি চ্যানেল চলে');
+          if (p == null || p.$2 == 0) {
+            if (works == 0) return const SizedBox.shrink();
+            return Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 2), child: Text('✓ $found', style: green));
+          }
           final (done, total) = p;
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                wait
-                    ? t('Channel check is waiting while you watch · $done / $total', 'দেখার সময় চ্যানেল চেক থেমে আছে · ${bnNum(done)} / ${bnNum(total)}')
-                    : t('Finding the channels that play on your internet… $done / $total', 'আপনার ইন্টারনেটে যে চ্যানেলগুলো চলে সেগুলো খোঁজা হচ্ছে… ${bnNum(done)} / ${bnNum(total)}'),
-                style: const TextStyle(fontSize: 12.5, color: Colors.white60, fontWeight: FontWeight.w600),
+              Text.rich(
+                TextSpan(text: found, style: green, children: [
+                  TextSpan(
+                    text: wait
+                        ? t(' · the check waits while you watch ($done / $total)', ' · দেখার সময় চেক থেমে আছে (${bnNum(done)} / ${bnNum(total)})')
+                        : t(' · checking $done / $total', ' · চেক চলছে ${bnNum(done)} / ${bnNum(total)}'),
+                    style: const TextStyle(color: Colors.white60),
+                  ),
+                ]),
               ),
               const SizedBox(height: 5),
               ClipRRect(

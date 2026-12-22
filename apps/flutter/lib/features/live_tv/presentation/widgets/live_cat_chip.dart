@@ -1,4 +1,4 @@
-/// A Live TV category button (same look as Normal Janala): a small picture, the name, and the number of
+/// A Live TV category button (same look as Normal Janala): a small picture, the name, and the exact number of
 /// channels in a round badge on the corner, like the unread count in Messenger.
 library;
 
@@ -51,7 +51,16 @@ class LiveCatChip extends StatelessWidget {
                 ? Colors.white
                 : brand;
     final fg = on && light && !fav ? Colors.black : Colors.white;
-    final n = count > 999 ? '999' : '$count';
+    final n = '$count';
+    const numStyle = TextStyle(fontSize: 10.5, height: 1.1, fontWeight: FontWeight.w800, color: Colors.white);
+    // a long number gets its own room, so the badge (it sticks out 10) never covers the name
+    final num = TextPainter(
+      text: TextSpan(text: t(n, bnNum(count)), style: DefaultTextStyle.of(context).style.merge(numStyle)),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final room = count > 0 ? num.width + 13 - 10 + 1 : 0.0;
+    num.dispose();
     return Stack(clipBehavior: Clip.none, children: [
       Material(
         color: fill,
@@ -61,7 +70,7 @@ class LiveCatChip extends StatelessWidget {
           ringInside: true,
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: EdgeInsets.only(left: 14, right: room > 14 ? room : 14),
             child: Center(
               widthFactor: 1,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -88,7 +97,7 @@ class LiveCatChip extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: bg, width: 1.5),
               ),
-              child: Text('${t(n, bnNum(count > 999 ? 999 : count))}${count > 999 ? '+' : ''}', style: const TextStyle(fontSize: 10.5, height: 1.1, fontWeight: FontWeight.w800, color: Colors.white)),
+              child: Text(t(n, bnNum(count)), style: numStyle),
             ),
           ),
         ),

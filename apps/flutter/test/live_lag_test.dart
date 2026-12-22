@@ -35,7 +35,7 @@ void main() {
       n++;
       if (n == 5) ChannelHealth.paused.value = true;
       await Future<void>.delayed(const Duration(milliseconds: 1));
-      return true;
+      return (ms: 5, answered: true);
     }, workers: 3, onChange: () {}).catchError((_) {}); // no storage in tests
     await Future<void>.delayed(const Duration(milliseconds: 200));
     final held = n;
@@ -103,5 +103,29 @@ void main() {
     expect(q.next(retry: false), null);
     expect(q.next(retry: true), c); // the last one: one more try with a fresh link
     expect(q.next(retry: true), null);
+  });
+
+  test('a channel works only when its playlist really lists video', () {
+    expect(isPlaylist('#EXTM3U\n#EXTINF:6,\na.ts'), isTrue);
+    expect(isPlaylist('\uFEFF#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8'), isTrue);
+    for (final bad in ['', '#EXTM3U\n#EXT-X-TARGETDURATION:6\n', '{"error":"offline"}', '<html>login</html>', 'Stream not found']) {
+      expect(isPlaylist(bad), isFalse, reason: bad);
+    }
+  });
+
+  test('check: quick channels before slow ones; a server that answers is not written off for two channels off air', () async {
+    final all = [for (var i = 0; i < 40; i++) ch('D$i', 'http://live/$i.m3u8'), for (var i = 0; i < 40; i++) ch('E$i', 'http://silent/$i.m3u8')];
+    var silent = 0;
+    await ChannelHealth.run(all, (c) async {
+      if (c.url.contains('silent')) {
+        silent++;
+        return (ms: null, answered: false);
+      }
+      final i = int.parse(c.name.substring(1));
+      return (ms: i < 10 ? null : i < 20 ? 50 : 2000, answered: true); // the first ten are off air
+    }, workers: 3, onChange: () {}).catchError((_) {});
+    expect(all.where(ChannelHealth.playsHere).length, 30);
+    expect(silent, 2);
+    expect([5, 12, 30].map((i) => ChannelHealth.speed(all[i])), [3, 0, 2]);
   });
 }
