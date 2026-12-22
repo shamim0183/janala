@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-22c';
+const NEWS_ID = '2026-12-22d';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Android player: the picture no longer stays black (sound only) after you load your own subtitle file, or after locking the phone or leaving Janala and coming back (new app version 0.33)', 'Android প্লেয়ার: নিজের সাবটাইটেল ফাইল লোড করলে বা ফোন লক করে খুললে বা অন্য অ্যাপ থেকে ফিরে এলে আর ভিডিও কালো হয়ে শুধু শব্দ চলে না (নতুন অ্যাপ ভার্সন 0.33)'],
   ['Linked devices (Settings → Link Devices): watched marks, Live TV ♥ channels, languages and favourite servers will also stay the same on all your devices; a new device copies your Home layout and subtitle look once. Starts by itself in early January, when our server is updated. Servers you added yourself are never sent', 'লিংক করা ডিভাইস (Settings → ডিভাইস লিংক): দেখা হয়েছে চিহ্ন, লাইভ টিভির ♥ চ্যানেল, ভাষা আর প্রিয় সার্ভারও আপনার সব ডিভাইসে এক থাকবে; নতুন ডিভাইসে হোমের সাজ আর সাবটাইটেলের চেহারা একবার কপি হবে। জানুয়ারির শুরুতে আমাদের সার্ভার আপডেট হলে নিজে থেকেই চালু হবে। নিজে যোগ করা সার্ভার কখনো পাঠানো হয় না'],
   ['Watched: marking an episode by press and hold now stays; before, sync took the mark away a moment later', 'দেখা হয়েছে: পর্ব চেপে ধরে দেওয়া চিহ্ন এখন থাকে; আগে sync চালু থাকলে একটু পরেই উঠে যেত'],
   ['Samsung / LG TV: the top Bank / bKash tabs switch as soon as the remote lands on them; the supporter-code box is always open; ▲ ▼ ✕ in language order are next to the number, so the remote reaches them; a search box never traps the remote (↑ ↓ and RETURN leave it), so RETURN leaves Live TV again and the cursor lands in the menu. Live TV: Full HD and HD channels come first in every category', 'Samsung / LG টিভি: উপরের ব্যাংক / বিকাশ ট্যাবে রিমোট গেলেই বদলে যায়; সাপোর্টার কোডের বক্স সবসময় খোলা; ভাষার ক্রমে ▲ ▼ ✕ নম্বরের পাশে, তাই রিমোট পৌঁছায়; সার্চ বক্স আর রিমোট আটকে রাখে না (↑ ↓ আর RETURN বের করে আনে), ফলে RETURN চাপলে লাইভ টিভি থেকে বের হওয়া যায় আর cursor মেনুতে বসে। লাইভ টিভি: প্রতিটা ক্যাটাগরিতে Full HD আর HD চ্যানেল আগে'],
