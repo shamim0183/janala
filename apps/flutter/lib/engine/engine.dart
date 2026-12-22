@@ -795,6 +795,7 @@ class Engine {
     final order = {for (final (i, sv) in live.indexed) sv.id: sv.latencyMs ?? 9999 + i};
     _copies = List<Channel>.of(all)
       ..sort((a, b) => (order[a.serverId] ?? 9999).compareTo(order[b.serverId] ?? 9999));
+    channelLists.value++;
     _applyHealth();
   }
 
@@ -848,18 +849,23 @@ class Engine {
     });
   }
 
-  /// can this copy be played here? (4 KB of its playlist / stream, real status code)
-  static Future<bool> _probeChannel(Channel c) async {
+  static final _m3u8 = RegExp(r'\.m3u8?(\?|$)', caseSensitive: false);
+
+  /// can this copy be played here, and how fast does it answer? (4 KB of its playlist / stream, real status code)
+  static Future<Probed> _probeChannel(Channel c) async {
     try {
       final url = await channelUrl(c, maxAge: const Duration(seconds: 60)).timeout(const Duration(seconds: 6));
+      final w = Stopwatch()..start();
       final r = await _ctx.http(HttpReq(url, headers: const {'User-Agent': 'VLC/3.0.18'}, timeout: const Duration(seconds: 4), maxBytes: 4096));
-      if (r.status < 200 || r.status >= 400) return false;
+      const no = (ms: null, answered: true);
+      if (r.status < 200 || r.status >= 400) return no;
       final head = r.text.trimLeft();
       // an HTML page (portal / login / error) is not a stream
-      if (head.startsWith('<!') || head.toLowerCase().startsWith('<html')) return false;
-      return true;
+      if (head.startsWith('<!') || head.toLowerCase().startsWith('<html')) return no;
+      if (_m3u8.hasMatch(url) && !isPlaylist(r.text)) return no;
+      return (ms: w.elapsedMilliseconds, answered: true);
     } catch (_) {
-      return false;
+      return (ms: null, answered: false);
     }
   }
 
@@ -867,10 +873,20 @@ class Engine {
   /// hide a good channel) and, if it really doesn't answer, leave it out on this network
   static Future<void> channelFailed(String id) async {
     for (final c in _copies.where((c) => c.id == id).toList()) {
-      if (!await _probeChannel(c)) ChannelHealth.mark(c, false);
+      if ((await _probeChannel(c)).ms == null) ChannelHealth.mark(c, null);
     }
     _applyHealth();
   }
+
+  /// a picture came: it plays here, whatever the check said
+  static void channelPlayed(Channel c) {
+    if (_asn == 0 || ChannelHealth.playsHere(c)) return;
+    ChannelHealth.mark(c, 800); // the time wasn't measured: "normal"
+    _applyHealth();
+  }
+
+  /// bumps when the servers' channel lists were read (not on every step of the check)
+  static final channelLists = ValueNotifier<int>(0);
 
   /// a live server whose list was never read; one that sent nothing is asked again after a day (it made the app
   /// download every server's list again at each start)
@@ -941,7 +957,8 @@ class Engine {
     return byId ?? Channel(id: id, serverId: '', name: name, url: url);
   }
 
-  /// Every copy of [c]'s channel that may play here: [c] first, then the best picture, then the fastest server.
+  /// Every copy of [c]'s channel that may play here: [c] first, then those known to play and not slow, then the
+  /// best picture, then the quickest.
   static List<Channel> liveCopies(Channel c) {
     final k = liveKey(c);
     final l = [
@@ -950,8 +967,12 @@ class Engine {
     ];
     final at = {for (final (i, x) in l.indexed) x: i};
     l.sort((a, b) {
+      final s = liveCopyStep(a) - liveCopyStep(b);
+      if (s != 0) return s;
       final q = channelQuality(b.name).compareTo(channelQuality(a.name));
-      return q != 0 ? q : at[a]!.compareTo(at[b]!);
+      if (q != 0) return q;
+      final v = ChannelHealth.speed(a) - ChannelHealth.speed(b);
+      return v != 0 ? v : at[a]!.compareTo(at[b]!);
     });
     return [c, ...l];
   }

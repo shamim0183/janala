@@ -189,6 +189,15 @@ LiveInfo _work(String raw, String name, String id) {
   return (region: region, cats: [home, type == 'News' ? 'Bangla News' : type]);
 }
 
+/// A channel abroad with the name of a Bangla channel ("NTV (Turkiye)", "RTV (Austria)") is a channel of its own, not one
+/// more copy of the Bangla one: added to the key that puts copies together. '' for every other channel.
+String abroadTag(Channel c) {
+  final key = _liveKey(c.name);
+  if (!(_bdNames.contains(key) || _inNames.contains(key)) || liveInfo(c).region > 0) return '';
+  final cc = _idCountry(c.id, c.name);
+  return '~${_foreign.firstMatch(c.name)?[2]?.toLowerCase() ?? (cc.isNotEmpty ? cc : 'abroad')}';
+}
+
 /// One channel, many copies with different labels: the copy that says the most speaks for all.
 LiveInfo liveInfoOfCopies(List<Channel> copies) {
   final all = copies.map(liveInfo).toList();
@@ -206,10 +215,12 @@ Set<String> currentHidden(Iterable<String> ids) => {
 /// A channel is hidden once every category it is in is hidden.
 bool isLiveHidden(List<String> cats, Set<String> hidden) => cats.every(hidden.contains);
 
-/// Every list: Bangladesh, India Bangla, then the rest; inside each the best picture first (4K, Full HD, HD, SD).
-List<Channel> liveOrder(List<Channel> list) {
-  final at = [for (final (i, c) in list.indexed) (liveInfo(c).region, channelQuality(c.name), i)]..sort((a, b) {
+/// Every list: Bangladesh, India Bangla, then the rest; inside each what answers quickest here ([speed], in steps), then
+/// the best picture (4K, Full HD, HD, SD).
+List<Channel> liveOrder(List<Channel> list, {int Function(Channel c)? speed}) {
+  final at = [for (final (i, c) in list.indexed) (liveInfo(c).region, channelQuality(c.name), i, speed?.call(c) ?? 0)]..sort((a, b) {
       if (a.$1 != b.$1) return b.$1 - a.$1;
+      if (a.$4 != b.$4) return a.$4 - b.$4;
       return a.$2 != b.$2 ? b.$2 - a.$2 : a.$3 - b.$3;
     });
   return [for (final x in at) list[x.$3]];

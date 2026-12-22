@@ -95,4 +95,11 @@ void main() {
     expect(channelQuality('ATN Bangla (480p)'), 1);
     expect(channelQuality('Sony 4K'), 4);
   });
+
+  test('NTV of Turkiye is its own channel, not a copy of the Bangla NTV', () {
+    expect(abroadTag(_c('Bangla', 'NTV (Turkiye)')), '~turkiye');
+    expect(abroadTag(_c('News', 'NTV (1080p)', 'NTV.tr@SD')), '~tr');
+    expect(abroadTag(_c('Bangla', 'NTV HD')), '');
+    expect(abroadTag(_c('Sports', 'Star Sports 1 HD')), '');
+  });
 }

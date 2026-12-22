@@ -216,3 +216,11 @@ Future<Resolved> _mbResolve(Ctx ctx, ServerEntry s, RawItem item) async {
   }).toList();
   return Resolved(episodes: episodes);
 }
+
+/// Is this what a .m3u8 address should send: a list with some video in it (or the stream itself)? Panels also answer
+/// "200 OK" with an empty list or an error text for channels that are off.
+bool isPlaylist(String text) {
+  final s = text.replaceFirst('\uFEFF', '').trimLeft();
+  if (s.startsWith('G')) return true; // MPEG-TS itself
+  return s.startsWith('#EXTM3U') && (RegExp('#EXT(INF|-X-STREAM-INF|-X-PART|-X-MAP)').hasMatch(s) || s.length > 3000);
+}
