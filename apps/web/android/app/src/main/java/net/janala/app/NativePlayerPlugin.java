@@ -73,6 +73,8 @@ public class NativePlayerPlugin extends Plugin {
         i.putExtra("qualityCur", call.getInt("qualityCur", 0));
         // live TV: the channels to move through inside the player (#173)
         final LiveChans chans = exo ? null : LiveChans.parse(call.getObject("live"));
+        // Android saves the call's data when the page behind the player stops, and closes the app when that is over 1 MB
+        call.getData().remove("live");
         self = new WeakReference<>(this);
         // a player still open (PiP window) closes first and saves its spot, then this one opens (#92)
         PlayerSlot.replaceThen(() -> {
@@ -106,12 +108,17 @@ public class NativePlayerPlugin extends Plugin {
     }
 
     // ── backup file (#148): saved where the viewer chooses ──
+    private String textToSave;
+
     @PluginMethod
     public void saveText(PluginCall call) {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("application/json");
         i.putExtra(Intent.EXTRA_TITLE, call.getString("name", "janala-backup.json"));
+        // not left in the call: Android saves its data while the file picker is open (1 MB at most)
+        textToSave = call.getString("text");
+        call.getData().remove("text");
         try {
             startActivityForResult(call, i, "onTextPlace");
         } catch (Exception e) {
@@ -123,7 +130,8 @@ public class NativePlayerPlugin extends Plugin {
     private void onTextPlace(PluginCall call, ActivityResult result) {
         if (call == null) return;
         Uri u = result.getData() == null ? null : result.getData().getData();
-        String text = call.getString("text");
+        String text = textToSave;
+        textToSave = null;
         if (u == null) {
             call.reject("cancelled", "cancel");
             return;

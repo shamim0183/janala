@@ -6,7 +6,7 @@
  * result per network (ASN), so Live TV shows only what works here.
  *  • hosts first: all channels of one host share a fate → a dead / other-ISP host is ruled out with 2 checks
  *  • then each channel on the hosts that answer (a small GET of its .m3u8, or a HEAD for other streams)
- *  • results last 14 days (works) / 7 days (doesn't); only expired or new ones are re-checked
+ *  • results last 14 days (works) / 7 days (doesn't) / 1 day (no answer at all); only expired or new ones are re-checked
  *  • a channel that fails to play is checked once more and hidden if it really doesn't answer
  *  • waits while something plays: the picture gets the whole device and the whole line
  *  • how fast each one answered is kept too: Live TV shows the quick ones first
@@ -18,6 +18,8 @@ import { db } from './db';
 
 const OK_TTL = 14 * 864e5;
 const BAD_TTL = 7 * 864e5;
+/** no answer at all can be a short outage of that server or this line: asked again the next day */
+const SILENT_TTL = 864e5;
 
 /** [works, when checked, how many ms the answer took (not in results saved before 22 Dec 2026)] */
 type Rec = [ok: 0 | 1, at: number, ms?: number];
@@ -85,6 +87,24 @@ export function setLiveShowAll(v: boolean) {
   emit();
 }
 
+const FULL_FIRST = 'janala:live-full';
+/** phone: a channel opens straight in full screen, without the small player */
+export function liveFullFirst(): boolean {
+  try {
+    return localStorage.getItem(FULL_FIRST) === '1';
+  } catch {
+    return false;
+  }
+}
+export function setLiveFullFirst(v: boolean) {
+  try {
+    localStorage.setItem(FULL_FIRST, v ? '1' : '0');
+  } catch {
+    /* private mode */
+  }
+  emit();
+}
+
 /** stable short key for one copy of a channel (its playlist URL) */
 const keys = new WeakMap<Channel, string>(); // asked for thousands of channels on every step of the check
 function keyOf(c: Channel): string {
@@ -128,7 +148,7 @@ function state(c: Channel): boolean | undefined {
 }
 
 function mark(c: Channel, r: Probed) {
-  m[keyOf(c)] = typeof r === 'string' ? [0, Date.now()] : [1, Date.now(), Math.round(r)];
+  m[keyOf(c)] = typeof r === 'string' ? [0, r === 'silent' ? Date.now() - BAD_TTL + SILENT_TTL : Date.now()] : [1, Date.now(), Math.round(r)];
   dirty = true;
   if (!saveT) saveT = setTimeout(() => ((saveT = null), void flush()), 4000);
 }
@@ -155,18 +175,21 @@ export function channelPlayed(c: Channel) {
   emit();
 }
 
-/** the channels to show: working copies first, then (before the first full check) unchecked ones */
-export function healthyChannels(all: Channel[]): Channel[] {
+/** the channels to show: working copies first, then (before the first full check) unchecked ones, then the ones the viewer
+ *  keeps (♥) although a check got no answer: a favourite never disappears by itself */
+export function healthyChannels(all: Channel[], kept: (c: Channel) => boolean = () => false): Channel[] {
   const anyOk = Object.values(m).some((v) => v[0] === 1);
   if (liveShowAll() || !anyOk) return all;
   const ok: Channel[] = [];
   const unknown: Channel[] = [];
+  const rest: Channel[] = [];
   for (const c of all) {
     const st = state(c);
     if (st === true) ok.push(c);
     else if (st === undefined && !fullPass) unknown.push(c);
+    else if (kept(c)) rest.push(c);
   }
-  return unknown.length ? [...ok, ...unknown] : ok;
+  return unknown.length || rest.length ? [...ok, ...unknown, ...rest] : ok;
 }
 
 /** React: re-render when results change */
