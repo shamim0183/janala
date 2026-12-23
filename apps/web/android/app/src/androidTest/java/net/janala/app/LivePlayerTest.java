@@ -224,24 +224,6 @@ public class LivePlayerTest {
         assertFalse(player.isFinishing());
     }
 
-    /** the page's timers nearly stop behind the player; the wait the app gives it (channel check, addresses) must not */
-    @Test public void thePageBehindThePlayer_isStillOnTime() throws Exception {
-        MainActivity page = (MainActivity) in.startActivitySync(new Intent(in.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        SystemClock.sleep(10_000);
-        android.webkit.WebView w = page.getBridge().getWebView();
-        open(new String[] { "good" });
-        SystemClock.sleep(150_000);
-        in.runOnMainSync(() -> w.evaluateJavascript("(async()=>{const a=Date.now();for(let i=0;i<5;i++)await Capacitor.nativePromise('NativePlayer','sleep',{ms:1000});window.__took=Date.now()-a})()", null));
-        SystemClock.sleep(9000);
-        java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
-        String[] took = new String[1];
-        in.runOnMainSync(() -> w.evaluateJavascript("document.visibilityState+' '+window.__took", v -> { took[0] = v; l.countDown(); }));
-        assertTrue("the page answers", l.await(10, java.util.concurrent.TimeUnit.SECONDS));
-        Log.i("LiveTest", "RESULT five waits of 1 s behind the player: " + took[0]);
-        in.runOnMainSync(page::finish);
-        assertTrue(took[0], took[0].matches("\"hidden [56]\\d{3}\""));
-    }
-
     private void shell(String cmd) throws Exception {
         ParcelFileDescriptor p = in.getUiAutomation().executeShellCommand(cmd);
         try (InputStream s = new ParcelFileDescriptor.AutoCloseInputStream(p)) { while (s.read() >= 0) { /* until done */ } }

@@ -106,12 +106,6 @@ public class NativePlayerPlugin extends Plugin {
         p.notifyListeners("liveTune", o);
     };
 
-    /** the page's own timers come up to 160 s late while the player covers it */
-    @PluginMethod
-    public void sleep(PluginCall call) {
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(call::resolve, call.getInt("ms", 0));
-    }
-
     @PluginMethod
     public void liveOpen(PluginCall call) {
         String url = call.getString("url");
