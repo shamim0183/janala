@@ -41,7 +41,7 @@ import { isOldEngine, isTV } from './platform';
 import { shareChannels, shareFromPhone } from './shelf';
 import { indexProgress, useStore, toast, type Progress } from './store';
 import { t } from './i18n';
-import { loadHealth, runHealth, channelFailed as healthFailed, type Probed } from './channelHealth';
+import { loadHealth, runHealth, channelFailed as healthFailed, lineUp, type Probed } from './channelHealth';
 
 const ctx = (): Ctx => ({ http: httpClient() });
 /** TVs stay on one ISP */
@@ -903,16 +903,21 @@ export async function probeChannel(c: Channel): Promise<Probed> {
     // a HEAD that the server doesn't allow still proves the host and path answer
     if (!hls && (r.status === 405 || r.status === 501)) return Date.now() - t0;
     if (r.status < 200 || r.status >= 400) return 'no';
-    return /\.m3u8?(\?|$)/i.test(url) && !isPlaylist(r.text || '') ? 'no' : /^\s*<(!|html)/i.test(r.text || '') ? 'no' : Date.now() - t0;
+    // a web page instead of a channel: a login page, or the ISP's "pay your bill" page while the line is cut off
+    if (/^\s*<(!|html)/i.test(r.text || '')) return 'silent';
+    return /\.m3u8?(\?|$)/i.test(url) && !isPlaylist(r.text || '') ? 'no' : Date.now() - t0;
   } catch {
     return 'silent';
   }
 }
 
 /** the player couldn't play this channel (all copies with this name) */
-export function reportChannelFailed(copies: Channel[]) {
-  void healthFailed(copies, probeChannel);
+export function reportChannelFailed(copies: Channel[]): Promise<boolean> {
+  return healthFailed(copies, probeChannel, useStore.getState().channels);
 }
+
+/** the line works right now (some servers known to answer do): only then a silent channel is really off */
+export const lineWorks = async () => (await lineUp(probeChannel, useStore.getState().channels)) === true;
 
 export async function freshChannelUrl(c: Channel, maxAgeMs = 0): Promise<string> {
   const s = useStore.getState().servers.find((x) => x.id === c.serverId);

@@ -11,6 +11,7 @@ const ch = (name: string, host: string) => ({ id: name, serverId: 's', name, url
 
 it('a favourite stays in the list when the check got no answer; a silent server is asked again the next day', async () => {
   const h = await import('../../../apps/web/src/lib/channelHealth');
+  h.LINE.gatherMs = 10;
   await h.loadHealth(1);
   const all = [ch('up', 'a'), ch('btv', 'b'), ch('x', 'b'), ch('y', 'b')];
   let asked = 0;
@@ -21,7 +22,7 @@ it('a favourite stays in the list when the check got no answer; a silent server 
   expect(asked).toBe(2);
   await h.runHealth(all, probe, 2); // same day: not asked again
   expect(asked).toBe(2);
-  vi.useFakeTimers({ now: Date.now() + 25 * 3600_000 });
+  vi.useFakeTimers({ now: Date.now() + 25 * 3600_000, toFake: ['Date'] });
   await h.runHealth(all, probe, 2);
   vi.useRealTimers();
   expect(asked).toBe(4);

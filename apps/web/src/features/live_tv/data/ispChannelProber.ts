@@ -32,6 +32,9 @@ export async function probeChannelActive(c: Channel): Promise<boolean> {
   }
 }
 
+/** what was found while the line was down doesn't count */
+export const forgetProbes = (l: Channel[]) => l.forEach((c) => probeCache.delete(c.id));
+
 export async function resolveExclusiveActiveChannels(
   liveMatches: FootballMatch[],
   channels: Channel[],
