@@ -8,7 +8,7 @@ import { Button, Chip, Empty, F, FocusWrap, LoaderRing, Zone } from '../../../co
 import { PopupLangToggle } from '../../sync/presentation/SyncPanels';
 import { Video } from '../../playback/presentation/Video';
 import { AvVideo, avplay } from '../../playback/presentation/AvVideo';
-import { freshChannelUrl, reportChannelFailed } from '../../../lib/engine';
+import { freshChannelUrl, lineWorks, reportChannelFailed } from '../../../lib/engine';
 import { channelPlayed, healthyChannels, holdHealth, liveFullFirst, playsHere, speedHere, useHealthProgress, useHealthRuns, useHealthVersion, useHealthWaiting } from '../../../lib/channelHealth';
 import { useHomeHidden, useLiveHidden } from '../../../lib/viewPrefs';
 import { t, useLang } from '../../../lib/i18n';
@@ -24,7 +24,7 @@ import { channelHostLabel, channelQuality } from '../domain/broadcasterRules';
 import { abroadTag, isLiveHidden, liveCatLabel, liveCatRank, liveInfo, liveInfoOfCopies } from '../domain/liveCats';
 import { LiveCatChip } from './LiveCatChip';
 import { LiveSideList } from './LiveSideList';
-import { probeChannelActive, resolveExclusiveActiveChannels } from '../data/ispChannelProber';
+import { forgetProbes, probeChannelActive, resolveExclusiveActiveChannels } from '../data/ispChannelProber';
 import { toast, useStore } from '../../../lib/store';
 import { onLiveFavs, pushSyncSoon } from '../../../lib/sync';
 
@@ -627,6 +627,9 @@ export function Live() {
               }
             }
             if (!alive) return;
+            // no answer while this line is down says nothing about the channel
+            if (!(await lineWorks())) return forgetProbes(variants);
+            if (!alive) return;
             setDeadKeys((prev) => {
               if (prev.has(k)) return prev;
               const next = new Set(prev);
@@ -812,7 +815,7 @@ export function Live() {
     if (r.reason?.startsWith('error')) {
       // it didn't play or kept stalling: the same channel from the next server (each copy once)
       if (copies.length > alt + 1) return void openFull(c, alt + 1);
-      reportChannelFailed(copies);
+      void reportChannelFailed(copies);
       channelResult(false);
       bigFailed.current = true;
       return setDown(true);
@@ -849,15 +852,18 @@ export function Live() {
     }
     if (more) return void tune(cur, a.alt + 1);
     // every copy failed: check them once more, and hide them on this internet if they really don't answer
-    reportChannelFailed(groups.get(a.key) ?? [cur]);
+    const checked = reportChannelFailed(groups.get(a.key) ?? [cur]);
     channelResult(false);
     // (phone: the big player can play more kinds of video than the small one, so the channel stays in the list)
     if (!androidPhone)
-      setDeadKeys((prev) => {
-        if (prev.has(a.key)) return prev;
-        const next = new Set(prev);
-        next.add(a.key);
-        return next;
+      void checked.then((sure) => {
+        if (!sure) return; // this line may be down
+        setDeadKeys((prev) => {
+          if (prev.has(a.key)) return prev;
+          const next = new Set(prev);
+          next.add(a.key);
+          return next;
+        });
       });
     setDown(true);
   };

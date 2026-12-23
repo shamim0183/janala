@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-23b';
+const NEWS_ID = '2026-12-23c';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Live TV: when your internet drops for a while, good channels are no longer hidden. The ones hidden by mistake come back by themselves', 'লাইভ টিভি: নেট কিছুক্ষণ চলে গেলে ভালো চ্যানেল আর তালিকা থেকে হারায় না। আগে ভুলে লুকানো চ্যানেলগুলো নিজে থেকেই ফিরে আসবে'],
   ['Live TV: opening full screen no longer closes the app when there are thousands of channels', 'লাইভ টিভি: হাজার হাজার চ্যানেল থাকলে ফুল স্ক্রিন খুললে অ্যাপ আর বন্ধ হয়ে যায় না'],
   ['♥ Favourite channels always stay in your list, also when one doesn’t answer for a while (it is shown dimmed)', '♥ পছন্দের চ্যানেল সবসময় তালিকায় থাকে, কোনোটা কিছুক্ষণ সাড়া না দিলেও (ঝাপসা দেখায়)'],
   ['Phone: a channel the small player can’t show opens in full screen by itself. Want full screen every time? Settings → Customize Home & Live TV → Always open channels in full screen', 'ফোনে: ছোট প্লেয়ারে যে চ্যানেল চলে না সেটা নিজে থেকেই ফুল স্ক্রিনে খোলে। সবসময় ফুল স্ক্রিন চান? Settings → হোম ও লাইভ টিভি সাজান → চ্যানেল সবসময় ফুল স্ক্রিনে খোলো'],
