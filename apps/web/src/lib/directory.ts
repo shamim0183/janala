@@ -82,6 +82,7 @@ export const directory = {
   cricket: async () => (await call<{ matches: FootballMatch[] }>('/v1/cricket'))?.matches ?? [],
   postEvent: (id: number, ev: 'seen' | 'click' | 'like' | 'love' | 'meh' | 'dislike') => void call('/v1/posts/ev', post({ id, ev })),
   postImage: (id: number) => `${base()}/v1/posts/img/${id}`,
+  problems: (body: unknown) => call<{ ok: boolean; wait?: number }>('/v1/problem', post(body), 12000),
   whoami: () => call<{ asn: number; isp: string; city?: string }>('/v1/whoami'),
   /** the community server list: free static snapshot first + tiny daily delta; owner's trusted devices always get fresh data */
   async servers(): Promise<DirServer[]> {
@@ -198,9 +199,10 @@ export function sayHello() {
     const stats = statsOn(choice, from, today);
     // without a choice, minutes counted before the viewer was told are never sent
     const usage = !stats || settings.get().shareServers === false ? [] : pendingUsage().filter((u) => choice || u.day > from);
-    void call('/v1/hello', post({ dev, plat: usagePlatform(), model: stats ? deviceModel() : '', usage, off: choice === false ? 1 : undefined })).then((r) => {
+    void call<{ problems?: boolean }>('/v1/hello', post({ dev, plat: usagePlatform(), model: stats ? deviceModel() : '', usage, off: choice === false ? 1 : undefined })).then((r) => {
       if (!r) return;
       localStorage.setItem('janala:hello-day', day);
+      localStorage.setItem('janala:problems-ok', r.problems ? '1' : '0'); // the server takes problem reports (lib/problems.ts)
       // when off, the minutes counted on this device are dropped, not kept for later
       clearUsage((stats ? usage : pendingUsage()).map((u) => u.day));
     });

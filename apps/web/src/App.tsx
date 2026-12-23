@@ -197,7 +197,7 @@ function Shell() {
       <ThemePreviewBar />
       <main className={fullscreen ? '' : 'pb-20 md:pb-0 md:pl-[4.75rem]'}>
         <Suspense
-          fallback={<PageLoader />}
+          fallback={<div data-page-loader><PageLoader /></div>}
         >
         <div key={loc.pathname} className="animate-pageIn">
         <Routes location={loc}>

@@ -302,7 +302,8 @@ function appKeyHeaders(): Record<string, string> {
 function devId(): string {
   let id = lsGet('janala:dev-id');
   if (!id) {
-    id = generateKey().slice(0, 16);
+    // the same kind of id as directory.ts devId(): the daily count and the owner's device code take only 0-9 a-f
+    id = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
     lsSet('janala:dev-id', id);
   }
   return id.slice(0, 16);

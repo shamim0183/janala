@@ -6,6 +6,8 @@ export interface Settings {
   shareServers: boolean;
   /** anonymous statistics (device model, app opens, minutes used) for totals-only reports; undefined = no choice made: on */
   shareStats?: boolean;
+  /** automatic problem reports (lib/problems.ts); undefined = no choice made: on, unless statistics are off */
+  shareProblems?: boolean;
   hubUrl: string;
   externalPlayer: boolean;
   onboarded: boolean;

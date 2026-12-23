@@ -329,6 +329,15 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         }
     }
 
+    /** the video track plays but VLC never opened a picture for it: a black screen with sound (automatic problem report) */
+    private int vouts = 0;
+    private void checkPicture(String when) {
+        try {
+            if (vouts > 0 || mp == null || mp.isReleased() || !mp.isPlaying() || isFinishing() || !hasWindowFocus()) return;
+            if (mp.getVideoTracksCount() > 0 && lastTimeMs > 0) ProblemLog.note(this, "video-black", "android vlc: sound, no picture after " + when, "");
+        } catch (Throwable ignored) { }
+    }
+
     private String shortQuality() {
         if (qualities.length == 0) return "";
         String q = qualities[Math.max(0, Math.min(qualityCur, qualities.length - 1))];
@@ -347,6 +356,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                     if (rate != 1f) try { mp.setRate(rate); } catch (Exception ignored) { }
                     addSubtitles();
                     preferLanguages();
+                    ui.postDelayed(() -> checkPicture("start"), 9000);
                     // chapters are known a moment after the file opens; never slows the start (plan 12)
                     if (!isLive) { ui.postDelayed(this::loadChapters, 1500); ui.postDelayed(this::loadChapters, 6000); }
                 }
@@ -359,6 +369,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                 updateAutoPip(false);
                 break;
             case MediaPlayer.Event.Vout:
+                vouts = e.getVoutCount();
                 // the video's size is known now: the PiP window can take its shape (#40)
                 updateAutoPip(mp != null && mp.isPlaying());
                 break;
@@ -1062,6 +1073,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         } catch (Throwable t) {
             return;
         }
+        vouts = 0;
+        ui.postDelayed(() -> checkPicture("coming back"), 9000);
         // jump to the same spot, so the picture is there at once instead of at the next key frame
         if (!isLive && started && lengthMs > 0)
             ui.postDelayed(() -> { if (mp != null && mp.isSeekable() && lastTimeMs > 0) mp.setTime(lastTimeMs); }, 400);
