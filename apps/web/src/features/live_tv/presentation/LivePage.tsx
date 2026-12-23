@@ -734,7 +734,7 @@ export function Live() {
   const bigList = (c: Channel): LiveList => {
     const at = new Map(channels.map((x, i) => [keyOf(x), i]));
     return {
-      channels: channels.map((x) => ({ key: keyOf(x), name: x.name, url: groups.get(keyOf(x))?.[0]?.url ?? x.url, ...(x.logo ? { logo: x.logo } : {}) })),
+      channels: channels.map((x) => ({ key: keyOf(x), name: x.name, urls: (groups.get(keyOf(x)) ?? [x]).slice(0, 4).map((y) => y.url), ...(x.logo ? { logo: x.logo } : {}) })),
       tabs: sideTabs().map((x) => ({ label: x.label, at: x.list.map((y) => at.get(keyOf(y)) ?? -1).filter((i) => i >= 0) })),
       cur: keyOf(c),
     };

@@ -9,14 +9,14 @@ import org.json.JSONObject;
  */
 final class LiveChans {
     final String[] keys, names, logos;
-    /** played when the page doesn't answer in time; "" = not known */
-    final String[] urls;
+    /** each channel's copies, best first: played when the page doesn't answer in time */
+    final String[][] urls;
     final String[] tabs;
     /** per tab: positions in [keys] */
     final int[][] at;
     int tab = 0, cur;
 
-    LiveChans(String[] keys, String[] names, String[] logos, String[] urls, String[] tabs, int[][] at, int cur) {
+    LiveChans(String[] keys, String[] names, String[] logos, String[][] urls, String[] tabs, int[][] at, int cur) {
         this.keys = keys; this.names = names; this.logos = logos; this.urls = urls; this.tabs = tabs; this.at = at; this.cur = cur;
     }
 
@@ -26,7 +26,8 @@ final class LiveChans {
             JSONArray c = o.getJSONArray("channels"), t = o.getJSONArray("tabs");
             int n = c.length();
             if (n == 0 || t.length() == 0) return null;
-            String[] k = new String[n], nm = new String[n], lg = new String[n], ur = new String[n], tl = new String[t.length()];
+            String[] k = new String[n], nm = new String[n], lg = new String[n], tl = new String[t.length()];
+            String[][] ur = new String[n][];
             String curKey = o.optString("cur");
             int cur = -1;
             for (int i = 0; i < n; i++) {
@@ -34,7 +35,9 @@ final class LiveChans {
                 k[i] = x.getString("key");
                 nm[i] = x.optString("name");
                 lg[i] = x.optString("logo");
-                ur[i] = x.optString("url");
+                JSONArray u = x.optJSONArray("urls");
+                ur[i] = new String[u == null ? 0 : u.length()];
+                for (int j = 0; j < ur[i].length; j++) ur[i][j] = u.getString(j);
                 if (k[i].equals(curKey)) cur = i;
             }
             int[][] at = new int[tl.length][];

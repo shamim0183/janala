@@ -90,9 +90,10 @@ public class LivePlayerTest {
     /** each channel: the kinds of its copies */
     private void open(String[]... channels) {
         copies = channels;
-        String[] keys = new String[channels.length], names = new String[channels.length], logos = new String[channels.length], urls = new String[channels.length];
+        String[] keys = new String[channels.length], names = new String[channels.length], logos = new String[channels.length];
+        String[][] urls = new String[channels.length][];
         int[] at = new int[channels.length];
-        for (int i = 0; i < at.length; i++) { keys[i] = "" + i; names[i] = "Channel " + i; logos[i] = ""; urls[i] = streams.url(channels[i][0]); at[i] = i; }
+        for (int i = 0; i < at.length; i++) { keys[i] = "" + i; names[i] = "Channel " + i; logos[i] = ""; urls[i] = new String[channels[i].length]; at[i] = i; for (int j = 0; j < urls[i].length; j++) urls[i][j] = streams.url(channels[i][j]); }
         LiveChans.put(new LiveChans(keys, names, logos, urls, new String[] { "All" }, new int[][] { at }, 0));
         Intent i = new Intent(in.getTargetContext(), JanalaVlcActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("url", streams.url(channels[0][0])).putExtra("title", names[0]).putExtra("lang", "en").putExtra("liveAlt", channels[0].length > 1);
@@ -149,7 +150,7 @@ public class LivePlayerTest {
 
     /** Android slows down the page behind the player: full screen, small, full screen (#173) */
     @Test public void thePageDoesNotAnswer_thePlayerStaysOpen() {
-        open(new String[] { "good" }, new String[] { "slow" }, new String[] { "dead" });
+        open(new String[] { "good" }, new String[] { "dead", "slow" }, new String[] { "dead" });
         waitPicture("good");
         pageSilent = true;
         in.runOnMainSync(() -> player.channel(1));
