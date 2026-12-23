@@ -5,6 +5,8 @@ import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { isAndroid, platform } from './platform';
 import { holdHealth } from './channelHealth';
 import { settings } from './settings';
+import { LIVE_MAX_CHARS, trimLive, type LiveList } from './liveTrim';
+export type { LiveList };
 
 // ── Voice search (YouTube-style mic; also the TV remote's mic on Android TV) ──
 type SR = { lang: string; interimResults: boolean; maxAlternatives: number; onresult: (e: any) => void; onerror: () => void; onend: () => void; start(): void; stop(): void };
@@ -89,14 +91,6 @@ export async function playNative(o: { url: string; speed?: number; key?: string;
   }
 }
 
-/** the channels the full-screen player offers: ⏮ ⏭ and the list at the side (#173) */
-export interface LiveList {
-  channels: { key: string; name: string; logo?: string }[];
-  /** the lists to choose from, as positions in [channels]; ⏮ ⏭ follow the chosen one */
-  tabs: { label: string; at: number[] }[];
-  cur: string;
-}
-
 /** The big player with a channel list. [tune] is asked for a channel's address each time the viewer picks another one there. */
 export async function playNativeLive(
   o: Parameters<typeof playNative>[0] & { live: LiveList },
@@ -107,7 +101,9 @@ export async function playNativeLive(
     void tune(key).then((r) => r && NativePlayer.liveOpen({ n, ...r })).catch(() => {});
   }).catch(() => null);
   try {
-    return await playNative(o);
+    // 0.38 keeps the list out of what Android saves; older apps closed when it was long
+    const { nativeLevel } = await import('./updater');
+    return await playNative((await nativeLevel()) >= 38 ? o : { ...o, live: trimLive(o.live) });
   } finally {
     void sub?.remove();
   }
@@ -116,6 +112,9 @@ export async function playNativeLive(
 /** Saves a small text file where the viewer chooses (Android) or in the browser's downloads. 'old' = this app version can't yet. */
 export async function saveTextFile(name: string, text: string): Promise<'saved' | 'cancelled' | 'old' | 'failed'> {
   if (isAndroid()) {
+    // the same limit as the channel list (liveTrim.ts): a long file closed apps before 0.38
+    const { nativeLevel } = await import('./updater');
+    if (text.length > LIVE_MAX_CHARS && (await nativeLevel()) < 38) return 'old';
     try {
       await NativePlayer.saveText({ name, text });
       return 'saved';

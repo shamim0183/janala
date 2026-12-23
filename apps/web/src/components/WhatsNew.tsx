@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-23a';
+const NEWS_ID = '2026-12-23b';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,9 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Live TV: opening full screen no longer closes the app when there are thousands of channels', 'লাইভ টিভি: হাজার হাজার চ্যানেল থাকলে ফুল স্ক্রিন খুললে অ্যাপ আর বন্ধ হয়ে যায় না'],
+  ['♥ Favourite channels always stay in your list, also when one doesn’t answer for a while (it is shown dimmed)', '♥ পছন্দের চ্যানেল সবসময় তালিকায় থাকে, কোনোটা কিছুক্ষণ সাড়া না দিলেও (ঝাপসা দেখায়)'],
+  ['Phone: a channel the small player can’t show opens in full screen by itself. Want full screen every time? Settings → Customize Home & Live TV → Always open channels in full screen', 'ফোনে: ছোট প্লেয়ারে যে চ্যানেল চলে না সেটা নিজে থেকেই ফুল স্ক্রিনে খোলে। সবসময় ফুল স্ক্রিন চান? Settings → হোম ও লাইভ টিভি সাজান → চ্যানেল সবসময় ফুল স্ক্রিনে খোলো'],
   ['Problems report themselves: if the app crashes, stays black, or a video, button or search doesn’t work, Janala sends a small report so it can be fixed (what happened, device model, the last few steps; never film names, searches, links or passwords). Off switch: Settings → Automatic problem reports', 'সমস্যা হলে জানালা নিজেই জানাবে: অ্যাপ ক্র্যাশ, কালো স্ক্রিন, বা ভিডিও, বোতাম, সার্চ কাজ না করলে ছোট একটা রিপোর্ট যায়, যাতে ঠিক করা যায় (কী হয়েছে, ডিভাইস মডেল, শেষ কয়েকটা ধাপ; মুভির নাম, সার্চ, লিংক বা পাসওয়ার্ড কখনো না)। বন্ধ করা যায়: Settings → সমস্যা হলে নিজে নিজে জানানো'],
   ['Samsung / LG / Android TV: the ❤️ Support popup works fully with the remote (language, ✕, Bank / bKash, Back), and Preview Themes opens right on the themes', 'Samsung / LG / Android টিভি: ❤️ সাপোর্ট পপআপ এখন রিমোটে পুরোপুরি চলে (ভাষা, ✕, ব্যাংক / বিকাশ, Back), আর “থিম প্রিভিউ দেখুন” চাপলে সরাসরি থিমের জায়গায় যায়'],
   ['Live TV in full screen: ⏮ ⏭ go to the previous / next channel, and the Channels button opens your list at the right (the category you came from, ♥ Favourites or All), without leaving the player (Android: new app version 0.36)', 'লাইভ টিভি ফুল স্ক্রিনে: ⏮ ⏭ চাপলে আগের / পরের চ্যানেল, আর “চ্যানেল” বোতামে ডান পাশে তালিকা খোলে (যে ক্যাটাগরি থেকে এসেছেন, ♥ পছন্দের বা সব), প্লেয়ার থেকে বের হতে হয় না (Android-এ নতুন অ্যাপ 0.36)'],
