@@ -59,7 +59,12 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
 
   /// hearts changed on a linked device
   void _onFavsSynced() {
-    if (mounted) setState(() => _favKeys = (Engine.prefs.getStringList('live:favs') ?? const []).toSet());
+    if (!mounted) return;
+    setState(() {
+      _favKeys = Engine.liveFavs();
+      _changes++;
+    });
+    Engine.liveFavsArrived();
   }
 
   void _toggleFav(Channel c) {
@@ -67,8 +72,11 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     final next = Set<String>.from(_favKeys);
     final added = next.add(k);
     if (!added) next.remove(k);
-    setState(() => _favKeys = next);
     Engine.prefs.setStringList('live:favs', next.toList());
+    setState(() {
+      _favKeys = next;
+      _changes++;
+    });
     SyncEngine.pushSoon();
     toast(
       context,
@@ -145,7 +153,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
     // counted on the full channel list (kept between builds, so this runs once per list)
     final generic = genericLogos(_allChannels.isNotEmpty ? _allChannels : raw);
     for (final e in grouped.entries) {
-      if (_deadKeys.contains(e.key)) continue;
+      if (_deadKeys.contains(e.key) && !_favKeys.contains(e.key)) continue;
       // a copy that plays here and isn't slow, then the best picture (Full HD before HD before SD), then the quickest
       final list = [...e.value];
       if (list.length > 1) {
@@ -309,7 +317,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
   /// already playing (OK twice on TV, a second tap on the phone) opens it full screen.
   Future<void> _play(Channel c) async {
     final external = _externalPlayer;
-    if (external) return _openFull(c);
+    if (external || (isAndroidApp && !AppState.tv && Engine.liveFullFirst)) return _openFull(c);
     if (_cur?.id == c.id) return _openFull(_curCopy ?? c);
     _curCopy = null;
     setState(() => _cur = c);
@@ -343,7 +351,9 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
         final external = _externalPlayer;
         setState(() {
           _fullOpen = false;
-          if (!external) {
+          if (isAndroidApp && !AppState.tv && Engine.liveFullFirst) {
+            _cur = null;
+          } else if (!external) {
             _cur = last ?? c;
             _curCopy = null;
           }

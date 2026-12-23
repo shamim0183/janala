@@ -199,6 +199,13 @@ class _CustomizePageState extends State<CustomizePage> {
                 value: Engine.liveShowAll.value,
                 onChanged: Engine.setLiveShowAll,
               ),
+              if (isAndroidApp && !AppState.tv)
+                _Switch(
+                  label: t('Always open channels in full screen', 'চ্যানেল সবসময় ফুল স্ক্রিনে খোলো'),
+                  sub: t('Off: a channel plays small at the top first, with the list below.', 'বন্ধ: চ্যানেল আগে উপরে ছোট করে চলে, নিচে তালিকা থাকে।'),
+                  value: Engine.liveFullFirst,
+                  onChanged: (v) => setState(() => Engine.setLiveFullFirst(v)),
+                ),
               const SizedBox(height: 32),
             ]),
           ]),

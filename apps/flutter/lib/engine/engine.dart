@@ -807,30 +807,47 @@ class Engine {
   /// Settings: show every channel, even those that don't play on this internet
   static final liveShowAll = ValueNotifier<bool>(false);
 
+  /// the ♥ channels, by [liveKey]
+  static Set<String> liveFavs() => (prefs.getStringList('live:favs') ?? const <String>[]).toSet();
+
+  /// hearts came from a linked device or a backup: channels the check left out may have to come back
+  static void liveFavsArrived() => _applyHealth();
+
+  /// phone, Settings: a channel opens straight in full screen, without the small player
+  static bool get liveFullFirst => prefs.getBool('live:full') ?? false;
+  static void setLiveFullFirst(bool v) => prefs.setBool('live:full', v);
+
   static void setLiveShowAll(bool v) {
     liveShowAll.value = v;
     prefs.setBool('live:show-all', v);
     _applyHealth();
   }
 
+  static void _applyHealth() {
+    liveShowAll.value = prefs.getBool('live:show-all') ?? false;
+    channels.value = listedChannels(_copies, favs: liveFavs(), showAll: liveShowAll.value);
+  }
+
   /// One entry per channel name (fastest working copy first). Channels that don't play on this
   /// ISP are left out; before the first full check, the not-yet-checked ones are shown after the
   /// working ones. If nothing passed at all, nothing is hidden (the check itself must be broken).
-  static void _applyHealth() {
-    liveShowAll.value = prefs.getBool('live:show-all') ?? false;
-    final filter = !liveShowAll.value && ChannelHealth.anyOk;
-    final ok = <Channel>[], unknown = <Channel>[];
-    for (final c in _copies) {
+  /// A favourite (♥) never disappears by itself: one that got no answer comes last.
+  static List<Channel> listedChannels(List<Channel> copies, {Set<String> favs = const {}, bool showAll = false}) {
+    final filter = !showAll && ChannelHealth.anyOk;
+    final ok = <Channel>[], unknown = <Channel>[], kept = <Channel>[];
+    for (final c in copies) {
       final st = ChannelHealth.state(c);
       if (!filter || st == true) {
         ok.add(c);
       } else if (st == null && !ChannelHealth.fullPass) {
         unknown.add(c);
+      } else if (favs.contains(liveKey(c))) {
+        kept.add(c);
       }
     }
     final seen = <String>{};
-    channels.value = [
-      for (final c in [...ok, ...unknown])
+    return [
+      for (final c in [...ok, ...unknown, ...kept])
         if (seen.add(c.name.toLowerCase().replaceAll(RegExp(r'\s+|hd$'), ''))) c,
     ];
   }

@@ -30,6 +30,9 @@ class ChannelHealth {
   static const _okTtl = Duration(days: 14);
   static const _badTtl = Duration(days: 7);
 
+  /// no answer at all can be a short outage of that server or this line: asked again the next day
+  static const _silentTtl = Duration(days: 1);
+
   /// (checked, total) while a check runs; null when idle
   static final progress = ValueNotifier<(int, int)?>(null);
 
@@ -158,10 +161,10 @@ class ChannelHealth {
     return v[2] < 400 ? 0 : v[2] < 1200 ? 1 : 2;
   }
 
-  /// [ms]: the answer time, null = it doesn't play here
-  static void mark(Channel c, int? ms) {
+  /// [ms]: the answer time, null = it doesn't play here ([silent]: not even an answer)
+  static void mark(Channel c, int? ms, {bool silent = false}) {
     final now = DateTime.now().millisecondsSinceEpoch;
-    _m[keyOf(c)] = ms == null ? [0, now] : [1, now, ms];
+    _m[keyOf(c)] = ms == null ? [0, silent ? now - (_badTtl - _silentTtl).inMilliseconds : now] : [1, now, ms];
     _dirty = true;
     _saveT ??= Timer(const Duration(seconds: 4), () {
       _saveT = null;
@@ -242,7 +245,7 @@ class ChannelHealth {
           final s = list[i];
           final r = await check(s);
           samples.add(s);
-          mark(s, r.ms);
+          mark(s, r.ms, silent: !r.answered);
           tick(1);
           if (!r.answered && ++silent == 2) break;
           if (r.ms != null) {
@@ -254,7 +257,7 @@ class ChannelHealth {
         if (!alive && samples.length == list.length) return;
         if (!alive) {
           for (final c in rest) {
-            mark(c, null);
+            mark(c, null, silent: true);
           }
           tick(rest.length);
         } else {
@@ -269,7 +272,8 @@ class ChannelHealth {
           tick(1);
           return;
         }
-        mark(c, (await check(c)).ms);
+        final r = await check(c);
+        mark(c, r.ms, silent: !r.answered);
         tick(1);
       });
       if (_asn == asnAtStart) _fullPass = true;
