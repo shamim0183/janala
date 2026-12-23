@@ -8,7 +8,7 @@ import { GripVertical } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { F } from '../../../components/ui';
 import { isTV } from '../../../lib/platform';
-import { backGuard } from '../../../lib/native';
+import { guardBack } from '../../../lib/native';
 import { moveHome, setHomeOrder } from '../../../lib/viewPrefs';
 
 const TV = isTV();
@@ -130,14 +130,13 @@ export function SortableHomeRows({ rows, render, hint }: { rows: string[]; rende
     };
     window.addEventListener('keydown', onKey, true); // capture: runs before the spatial navigation
     // Android TV's Back comes as a system event, not a key: while a row is picked up it only puts it down
-    const prevGuard = backGuard.fn;
-    backGuard.fn = () => {
+    const freeBack = guardBack(() => {
       setMoving(null);
       return true;
-    };
+    });
     return () => {
       window.removeEventListener('keydown', onKey, true);
-      backGuard.fn = prevGuard;
+      freeBack();
     };
   }, [moving]);
 

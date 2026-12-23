@@ -129,6 +129,73 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         if (bufShown) { bufShown = false; ring(false); }
     }
 
+    // ── live TV: other channels without leaving the player (#173) ──
+    static java.lang.ref.WeakReference<JanalaVlcActivity> front = new java.lang.ref.WeakReference<>(null);
+    private LiveChans chans;
+    private LivePanel panel;
+    /** counts the channel changes; an answer for an earlier one is dropped */
+    private int tuneN = 0;
+    /** waiting for the new channel's address: what happens to the old one no longer matters */
+    private boolean tuning = false;
+    private final Runnable noStart = () -> { if (!started) handOver(); };
+    // a moment later, so pressing ⏭ five times opens only the fifth channel
+    private final Runnable askTune = () -> NativePlayerPlugin.liveTune(chans.keys[chans.cur], tuneN);
+    // no answer from the page: it opens the channel itself
+    private final Runnable tuneLate = () -> finishWith("channel:" + chans.keys[chans.cur]);
+
+    private void tuneTo(int c) {
+        if (chans == null || mp == null || c < 0 || c == chans.cur) return;
+        chans.cur = c;
+        tuneN++;
+        tuning = true;
+        title = chans.names[c];
+        chrome.setTitle(title);
+        showHud(title, 2000);
+        if (panel.open()) panel.moved();
+        for (Runnable r : new Runnable[] { askTune, tuneLate, liveWatch, noStart }) ui.removeCallbacks(r);
+        clearBuffering();
+        ring(true);
+        ui.postDelayed(askTune, 350);
+        ui.postDelayed(tuneLate, 8350);
+    }
+
+    /** the page's answer: play it in the same picture */
+    void liveOpen(int n, String to, boolean alt) {
+        if (mp == null || vlc == null || n != tuneN || !tuning || isFinishing() || handedOver) return;
+        ui.removeCallbacks(tuneLate);
+        tuning = false;
+        url = to;
+        videoKey = to;
+        liveAlt = alt;
+        // ExoPlayer, when it has to take over, gets this channel
+        getIntent().putExtra("url", to).putExtra("key", to).putExtra("title", title).putExtra("liveAlt", alt);
+        started = false;
+        lastTimeMs = 0;
+        lengthMs = 0;
+        liveMoved = false;
+        liveTime = -1;
+        liveStops.clear();
+        mp.setEventListener(this::onVlcEvent); // drops what the old channel still had waiting
+        Media m = new Media(vlc, Uri.parse(to));
+        m.setHWDecoderEnabled(true, false);
+        mp.setMedia(m);
+        m.release();
+        mp.play();
+        ui.postDelayed(noStart, 25_000);
+        if (alt) {
+            liveSince = android.os.SystemClock.elapsedRealtime();
+            ui.postDelayed(liveWatch, 1000);
+        }
+    }
+
+    @Override public void channel(int by) { if (chans != null) tuneTo(chans.step(by)); }
+
+    @Override public void channels() {
+        if (panel == null) return;
+        setControls(false);
+        panel.show();
+    }
+
     private String L(String bn, String en) { return "en".equals(lang) ? en : bn; }
 
     @Override
@@ -155,7 +222,9 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         qualityCur = in.getIntExtra("qualityCur", 0);
         if (in.getStringExtra("lang") != null) lang = in.getStringExtra("lang");
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
-        boolean live = url != null && url.contains(".m3u8");
+        chans = LiveChans.take();
+        front = new java.lang.ref.WeakReference<>(this);
+        boolean live = chans != null || (url != null && url.contains(".m3u8"));
         isLive = live;
         // a video from this phone shot upright (camera, WhatsApp, reels): play it upright, filling the screen
         if (!live && !isTv() && url != null && (url.startsWith("content://") || url.startsWith("file://") || url.startsWith("/"))) autoOrient(url);
@@ -169,13 +238,20 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         root.addView(touch, match());
         setupGestures(touch);
 
-        chrome = new NextChrome(this, this, title, shortQuality(), hasNext, live, "bn".equals(lang));
+        chrome = new NextChrome(this, this, title, shortQuality(), hasNext, live, "bn".equals(lang), chans != null);
         // the viewer's default speed (#148), set on the player once it runs; never for live TV
         rate = live ? 1f : Math.max(0.5f, Math.min(2f, in.getFloatExtra("speed", 1f)));
         chrome.setSpeed(rate);
         int rs = dp(72);
         root.addView(chrome.ring(), new FrameLayout.LayoutParams(rs, rs, Gravity.CENTER));
         root.addView(chrome.view, match());
+        if (chans != null) {
+            panel = new LivePanel(this, chans, "bn".equals(lang), new LivePanel.Host() {
+                @Override public void pick(int c) { tuneTo(c); }
+                @Override public void closed() { setControls(true); }
+            });
+            root.addView(panel.view, panel.params());
+        }
         root.addView(chrome.lockLayer, match());
         // "Skip intro" (plan 12): bottom right, above the controls, also while they are hidden
         skipBtn = chrome.makeSkipIntro();
@@ -246,11 +322,20 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         ring(true);
         setControls(true);
         // still nothing after 25 s → let ExoPlayer try
-        ui.postDelayed(() -> { if (!started) handOver(); }, 25_000);
+        ui.postDelayed(noStart, 25_000);
         if (liveAlt) {
             liveSince = android.os.SystemClock.elapsedRealtime();
             ui.postDelayed(liveWatch, 1000);
         }
+    }
+
+    /** the video track plays but VLC never opened a picture for it: a black screen with sound (automatic problem report) */
+    private int vouts = 0;
+    private void checkPicture(String when) {
+        try {
+            if (vouts > 0 || mp == null || mp.isReleased() || !mp.isPlaying() || isFinishing() || !hasWindowFocus()) return;
+            if (mp.getVideoTracksCount() > 0 && lastTimeMs > 0) ProblemLog.note(this, "video-black", "android vlc: sound, no picture after " + when, "");
+        } catch (Throwable ignored) { }
     }
 
     private String shortQuality() {
@@ -262,6 +347,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
     // ── VLC events ──
     private void onVlcEvent(MediaPlayer.Event e) {
+        if (tuning && (e.type == MediaPlayer.Event.EndReached || e.type == MediaPlayer.Event.EncounteredError || e.type == MediaPlayer.Event.Buffering)) return;
         switch (e.type) {
             case MediaPlayer.Event.Playing:
                 if (!started) {
@@ -270,6 +356,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                     if (rate != 1f) try { mp.setRate(rate); } catch (Exception ignored) { }
                     addSubtitles();
                     preferLanguages();
+                    ui.postDelayed(() -> checkPicture("start"), 9000);
                     // chapters are known a moment after the file opens; never slows the start (plan 12)
                     if (!isLive) { ui.postDelayed(this::loadChapters, 1500); ui.postDelayed(this::loadChapters, 6000); }
                 }
@@ -282,6 +369,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                 updateAutoPip(false);
                 break;
             case MediaPlayer.Event.Vout:
+                vouts = e.getVoutCount();
                 // the video's size is known now: the PiP window can take its shape (#40)
                 updateAutoPip(mp != null && mp.isPlaying());
                 break;
@@ -752,6 +840,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             }
 
             @Override public boolean onSingleTapConfirmed(MotionEvent e) {
+                if (panel != null && panel.open()) { panel.close(); return true; }
                 setControls(chrome.view.getVisibility() != View.VISIBLE);
                 return true;
             }
@@ -805,6 +894,9 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             int k = e.getKeyCode();
+            if (chans != null && (k == KeyEvent.KEYCODE_CHANNEL_UP || k == KeyEvent.KEYCODE_MEDIA_NEXT)) { channel(1); return true; }
+            if (chans != null && (k == KeyEvent.KEYCODE_CHANNEL_DOWN || k == KeyEvent.KEYCODE_MEDIA_PREVIOUS)) { channel(-1); return true; }
+            if (panel != null && panel.open()) return super.dispatchKeyEvent(e);
             if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_MEDIA_PLAY || k == KeyEvent.KEYCODE_MEDIA_PAUSE) { playPause(); return true; }
             if (k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) { skip(30); return true; }
             if (k == KeyEvent.KEYCODE_MEDIA_REWIND) { skip(-30); return true; }
@@ -848,6 +940,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
     @Override public void onBackPressed() {
         if (chrome != null && chrome.locked) { chrome.showUnlock(); return; }
+        if (panel != null && panel.open()) { panel.close(); return; }
         finishWith("back");
     }
 
@@ -918,6 +1011,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     private void enterPip() {
         if (!canPip() || isFinishing() || handedOver) return;
         ui.removeCallbacks(hideControls);
+        if (panel != null) panel.view.setVisibility(View.GONE);
         chrome.view.setVisibility(View.GONE);
         chrome.lockLayer.setVisibility(View.GONE);
         hud.setVisibility(View.GONE);
@@ -944,6 +1038,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         if (isInPip) {
             ui.removeCallbacks(hideControls);
             if (skipBtn != null) { skipBtn.setVisibility(View.GONE); skipShownFor = -2; }
+            if (panel != null) panel.view.setVisibility(View.GONE);
             chrome.view.setVisibility(View.GONE);
             chrome.lockLayer.setVisibility(View.GONE);
             hud.setVisibility(View.GONE);
@@ -978,6 +1073,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         } catch (Throwable t) {
             return;
         }
+        vouts = 0;
+        ui.postDelayed(() -> checkPicture("coming back"), 9000);
         // jump to the same spot, so the picture is there at once instead of at the next key frame
         if (!isLive && started && lengthMs > 0)
             ui.postDelayed(() -> { if (mp != null && mp.isSeekable() && lastTimeMs > 0) mp.setTime(lastTimeMs); }, 400);
@@ -1000,6 +1097,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             mp.release();
             mp = null;
         }
+        if (panel != null) panel.destroy();
         if (vlc != null) { vlc.release(); vlc = null; }
         if (localFd != null) { try { localFd.close(); } catch (Exception ignored) { } localFd = null; }
         PlayerSlot.closed(this);

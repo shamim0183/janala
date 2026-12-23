@@ -12,6 +12,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { isOldEngine, isTV } from './lib/platform';
 import { sayHello } from './lib/directory';
+import { startProblems } from './lib/problems';
 import { startUsageClock } from './lib/usage';
 
 // Prevent React 18 NotFoundError ('removeChild' / 'insertBefore' on detached nodes) on Samsung Tizen / LG webOS / older WebViews
@@ -88,6 +89,7 @@ function setScale() {
 setScale();
 window.addEventListener('resize', setScale);
 
+startProblems(); // before the first screen, so a problem there is caught too
 createRoot(document.getElementById('root')!).render(<App />);
 (window as unknown as { __janalaReady?: boolean }).__janalaReady = true;
 

@@ -72,6 +72,9 @@ export const livetv: Connector = {
     // session tokens expire within minutes → always ask the panel again before playing
     const urls = panelChannels(ctx, server).then((l) => new Map(l.reverse().map((c) => [c.id, c.url] as [string, string])));
     panelUrls.set(server.url, { at: Date.now(), urls });
+    // no list (line or panel down): don't share that, the next check asks again
+    const forget = () => void (panelUrls.get(server.url)?.urls === urls && panelUrls.delete(server.url));
+    urls.then((u) => u.size || forget(), forget);
     return (await urls).get(channel.id) ?? channel.url;
   },
 };

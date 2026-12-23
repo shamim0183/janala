@@ -24,6 +24,8 @@
           if (window.__janalaTv || window.__janalaReady) return;
           var root = document.getElementById('root');
           if (!root || root.children.length > 0) return;
+          // told to the next start that works (src/lib/problems.ts)
+          try { localStorage.setItem('janala:start-fail', lastErr || 'nothing on screen after 18 s'); } catch (e) {}
           var ua = (navigator && navigator.userAgent) || '';
           var m = /Chrome\/(\d+)/.exec(ua);
           var eng = m ? 'Chrome ' + m[1] : (/Safari/.test(ua) && !/Chrome/.test(ua) ? 'Safari' : /Firefox\/(\d+)/.exec(ua) ? 'Firefox' : 'Browser');

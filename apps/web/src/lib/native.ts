@@ -5,6 +5,8 @@ import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { isAndroid, platform } from './platform';
 import { holdHealth } from './channelHealth';
 import { settings } from './settings';
+import { LIVE_MAX_CHARS, trimLive, type LiveList } from './liveTrim';
+export type { LiveList };
 
 // ── Voice search (YouTube-style mic; also the TV remote's mic on Android TV) ──
 type SR = { lang: string; interimResults: boolean; maxAlternatives: number; onresult: (e: any) => void; onerror: () => void; onend: () => void; start(): void; stop(): void };
@@ -67,11 +69,15 @@ const ExternalPlayer = registerPlugin<ExternalPlayerPlugin>('ExternalPlayer');
 
 interface NativePlayerPlugin {
   play(o: { url: string; speed?: number; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string }): Promise<{ position: number; duration: number; reason: string }>;
+  /** live TV: the channel the page found for a "liveTune" event, played in the open player */
+  liveOpen(o: { n: number; url: string; liveAlt: boolean }): Promise<void>;
+  saveText(o: { name: string; text: string }): Promise<void>;
+  addListener(event: 'liveTune', fn: (e: { key: string; n: number }) => void): Promise<{ remove(): Promise<void> }>;
 }
 const NativePlayer = registerPlugin<NativePlayerPlugin>('NativePlayer');
 
 /** Android: play in Janala's built-in ExoPlayer (all codecs, audio & subtitle tracks). null = not available. */
-export async function playNative(o: { url: string; speed?: number; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string; qualities?: string[]; qualityCur?: number; liveAlt?: boolean }) {
+export async function playNative(o: { url: string; speed?: number; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string; qualities?: string[]; qualityCur?: number; liveAlt?: boolean; live?: LiveList }) {
   if (!isAndroid() || settings.get().nativePlayer === false) return null;
   const release = holdHealth(); // background checks wait until the player closes
   try {
@@ -83,6 +89,49 @@ export async function playNative(o: { url: string; speed?: number; key?: string;
   } finally {
     release();
   }
+}
+
+/** The big player with a channel list. [tune] is asked for a channel's address each time the viewer picks another one there. */
+export async function playNativeLive(
+  o: Parameters<typeof playNative>[0] & { live: LiveList },
+  tune: (key: string) => Promise<{ url: string; liveAlt: boolean } | null>,
+) {
+  if (!isAndroid()) return null;
+  const sub = await NativePlayer.addListener('liveTune', ({ key, n }) => {
+    void tune(key).then((r) => r && NativePlayer.liveOpen({ n, ...r })).catch(() => {});
+  }).catch(() => null);
+  try {
+    // 0.38 keeps the list out of what Android saves; older apps closed when it was long
+    const { nativeLevel } = await import('./updater');
+    return await playNative((await nativeLevel()) >= 38 ? o : { ...o, live: trimLive(o.live) });
+  } finally {
+    void sub?.remove();
+  }
+}
+
+/** Saves a small text file where the viewer chooses (Android) or in the browser's downloads. 'old' = this app version can't yet. */
+export async function saveTextFile(name: string, text: string): Promise<'saved' | 'cancelled' | 'old' | 'failed'> {
+  if (isAndroid()) {
+    // the same limit as the channel list (liveTrim.ts): a long file closed apps before 0.38
+    const { nativeLevel } = await import('./updater');
+    if (text.length > LIVE_MAX_CHARS && (await nativeLevel()) < 38) return 'old';
+    try {
+      await NativePlayer.saveText({ name, text });
+      return 'saved';
+    } catch (e) {
+      const code = (e as { code?: string })?.code;
+      return code === 'cancel' ? 'cancelled' : code === 'UNIMPLEMENTED' ? 'old' : 'failed';
+    }
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return 'saved';
 }
 
 export async function openExternal(url: string, title?: string): Promise<boolean> {
@@ -123,8 +172,20 @@ export async function immersive(on: boolean, landscape = false) {
   }
 }
 
-/** a screen can take the Back press first (e.g. leave full screen); return true = handled */
-export const backGuard: { fn: null | (() => boolean) } = { fn: null };
+const guards: (() => boolean)[] = [];
+/**
+ * A screen or popup can take the Back press first (e.g. leave full screen); return true = handled.
+ * The newest one is asked first. Returns the function that takes it off again, in any order
+ * (with one shared slot, closing two popups in the "wrong" order left Back dead).
+ */
+export function guardBack(fn: () => boolean): () => void {
+  guards.push(fn);
+  return () => {
+    const i = guards.lastIndexOf(fn);
+    if (i >= 0) guards.splice(i, 1);
+  };
+}
+export const backTaken = () => guards.slice().reverse().some((g) => g());
 
 export function onBack(handler: () => void): () => void {
   let last = 0;

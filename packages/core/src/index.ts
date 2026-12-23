@@ -6,6 +6,7 @@ export * from './html';
 export * from './detect';
 export * from './catalog';
 export * from './search';
+export * from './problems';
 export type { Connector, Resolved } from './connectors/base';
 export { parseAutoindex, autoindexList } from './connectors/autoindex';
 export { h5aiList } from './connectors/h5ai';

@@ -31,7 +31,7 @@ export const Row = memo(function Row({ row, onRowFocus }: { row: RowT; onRowFocu
           </F>
         )}
       </div>
-      <div className={`no-scrollbar flex gap-2.5 overflow-x-auto px-4 py-3 md:gap-3.5 md:px-12 ${LITE ? '' : 'scroll-smooth'}`}>
+      <div data-keep={row.id} className={`no-scrollbar flex gap-2.5 overflow-x-auto px-4 py-3 md:gap-3.5 md:px-12 ${LITE ? '' : 'scroll-smooth'}`}>
         {list.map((tt, i) =>
           row.id === 'continue' && TV ? (
             <div key={tt.key} className="flex shrink-0 flex-col gap-2">

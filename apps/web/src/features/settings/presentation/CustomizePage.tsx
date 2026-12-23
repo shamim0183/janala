@@ -9,9 +9,9 @@ import { useLang } from '../../../lib/i18n';
 import { useStore } from '../../../lib/store';
 import { useList } from '../../../lib/mylist';
 import { applyOrder, resetHomeOrder, setHome, setLiveCats, useHomeHidden, useHomeOrder, useLiveHidden } from '../../../lib/viewPrefs';
-import { liveShowAll, setLiveShowAll, useHealthVersion } from '../../../lib/channelHealth';
+import { liveFullFirst, liveShowAll, setLiveFullFirst, setLiveShowAll, useHealthVersion } from '../../../lib/channelHealth';
 import { liveCatLabel, liveCatRank, liveInfo } from '../../live_tv/domain/liveCats';
-import { isTV } from '../../../lib/platform';
+import { isAndroid, isTV } from '../../../lib/platform';
 import { SortableHomeRows } from './SortableHomeRows';
 
 /** every Home section the viewer can switch (id, English, Bangla) */
@@ -151,6 +151,14 @@ export function CustomizePage() {
         label={L('Also show channels that don’t play on my internet', 'আমার ইন্টারনেটে চলে না এমন চ্যানেলও দেখাও')}
         sub={L('Off (recommended): Janala checks every channel on your ISP and shows only the ones that play.', 'বন্ধ (ভালো): জানালা আপনার ISP-তে প্রতিটা চ্যানেল যাচাই করে, শুধু যেগুলো চলে সেগুলোই দেখায়।')}
       />
+      {isAndroid() && !isTV() && (
+        <Toggle
+          on={liveFullFirst()}
+          onPress={() => setLiveFullFirst(!liveFullFirst())}
+          label={L('Always open channels in full screen', 'চ্যানেল সবসময় ফুল স্ক্রিনে খোলো')}
+          sub={L('Off: a channel plays small at the top first, with the list below.', 'বন্ধ: চ্যানেল আগে উপরে ছোট করে চলে, নিচে তালিকা থাকে।')}
+        />
+      )}
     </Zone>
   );
 }

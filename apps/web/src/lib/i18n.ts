@@ -46,6 +46,13 @@ export const t = (k: TKey) => (settings.get().lang === 'en' ? en : bn)[k];
 /** always English (the player: short words everyone knows) */
 export const tEn = (k: TKey) => en[k];
 
+let texts: Map<string, string> | null = null;
+/** the key of one of Janala's own fixed words ("Settings" → "settings"); '' for anything else, e.g. a title */
+export function keyOfText(s: string): string {
+  texts ??= new Map([en, bn].flatMap((d) => Object.entries(d).map(([k, v]) => [v, k] as [string, string])));
+  return texts.get(s.trim()) ?? '';
+}
+
 export function useLang() {
   return useSyncExternalStore(settings.subscribe, () => settings.get().lang);
 }

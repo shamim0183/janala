@@ -8,8 +8,10 @@ import { useNavigate } from 'react-router-dom';
 import { TitleCard } from './TitleCard';
 import { F, FocusWrap, Zone } from '../../../components/ui';
 import { t, useLang } from '../../../lib/i18n';
+import { useKept } from '../../../lib/keepPlace';
 import { listen, setVoiceLang, voiceLang, voiceSupported, VOICE_LANGS, type VoiceLang } from '../../../lib/native';
 import { isOldEngine, isTV } from '../../../lib/platform';
+import { problem } from '../../../lib/problems';
 import { toast, useStore } from '../../../lib/store';
 
 const LITE = isOldEngine();
@@ -25,7 +27,7 @@ export function Search() {
   const [q, setQ] = useState(() => sessionStorage.getItem('q') ?? '');
   const [debouncedQ, setDebouncedQ] = useState(q);
   const [listening, setListening] = useState(false);
-  const [kind, setKind] = useState<'all' | 'movie' | 'series' | 'person'>('all');
+  const [kind, setKind] = useKept<'all' | 'movie' | 'series' | 'person'>('kind', 'all');
   const [vlang, setVlang] = useState<VoiceLang>(voiceLang());
   const input = useRef<HTMLInputElement>(null);
 
@@ -54,13 +56,21 @@ export function Search() {
       setDoneQ('');
       return;
     }
-    void searchCatalogAsync(catalog, debouncedQ, LITE ? 40 : 80).then((r) => {
-      if (!alive) return;
-      setFound(r);
-      setDoneQ(debouncedQ);
-    });
+    const slow = window.setTimeout(() => problem('search', 'no answer after 12 s'), 12_000);
+    searchCatalogAsync(catalog, debouncedQ, LITE ? 40 : 80)
+      .then((r) => {
+        if (!alive) return;
+        setFound(r);
+        setDoneQ(debouncedQ);
+      })
+      .catch((e: unknown) => {
+        problem('search', `failed: ${e instanceof Error ? e.message : ''}`, e instanceof Error ? e.stack : '');
+        if (alive) setDoneQ(debouncedQ); // the box must not wait for ever
+      })
+      .finally(() => clearTimeout(slow));
     return () => {
       alive = false;
+      clearTimeout(slow);
     };
   }, [catalog, debouncedQ]);
   // films of an actor / director with this name (#148): what the known details say at once, then the

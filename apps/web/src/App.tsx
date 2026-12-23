@@ -13,11 +13,12 @@ import { Button, PageLoader, Zone } from './components/ui';
 import { confirmIspRefresh, dismissIspPrompt, init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
 import { checkDeviceBan, getDeviceId, initSync, pushSyncNow, registerSyncRebuild, useSyncState } from './lib/sync';
 import { applyUpdateNow, initUpdater } from './lib/updater';
+import { useKeepPlace } from './lib/keepPlace';
 import { initBgMusic, setBgMusicRoute } from './lib/bgMusic';
 import { t, useLang } from './lib/i18n';
 import { openUrl } from './lib/native';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
-import { backGuard, exitApp, onBack } from './lib/native';
+import { backTaken, exitApp, guardBack, onBack } from './lib/native';
 import { isAndroid, isTV } from './lib/platform';
 import { settings } from './lib/settings';
 import { useStore } from './lib/store';
@@ -66,6 +67,7 @@ function Shell() {
     };
   }, [nav]);
   const loc = useLocation();
+  useKeepPlace();
   const toast = useStore((s) => s.toast);
   const ready = useStore((s) => s.ready);
   // splash: shutters open while the library loads (at least ~1.4 s so the animation finishes)
@@ -115,7 +117,7 @@ function Shell() {
     document.addEventListener('keydown', lost, true);
     // registered once for the app's lifetime (re-registering on every page made Back jump several pages)
     return onBack(() => {
-      if (backGuard.fn?.()) return; // e.g. live TV in full screen: Back only leaves full screen
+      if (backTaken()) return; // e.g. live TV in full screen: Back only leaves full screen
       // TV: RETURN first brings the remote to the side menu (on any normal page); from the menu it goes back.
       // Full-screen screens (player, live TV) still just go back.
       const inMenu = !!(document.activeElement as HTMLElement | null)?.closest?.('nav');
@@ -195,7 +197,7 @@ function Shell() {
       <ThemePreviewBar />
       <main className={fullscreen ? '' : 'pb-20 md:pb-0 md:pl-[4.75rem]'}>
         <Suspense
-          fallback={<PageLoader />}
+          fallback={<div data-page-loader><PageLoader /></div>}
         >
         <div key={loc.pathname} className="animate-pageIn">
         <Routes location={loc}>
@@ -317,11 +319,7 @@ function IspChangeModal({ hidden = false }: { hidden?: boolean }) {
   const prompt = useStore((s) => s.ispChangePrompt);
   useEffect(() => {
     if (!prompt || hidden) return;
-    const prev = backGuard.fn;
-    backGuard.fn = () => (dismissIspPrompt(), true);
-    return () => {
-      backGuard.fn = prev;
-    };
+    return guardBack(() => (dismissIspPrompt(), true));
   }, [prompt, hidden]);
   if (!prompt || hidden) return null;
   const ispLabel = prompt.isp ? ` (${prompt.isp})` : '';
