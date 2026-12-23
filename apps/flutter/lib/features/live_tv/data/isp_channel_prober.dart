@@ -68,6 +68,9 @@ class IspChannelProber {
     }
   }
 
+  /// what was found while the line was down doesn't count
+  static void forget(Iterable<Channel> l) => l.forEach((c) => _cache.remove(c.id));
+
   static void _set(String id, bool ok) {
     _cache[id] = (ok: ok, at: DateTime.now().millisecondsSinceEpoch);
   }

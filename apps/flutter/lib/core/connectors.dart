@@ -2,6 +2,7 @@
 /// (ports of connectors/media-server.ts and live.ts; folder servers are in dirwalk.dart)
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'dirwalk.dart';
@@ -62,6 +63,12 @@ Future<String> freshChannelUrl(Ctx ctx, ServerEntry s, Channel c, {Duration maxA
     }
     final urls = _panelChannels(ctx, s).then((l) => {for (final x in l.reversed) x.id: x.url});
     _panelUrls[s.url] = (DateTime.now(), urls);
+    // no list (line or panel down): don't share that, the next check asks again
+    void forget() {
+      if (identical(_panelUrls[s.url]?.$2, urls)) _panelUrls.remove(s.url);
+    }
+
+    unawaited(urls.then((u) => u.isEmpty ? forget() : null, onError: (_) => forget()));
     return (await urls)[c.id] ?? c.url;
   } catch (_) {
     return c.url;

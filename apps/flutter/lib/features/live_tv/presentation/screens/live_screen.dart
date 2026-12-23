@@ -211,6 +211,8 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
             return;
           }
         }
+        // no answer while this line is down says nothing about the channel
+        if (!await Engine.lineWorks()) return IspChannelProber.forget(variants);
         if (!mounted || seq != _probeSeq) return;
         if (_deadKeys.add(k)) setState(() => _changes++);
       }));

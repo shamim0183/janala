@@ -9,6 +9,8 @@
 /// • Then each channel on the living hosts: a 4 KB GET of its playlist.
 /// • Results last 14 days (working) / 7 days (not working); only expired or new ones are re-checked.
 /// • A channel that fails to play is marked "not working" at once.
+/// • "No answer" only counts while other servers do answer: when this line itself is down, nothing is saved and
+///   the check waits until it is back.
 /// • How fast each one answered is kept too: Live TV shows the quick ones first.
 /// • Waits while something plays: the picture gets the whole phone and the whole line.
 /// • Fail-open: if nothing at all passes (e.g. a broken check on an old phone), nothing is hidden.
@@ -61,7 +63,8 @@ class ChannelHealth {
   static Map<String, List<int>> _m = {};
 
   /// 2: a playlist must really list video. Older "works" results still count, but are checked again.
-  static const _rules = 2;
+  /// 3: no result comes from a line that was down. Older "doesn't play" results are checked again.
+  static const _rules = 3;
 
   /// how many checks have finished (a good moment to put the list in order)
   static final runs = ValueNotifier<int>(0);
@@ -99,6 +102,7 @@ class ChannelHealth {
   static Future<void> load(int asn) async {
     _asn = asn;
     _m = {};
+    _answered.clear();
     _fullPass = false;
     try {
       final j = await Store.read(_store(asn));
@@ -111,11 +115,12 @@ class ChannelHealth {
           }
         }
         _fullPass = j['full'] == true;
-        if (j['rules'] != _rules) {
-          final old = DateTime.now().subtract(_okTtl).millisecondsSinceEpoch;
-          for (final v in _m.values) {
-            if (v[0] == 1 && v[1] > old) v[1] = old;
-          }
+        final rules = j['rules'] is int ? j['rules'] as int : 1;
+        final now = DateTime.now();
+        for (final v in _m.values) {
+          if (v[0] == 1 ? rules >= 2 : rules >= 3) continue;
+          final old = now.subtract(v[0] == 1 ? _okTtl : _badTtl).millisecondsSinceEpoch;
+          if (v[1] > old) v[1] = old;
         }
       }
     } catch (_) {}
@@ -186,6 +191,78 @@ class ChannelHealth {
     return u == null || u.host.isEmpty ? c.url : '${u.host}:${u.hasPort ? u.port : 0}';
   }
 
+  // ── is it the channel, or this line? ──
+
+  /// "no answer" results of this long are judged together
+  static var gather = const Duration(seconds: 1);
+
+  /// how often a lost line is tried, and after how long the check stops
+  static var retry = const Duration(seconds: 5), giveUp = const Duration(minutes: 2);
+
+  /// servers a channel played from since the app opened (one channel each, with its answer time)
+  static final _answered = <String, (Channel, int)>{};
+  static Future<bool?>? _judging;
+  static final _clock = Stopwatch()..start();
+  static int _downAt = -1;
+
+  static void _keepQuickest(Map<String, (Channel, int)> to, Channel c, int ms) {
+    final had = to[_host(c)];
+    if (had == null || ms < had.$2) to[_host(c)] = (c, ms);
+  }
+
+  /// The five quickest servers known to answer here are asked. Mostly the ISP's own, so another network is noticed too.
+  static Future<bool?> _askWitnesses(Future<Probed> Function(Channel c) probe, Iterable<Channel> saved) async {
+    final from = Map.of(_answered);
+    if (from.isEmpty) {
+      for (final c in saved) {
+        final v = _m[keyOf(c)];
+        if (v != null && v[0] == 1) _keepQuickest(from, c, v.length > 2 ? v[2] : 800);
+      }
+    }
+    final w = (from.values.toList()..sort((a, b) => a.$2.compareTo(b.$2))).take(5).toList();
+    if (w.isEmpty) return null;
+    final r = await Future.wait(w.map((x) async {
+      try {
+        return (await probe(x.$1)).answered;
+      } catch (_) {
+        return false;
+      }
+    }));
+    final up = r.where((x) => x).length * 2 >= w.length;
+    if (!up) _downAt = _clock.elapsedMilliseconds;
+    return up;
+  }
+
+  /// Does this line work right now? At least half of the servers known to answer must answer; null = none known yet.
+  /// Asked after a channel stayed silent; calls that come together share one answer. [saved]: channels to look for
+  /// known servers in.
+  static Future<bool?> lineUp(Future<Probed> Function(Channel c) probe, {Iterable<Channel> saved = const []}) =>
+      _judging ??= Future<void>.delayed(gather).then((_) {
+        _judging = null; // who comes from now on needs a newer answer
+        return _askWitnesses(probe, saved);
+      });
+
+  /// The player could not play it: checked once more, and left out if it really doesn't answer.
+  /// false = this line may be down, so nothing was decided. [all]: every channel, to find servers known to answer.
+  static Future<bool> failed(List<Channel> copies, Future<Probed> Function(Channel c) probe, {required Iterable<Channel> all}) async {
+    final silent = <Channel>[];
+    for (final c in copies) {
+      final r = await probe(c);
+      if (!r.answered) {
+        silent.add(c);
+      } else if (r.ms == null) {
+        mark(c, null);
+      }
+    }
+    final sure = silent.isEmpty || await lineUp(probe, saved: all) == true;
+    if (sure) {
+      for (final c in silent) {
+        mark(c, null, silent: true);
+      }
+    }
+    return sure;
+  }
+
   /// Check every channel copy that has no fresh result. [probe] = can this copy be played here, and how fast.
   static Future<void> run(List<Channel> copies, Future<Probed> Function(Channel c) probe, {required int workers, required VoidCallback onChange}) async {
     if (_running || copies.isEmpty) return;
@@ -204,10 +281,35 @@ class ChannelHealth {
       return;
     }
     _running = true;
-    Future<Probed> check(Channel c) async {
-      await _whenIdle();
-      if (_asn != asnAtStart) throw StateError('network changed');
-      return probe(c);
+    var stopped = false; // the line stayed away: what is left waits for the next check
+    Future<void>? back;
+    Future<void> lineBack() => back ??= () async {
+          final from = _clock.elapsedMilliseconds;
+          while (_clock.elapsedMilliseconds - from < giveUp.inMilliseconds && _asn == asnAtStart) {
+            await Future<void>.delayed(retry);
+            if (await _askWitnesses(probe, const []) == true) return;
+          }
+          stopped = true;
+        }()
+            .whenComplete(() => back = null);
+
+    /// a result that can be trusted; null = no server has answered yet, so nobody can say
+    Future<Probed?> check(Channel c) async {
+      while (true) {
+        await _whenIdle();
+        if (back != null) await back;
+        if (stopped || _asn != asnAtStart) throw StateError('network changed or lost');
+        final t0 = _clock.elapsedMilliseconds;
+        final r = await probe(c);
+        if (r.answered) {
+          if (r.ms != null) _keepQuickest(_answered, c, r.ms!);
+          return r;
+        }
+        final up = await lineUp(probe);
+        if (up == null) return null;
+        if (up && _downAt < t0) return r;
+        if (!up) await lineBack();
+      }
     }
 
     var done = 0;
@@ -234,8 +336,9 @@ class ChannelHealth {
       }
       final hosts = byHost.entries.toList()..sort((a, b) => b.value.length.compareTo(a.value.length));
       final perChannel = <Channel>[];
-      await _pool<MapEntry<String, List<Channel>>>(hosts, workers, (e) async {
-        if (_asn != asnAtStart) return;
+      final later = <MapEntry<String, List<Channel>>>[];
+      Future<void> sample(MapEntry<String, List<Channel>> e) async {
+        if (stopped || _asn != asnAtStart) return;
         final list = e.value;
         final step = list.length > 8 ? list.length ~/ 8 : 1;
         final samples = <Channel>[];
@@ -244,6 +347,10 @@ class ChannelHealth {
         for (var i = 0; i < list.length && samples.length < 8; i += step) {
           final s = list[i];
           final r = await check(s);
+          if (r == null) {
+            later.add(e);
+            return;
+          }
           samples.add(s);
           mark(s, r.ms, silent: !r.answered);
           tick(1);
@@ -263,20 +370,29 @@ class ChannelHealth {
         } else {
           perChannel.addAll(rest);
         }
-      });
+      }
+
+      await _pool(hosts, workers, sample);
+      // silent before any other server had answered: asked again now that some did
+      if (_answered.isNotEmpty) {
+        final again = List.of(later);
+        later.clear();
+        await _pool(again, workers, sample);
+      }
       // 2) channels on the hosts that answer
       await _pool<Channel>(perChannel, workers, (c) async {
-        if (_asn != asnAtStart) return;
+        if (stopped || _asn != asnAtStart) return;
         final v = _m[keyOf(c)];
         if (v != null && _fresh(v)) {
           tick(1);
           return;
         }
         final r = await check(c);
+        if (r == null) return;
         mark(c, r.ms, silent: !r.answered);
         tick(1);
       });
-      if (_asn == asnAtStart) _fullPass = true;
+      if (_asn == asnAtStart && !stopped && later.isEmpty) _fullPass = true;
       _dirty = true;
       await _flush();
     } finally {
