@@ -12,7 +12,7 @@ import { freshChannelUrl, reportChannelFailed } from '../../../lib/engine';
 import { channelPlayed, healthyChannels, holdHealth, playsHere, speedHere, useHealthProgress, useHealthRuns, useHealthVersion, useHealthWaiting } from '../../../lib/channelHealth';
 import { useHomeHidden, useLiveHidden } from '../../../lib/viewPrefs';
 import { t, useLang } from '../../../lib/i18n';
-import { backGuard, cancelMatchNotify, immersive, playNativeLive, scheduleMatchNotify, type LiveList } from '../../../lib/native';
+import { guardBack, cancelMatchNotify, immersive, playNativeLive, scheduleMatchNotify, type LiveList } from '../../../lib/native';
 import { isAndroid, isTV } from '../../../lib/platform';
 import { search as findChannels } from '../../../lib/chanMatch';
 import { pcPlayerChosen, playInPcPlayer } from '../../../lib/pcPlayers';
@@ -331,14 +331,14 @@ export function Live() {
     // only a playing channel follows the phone; without one, turning just turns the list
     const onTurn = () => (!mq.matches ? exitFull() : playRef.current && enterFull(false));
     mq.addEventListener('change', onTurn);
-    backGuard.fn = () => {
+    const freeBack = guardBack(() => {
       if (!fullRef.current) return false;
       exitFull();
       return true;
-    };
+    });
     return () => {
       mq.removeEventListener('change', onTurn);
-      backGuard.fn = null;
+      freeBack();
       if (fullRef.current) immersive(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

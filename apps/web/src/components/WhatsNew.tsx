@@ -7,12 +7,12 @@
 import { Send, Sparkles } from 'lucide-react';
 import { getCurrentFocusKey, ROOT_FOCUS_KEY, setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useEffect, useRef, useState } from 'react';
-import { backGuard, openUrl } from '../lib/native';
+import { guardBack, openUrl } from '../lib/native';
 import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-22j';
+const NEWS_ID = '2026-12-22k';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Samsung / LG / Android TV: the ❤️ Support popup works fully with the remote (language, ✕, Bank / bKash, Back), and Preview Themes opens right on the themes', 'Samsung / LG / Android টিভি: ❤️ সাপোর্ট পপআপ এখন রিমোটে পুরোপুরি চলে (ভাষা, ✕, ব্যাংক / বিকাশ, Back), আর “থিম প্রিভিউ দেখুন” চাপলে সরাসরি থিমের জায়গায় যায়'],
   ['Live TV in full screen: ⏮ ⏭ go to the previous / next channel, and the Channels button opens your list at the right (the category you came from, ♥ Favourites or All), without leaving the player (Android: new app version 0.36)', 'লাইভ টিভি ফুল স্ক্রিনে: ⏮ ⏭ চাপলে আগের / পরের চ্যানেল, আর “চ্যানেল” বোতামে ডান পাশে তালিকা খোলে (যে ক্যাটাগরি থেকে এসেছেন, ♥ পছন্দের বা সব), প্লেয়ার থেকে বের হতে হয় না (Android-এ নতুন অ্যাপ 0.36)'],
   ['Backup file (Settings, phone and PC): save your history, lists, ♥ channels and settings in one file and restore them on a new device, even when no linked device is left. Works between Janala and Janala Next (saving on Android: new app version 0.36)', 'ফাইলে ব্যাকআপ (Settings, ফোন ও PC): হিস্ট্রি, তালিকা, ♥ চ্যানেল আর সেটিংস এক ফাইলে রাখুন, নতুন ডিভাইসে সেখান থেকে ফিরিয়ে আনুন, লিংক করা কোনো ডিভাইস না থাকলেও। Janala আর Janala Next দুটোতেই একই ফাইল চলে (Android-এ সেভ করতে নতুন অ্যাপ 0.36)'],
   ['Going back from a movie or series lands where you were: the same list (e.g. ♥ Favourites), the same scroll and the same place in the row', 'মুভি বা সিরিজের পাতা থেকে ফিরলে আগের জায়গাতেই থাকবেন: একই তালিকা (যেমন ♥ পছন্দের), একই স্ক্রল, সারিতেও একই জায়গা'],
@@ -143,12 +144,11 @@ export function WhatsNew({ hidden }: { hidden?: boolean }) {
     };
     const t1 = window.setTimeout(grab, 30);
     const t2 = window.setTimeout(grab, 400);
-    const prev = backGuard.fn;
-    backGuard.fn = () => (close(), true);
+    const freeBack = guardBack(() => (close(), true));
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
-      backGuard.fn = prev;
+      freeBack();
       // closed: the cursor goes back where it was (or onto the page), never left on a vanished button
       window.setTimeout(() => {
         try {

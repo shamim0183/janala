@@ -2,7 +2,7 @@
  * Focus-aware building blocks. Every interactive element works with:
  * touch, mouse, keyboard and TV remote (arrow keys + OK) via Norigin spatial navigation.
  */
-import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
+import { doesFocusableExist, FocusContext, getCurrentFocusKey, setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { Loader2 } from 'lucide-react';
 import React, { useEffect, useRef, type ReactNode } from 'react';
 import { isOldEngine, isTV } from '../lib/platform';
@@ -59,6 +59,8 @@ function scrollIntoViewSoft(el: HTMLElement | null) {
   // up/down: keep the focused row in the middle of the screen
   const block = (el.closest('.row-section') as HTMLElement | null) ?? el;
   const b = block.getBoundingClientRect();
+  // inside a pop-up that fits the screen: the page behind it stays where it is
+  if (el.closest('.jl-modal') && !el.closest('.jl-modal')!.contains(scrollParent(el, 'y'))) return;
   const page = scrollParent(el, 'y') ?? document.scrollingElement ?? document.documentElement;
   const view = page === document.scrollingElement || page === document.documentElement ? window.innerHeight : page.clientHeight;
   const top = page === document.scrollingElement || page === document.documentElement ? 0 : page.getBoundingClientRect().top;
@@ -124,9 +126,10 @@ export function F({
   useEffect(() => {
     // the remote is browsing the side menu (pages open as you move over it): don't pull it away
     // …and not out of an open pop-up (e.g. "what's new") when the page behind it finishes loading
-    const modal = document.querySelector('.jl-modal');
-    if (modal && !modal.contains(ref.current)) return;
-    if (autoFocus && !(document.activeElement as HTMLElement | null)?.closest?.('nav')) focusSelf();
+    const inModal = !!(ref.current as HTMLElement | null)?.closest('.jl-modal');
+    if (!inModal && document.querySelector('.jl-modal')) return;
+    // a pop-up opened from the side menu (❤️ Support) does take the cursor out of the menu
+    if (autoFocus && (inModal || !(document.activeElement as HTMLElement | null)?.closest?.('nav'))) focusSelf();
   }, [autoFocus, focusSelf]);
   // a button that was greyed out (e.g. Play while the files load) and already had the remote's
   // cursor: take the focus properly once it's usable, so OK works straight away
@@ -220,6 +223,24 @@ export function Zone({
     isFocusBoundary: trap || trapVertical || menu,
     focusBoundaryDirections: trap ? undefined : menu ? ['up', 'down', 'left'] : trapVertical ? ['up', 'down'] : undefined,
   });
+  // TV pop-ups: the cursor always goes into the pop-up (left behind it, the remote moved the page underneath),
+  // and back to the button that opened it when it closes
+  const before = useRef(getCurrentFocusKey());
+  useEffect(() => {
+    const el = ref.current as HTMLElement | null;
+    if (!trap || !isTV() || !el?.classList.contains('jl-modal')) return;
+    const from = before.current;
+    const id = window.setTimeout(() => {
+      if (!el.querySelector('.is-focused')) setFocus(key);
+    }, 60);
+    return () => {
+      clearTimeout(id);
+      window.setTimeout(() => {
+        if (from && !document.querySelector('.is-focused') && doesFocusableExist(from)) setFocus(from);
+      }, 60);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const Tag = as as 'div';
   return (
     <FocusContext.Provider value={key}>

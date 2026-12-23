@@ -1,9 +1,10 @@
 import { Camera, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { Button, F, FocusWrap, Zone } from '../../../components/ui';
 import { encodeQrMatrix } from '../../../lib/qr';
-import { backGuard, openUrl, scanQrNative } from '../../../lib/native';
+import { guardBack, openUrl, scanQrNative } from '../../../lib/native';
 import { isAndroid, isTV, platform } from '../../../lib/platform';
 import { settings } from '../../../lib/settings';
 import { useLang } from '../../../lib/i18n';
@@ -695,24 +696,31 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
 
   useEffect(() => {
     if (hidden) return;
-    const t = setTimeout(async () => {
+    let alive = true;
+    let t = setTimeout(async () => {
       const info = await fetchSupportInfo(true);
-      if (info.popupEnabled && shouldShowSupportPopup(info)) {
+      const show = () => {
+        if (!shouldShowSupportPopup(info)) return;
+        // one popup at a time (What's new, a notice…): two on top of each other fight for the remote
+        if (document.querySelector('.jl-modal')) {
+          t = setTimeout(show, 3000);
+          return;
+        }
         markSupportPopupShown(info.popupVersion);
         setOpen(true);
-      }
+      };
+      if (alive) show();
     }, 3500);
-    return () => clearTimeout(t);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
   }, [hidden]);
 
   useEffect(() => {
-    if (!open) return;
-    const prev = backGuard.fn;
-    backGuard.fn = () => (setOpen(false), true);
-    return () => {
-      backGuard.fn = prev;
-    };
-  }, [open]);
+    if (!open || hidden) return;
+    return guardBack(() => (setOpen(false), true));
+  }, [open, hidden]);
 
   if (hidden || !open) return null;
   const info = st.supportInfo;
@@ -739,7 +747,7 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
                 <PopupLangToggle />
                 <F
                   onPress={() => setOpen(false)}
-                  className="rounded-lg px-2 py-1 text-sm text-white/60 hover:bg-white/10 hover:text-white [&.is-focused]:bg-white [&.is-focused]:text-black"
+                  className="rounded-lg px-3 py-1.5 text-sm text-white/60 hover:bg-white/10 hover:text-white [&.is-focused]:bg-white [&.is-focused]:text-black"
                 >
                   ✕
                 </F>
@@ -803,7 +811,7 @@ export function SupportPopupModal({ hidden = false }: { hidden?: boolean }) {
                 className="flex-1 text-xs"
                 onPress={() => {
                   setOpen(false);
-                  nav('/settings');
+                  openThemes(nav);
                 }}
               >
                 🎨 {bn ? 'থিম প্রিভিউ দেখুন' : 'Preview Themes'}
@@ -828,11 +836,7 @@ export function SupportDecisionModal({ hidden = false }: { hidden?: boolean }) {
 
   useEffect(() => {
     if (!dec || hidden) return;
-    const prev = backGuard.fn;
-    backGuard.fn = () => (dismissSupportDecision(), true);
-    return () => {
-      backGuard.fn = prev;
-    };
+    return guardBack(() => (dismissSupportDecision(), true));
   }, [dec, hidden]);
 
   if (hidden || !dec) return null;
@@ -948,7 +952,7 @@ export function SupportDecisionModal({ hidden = false }: { hidden?: boolean }) {
                     className="flex-1 text-xs"
                     onPress={() => {
                       dismissSupportDecision();
-                      nav('/settings');
+                      openThemes(nav);
                     }}
                   >
                     🎨 {bn ? 'প্রিমিয়াম থিম দেখুন' : 'Explore Themes'}
@@ -1005,13 +1009,9 @@ export function SupporterThankYouModal({ hidden = false }: { hidden?: boolean })
   }, []);
 
   useEffect(() => {
-    if (!open) return;
-    const prev = backGuard.fn;
-    backGuard.fn = () => (setOpen(false), true);
-    return () => {
-      backGuard.fn = prev;
-    };
-  }, [open]);
+    if (!open || hidden) return;
+    return guardBack(() => (setOpen(false), true));
+  }, [open, hidden]);
 
   if (hidden || !open) return null;
 
@@ -1081,7 +1081,7 @@ export function SupporterThankYouModal({ hidden = false }: { hidden?: boolean })
                 className="flex-1 text-xs"
                 onPress={() => {
                   setOpen(false);
-                  nav('/settings');
+                  openThemes(nav);
                 }}
               >
                 🎨 {bn ? 'প্রিমিয়াম থিম দেখুন' : 'Explore Themes'}
@@ -1097,6 +1097,15 @@ export function SupporterThankYouModal({ hidden = false }: { hidden?: boolean })
   );
 }
 
+// "Preview Themes" and the like: Settings opens right on the theme cards, not at its top
+let themesWanted = false;
+const themesListeners = new Set<() => void>();
+function openThemes(nav: (to: string) => void) {
+  themesWanted = true;
+  nav('/settings');
+  themesListeners.forEach((f) => f()); // Settings may already be the open page
+}
+
 export function ThemePreviewBar() {
   const bn = useLang() === 'bn';
   const nav = useNavigate();
@@ -1109,9 +1118,9 @@ export function ThemePreviewBar() {
         👁 {bn ? `প্রিভিউ: ${th.bn} · ${st.previewLeft} সে` : `Previewing ${th.en} · ${st.previewLeft}s`}
       </span>
       <F
-        onPress={() => nav('/settings')}
+        onPress={() => openThemes(nav)}
         style={{ backgroundColor: th.accent }}
-        className="rounded-lg px-2.5 py-1 text-xs font-extrabold text-white"
+        className="[&.is-focused]:ring-2 [&.is-focused]:ring-white rounded-lg px-2.5 py-1 text-xs font-extrabold text-white"
       >
         {bn ? 'আনলক' : 'Unlock'}
       </F>
@@ -1133,6 +1142,29 @@ export function SupportThemesCard() {
   useEffect(() => {
     fetchSupportInfo();
     if (getSyncKey()) pullSync(true);
+  }, []);
+
+  const themesRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    let id = 0;
+    const show = () => {
+      if (!themesWanted) return;
+      clearTimeout(id);
+      // after the popup has closed and the page has been laid out
+      id = window.setTimeout(() => {
+        const el = themesRef.current;
+        if (!el) return;
+        themesWanted = false;
+        window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.pageYOffset - window.innerHeight * 0.2));
+        if (isTV()) setFocus('THEME:' + (JANALA_THEMES.find((th) => !th.free) ?? JANALA_THEMES[0]).id);
+      }, 250);
+    };
+    show();
+    themesListeners.add(show);
+    return () => {
+      clearTimeout(id);
+      themesListeners.delete(show);
+    };
   }, []);
 
   const info = st.supportInfo;
@@ -1172,7 +1204,7 @@ export function SupportThemesCard() {
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+      <div ref={themesRef} className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {JANALA_THEMES.map((th) => {
           const active = st.theme === th.id;
           const locked = !th.free && !st.supporter;
@@ -1180,6 +1212,7 @@ export function SupportThemesCard() {
           return (
             <Button
               key={th.id}
+              focusKey={'THEME:' + th.id}
               variant="glass"
               className="flex flex-col items-stretch gap-2 rounded-xl p-2.5 text-left"
               style={active ? { borderColor: th.accent, boxShadow: `0 0 0 2px ${th.accent}` } : undefined}
@@ -1353,13 +1386,13 @@ function SupportQrCard({
         <div className="grid w-full grid-cols-2 gap-1.5 rounded-xl bg-white/[0.06] p-1 ring-1 ring-white/10">
           <F
             onPress={() => setTab('bank')} onFocused={() => setTab('bank')}
-            className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${isBank ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40' : 'text-white/65 hover:text-white'}`}
+            className={`rounded-lg px-2.5 py-1.5 [&.is-focused]:text-white [&.is-focused]:ring-[3px] [&.is-focused]:ring-white text-xs font-bold transition ${isBank ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40' : 'text-white/65 hover:text-white'}`}
           >
             🏦 {bn ? 'ব্যাংক BanglaQR' : 'Bank BanglaQR'}
           </F>
           <F
             onPress={() => setTab('bkash')} onFocused={() => setTab('bkash')}
-            className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${!isBank ? 'bg-pink-500/20 text-pink-300 ring-1 ring-pink-400/40' : 'text-white/65 hover:text-white'}`}
+            className={`rounded-lg px-2.5 py-1.5 [&.is-focused]:text-white [&.is-focused]:ring-[3px] [&.is-focused]:ring-white text-xs font-bold transition ${!isBank ? 'bg-pink-500/20 text-pink-300 ring-1 ring-pink-400/40' : 'text-white/65 hover:text-white'}`}
           >
             📱 {bn ? 'বিকাশ' : 'bKash'}
           </F>
@@ -1533,14 +1566,10 @@ export function FeedbackReplyModal({ hidden = false }: { hidden?: boolean }) {
 
   useEffect(() => {
     if (!reply || hidden) return;
-    const prev = backGuard.fn;
-    backGuard.fn = () => {
+    return guardBack(() => {
       dismissFeedbackReply(reply);
       return true;
-    };
-    return () => {
-      backGuard.fn = prev;
-    };
+    });
   }, [reply, hidden]);
 
   if (!reply || hidden) return null;
