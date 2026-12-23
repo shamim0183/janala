@@ -96,7 +96,12 @@ public class LivePlayerTest {
         LiveChans.put(new LiveChans(keys, names, logos, urls, new String[] { "All" }, new int[][] { at }, 0));
         Intent i = new Intent(in.getTargetContext(), JanalaVlcActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("url", streams.url(channels[0][0])).putExtra("title", names[0]).putExtra("lang", "en").putExtra("liveAlt", channels[0].length > 1);
-        player = (JanalaVlcActivity) in.startActivitySync(i);
+        if (opener != null) {
+            i.setFlags(0);
+            Instrumentation.ActivityMonitor mon = in.addMonitor(JanalaVlcActivity.class.getName(), null, false);
+            in.runOnMainSync(() -> opener.startActivityForResult(i, 77));
+            player = (JanalaVlcActivity) in.waitForMonitor(mon);
+        } else player = (JanalaVlcActivity) in.startActivitySync(i);
         freeze.set(0); // opening the engine the first time is slow on an emulator
     }
 
@@ -230,23 +235,25 @@ public class LivePlayerTest {
         try (InputStream s = new ParcelFileDescriptor.AutoCloseInputStream(p)) { byte[] b = new byte[8192]; for (int n; (n = s.read(b)) > 0; ) o.write(b, 0, n); }
         return o.toString();
     }
-    @Test public void thePageBehindThePlayer_goesOn() throws Exception {
+    @Test public void thePageBehindThePlayer_1fromPage() throws Exception { behind(true); }
+    @Test public void thePageBehindThePlayer_2newTask() throws Exception { behind(false); }
+    private MainActivity opener;
+    private void behind(boolean fromPage) throws Exception {
+        Log.i("LiveTest", "RESULT opened from the page: " + fromPage);
         MainActivity page = (MainActivity) in.startActivitySync(new Intent(in.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         SystemClock.sleep(10_000);
         android.webkit.WebView w = page.getBridge().getWebView();
         in.runOnMainSync(() -> w.evaluateJavascript("window.__n=0;setInterval(()=>__n++,1000);0", null));
+        opener = fromPage ? page : null;
         open(new String[] { "good" });
+        Log.i("LiveTest", "RESULT tasks " + page.getTaskId() + " " + player.getTaskId());
         long from = SystemClock.uptimeMillis();
         for (int i = 0; i < 11; i++) {
             SystemClock.sleep(15_000);
             long at = SystemClock.uptimeMillis();
             in.runOnMainSync(() -> w.evaluateJavascript("document.visibilityState+' '+__n+' '+location.href", v -> Log.i("LiveTest", "RESULT asked at " + (at - from) / 1000 + " s, answered after " + (SystemClock.uptimeMillis() - at) + " ms: " + v)));
-            StringBuilder b = new StringBuilder();
-            for (String l : out("ps -A -o PID,S,RSS,TIME,NAME").split("\n")) if (l.contains("sandboxed") || l.trim().endsWith("net.janala.app")) {
-                String pid = l.trim().split(" +")[0];
-                b.append(l.trim().replaceAll(" +", " ")).append(" adj=").append(out("cat /proc/" + pid + "/oom_score_adj").trim()).append(" wchan=").append(out("cat /proc/" + pid + "/wchan").trim()).append(" | ");
-            }
-            Log.i("LiveTest", "RESULT " + b);
+            Runtime r = Runtime.getRuntime();
+            Log.i("LiveTest", "RESULT heap " + ((r.totalMemory() - r.freeMemory()) >> 20) + " of " + (r.maxMemory() >> 20) + " MB, page destroyed: " + page.isDestroyed());
         }
         Log.i("LiveTest", "RESULT " + out("uptime").trim() + " renderer policy " + w.getRendererRequestedPriority() + " " + w.getRendererPriorityWaivedWhenNotVisible());
         in.runOnMainSync(page::finish);

@@ -23,9 +23,9 @@ OUT=apps/web/android/app/build/outputs/apk
 adb install -r -t "$OUT/debug/app-debug.apk"
 adb install -r -t "$OUT/androidTest/debug/app-debug-androidTest.apk"
 adb logcat -G 16M; adb logcat -c
-adb shell am instrument -w -r -e class $PKG.LivePlayerTest#thePageBehindThePlayer_goesOn $PKG.test/androidx.test.runner.AndroidJUnitRunner | tee live-test.log
+adb shell am instrument -w -r -e class $PKG.LivePlayerTest#thePageBehindThePlayer_1fromPage,$PKG.LivePlayerTest#thePageBehindThePlayer_2newTask $PKG.test/androidx.test.runner.AndroidJUnitRunner | tee live-test.log
 adb logcat -d >live-logcat.log
-adb logcat -b all -d | grep -iE 'sandboxed|lowmemory|lmkd|render process|chromium|crashpad|am_kill|am_proc_died|am_crash|SIGTRAP|SIGABRT|SIGSEGV|Janala.*(error|gone)|Capacitor/Console.*(rror)' | grep -v 'I LiveTest' | tail -70 | cut -c1-260
+adb logcat -b all -d | grep -E 'wm_(destroy|finish|create|stop|relaunch|task)|am_low|am_kill|Dalvik|elease some|releas.*ctivit|OutOfMemory|RESULT' | tail -90 | cut -c1-260
 
 grep -h 'RESULT' live-logcat.log | sed 's/.*RESULT /::notice::/' || true
 if ! grep -q '^OK (' live-test.log; then
