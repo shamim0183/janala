@@ -877,8 +877,8 @@ class Engine {
       const no = (ms: null, answered: true);
       if (r.status < 200 || r.status >= 400) return no;
       final head = r.text.trimLeft();
-      // an HTML page (portal / login / error) is not a stream
-      if (head.startsWith('<!') || head.toLowerCase().startsWith('<html')) return no;
+      // a web page instead of a channel: a login page, or the ISP's "pay your bill" page while the line is cut off
+      if (head.startsWith('<!') || head.toLowerCase().startsWith('<html')) return (ms: null, answered: false);
       if (_m3u8.hasMatch(url) && !isPlaylist(r.text)) return no;
       return (ms: w.elapsedMilliseconds, answered: true);
     } catch (_) {
@@ -889,11 +889,12 @@ class Engine {
   /// the player could not play this channel: check it once more (a short network blip must not
   /// hide a good channel) and, if it really doesn't answer, leave it out on this network
   static Future<void> channelFailed(String id) async {
-    for (final c in _copies.where((c) => c.id == id).toList()) {
-      if ((await _probeChannel(c)).ms == null) ChannelHealth.mark(c, null);
-    }
+    await ChannelHealth.failed(_copies.where((c) => c.id == id).toList(), _probeChannel, all: _copies);
     _applyHealth();
   }
+
+  /// the line works right now (some servers known to answer do): only then a silent channel is really off
+  static Future<bool> lineWorks() async => await ChannelHealth.lineUp(_probeChannel, saved: _copies) == true;
 
   /// a picture came: it plays here, whatever the check said
   static void channelPlayed(Channel c) {

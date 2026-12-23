@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.80';
+const kNewsId = 'next-0.5.81';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.80';
+const kVersion = '0.5.81';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Live TV: when your internet drops for a while, good channels are no longer hidden. The ones hidden by mistake come back by themselves', 'লাইভ টিভি: নেট কিছুক্ষণ চলে গেলে ভালো চ্যানেল আর তালিকা থেকে হারায় না। আগে ভুলে লুকানো চ্যানেলগুলো নিজে থেকেই ফিরে আসবে'),
       ('♥ Favourite channels always stay in your list, also when one doesn’t answer for a while', '♥ পছন্দের চ্যানেল সবসময় তালিকায় থাকে, কোনোটা কিছুক্ষণ সাড়া না দিলেও'),
       ('Phone: want channels in full screen every time? Settings → Customize Home & Live TV → Always open channels in full screen', 'ফোনে: চ্যানেল সবসময় ফুল স্ক্রিনে চান? Settings → হোম ও লাইভ টিভি সাজান → চ্যানেল সবসময় ফুল স্ক্রিনে খোলো'),
       ('Problems report themselves: if the app crashes, stays black, or a video, button or search doesn’t work, Janala sends a small report so it can be fixed (what happened, device model, the last few steps; never film names, searches, links or passwords). Off switch: Settings → Automatic problem reports', 'সমস্যা হলে জানালা নিজেই জানাবে: অ্যাপ ক্র্যাশ, কালো স্ক্রিন, বা ভিডিও, বোতাম, সার্চ কাজ না করলে ছোট একটা রিপোর্ট যায়, যাতে ঠিক করা যায় (কী হয়েছে, ডিভাইস মডেল, শেষ কয়েকটা ধাপ; মুভির নাম, সার্চ, লিংক বা পাসওয়ার্ড কখনো না)। বন্ধ করা যায়: Settings → সমস্যা হলে নিজে নিজে জানানো'),
