@@ -8,8 +8,8 @@ import { Button, Chip, Empty, F, FocusWrap, LoaderRing, Zone } from '../../../co
 import { PopupLangToggle } from '../../sync/presentation/SyncPanels';
 import { Video } from '../../playback/presentation/Video';
 import { AvVideo, avplay } from '../../playback/presentation/AvVideo';
-import { freshChannelUrl, lineWorks, reportChannelFailed } from '../../../lib/engine';
-import { channelPlayed, healthyChannels, holdHealth, liveFullFirst, playsHere, speedHere, useHealthProgress, useHealthRuns, useHealthVersion, useHealthWaiting } from '../../../lib/channelHealth';
+import { freshChannelUrl, lineWorks, reportChannelFailed, reportCopyFailed } from '../../../lib/engine';
+import { calmHealth, channelPlayed, healthyChannels, holdHealth, liveFullFirst, playsHere, speedHere, useHealthProgress, useHealthRuns, useHealthVersion, useHealthWaiting } from '../../../lib/channelHealth';
 import { useHomeHidden, useLiveHidden } from '../../../lib/viewPrefs';
 import { t, useLang } from '../../../lib/i18n';
 import { guardBack, cancelMatchNotify, immersive, playNativeLive, scheduleMatchNotify, type LiveList } from '../../../lib/native';
@@ -20,8 +20,9 @@ import { genericLogos, realLogo } from '../../../lib/channelLogo';
 import { listenAll, voiceSupported } from '../../../lib/native';
 import { channelResult } from '../../../lib/problems';
 import { directory, type FootballMatch } from '../../../lib/directory';
+import { liveKey as keyOf } from '../domain/liveKey';
 import { channelHostLabel, channelQuality } from '../domain/broadcasterRules';
-import { abroadTag, isLiveHidden, liveCatLabel, liveCatRank, liveInfo, liveInfoOfCopies } from '../domain/liveCats';
+import { isLiveHidden, liveCatLabel, liveCatRank, liveInfo, liveInfoOfCopies } from '../domain/liveCats';
 import { LiveCatChip } from './LiveCatChip';
 import { LiveSideList } from './LiveSideList';
 import { forgetProbes, probeChannelActive, resolveExclusiveActiveChannels } from '../data/ispChannelProber';
@@ -41,29 +42,6 @@ function ChannelLogo({ c }: { c: Channel }) {
     );
   return <img src={c.logo} alt="" loading="lazy" onError={() => setBad(true)} className="max-h-[80%] max-w-[85%] object-contain" />;
 }
-
-/**
- * Canonical dedupe key:
- * "18.Independent TV", "Independent TV", "Independent" → "independent"
- * "Jamuna TV HD", "JAMUNA TV" → "jamuna"
- * Keeps interior numbers ("Star Sports 1" vs "Star Sports 2") and Bangla letters intact.
- */
-const keys = new WeakMap<Channel, string>(); // thousands of channels, asked for again and again
-const keyOf = (c: Channel) => {
-  let k = keys.get(c);
-  if (!k) keys.set(c, (k = nameKey(c) + abroadTag(c)));
-  return k;
-};
-const nameKey = (c: Channel) => {
-  const cleaned = c.name
-    .toLowerCase()
-    .replace(/^\s*\d+[\s.\-_:)\]]+/, '') // strip leading playlist numbering like "18." or "01 -"
-    .replace(/\([^)]*\)/g, ' ') // strip "(720p)", "(Backup)", etc.
-    .replace(/\[[^\]]*\]/g, ' ') // strip "[BD]", "[HD]", etc.
-    .replace(/\b(hd|fhd|uhd|sd|4k|720p|1080p|live|bd|backup|server|tv)\b/g, ' ')
-    .replace(/[^a-z0-9\u0980-\u09ff]/g, '');
-  return cleaned || c.name.toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]/g, '') || `${c.serverId}|${c.id}`;
-};
 
 /** Prefer clean display names without leading playlist numbers like "18." */
 const hasLeadingNum = (name: string) => /^\s*\d+[\s.\-_:)\]]+/.test(name);
@@ -114,8 +92,8 @@ function LiveCheckStrip({ bn, works }: { bn: boolean; works: number }) {
         {' · '}
         {waiting
           ? bn
-            ? `দেখার সময় চেক থেমে আছে (${bnNum(p[0])} / ${bnNum(p[1])})`
-            : `the check waits while you watch (${p[0]} / ${p[1]})`
+            ? `দেখার সময় ধীরে চেক চলছে ${bnNum(p[0])} / ${bnNum(p[1])}`
+            : `checking slowly while you watch ${p[0]} / ${p[1]}`
           : bn
             ? `চেক চলছে ${bnNum(p[0])} / ${bnNum(p[1])}`
             : `checking ${p[0]} / ${p[1]}`}
@@ -163,6 +141,8 @@ const ChannelTile = memo(function ChannelTile({ c, fav, on, sure, bn, onPick, on
 const STEP = 60;
 /** apps before 0.40: how many times the big player may open again for another server's copy */
 const OLD_REOPENS = 2;
+/** a channel watched this long in the big player really plays */
+const PLAYED_MS = 5000;
 
 export function Live() {
   const bn = useLang() === 'bn';
@@ -754,7 +734,7 @@ export function Live() {
   const bigList = (c: Channel): LiveList => {
     const at = new Map(channels.map((x, i) => [keyOf(x), i]));
     return {
-      channels: channels.map((x) => ({ key: keyOf(x), name: x.name, ...(x.logo ? { logo: x.logo } : {}) })),
+      channels: channels.map((x) => ({ key: keyOf(x), name: x.name, url: groups.get(keyOf(x))?.[0]?.url ?? x.url, ...(x.logo ? { logo: x.logo } : {}) })),
       tabs: sideTabs().map((x) => ({ label: x.label, at: x.list.map((y) => at.get(keyOf(y)) ?? -1).filter((i) => i >= 0) })),
       cur: keyOf(c),
     };
@@ -784,6 +764,7 @@ export function Live() {
    */
   const bigFailed = useRef(false); // the big player couldn't play it either
   const bigOnly = useRef(new Set<string>()); // channels the small player couldn't show
+  const cameBack = useRef(''); // the channel the viewer left full screen with: it never goes back there by itself
   const openFull = async (first: Channel, alt = 0) => {
     let c = first; // the viewer can move to other channels inside the big player
     const key = keyOf(c);
@@ -794,6 +775,7 @@ export function Live() {
     const n = attempt.current.n + 1;
     attempt.current = { key, alt, again: false, n };
     bigFailed.current = false;
+    cameBack.current = '';
     setDown(false);
     setCur(pick);
     setPlay(null); // only one picture and one sound
@@ -801,10 +783,12 @@ export function Live() {
     if (attempt.current.n !== n) return;
     const r = await playNativeLive(
       { url: src, title: c.name, engine: 'vlc', lang: bn ? 'bn' : 'en', liveAlt: tries.more && alt < OLD_REOPENS, live: bigList(c) },
-      async (k, failed) => {
+      async (k, failed, watchedMs) => {
         const to = groupsRef.current.get(k);
         if (attempt.current.n !== n) return null;
+        calmHealth();
         if (failed) {
+          if (failed.why === 'slow' || !failed.playedMs) void reportCopyFailed(copies[alt] ?? c, failed.why === 'slow');
           // this copy failed: the next one, in the open player (closing and opening it for each looked like a restart loop)
           const at = tries.next(failed.why, failed.playedMs);
           if (at !== null && copies[at]) {
@@ -818,6 +802,7 @@ export function Live() {
           }
           return null;
         }
+        if (watchedMs >= PLAYED_MS) channelPlayed(copies[alt] ?? c);
         if (!to?.length) return null;
         c = channelsRef.current.find((x) => keyOf(x) === k) ?? to[0];
         copies = to;
@@ -853,6 +838,7 @@ export function Live() {
       return setDown(true);
     }
     channelResult(true);
+    if (r.position >= PLAYED_MS) channelPlayed(copies[alt] ?? c);
     if (liveFullFirst()) return closePreview();
     // the small player can't show this one: opening it again would only send the viewer back to full screen
     if (bigOnly.current.has(keyOf(c))) {
@@ -860,6 +846,7 @@ export function Live() {
       setCur(c);
       return setDown(true);
     }
+    cameBack.current = keyOf(c);
     void tune(c, alt);
   };
   /** a channel's address right before playing: a panel that is slow to answer must not hold the player up */
@@ -880,9 +867,13 @@ export function Live() {
     if (!cur || keyOf(cur) !== a.key || playRef.current?.n !== a.n) return; // already on the next try
     if (!a.again && !androidPhone) return void tune(cur, a.alt, true);
     const more = (groups.get(a.key)?.length ?? 0) > a.alt + 1;
+    // (the phone's small player can play fewer kinds of video: a failure there says nothing about the channel)
+    if (!androidPhone && !guard.current.shown) void reportCopyFailed(cur, false);
     // phone: the big player shows kinds of video the small one can't. After two copies it takes over by itself.
     if (androidPhone && !fullRef.current && !document.hidden && (a.alt > 0 || !more)) {
       bigOnly.current.add(a.key);
+      // it was just closed there: opening it again by itself went full screen, small, full screen (#173). A button does it.
+      if (cameBack.current === a.key) return setDown(true);
       return void openFull(cur);
     }
     if (more) return void tune(cur, a.alt + 1);
@@ -1063,6 +1054,7 @@ export function Live() {
   pickRef.current = (c) => {
     if (androidPhone && cur && !down && keyOf(cur) === keyOf(c)) return void openFull(cur, attempt.current.alt);
     if (androidPhone && (liveFullFirst() || bigOnly.current.has(keyOf(c)))) return void openFull(c);
+    cameBack.current = '';
     void tune(c);
   };
   const pickTile = useCallback((c: Channel) => pickRef.current(c), []);
@@ -1120,7 +1112,7 @@ export function Live() {
             className="h-full w-full object-contain"
             onError={onStreamError}
             onMuted={() => setMuted(true)}
-            onPlaying={() => (setMuted(!!video.current?.muted), setLive(true), channelResult(true))}
+            onPlaying={() => (setMuted(!!video.current?.muted), setLive(true), channelResult(true), cur && channelPlayed(cur))}
           />
         )}
         {play && !down && !useAv && !live && (

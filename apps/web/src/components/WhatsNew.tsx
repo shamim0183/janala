@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-23e';
+const NEWS_ID = '2026-12-23f';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,8 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Live TV on Android: leaving full screen no longer throws you back into it, and changing channel stays in full screen (new app version 0.41)', 'Android-এ লাইভ টিভি: ফুল স্ক্রিন থেকে বের হলে আর নিজে থেকে আবার ফুল স্ক্রিন হয় না, আর চ্যানেল বদলালে ফুল স্ক্রিনেই থাকে (নতুন অ্যাপ ভার্সন 0.41)'],
+  ['Live TV: your favourites and the Bangla channels are checked first, the check goes on slowly while you watch, and a channel that gave no picture is dimmed', 'লাইভ টিভি: পছন্দের আর বাংলা চ্যানেল আগে চেক হয়, দেখার সময়ও চেক ধীরে চলতে থাকে, আর যে চ্যানেলে ছবি আসেনি সেটা ঝাপসা দেখায়'],
   ['Android, Live TV full screen: the player no longer closes and opens again by itself. Another server is tried inside the open player, a channel that is off says so, and the app no longer freezes when a stream hangs (new app version 0.40)', 'Android, লাইভ টিভি ফুল স্ক্রিন: প্লেয়ার আর নিজে নিজে বন্ধ হয়ে বারবার খোলে না। খোলা প্লেয়ারেই অন্য সার্ভার চেষ্টা হয়, চ্যানেল বন্ধ থাকলে লেখা দেখায়, আর stream আটকে গেলে অ্যাপ জমে যায় না (নতুন অ্যাপ ভার্সন 0.40)'],
   ['Series: every episode has its own download button beside it', 'সিরিজ: এখন প্রতিটা এপিসোডের পাশেই আলাদা ডাউনলোড বাটন'],
   ['Android player: after locking and unlocking the phone the picture really comes back, not only the sound (new app version 0.39)', 'Android প্লেয়ার: ফোন লক করে খুললে শুধু শব্দ নয়, ছবিও ঠিকমতো ফিরে আসে (নতুন অ্যাপ ভার্সন 0.39)'],

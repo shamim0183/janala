@@ -93,14 +93,15 @@ export async function playNative(o: { url: string; speed?: number; key?: string;
 }
 
 /** The big player with a channel list. [tune] is asked for a channel's address each time the viewer picks another one there,
- *  and (with [failed], from app 0.40) when the copy that plays there fails; null = no copy left. */
+ *  and (with [failed], from app 0.40) when the copy that plays there fails; null = no copy left. [watchedMs]: how long the copy
+ *  before it showed a picture (from 0.41). */
 export async function playNativeLive(
   o: Parameters<typeof playNative>[0] & { live: LiveList },
-  tune: (key: string, failed?: { why: LiveFail; playedMs: number }) => Promise<{ url: string; liveAlt: boolean } | null>,
+  tune: (key: string, failed: { why: LiveFail; playedMs: number } | undefined, watchedMs: number) => Promise<{ url: string; liveAlt: boolean } | null>,
 ) {
   if (!isAndroid()) return null;
   const sub = await NativePlayer.addListener('liveTune', ({ key, n, why, playedMs }) => {
-    void tune(key, why && { why, playedMs: playedMs ?? 0 })
+    void tune(key, why && { why, playedMs: playedMs ?? 0 }, playedMs ?? 0)
       .then((r) => NativePlayer.liveOpen({ n, ...(r ?? { url: '', liveAlt: false }) }))
       .catch(() => {});
   }).catch(() => null);

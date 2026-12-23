@@ -47,10 +47,12 @@ public class LivePlayerTest {
     /** the page's part: which copies were asked for */
     private final List<String> opened = new ArrayList<>();
     private int alt;
+    private volatile boolean pageSilent = false;
 
     @Before public void start() throws Exception {
         streams = new FakeStreams(in.getContext().getAssets());
         NativePlayerPlugin.page = (key, n, why, playedMs) -> {
+            if (pageSilent) return;
             int c = Integer.parseInt(key);
             alt = why == null ? 0 : alt + 1;
             String to = alt < copies[c].length ? streams.url(copies[c][alt]) : "";
@@ -88,10 +90,10 @@ public class LivePlayerTest {
     /** each channel: the kinds of its copies */
     private void open(String[]... channels) {
         copies = channels;
-        String[] keys = new String[channels.length], names = new String[channels.length], logos = new String[channels.length];
+        String[] keys = new String[channels.length], names = new String[channels.length], logos = new String[channels.length], urls = new String[channels.length];
         int[] at = new int[channels.length];
-        for (int i = 0; i < at.length; i++) { keys[i] = "" + i; names[i] = "Channel " + i; logos[i] = ""; at[i] = i; }
-        LiveChans.put(new LiveChans(keys, names, logos, new String[] { "All" }, new int[][] { at }, 0));
+        for (int i = 0; i < at.length; i++) { keys[i] = "" + i; names[i] = "Channel " + i; logos[i] = ""; urls[i] = streams.url(channels[i][0]); at[i] = i; }
+        LiveChans.put(new LiveChans(keys, names, logos, urls, new String[] { "All" }, new int[][] { at }, 0));
         Intent i = new Intent(in.getTargetContext(), JanalaVlcActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("url", streams.url(channels[0][0])).putExtra("title", names[0]).putExtra("lang", "en").putExtra("liveAlt", channels[0].length > 1);
         player = (JanalaVlcActivity) in.startActivitySync(i);
@@ -142,6 +144,19 @@ public class LivePlayerTest {
         in.runOnMainSync(() -> player.channel(1));
         waitPicture("good");
         assertFalse(player.isDown);
+        stillOpen();
+    }
+
+    /** Android slows down the page behind the player: full screen, small, full screen (#173) */
+    @Test public void thePageDoesNotAnswer_thePlayerStaysOpen() {
+        open(new String[] { "good" }, new String[] { "slow" }, new String[] { "dead" });
+        waitPicture("good");
+        pageSilent = true;
+        in.runOnMainSync(() -> player.channel(1));
+        waitPicture("slow");
+        stillOpen();
+        in.runOnMainSync(() -> player.channel(1));
+        waitFor("the message", 40, () -> player.isDown);
         stillOpen();
     }
 

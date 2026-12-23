@@ -88,7 +88,8 @@ public class NativePlayerPlugin extends Plugin {
     /** the live player's questions to the page (LivePlayerTest answers them itself) */
     interface Page {
         /**
-         * The address to play now, answered with liveOpen. why = null: the viewer picked this channel. Otherwise the copy that
+         * The address to play now, answered with liveOpen. why = null: the viewer picked this channel (playedMs: how long the one
+         * before it showed a picture). Otherwise the copy that
          * plays failed: the next one, or an empty address when none is left.
          */
         void ask(String key, int n, String why, long playedMs);
@@ -100,10 +101,8 @@ public class NativePlayerPlugin extends Plugin {
         JSObject o = new JSObject();
         o.put("key", key);
         o.put("n", n);
-        if (why != null) {
-            o.put("why", why);
-            o.put("playedMs", playedMs);
-        }
+        if (why != null) o.put("why", why);
+        o.put("playedMs", playedMs);
         p.notifyListeners("liveTune", o);
     };
 
