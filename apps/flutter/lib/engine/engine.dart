@@ -1000,7 +1000,10 @@ class Engine {
 
   static Future<String> channelUrl(Channel c, {Duration maxAge = Duration.zero}) async {
     final sv = server(c.serverId);
-    return sv == null ? c.url : freshChannelUrl(_ctx, sv, c, maxAge: maxAge);
+    if (sv == null) return c.url;
+    final url = freshChannelUrl(_ctx, sv, c, maxAge: maxAge);
+    // right before playing: a panel that is slow to answer must not hold the player up
+    return maxAge > Duration.zero ? url : url.timeout(const Duration(seconds: 4), onTimeout: () => c.url);
   }
 
   // ── opening a title ───────────────────────────────────────────────────────

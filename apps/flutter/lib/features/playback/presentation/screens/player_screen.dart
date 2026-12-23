@@ -750,7 +750,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     play: (c) async {
       final key = item.titleKey;
       final url = await Engine.channelUrl(c);
-      if (!mounted || !item.live || item.titleKey != key) return;
+      if (!mounted || !item.live || item.titleKey != key || !identical(_watch.current, c)) return;
       _flash(t('Trying another server…', 'অন্য সার্ভারে চেষ্টা হচ্ছে…'));
       item = item.withFile(MediaFile(url: url, name: item.file.name, format: 'hls'));
       _bufferingVN.value = buffering = true;

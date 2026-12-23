@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.82';
+const kNewsId = 'next-0.5.83';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.82';
+const kVersion = '0.5.83';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Live TV: a picture that stands still gets a fresh link, then other servers are tried, four at most, and a channel that is off says so instead of loading for ever', 'লাইভ টিভি: ছবি আটকে গেলে নতুন করে সংযোগ হয়, তারপর অন্য সার্ভার চেষ্টা হয় (সব মিলিয়ে সর্বোচ্চ ৪ বার)। চ্যানেল বন্ধ থাকলে আর ঘুরতে থাকে না, লেখা দেখায়'),
       ('Series: every episode has its own download button beside it', 'সিরিজ: এখন প্রতিটা এপিসোডের পাশেই আলাদা ডাউনলোড বাটন'),
       ('Locking the phone or opening another app no longer sends the video back to the start', 'ফোন লক করলে বা অন্য অ্যাপে গেলে ভিডিও আর শুরুতে ফিরে যায় না'),
       ('Live TV: a channel that doesn’t start moves to another server sooner, and the small player shows only the picture, without the channel name on it', 'লাইভ টিভি: কোনো চ্যানেল চালু না হলে আরও তাড়াতাড়ি অন্য সার্ভারে যায়, আর ছোট প্লেয়ারে ছবির উপর চ্যানেলের নাম থাকে না'),

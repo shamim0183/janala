@@ -99,14 +99,17 @@ void main() {
     });
   });
 
-  test('every copy once, then stop: no endless hopping', () {
-    final a = ch('A', 'u1'), b = ch('A HD', 'u2'), c = ch('A SD', 'u3');
-    final q = CopyQueue(a, [a, b, c]);
-    expect(q.next(retry: false), b);
-    expect(q.next(retry: false), c);
-    expect(q.next(retry: false), null);
-    expect(q.next(retry: true), c); // the last one: one more try with a fresh link
-    expect(q.next(retry: true), null);
+  test('CopyTries: every copy once, four openings at most, a fresh link after a copy that did play', () {
+    final all = [for (var i = 0; i < 9; i++) ch('A$i', 'u$i')];
+    final dead = CopyTries(all[0], all);
+    expect([for (var i = 0; i < 4; i++) dead.next(LiveFail.broken, played: false)], [all[1], all[2], all[3], null]);
+    final two = CopyTries(all[0], all.sublist(0, 2));
+    expect([for (var i = 0; i < 3; i++) two.next(LiveFail.stall, played: i < 2)], [all[0], all[1], null]);
+    final one = CopyTries(all[0], [all[0]]);
+    expect(one.next(LiveFail.stall, played: false), null);
+    expect(one.next(LiveFail.broken, played: false), all[0]);
+    expect(one.next(LiveFail.broken, played: false), null);
+    expect(CopyTries(all[0], [all[0]]).next(LiveFail.slow, played: true), null);
   });
 
   test('a channel works only when its playlist really lists video', () {
