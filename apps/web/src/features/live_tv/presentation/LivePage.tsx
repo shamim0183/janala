@@ -1309,7 +1309,7 @@ export function Live() {
               <X className="h-5 w-5" />
             </button>
           )}
-          {!useAv && !full && (
+          {!useAv && !full && !pcFull && (
             <div className={`absolute bottom-3 right-16 transition-opacity ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
               <VolumeControl videoRef={video} compact onInteract={pokeChrome} />
             </div>
@@ -1336,30 +1336,6 @@ export function Live() {
           >
             {pcFull ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
           </button>
-          {/* full screen: the channel before / after, and the channel list folded away at the right (#173) */}
-          {(full || pcFull) && !side && cur && (
-            <div className={`absolute left-1/2 flex -translate-x-1/2 items-center transition-opacity ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`} style={{ bottom: 'max(12px, env(safe-area-inset-bottom))' }}>
-              {(
-                [
-                  [bn ? 'আগের চ্যানেল' : 'Previous channel', <SkipBack key="p" className="h-5 w-5" />, () => step(-1)],
-                  [bn ? 'চ্যানেল তালিকা' : 'Channel list', <List key="l" className="h-5 w-5" />, () => setSide(true)],
-                  [bn ? 'পরের চ্যানেল' : 'Next channel', <SkipForward key="n" className="h-5 w-5" />, () => step(1)],
-                ] as const
-              ).map(([label, icon, go]) => (
-                <button
-                  key={label}
-                  type="button"
-                  aria-label={label}
-                  title={label}
-                  onClick={(e) => (e.stopPropagation(), go())}
-                  onDoubleClick={(e) => e.stopPropagation()}
-                  className="mx-1.5 grid h-11 w-11 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-90"
-                >
-                  {icon}
-                </button>
-              ))}
-            </div>
-          )}
           {pcFull && cur && (chrome || banner) && (
             <div className="pointer-events-none absolute left-5 top-5 max-w-[50%] truncate rounded-xl bg-black/60 px-4 py-2 text-lg font-bold">{cur.name}</div>
           )}
@@ -1397,27 +1373,65 @@ export function Live() {
               <span className="min-w-0 flex-1 truncate text-base font-semibold text-white">{cur?.name}</span>
             </div>
           )}
-          {/* full screen: volume + "whole picture / fill" sit together at the bottom right
-              (same place as Janala Next), not in the top bar */}
-          {full && (
+          {/* full screen, bottom row: channel buttons in the middle, volume and "whole picture / fill" at the right. One grid,
+              so nothing can cover anything at any width or text size: what doesn't fit is left out (the words, then the volume;
+              Android has volume keys). */}
+          {(full || pcFull) && (
             <div
-              className={`absolute bottom-0 right-0 flex items-center gap-2 transition-opacity ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-              style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))', paddingRight: 'max(12px, env(safe-area-inset-right))' }}
+              data-live-bar
+              className={`absolute inset-x-0 bottom-0 grid grid-cols-[1fr_auto_1fr] items-center gap-2 transition-opacity ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+              style={{
+                paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+                paddingLeft: 'max(12px, env(safe-area-inset-left))',
+                paddingRight: pcFull ? 64 : 'max(12px, env(safe-area-inset-right))', // PC: the "leave full screen" button sits there
+              }}
             >
-              {!useAv && <VolumeControl videoRef={video} compact onInteract={pokeChrome} />}
-              <button
-                type="button"
-                aria-label={fill ? 'Show the whole picture' : 'Fill the screen'}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleFill();
-                  pokeChrome();
-                }}
-                className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-black/45 px-4 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95"
-              >
-                <RectangleHorizontal className="h-4 w-4" />
-                {fill ? t('liveFit') : t('liveFill')}
-              </button>
+              <span />
+              <div className="flex shrink-0 items-center">
+                {!side &&
+                cur &&
+                (
+                  [
+                    [bn ? 'আগের চ্যানেল' : 'Previous channel', <SkipBack key="p" className="h-5 w-5" />, () => step(-1)],
+                    [bn ? 'চ্যানেল তালিকা' : 'Channel list', <List key="l" className="h-5 w-5" />, () => setSide(true)],
+                    [bn ? 'পরের চ্যানেল' : 'Next channel', <SkipForward key="n" className="h-5 w-5" />, () => step(1)],
+                  ] as const
+                ).map(([label, icon, go]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-label={label}
+                    title={label}
+                    onClick={(e) => (e.stopPropagation(), go())}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    className="mx-1.5 grid h-11 w-11 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-90"
+                  >
+                    {icon}
+                  </button>
+                ))}
+              </div>
+              <div className="flex shrink-0 items-center gap-2 justify-self-end">
+                {!useAv && !isAndroid() && (
+                  <span className="hidden sm:block">
+                    <VolumeControl videoRef={video} compact onInteract={pokeChrome} />
+                  </span>
+                )}
+                {full && (
+                  <button
+                    type="button"
+                    aria-label={fill ? 'Show the whole picture' : 'Fill the screen'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleFill();
+                      pokeChrome();
+                    }}
+                    className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-black/45 px-4 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-95"
+                  >
+                    <RectangleHorizontal className="h-4 w-4" />
+                    <span className="hidden whitespace-nowrap md:inline">{fill ? t('liveFit') : t('liveFill')}</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
