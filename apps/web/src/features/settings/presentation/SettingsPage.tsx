@@ -17,6 +17,7 @@ import { ShareJanalaCard } from '../../../components/ShareJanala';
 import { LanguagesCard } from './LangPrefs';
 import { BackupCard } from '../../sync/presentation/BackupCard';
 import { LinkDevicesCard, SupportThemesCard } from '../../sync/presentation/SyncPanels';
+import { setProblemReports } from '../../../lib/problems';
 import { settings, SPEEDS } from '../../../lib/settings';
 import { listPcPlayers, pcPlayersSupported, pickPcPlayer, type PcPlayers } from '../../../lib/pcPlayers';
 import { deviceCode } from '../../../lib/directory';
@@ -382,6 +383,12 @@ export function SettingsPage() {
           onPress={() => settings.set({ shareStats: s.shareStats === false })}
           label={lang === 'bn' ? 'নাম-পরিচয়হীন পরিসংখ্যান' : 'Anonymous statistics'}
           sub={lang === 'bn' ? 'ডিভাইস মডেল, কতবার অ্যাপ খোলা হয়, কতক্ষণ ও কোন ঘণ্টায় চলে — শুধু মোট হিসাবে (গোপনীয়তা নীতি: janalabd.cv/privacy.html)' : 'Device model, app opens, and time used by hour — only ever used as totals (privacy policy: janalabd.cv/privacy.html)'}
+        />
+        <Toggle
+          on={s.shareProblems ?? s.shareStats !== false}
+          onPress={() => setProblemReports(!(s.shareProblems ?? s.shareStats !== false))}
+          label={lang === 'bn' ? 'সমস্যা হলে নিজে নিজে জানানো' : 'Automatic problem reports'}
+          sub={lang === 'bn' ? 'অ্যাপ ক্র্যাশ, কালো স্ক্রিন, ভিডিও বা বোতাম কাজ না করলে ছোট একটা রিপোর্ট যায় (কী হয়েছে, ডিভাইস মডেল, শেষ কয়েকটা ধাপ), যাতে ঠিক করা যায়। মুভির নাম, সার্চ, লিংক বা পাসওয়ার্ড কখনো না।' : 'When the app crashes, stays black, or a video or button doesn’t work, a small report goes out (what happened, device model, the last few steps) so it can be fixed. Never film names, searches, links or passwords.'}
         />
         <div className="rounded-2xl bg-white/5 p-4">
           <p className="font-semibold">{lang === 'bn' ? 'Home-এ সবার ওপরে' : 'Keep on top of Home'}</p>

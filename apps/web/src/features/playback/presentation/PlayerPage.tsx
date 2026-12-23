@@ -16,6 +16,7 @@ import { tEn as t, useLang } from '../../../lib/i18n';
 import { openExternal, playNative } from '../../../lib/native';
 import { onlineSubs, type OnlineSub } from '../../../lib/onlineSubs';
 import { isAndroid, isTV } from '../../../lib/platform';
+import { step, videoFailed } from '../../../lib/problems';
 import { settings, SPEEDS } from '../../../lib/settings';
 import { toast, useStore, resumeAt } from '../../../lib/store';
 import { trackMinutes } from '../../../lib/usage';
@@ -444,7 +445,10 @@ export function Player() {
           startAt.current = r.position;
           return setNative(false);
         }
-        if (r.reason.startsWith('error')) setError(true);
+        if (r.reason.startsWith('error')) {
+          videoFailed(r.reason, pb.file.url, 'android ' + settings.get().playerEngine, r.position > 3);
+          setError(true);
+        }
         else nav(-1);
       };
       withOnline.then((extra) => run(pb, extra, startAt.current));
@@ -524,12 +528,16 @@ export function Player() {
   if (native && !error) return <div className="fixed inset-0 z-50 bg-black" />;
 
   const next = pb.alternatives.find((f) => f.url !== file.url && !tried.includes(f.url));
-  const failover = () => {
+  const failover = (why = '') => {
+    step('copy failed');
     if (next) {
       setTried([...tried, file.url]);
       setFile(next);
       setError(false);
-    } else setError(true);
+    } else {
+      if (!error) videoFailed(why, file.url, isTV() && canAvPlay() ? 'samsung' : 'web', (last.current?.pos ?? 0) > startAt.current + 3);
+      setError(true);
+    }
   };
 
   // Samsung TV: the TV's own hardware player (MKV / HEVC / AC3 play, nothing heavy on the page)

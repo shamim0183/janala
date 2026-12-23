@@ -18,6 +18,7 @@ import { search as findChannels } from '../../../lib/chanMatch';
 import { pcPlayerChosen, playInPcPlayer } from '../../../lib/pcPlayers';
 import { genericLogos, realLogo } from '../../../lib/channelLogo';
 import { listenAll, voiceSupported } from '../../../lib/native';
+import { channelResult } from '../../../lib/problems';
 import { directory, type FootballMatch } from '../../../lib/directory';
 import { channelHostLabel, channelQuality } from '../domain/broadcasterRules';
 import { abroadTag, isLiveHidden, liveCatLabel, liveCatRank, liveInfo, liveInfoOfCopies } from '../domain/liveCats';
@@ -805,8 +806,10 @@ export function Live() {
       // it didn't play or kept stalling: the same channel from the next server (each copy once)
       if (copies.length > alt + 1) return void openFull(c, alt + 1);
       reportChannelFailed(copies);
+      channelResult(false);
       return setDown(true);
     }
+    channelResult(true);
     void tune(c, alt);
   };
   const closePreview = () => {
@@ -826,6 +829,7 @@ export function Live() {
     if ((groups.get(a.key)?.length ?? 0) > a.alt + 1) return void tune(cur, a.alt + 1);
     // every copy failed: check them once more, and hide them on this internet if they really don't answer
     reportChannelFailed(groups.get(a.key) ?? [cur]);
+    channelResult(false);
     // (phone: the big player can play more kinds of video than the small one, so the channel stays in the list)
     if (!androidPhone)
       setDeadKeys((prev) => {
@@ -885,7 +889,7 @@ export function Live() {
     document.addEventListener('visibilitychange', on);
     return () => document.removeEventListener('visibilitychange', on);
   }, [androidPhone]);
-  const onAvBuffering = (on: boolean) => (on ? guard.current.stopped(Date.now()) : guard.current.moved());
+  const onAvBuffering = (on: boolean) => (on ? guard.current.stopped(Date.now()) : (guard.current.moved(), channelResult(true)));
 
   useEffect(() => {
     if (cur || !list[0]) return;
@@ -1049,7 +1053,7 @@ export function Live() {
             className="h-full w-full object-contain"
             onError={onStreamError}
             onMuted={() => setMuted(true)}
-            onPlaying={() => (setMuted(!!video.current?.muted), setLive(true))}
+            onPlaying={() => (setMuted(!!video.current?.muted), setLive(true), channelResult(true))}
           />
         )}
         {play && !down && !useAv && !live && (
@@ -1193,7 +1197,7 @@ export function Live() {
               className={`h-full w-full ${full && fill ? 'object-fill' : 'object-contain'}`}
               onError={onStreamError}
               onMuted={() => setMuted(true)}
-              onPlaying={() => (setMuted(!!video.current?.muted), setLive(true), cur && channelPlayed(cur))}
+              onPlaying={() => (setMuted(!!video.current?.muted), setLive(true), channelResult(true), cur && channelPlayed(cur))}
             />
           )}
           {(play || androidPhone) && !down && !(play && live) && (

@@ -11,6 +11,8 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        ProblemLog.install(this); // before anything else, so a crash at start is kept too
+        registerPlugin(ProblemsPlugin.class);
         registerPlugin(ExternalPlayerPlugin.class);
         registerPlugin(NativePlayerPlugin.class);
         registerPlugin(ScreenPlugin.class);
