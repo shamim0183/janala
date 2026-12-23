@@ -26,6 +26,7 @@ import '../../../local/data/local_videos.dart';
 import '../../data/external_players.dart';
 import '../../domain/pip_shape.dart';
 import '../../domain/sub_position.dart';
+import '../../domain/spot_guard.dart';
 import '../../domain/lang_prefs.dart';
 import '../../domain/chapters.dart';
 import '../../domain/sub_fix.dart';
@@ -299,6 +300,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (save) LocalVideos.subLift = l;
   }
 
+  /// the place in the film survives the lock screen and other apps
+  final _spot = SpotGuard();
+  final _spotClock = Stopwatch()..start();
+  int get _spotNow => _spotClock.elapsedMilliseconds;
+  late final _spotLife = AppLifecycleListener(onHide: _spot.hidden, onShow: () => _spot.shown(_spotNow));
+
   /// held anywhere but on the subtitles: 2× until let go, like YouTube
   bool _fast = false;
   void _fastStart() {
@@ -557,6 +564,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     Engine.setPlaybackActive(true, this);
     if (_vol > 0) _lastNonZeroVol = _vol;
     unawaited(_tuneMpv(live: widget.item.live));
+    _spotLife; // starts listening
     player.setVolume(_vol);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     // films: landscape; live TV: turn the phone either way (portrait shows the channels under the picture)
@@ -576,6 +584,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         final tick = p.inSeconds != pos.inSeconds;
         pos = p;
         if (tick && mounted && ui) setState(() {});
+      }),
+      // a listener of its own: the private Duo build looks for the block above word for word
+      player.stream.position.listen((p) {
+        if (!item.live && _spot.jumped(p, _spotNow) && _spot.ask(_spotNow)) unawaited(player.seek(_spot.spot));
       }),
       player.stream.duration.listen((d) {
         if (mounted) setState(() => dur = d);
@@ -691,6 +703,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (wasTop) _onTop = (_below != null && _below!.mounted) ? _below : null;
     BgMusic.setVideoActive(false);
     _watch.dispose();
+    _spotLife.dispose();
     _problems.dispose();
     Engine.setPlaybackActive(false, this);
     _save(flush: true);
@@ -753,6 +766,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _open(PlayItem it, {Duration? at}) async {
     _problems.opened(it.file.url, live: it.live);
+    _spot.reset();
     buffering = true;
     _bufferingVN.value = true;
     setState(() {
@@ -813,6 +827,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _save({bool flush = false}) {
+    if (_spot.lost) return; // 0:00 after unlocking isn't where the viewer is
     if (!item.live && dur > Duration.zero && LocalVideos.isLocalKey(item.titleKey)) {
       LocalVideos.save(item.titleKey, pos.inSeconds, dur.inSeconds);
       return;
@@ -1951,10 +1966,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (_fast)
           const IgnorePointer(
             child: Align(
-              alignment: Alignment(0, -0.75),
+              alignment: Alignment(0, -0.94),
               child: DecoratedBox(
                 decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.all(Radius.circular(20))),
-                child: Padding(padding: EdgeInsets.symmetric(horizontal: 18, vertical: 8), child: Text('2× ▶▶', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                child: Padding(padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4), child: Text('2× ▶▶', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
               ),
             ),
           ),

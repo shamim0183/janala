@@ -410,7 +410,19 @@ class _TitlePageState extends State<TitlePage> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white54),
                     ),
-                    trailing: const Icon(Icons.play_circle_fill_rounded, color: Colors.white70, size: 32),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      OfflineDownloadButton(
+                        compact: true,
+                        titleKey: s.key,
+                        title: s.name,
+                        poster: s.poster,
+                        file: e.files.first,
+                        subtitle: 'S${e.season} E${e.episode}',
+                        season: e.season,
+                        episode: e.episode,
+                      ),
+                      const Icon(Icons.play_circle_fill_rounded, color: Colors.white70, size: 32),
+                    ]),
                   );
                 },
               ),

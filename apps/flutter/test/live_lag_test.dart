@@ -64,6 +64,9 @@ void main() {
       final g = StallGuard()..opened(0);
       expect(g.bad(11000), false);
       expect(g.bad(12000), true);
+      g.opened(0, more: true); // the same channel is on another server too
+      expect(g.bad(7000), false);
+      expect(g.bad(8000), true);
       g.opened(20000);
       g.moved(30000);
       expect(g.bad(60000), false);

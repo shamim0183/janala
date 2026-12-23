@@ -51,15 +51,18 @@ int liveCopyStep(Channel c) => switch (ChannelHealth.speed(c)) { 3 => 2, 2 => 1,
 /// Times are in ms, given by the caller (so it can be tested without waiting).
 class StallGuard {
   static const startMs = 12000; // no picture after opening
+  static const startMoreMs = 8000; // …when another server has the same channel
   static const stopMs = 10000; // one long stop
   static const windowMs = 60000; // …or [maxStops] stops within this time
   static const maxStops = 4;
 
   bool shown = false;
+  int _startMs = startMs;
   int? _since;
   final List<int> _stops = [];
 
-  void opened(int now) {
+  void opened(int now, {bool more = false}) {
+    _startMs = more ? startMoreMs : startMs;
     shown = false;
     _since = now;
     _stops.clear();
@@ -88,7 +91,7 @@ class StallGuard {
 
   bool bad(int now) {
     final s = _since;
-    if (s != null && now - s >= (shown ? stopMs : startMs)) return true;
+    if (s != null && now - s >= (shown ? stopMs : _startMs)) return true;
     _stops.removeWhere((t) => now - t > windowMs);
     return _stops.length >= maxStops;
   }
@@ -100,6 +103,7 @@ class CopyQueue {
   Channel current;
   final List<Channel> _left;
   bool _again = false;
+  bool get more => _left.isNotEmpty;
 
   /// what to play after [current] failed; null = nothing left
   Channel? next({required bool retry}) {
@@ -177,7 +181,7 @@ class LiveWatch {
     _pos = Duration.zero;
     _movedAt = 0;
     _openedAt = _now;
-    _guard.opened(_now);
+    _guard.opened(_now, more: _q?.more ?? false);
   }
 
   void _suspect() {

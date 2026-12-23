@@ -294,26 +294,6 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
                       ]),
                     ),
                   ),
-                Positioned(
-                  left: 8,
-                  top: 8,
-                  right: 56,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Container(width: 7, height: 7, decoration: const BoxDecoration(color: brand, shape: BoxShape.circle)),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(widget.channel.name,
-                              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-                        ),
-                      ]),
-                    ),
-                  ),
-                ),
                 Positioned(top: 4, right: 4, child: _round(Icons.close_rounded, t('Close', 'বন্ধ করুন'), widget.onClose)),
                 Positioned(
                   right: 6,
