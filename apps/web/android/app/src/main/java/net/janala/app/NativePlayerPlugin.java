@@ -106,6 +106,18 @@ public class NativePlayerPlugin extends Plugin {
         p.notifyListeners("liveTune", o);
     };
 
+    /**
+     * The page behind the full-screen live player still finds the next channel's address and checks channels. Android stops
+     * a page nobody sees after about two minutes (measured: a 4 s timer took 100 to 160 s, later no answer at all), so the
+     * page is told that it is on screen as long as the player is.
+     */
+    static void pageAwake(boolean on) {
+        NativePlayerPlugin p = self.get();
+        if (p == null || p.getBridge() == null) return;
+        android.webkit.WebView w = p.getBridge().getWebView();
+        if (w != null) w.post(() -> w.dispatchWindowVisibilityChanged(on ? android.view.View.VISIBLE : android.view.View.GONE));
+    }
+
     @PluginMethod
     public void liveOpen(PluginCall call) {
         String url = call.getString("url");

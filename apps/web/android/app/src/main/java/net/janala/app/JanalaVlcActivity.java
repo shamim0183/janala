@@ -164,6 +164,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     private TextView downMsg;
     /** hidden (another app, screen off): a channel that opens meanwhile waits until we are back */
     private boolean away = false, playOnReturn = false;
+    private final Runnable keepPage = () -> NativePlayerPlugin.pageAwake(true);
     private final Runnable noStart = () -> { if (!started) handOver(); };
     /** how long the channel before showed a picture */
     private long watchedMs = 0;
@@ -1228,6 +1229,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     @Override protected void onStart() {
         super.onStart();
         away = false;
+        if (chans != null) for (long ms : new long[] { 1000, 5000 }) ui.postDelayed(keepPage, ms); // once the page's own screen has gone
         if (playOnReturn && mp != null) { playOnReturn = false; mp.play(); }
         if (wasHidden) watchPicture();
     }
@@ -1383,6 +1385,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         super.onStop();
         wasHidden = true;
         away = true;
+        ui.removeCallbacks(keepPage);
+        if (chans != null && !isFinishing()) NativePlayerPlugin.pageAwake(false); // Home, screen off: the page rests too
         ui.removeCallbacks(picTick);
         if (mp != null && mp.isPlaying()) mp.pause();
     }

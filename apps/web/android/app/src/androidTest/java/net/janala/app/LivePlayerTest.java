@@ -224,6 +224,25 @@ public class LivePlayerTest {
         assertFalse(player.isFinishing());
     }
 
+    /** Android stops a page nobody sees after about two minutes; the player's page must go on */
+    @Test public void thePageBehindThePlayer_goesOn() throws Exception {
+        MainActivity page = (MainActivity) in.startActivitySync(new Intent(in.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        SystemClock.sleep(10_000);
+        android.webkit.WebView w = page.getBridge().getWebView();
+        open(new String[] { "good" });
+        SystemClock.sleep(150_000);
+        in.runOnMainSync(() -> w.evaluateJavascript("(()=>{const a=Date.now();let n=0;const f=()=>++n<5?setTimeout(f,1000):window.__took=Date.now()-a;setTimeout(f,1000)})()", null));
+        SystemClock.sleep(10_000);
+        java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+        String[] took = new String[1];
+        in.runOnMainSync(() -> w.evaluateJavascript("document.visibilityState+' '+window.__took", v -> { took[0] = v; l.countDown(); }));
+        boolean answered = l.await(60, java.util.concurrent.TimeUnit.SECONDS);
+        Log.i("LiveTest", "RESULT five waits of 1 s behind the player: " + (answered ? took[0] : "no answer in 60 s"));
+        in.runOnMainSync(page::finish);
+        assertTrue("the page answers", answered);
+        assertTrue(took[0], took[0].matches("\"visible [5-8]\\d{3}\""));
+    }
+
     private void shell(String cmd) throws Exception {
         ParcelFileDescriptor p = in.getUiAutomation().executeShellCommand(cmd);
         try (InputStream s = new ParcelFileDescriptor.AutoCloseInputStream(p)) { while (s.read() >= 0) { /* until done */ } }
