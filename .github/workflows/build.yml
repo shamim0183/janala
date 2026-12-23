@@ -124,6 +124,20 @@ jobs:
         working-directory: apps/web
       - run: bash scripts/live-player-test.sh
 
+  # the APK of this PR installs over the released ones, as on a viewer's phone, and starts
+  apk-install:
+    if: github.event_name == 'pull_request'
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: android, path: new }
+      - run: bash scripts/apk-install-test.sh new/Janala-Android.apk v0.38.0 beta
+
   hub:
     needs: test
     runs-on: ubuntu-latest
