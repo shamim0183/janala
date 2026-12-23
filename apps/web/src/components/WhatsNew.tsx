@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-23d';
+const NEWS_ID = '2026-12-23e';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Android, Live TV full screen: the player no longer closes and opens again by itself. Another server is tried inside the open player, a channel that is off says so, and the app no longer freezes when a stream hangs (new app version 0.40)', 'Android, লাইভ টিভি ফুল স্ক্রিন: প্লেয়ার আর নিজে নিজে বন্ধ হয়ে বারবার খোলে না। খোলা প্লেয়ারেই অন্য সার্ভার চেষ্টা হয়, চ্যানেল বন্ধ থাকলে লেখা দেখায়, আর stream আটকে গেলে অ্যাপ জমে যায় না (নতুন অ্যাপ ভার্সন 0.40)'],
   ['Series: every episode has its own download button beside it', 'সিরিজ: এখন প্রতিটা এপিসোডের পাশেই আলাদা ডাউনলোড বাটন'],
   ['Android player: after locking and unlocking the phone the picture really comes back, not only the sound (new app version 0.39)', 'Android প্লেয়ার: ফোন লক করে খুললে শুধু শব্দ নয়, ছবিও ঠিকমতো ফিরে আসে (নতুন অ্যাপ ভার্সন 0.39)'],
   ['Live TV on the phone: the small player stays exactly in place while you scroll, the page no longer slides sideways, and the channel name no longer covers the picture', 'ফোনে লাইভ টিভি: স্ক্রল করলে ছোট প্লেয়ার একদম জায়গায় থাকে, পেজ আর ডানে-বামে সরে না, আর ছবির উপর চ্যানেলের নাম থাকে না'],

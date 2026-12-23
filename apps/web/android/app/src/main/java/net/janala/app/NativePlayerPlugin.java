@@ -85,21 +85,36 @@ public class NativePlayerPlugin extends Plugin {
 
     private static WeakReference<NativePlayerPlugin> self = new WeakReference<>(null);
 
-    /** the viewer picked another channel in the player: the page finds its address and answers with liveOpen */
-    static void liveTune(String key, int n) {
+    /** the live player's questions to the page (LivePlayerTest answers them itself) */
+    interface Page {
+        /**
+         * The address to play now, answered with liveOpen. why = null: the viewer picked this channel. Otherwise the copy that
+         * plays failed: the next one, or an empty address when none is left.
+         */
+        void ask(String key, int n, String why, long playedMs);
+    }
+
+    static Page page = (key, n, why, playedMs) -> {
         NativePlayerPlugin p = self.get();
         if (p == null) return;
         JSObject o = new JSObject();
         o.put("key", key);
         o.put("n", n);
+        if (why != null) {
+            o.put("why", why);
+            o.put("playedMs", playedMs);
+        }
         p.notifyListeners("liveTune", o);
-    }
+    };
 
     @PluginMethod
     public void liveOpen(PluginCall call) {
         String url = call.getString("url");
         JanalaVlcActivity a = JanalaVlcActivity.front.get();
-        if (a != null && url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+        if (a != null && "".equals(url)) {
+            int n = call.getInt("n", 0);
+            a.runOnUiThread(() -> a.liveNone(n));
+        } else if (a != null && url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
             int n = call.getInt("n", 0);
             boolean alt = Boolean.TRUE.equals(call.getBoolean("liveAlt", false));
             a.runOnUiThread(() -> a.liveOpen(n, url, alt));

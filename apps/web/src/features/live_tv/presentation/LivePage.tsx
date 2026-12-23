@@ -1,4 +1,4 @@
-import { StallGuard, type Channel } from '@janala/core';
+import { CopyTries, StallGuard, type Channel } from '@janala/core';
 import { ArrowLeft, Bell, BellRing, Heart, List, Maximize2, Mic, Minimize2, Radio, RefreshCw, Search as SearchIcon, SkipBack, SkipForward, Tv, X, RectangleHorizontal, VolumeX } from 'lucide-react';
 import { VolumeControl } from '../../playback/presentation/VolumeControl';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
@@ -161,6 +161,8 @@ const ChannelTile = memo(function ChannelTile({ c, fav, on, sure, bn, onPick, on
 
 /** channels drawn at first, and added each time the end of the list comes near */
 const STEP = 60;
+/** apps before 0.40: how many times the big player may open again for another server's copy */
+const OLD_REOPENS = 2;
 
 export function Live() {
   const bn = useLang() === 'bn';
@@ -786,6 +788,8 @@ export function Live() {
     let c = first; // the viewer can move to other channels inside the big player
     const key = keyOf(c);
     let copies = groups.get(key) ?? [c];
+    let tries = new CopyTries(copies.length, alt);
+    let off = false; // the big player shows "not playing right now" for this channel
     const pick = copies[alt] ?? c;
     const n = attempt.current.n + 1;
     attempt.current = { key, alt, again: false, n };
@@ -793,17 +797,34 @@ export function Live() {
     setDown(false);
     setCur(pick);
     setPlay(null); // only one picture and one sound
-    const src = await freshChannelUrl(pick);
+    const src = await quickUrl(pick, 60_000);
     if (attempt.current.n !== n) return;
     const r = await playNativeLive(
-      { url: src, title: c.name, engine: 'vlc', lang: bn ? 'bn' : 'en', liveAlt: copies.length > alt + 1, live: bigList(c) },
-      async (k) => {
+      { url: src, title: c.name, engine: 'vlc', lang: bn ? 'bn' : 'en', liveAlt: tries.more && alt < OLD_REOPENS, live: bigList(c) },
+      async (k, failed) => {
         const to = groupsRef.current.get(k);
-        if (!to?.length || attempt.current.n !== n) return null;
+        if (attempt.current.n !== n) return null;
+        if (failed) {
+          // this copy failed: the next one, in the open player (closing and opening it for each looked like a restart loop)
+          const at = tries.next(failed.why, failed.playedMs);
+          if (at !== null && copies[at]) {
+            alt = at;
+            return { url: await quickUrl(copies[at], 0), liveAlt: tries.more };
+          }
+          if (failed.why !== 'slow') {
+            off = true;
+            void reportChannelFailed(copies);
+            channelResult(false);
+          }
+          return null;
+        }
+        if (!to?.length) return null;
         c = channelsRef.current.find((x) => keyOf(x) === k) ?? to[0];
         copies = to;
         alt = 0;
-        return { url: await freshChannelUrl(to[0]), liveAlt: to.length > 1 };
+        off = false;
+        tries = new CopyTries(to.length);
+        return { url: await quickUrl(to[0], 60_000), liveAlt: tries.more };
       },
     );
     if (attempt.current.n !== n) return;
@@ -815,9 +836,17 @@ export function Live() {
     // the player could not reach this page for the new channel's address: open it from here
     const asked = r.reason?.startsWith('channel:') && channelsRef.current.find((x) => keyOf(x) === r.reason.slice(8));
     if (asked) return void openFull(asked);
-    if (r.reason?.startsWith('error')) {
-      // it didn't play or kept stalling: the same channel from the next server (each copy once)
-      if (copies.length > alt + 1) return void openFull(c, alt + 1);
+    if (off) {
+      // the viewer already read that it doesn't play, and came back
+      if (liveFullFirst()) return closePreview();
+      attempt.current = { key: keyOf(c), alt, again: false, n: n + 1 };
+      setCur(c);
+      bigFailed.current = true;
+      return setDown(true);
+    }
+    if (r.reason?.startsWith('error') || r.reason === 'ended') {
+      // apps before 0.40 close the player when a copy fails: the next server's copy opens it again, a few times at most
+      if (copies.length > alt + 1 && alt < OLD_REOPENS) return void openFull(c, alt + 1);
       void reportChannelFailed(copies);
       channelResult(false);
       bigFailed.current = true;
@@ -833,6 +862,9 @@ export function Live() {
     }
     void tune(c, alt);
   };
+  /** a channel's address right before playing: a panel that is slow to answer must not hold the player up */
+  const quickUrl = (c: Channel, maxAgeMs: number) =>
+    Promise.race([freshChannelUrl(c, maxAgeMs), new Promise<string>((r) => window.setTimeout(() => r(c.url), 4000))]);
   const closePreview = () => {
     attempt.current = { key: '', alt: 0, again: false, n: attempt.current.n + 1 };
     exitFull();
