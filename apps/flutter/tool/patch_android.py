@@ -122,6 +122,11 @@ class MatchNotifyReceiver : BroadcastReceiver() {{
     }}
 }}
 """)
+# automatic problem reports: what only Android knows (crash, not responding), same file as Normal Janala
+# (Java files are only compiled from src/main/java)
+java = app / 'android/app/src/main/java' / pkg.replace('.', '/')
+java.mkdir(parents=True, exist_ok=True)
+(java / 'ProblemLog.java').write_text((app / 'tool/android/ProblemLog.java').read_text().replace('__PKG__', pkg))
 kt.write_text(f"""package {pkg}
 
 import android.Manifest
@@ -286,6 +291,7 @@ class MainActivity : FlutterActivity() {{
 
     override fun configureFlutterEngine(engine: FlutterEngine) {{
         super.configureFlutterEngine(engine)
+        ProblemLog.install(this)
         capturePairIntent(intent)
         captureVideoIntent(intent)
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "net.janala.next/update")
@@ -302,6 +308,7 @@ class MainActivity : FlutterActivity() {{
                     pendingVideo = null
                     result.success(v)
                 }}
+                "problems" -> result.success(ProblemLog.take(this).toString())
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
                 "tv" -> result.success(isTv())
                 "lowRam" -> result.success(isLowRam())

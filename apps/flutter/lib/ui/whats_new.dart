@@ -23,7 +23,7 @@ import '../features/sync/presentation/widgets/sync_widgets.dart';
 const kNewsId = 'next-0.5.78';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.78';
+const kVersion = '0.5.79';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Problems report themselves: if the app crashes, stays black, or a video, button or search doesn’t work, Janala sends a small report so it can be fixed (what happened, device model, the last few steps; never film names, searches, links or passwords). Off switch: Settings → Automatic problem reports', 'সমস্যা হলে জানালা নিজেই জানাবে: অ্যাপ ক্র্যাশ, কালো স্ক্রিন, বা ভিডিও, বোতাম, সার্চ কাজ না করলে ছোট একটা রিপোর্ট যায়, যাতে ঠিক করা যায় (কী হয়েছে, ডিভাইস মডেল, শেষ কয়েকটা ধাপ; মুভির নাম, সার্চ, লিংক বা পাসওয়ার্ড কখনো না)। বন্ধ করা যায়: Settings → সমস্যা হলে নিজে নিজে জানানো'),
       ('Live TV in full screen: ⏮ ⏭ next to Play go to the previous / next channel of the list you are in (♥ Favourites stays Favourites), and turning the phone keeps that list open', 'লাইভ টিভি ফুল স্ক্রিনে: প্লে বোতামের পাশে ⏮ ⏭ চাপলে যে তালিকায় আছেন তার আগের / পরের চ্যানেল (♥ পছন্দের থেকে এলে সেটাই থাকে), ফোন ঘোরালেও তালিকা বদলায় না'),
       ('Live TV in full screen on the phone: smaller buttons and channel logos, so much more of the picture stays free; ♥ and search are one tap away', 'ফোনে লাইভ টিভি ফুল স্ক্রিন: বোতাম আর চ্যানেলের লোগো ছোট হয়েছে, তাই ছবি অনেক বেশি দেখা যায়; ♥ আর খোঁজা এক চাপেই'),
       ('Backup file (Settings, phone and PC): save your history, lists, ♥ channels and settings in one file and restore them on a new device, even when no linked device is left. Works between Janala and Janala Next', 'ফাইলে ব্যাকআপ (Settings, ফোন ও PC): হিস্ট্রি, তালিকা, ♥ চ্যানেল আর সেটিংস এক ফাইলে রাখুন, নতুন ডিভাইসে সেখান থেকে ফিরিয়ে আনুন, লিংক করা কোনো ডিভাইস না থাকলেও। Janala আর Janala Next দুটোতেই একই ফাইল চলে'),

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart' hide Title;
 import '../../../../core/catalog.dart';
 import '../../../../core/people.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/problems.dart';
 import '../../../../engine/people.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
@@ -229,7 +230,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final seq = ++_seq;
     if (!_pending) setState(() => _pending = true); // old results stay on screen until the new ones arrive
     Future<void> go() async {
-      final found = await Engine.findAsync(trimmed);
+      final found = await Problems.search(Engine.findAsync(trimmed));
       if (mounted && seq == _seq) {
         setState(() {
           _found = found;
