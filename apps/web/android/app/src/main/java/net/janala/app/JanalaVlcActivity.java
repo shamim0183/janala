@@ -58,9 +58,11 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     private String[] qualities = new String[0];
     private int qualityCur = 0;
     private String lang = "en";
-    private long lengthMs = 0, lastTimeMs = 0, startMs = 0;
+    private long lengthMs = 0, startMs = 0;
+    long lastTimeMs = 0;
     private boolean started = false, handedOver = false;
-    private String url, title, subsJson, videoKey;
+    String url;
+    private String title, subsJson, videoKey;
     /** live TV: no own subtitle file */
     private boolean isLive;
     /** the file picker is open for the viewer's own subtitle (#91): no PiP meanwhile, play again after */
@@ -90,28 +92,45 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         if (mp != null && mp.isPlaying() && lastTimeMs == bufAt) { bufShown = true; ring(true); }
     };
 
-    // live TV with another server's copy left: a copy that never starts (12 s), stops for 10 s, or stops 4 times in a
-    // minute closes as "error:stall" and the page opens the next one. Same numbers as packages/core/src/stall.ts.
+    // live TV: a copy that never starts (8 s, 12 s where the player can't ask the page), stops for 10 s, or stops 4 times in a minute is bad: the same channel from
+    // the next server plays in the same open player (liveFailed). Same numbers as packages/core/src/stall.ts.
     private boolean liveAlt = false, liveMoved = false;
-    private long liveSince = 0, liveTime = -1;
+    private long liveSince = 0, liveTime = -1, liveFrom = 0;
+    private int liveDrawn = -1;
+    /** the page has no better copy for a stuttering picture: leave it, only a picture that stands still counts */
+    private boolean slowOk = false;
     private final java.util.ArrayDeque<Long> liveStops = new java.util.ArrayDeque<>();
     private final Runnable liveWatch = new Runnable() {
         @Override public void run() {
-            if (mp == null || isFinishing() || handedOver) return;
+            if (mp == null || isFinishing() || handedOver || isDown) return;
             long now = android.os.SystemClock.elapsedRealtime();
-            if (started && !mp.isPlaying()) {
+            // some channels send a clock that stands still while the picture is fine: new pictures count as moving too
+            int drawn = -1;
+            try { drawn = drawnPictures(); } catch (Throwable ignored) { }
+            boolean pictures = drawn > 0 && liveDrawn >= 0 && drawn != liveDrawn;
+            liveDrawn = drawn;
+            if (away) {
+                if (liveSince != 0) liveSince = now; // nobody watches: doesn't count
+            } else if (started && !mp.isPlaying()) {
                 if (liveSince != 0) liveSince = now; // paused by the viewer: doesn't count
-            } else if (started && lastTimeMs > 0 && lastTimeMs != liveTime) {
+            } else if (started && (lastTimeMs > 0 && lastTimeMs != liveTime || pictures)) {
+                if (!liveMoved) liveFrom = now;
+                // a short wait for the next piece of the stream is normal, a stop counts from 2 s on
+                if (liveMoved && liveSince != 0 && now - liveSince >= 2000) liveStops.add(now);
                 liveMoved = true;
                 liveSince = 0;
             } else if (liveSince == 0) {
                 liveSince = now;
-                if (liveMoved) liveStops.add(now);
             }
             liveTime = lastTimeMs;
             while (!liveStops.isEmpty() && now - liveStops.peek() > 60_000) liveStops.poll();
-            if ((liveSince != 0 && now - liveSince >= (liveMoved ? 10_000 : 12_000)) || liveStops.size() >= 4) {
-                finishWith("error:stall");
+            // the only copy gets longer to start: there is nothing else to try
+            if (liveSince != 0 && now - liveSince >= (liveMoved ? 10_000 : !liveAlt ? 20_000 : inPlace() ? 8_000 : 12_000)) {
+                liveFailed("stall");
+                return;
+            }
+            if (liveStops.size() >= 4 && liveAlt && !slowOk) {
+                liveFailed("slow");
                 return;
             }
             ui.postDelayed(this, 1000);
@@ -137,33 +156,150 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     private int tuneN = 0;
     /** waiting for the new channel's address: what happens to the old one no longer matters */
     private boolean tuning = false;
+    /** the page was asked for an address and hasn't answered yet */
+    private boolean asked = false;
+    /** no copy of this channel plays: a message instead of the picture, the player stays open */
+    boolean isDown = false;
+    private String failWhy = "";
+    private TextView downMsg;
+    /** hidden (another app, screen off): a channel that opens meanwhile waits until we are back */
+    private boolean away = false, playOnReturn = false;
     private final Runnable noStart = () -> { if (!started) handOver(); };
     // a moment later, so pressing ⏭ five times opens only the fifth channel
-    private final Runnable askTune = () -> NativePlayerPlugin.liveTune(chans.keys[chans.cur], tuneN);
+    private final Runnable askTune = () -> NativePlayerPlugin.page.ask(chans.keys[chans.cur], tuneN, null, 0);
     // no answer from the page: it opens the channel itself
     private final Runnable tuneLate = () -> finishWith("channel:" + chans.keys[chans.cur]);
 
+    /** the page can be asked for this channel's address */
+    private boolean inPlace() { return chans != null && chans.cur >= 0; }
+
     private void tuneTo(int c) {
-        if (chans == null || mp == null || c < 0 || c == chans.cur) return;
+        if (chans == null || mp == null || c < 0 || c == chans.cur && !isDown) return;
         chans.cur = c;
         tuneN++;
         tuning = true;
+        asked = true;
+        failWhy = "";
+        setDown(false);
         title = chans.names[c];
         chrome.setTitle(title);
         showHud(title, 2000);
         if (panel.open()) panel.moved();
-        for (Runnable r : new Runnable[] { askTune, tuneLate, liveWatch, noStart }) ui.removeCallbacks(r);
+        stopAsking();
         clearBuffering();
         ring(true);
         ui.postDelayed(askTune, 350);
         ui.postDelayed(tuneLate, 8350);
     }
 
+    private void stopAsking() {
+        for (Runnable r : new Runnable[] { askTune, tuneLate, noAnswer, liveWatch, noStart }) ui.removeCallbacks(r);
+    }
+
+    /**
+     * This copy of the channel failed: the page gives the next one (or a fresh link) and it plays here, in the open player.
+     * Closing the player and opening it again for every copy looked like a player that restarts by itself (#173).
+     * why: "stall" the picture stands still or never came · "slow" it stops again and again · "ended" · "vlc" can't open it
+     */
+    private void liveFailed(String why) {
+        if (isDown || asked) return;
+        if (!inPlace()) { finishWith("error:" + why); return; }
+        stopAsking();
+        tuneN++;
+        asked = true;
+        failWhy = why;
+        boolean slow = "slow".equals(why);
+        tuning = !slow; // a stuttering picture plays on until there is something better
+        clearBuffering();
+        if (!slow) ring(true);
+        long played = liveMoved ? android.os.SystemClock.elapsedRealtime() - liveFrom : 0;
+        NativePlayerPlugin.page.ask(chans.keys[chans.cur], tuneN, why, played);
+        ui.postDelayed(noAnswer, 8000);
+    }
+    // the page didn't answer: as before, it opens the next copy itself
+    private final Runnable noAnswer = () -> { if ("slow".equals(failWhy)) keepSlow(); else finishWith("error:" + failWhy); };
+
+    /** nothing better than this stuttering copy: stay on it */
+    private void keepSlow() {
+        asked = false;
+        slowOk = true;
+        liveStops.clear();
+        ui.removeCallbacks(liveWatch);
+        ui.postDelayed(liveWatch, 1000);
+    }
+
+    /** the page's answer: no copy left */
+    void liveNone(int n) {
+        if (mp == null || n != tuneN || !asked || isFinishing() || handedOver) return;
+        stopAsking();
+        if ("slow".equals(failWhy)) { keepSlow(); return; }
+        asked = false;
+        tuning = false;
+        clearBuffering();
+        ring(false);
+        freshPlayer(); // the dead stream is let go now, not when the player closes
+        started = false;
+        chrome.setPlaying(false);
+        updateAutoPip(false);
+        setDown(true);
+        setControls(true);
+    }
+
+    private void setDown(boolean on) {
+        isDown = on;
+        if (downMsg != null) downMsg.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    /**
+     * A new player on a new picture; the old one stops on its own thread. libVLC's stop waits for the network: with a server
+     * that stopped sending in the middle it waited more than 30 s (measured), and on the main thread that is Android's
+     * "app isn't responding". Changing the media of the same player waits just as long, so each channel gets its own.
+     */
+    private boolean freshPlayer() {
+        MediaPlayer p;
+        try { p = new MediaPlayer(vlc); } catch (Throwable t) { finishWith("error:vlc"); return false; }
+        letGo(vlc, mp, null);
+        mp = p;
+        FrameLayout root = (FrameLayout) videoLayout.getParent();
+        root.removeView(videoLayout);
+        videoLayout = new VLCVideoLayout(this);
+        root.addView(videoLayout, 0, match());
+        vouts = 0;
+        liveDrawn = -1;
+        showOn();
+        return true;
+    }
+
+    /** the player draws on videoLayout */
+    private void showOn() {
+        mp.attachViews(videoLayout, null, true, false);
+        videoLayout.addOnLayoutChangeListener((lv, l, t, r, b, ol, ot, or, ob) -> { if (b - t != ob - ot) applySubLift(); });
+        ui.post(this::applySubLift);
+        applyScale(false);
+        mp.setEventListener(this::onVlcEvent);
+    }
+
+    /** silence the player now, stop and free it on a thread of its own (it can take very long on a hanging connection) */
+    private static void letGo(LibVLC vlc, MediaPlayer p, Runnable then) {
+        p.setEventListener(null);
+        try { p.setVolume(0); p.detachViews(); } catch (Throwable ignored) { }
+        boolean kept = vlc != null && vlc.retain();
+        new Thread(() -> {
+            try { p.stop(); } catch (Throwable ignored) { }
+            try { p.release(); } catch (Throwable ignored) { }
+            if (kept) vlc.release();
+            if (then != null) then.run();
+        }, "vlc-close").start();
+    }
+
     /** the page's answer: play it in the same picture */
     void liveOpen(int n, String to, boolean alt) {
-        if (mp == null || vlc == null || n != tuneN || !tuning || isFinishing() || handedOver) return;
-        ui.removeCallbacks(tuneLate);
+        if (mp == null || vlc == null || n != tuneN || !asked || isFinishing() || handedOver) return;
+        stopAsking();
+        boolean again = !failWhy.isEmpty();
+        asked = false;
         tuning = false;
+        setDown(false);
         url = to;
         videoKey = to;
         liveAlt = alt;
@@ -174,18 +310,27 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         lengthMs = 0;
         liveMoved = false;
         liveTime = -1;
+        slowOk = false;
         liveStops.clear();
-        mp.setEventListener(this::onVlcEvent); // drops what the old channel still had waiting
+        clearBuffering();
+        if (!freshPlayer()) return;
+        ring(true);
+        if (again) showHud(L("আবার সংযোগ হচ্ছে…", "Reconnecting…"), 2500);
         Media m = new Media(vlc, Uri.parse(to));
         m.setHWDecoderEnabled(true, false);
         mp.setMedia(m);
         m.release();
-        mp.play();
-        ui.postDelayed(noStart, 25_000);
-        if (alt) {
-            liveSince = android.os.SystemClock.elapsedRealtime();
-            ui.postDelayed(liveWatch, 1000);
-        }
+        if (away) playOnReturn = true; else mp.play();
+        watchStart();
+    }
+
+    /** the channel must start and keep moving; without a page to ask, ExoPlayer gets its turn after 25 s as before */
+    private void watchStart() {
+        if (!inPlace()) ui.postDelayed(noStart, 25_000);
+        if (!inPlace() && !liveAlt) return;
+        liveSince = android.os.SystemClock.elapsedRealtime();
+        ui.removeCallbacks(liveWatch);
+        ui.postDelayed(liveWatch, 1000);
     }
 
     @Override public void channel(int by) { if (chans != null) tuneTo(chans.step(by)); }
@@ -244,6 +389,14 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         chrome.setSpeed(rate);
         int rs = dp(72);
         root.addView(chrome.ring(), new FrameLayout.LayoutParams(rs, rs, Gravity.CENTER));
+        downMsg = new TextView(this);
+        downMsg.setText(L("এই চ্যানেলটা এখন চলছে না\n⏮ ⏭ দিয়ে অন্য চ্যানেলে যান, বা ▶ চেপে আবার চেষ্টা করুন", "This channel isn't playing right now\nUse ⏮ ⏭ for another channel, or press ▶ to try again"));
+        downMsg.setTextColor(Color.WHITE);
+        downMsg.setTextSize(16);
+        downMsg.setGravity(Gravity.CENTER);
+        downMsg.setPadding(dp(24), 0, dp(24), 0);
+        downMsg.setVisibility(View.GONE);
+        root.addView(downMsg, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         root.addView(chrome.view, match());
         if (chans != null) {
             panel = new LivePanel(this, chans, "bn".equals(lang), new LivePanel.Host() {
@@ -290,12 +443,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             handOver();
             return;
         }
-        mp.attachViews(videoLayout, null, true, false);
         subLift = SubLift.get(this);
-        videoLayout.addOnLayoutChangeListener((lv, l, t, r, b, ol, ot, or, ob) -> { if (b - t != ob - ot) applySubLift(); });
-        ui.post(this::applySubLift);
-        applyScale(false);
-        mp.setEventListener(this::onVlcEvent);
+        showOn();
 
         // a video picked from this phone (content://): VLC gets an open file descriptor, which always works
         Media m;
@@ -321,12 +470,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         mp.play();
         ring(true);
         setControls(true);
-        // still nothing after 25 s → let ExoPlayer try
-        ui.postDelayed(noStart, 25_000);
-        if (liveAlt) {
-            liveSince = android.os.SystemClock.elapsedRealtime();
-            ui.postDelayed(liveWatch, 1000);
-        }
+        watchStart();
     }
 
     /** the video track plays but VLC never opened a picture for it: a black screen with sound (automatic problem report) */
@@ -360,6 +504,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                     // chapters are known a moment after the file opens; never slows the start (plan 12)
                     if (!isLive) { ui.postDelayed(this::loadChapters, 1500); ui.postDelayed(this::loadChapters, 6000); }
                 }
+                if (away && isLive) { mp.pause(); break; } // it opened after the viewer had left: no sound from a hidden player
                 chrome.setPlaying(true);
                 updateAutoPip(true);
                 bump();
@@ -399,10 +544,12 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                 updateSkip();
                 break;
             case MediaPlayer.Event.EndReached:
+                if (inPlace()) { liveFailed("ended"); break; }
                 finishWith(hasNext ? "next" : liveAlt ? "error:ended" : "ended"); // a live channel never ends by itself
                 break;
             case MediaPlayer.Event.EncounteredError:
-                if (!started && !liveAlt) handOver();
+                if (inPlace()) liveFailed("vlc");
+                else if (!started && !liveAlt) handOver();
                 else finishWith("error:vlc");
                 break;
         }
@@ -544,6 +691,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
     @Override public void playPause() {
         if (mp == null) return;
+        if (isDown) { tuneTo(chans.cur); return; } // try this channel again
         if (mp.isPlaying()) { mp.pause(); setControls(true); ui.removeCallbacks(hideControls); }
         else { mp.play(); bump(); }
     }
@@ -777,7 +925,17 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         try { mp.setRate(2f); } catch (Exception ignored) { return; }
         mode = 5;
         v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-        showHud("2×  ▶▶", 0);
+        smallHud(true);
+        showHud("2× ▶▶", 0);
+    }
+
+    /** the "2×" note is small and close to the top edge, so it doesn't cover the picture */
+    private void smallHud(boolean small) {
+        hud.setTextSize(small ? 12 : 16);
+        hud.setPadding(dp(small ? 10 : 18), dp(small ? 4 : 10), dp(small ? 10 : 18), dp(small ? 4 : 10));
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) hud.getLayoutParams();
+        p.topMargin = dp(small ? 16 : 80);
+        hud.setLayoutParams(p);
     }
 
     private void endFast() {
@@ -785,7 +943,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         mode = 0;
         try { mp.setRate(rate); } catch (Exception ignored) { }
         ui.removeCallbacks(hideHud);
-        ui.post(hideHud);
+        hideHud.run();
+        smallHud(false);
     }
 
     // ── gestures ──
@@ -1050,34 +1209,151 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
     @Override protected void onStart() {
         super.onStart();
-        reattachPicture();
+        away = false;
+        if (playOnReturn && mp != null) { playOnReturn = false; mp.play(); }
+        if (wasHidden) watchPicture();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        // after unlocking, some phones swap the surface once more just after onStart: look again a moment later
-        ui.postDelayed(this::reattachPicture, 600);
+        if (wasHidden) watchPicture();
+        wasHidden = false;
     }
 
-    /** Back from the subtitle file picker, the lock screen, Home or another app (#148): Android took the picture's surface away
-     *  while we were hidden. libVLC then lets go of its views, switches the video track off and never takes them
-     *  back by itself, so only the sound went on, with no picture and no subtitles. Give it the views again. */
-    private void reattachPicture() {
-        if (mp == null) return;
-        try {
-            if (mp.isReleased() || mp.getVLCVout().areViewsAttached()) return;
-            mp.detachViews(); // clears the old view listeners
-            mp.attachViews(videoLayout, null, true, false);
-            applyScale(false);
-            ui.post(this::applySubLift);
-        } catch (Throwable t) {
-            return;
+    // ── the picture after the lock screen, the subtitle file picker, Home or another app (#148) ──
+    // Android takes the picture's surface away while we are hidden, and some phones swap it once more just after unlocking.
+    // libVLC then switches the video track off and only the sound goes on. Giving the views back is not enough: libVLC
+    // switches the track on again only when it has already noticed that the old picture is gone, and a track switched on
+    // before the new surface exists never draws. So look again and again until pictures are really drawn, one step further
+    // each time: views back + track on → everything attached afresh → the video opened again at the same spot.
+    private boolean wasHidden;
+    private long picUntil, picFrom;
+    private int picStep, picDrawn;
+
+    private void watchPicture() {
+        ui.removeCallbacks(picTick);
+        picUntil = android.os.SystemClock.elapsedRealtime() + 60_000;
+        picFrom = -1;
+        picStep = 0;
+        ui.post(picTick);
+    }
+
+    private final Runnable picTick = new Runnable() {
+        @Override public void run() {
+            if (mp == null || mp.isReleased() || isFinishing() || handedOver || isDown) return;
+            boolean done = false;
+            try { done = lookAtPicture(); } catch (Throwable ignored) { }
+            long now = android.os.SystemClock.elapsedRealtime();
+            // the minute runs only while the video plays: it stays paused after unlocking until the viewer presses play
+            if (!mp.isPlaying()) picUntil = now + 60_000;
+            if (!done && now < picUntil) ui.postDelayed(this, 300);
         }
+    };
+
+    /** true = pictures are drawn again (or there is nothing left to try) */
+    private boolean lookAtPicture() {
+        if (tuning) return false;
+        android.view.SurfaceView sv = videoLayout.findViewById(org.videolan.R.id.surface_video);
+        // no surface yet: a track switched on now would never draw
+        if (sv == null || !sv.getHolder().getSurface().isValid()) { picFrom = -1; return false; }
+        if (!mp.getVLCVout().areViewsAttached()) {
+            attachAgain();
+            return false;
+        }
+        if (mp.getVideoTracksCount() > 0 && mp.getVideoTrack() == -1) {
+            mp.setVideoTrackEnabled(true);
+            sameSpot();
+        }
+        if (!mp.isPlaying() || !started) { picFrom = -1; return false; }
+        int drawn = drawnPictures();
+        if (drawn < 0) return false; // can't tell yet
+        long moved = lastTimeMs - picFrom;
+        if (picFrom < 0 || moved < 0 || moved > 15_000) { // the start, or a jump in the video
+            picFrom = lastTimeMs;
+            picDrawn = drawn;
+            return false;
+        }
+        if (drawn != picDrawn) return true;
+        if (moved < 2500) return false;
+        // 2.5 s of the video went by with sound and not one picture came
+        if (mp.getVideoTracksCount() == 0) return true; // only sound in this file
+        picFrom = -1;
+        if (picStep++ == 0) {
+            attachAgain();
+            return false;
+        }
+        if (picStep == 2) {
+            openAgain();
+            return false;
+        }
+        ProblemLog.note(this, "video-black", "android vlc: sound, no picture after coming back", "");
+        return true;
+    }
+
+    /** how many pictures libVLC has drawn from this video so far; -1 = unknown */
+    int drawnPictures() {
+        org.videolan.libvlc.interfaces.IMedia m = mp.getMedia();
+        if (m == null) return -1;
+        try {
+            org.videolan.libvlc.interfaces.IMedia.Stats st = ((Media) m).getStats();
+            return st == null || st.playedAbuffers == 0 && st.displayedPictures == 0 ? -1 : st.displayedPictures;
+        } finally {
+            m.release();
+        }
+    }
+
+    private void attachAgain() {
+        mp.detachViews(); // clears the old view listeners
+        mp.attachViews(videoLayout, null, true, false);
+        applyScale(false);
+        ui.post(this::applySubLift);
         vouts = 0;
-        ui.postDelayed(() -> checkPicture("coming back"), 9000);
-        // jump to the same spot, so the picture is there at once instead of at the next key frame
+        sameSpot();
+    }
+
+    /** jump to the same spot, so the picture is there at once instead of at the next key frame */
+    private void sameSpot() {
         if (!isLive && started && lengthMs > 0)
-            ui.postDelayed(() -> { if (mp != null && mp.isSeekable() && lastTimeMs > 0) mp.setTime(lastTimeMs); }, 400);
+            ui.postDelayed(() -> { if (mp != null && !mp.isReleased() && mp.isSeekable() && lastTimeMs > 0) mp.setTime(lastTimeMs); }, 400);
+    }
+
+    /** the last resort: open the same video afresh where it was, with the sound and subtitles that were chosen */
+    private void openAgain() {
+        long at = isLive ? 0 : lastTimeMs;
+        int sound = mp.getAudioTrack(), subs = mp.getSpuTrack();
+        if (inPlace()) { liveFailed("stall"); return; } // live: a fresh link on a fresh picture
+        Media m;
+        if (localFd != null) {
+            try {
+                android.os.ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(Uri.parse(url), "r");
+                if (fd == null) return;
+                mp.stop();
+                localFd.close();
+                localFd = fd;
+            } catch (java.io.IOException | SecurityException e) {
+                return;
+            }
+            m = new Media(vlc, localFd.getFileDescriptor());
+        } else {
+            m = new Media(vlc, Uri.parse(url));
+        }
+        m.setHWDecoderEnabled(true, false);
+        if (at > 0) m.addOption(":start-time=" + (at / 1000.0));
+        started = false;
+        vouts = 0;
+        ring(true);
+        mp.setMedia(m);
+        m.release();
+        attachAgain();
+        mp.play();
+        ui.removeCallbacks(noStart);
+        ui.postDelayed(noStart, 25_000);
+        // after the player has chosen its own (preferLanguages)
+        if (!isLive) ui.postDelayed(() -> {
+            if (mp == null || mp.isReleased()) return;
+            if (sound > 0) mp.setAudioTrack(sound);
+            mp.setSpuTrack(subs);
+        }, 4000);
     }
 
     @Override protected void onPause() {
@@ -1087,19 +1363,21 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
     @Override protected void onStop() {
         super.onStop();
+        wasHidden = true;
+        away = true;
+        ui.removeCallbacks(picTick);
         if (mp != null && mp.isPlaying()) mp.pause();
     }
 
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
-        if (mp != null) {
-            try { mp.stop(); mp.detachViews(); } catch (Throwable ignored) { }
-            mp.release();
-            mp = null;
-        }
         if (panel != null) panel.destroy();
+        ParcelFileDescriptor fd = localFd;
+        Runnable closeFile = () -> { if (fd != null) try { fd.close(); } catch (Exception ignored) { } };
+        if (mp != null) letGo(vlc, mp, closeFile); else closeFile.run();
+        mp = null;
+        localFd = null;
         if (vlc != null) { vlc.release(); vlc = null; }
-        if (localFd != null) { try { localFd.close(); } catch (Exception ignored) { } localFd = null; }
         PlayerSlot.closed(this);
         super.onDestroy();
     }

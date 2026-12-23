@@ -291,7 +291,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
       Promise.all([import('hls.js'), viaApp ? import('../../live_tv/data/appPlaylistLoader') : null]).then(([{ default: HlsCtor }, app]) => {
         if (cancelled) return;
         if (!HlsCtor.isSupported()) return onError?.('HLS not supported');
-        h = new HlsCtor({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 30, renderTextTracksNatively: true, ...(app && { pLoader: app.AppPlaylistLoader }) });
+        h = new HlsCtor({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 30, renderTextTracksNatively: true, startFragPrefetch: true, ...(app && { pLoader: app.AppPlaylistLoader }) });
         hlsRef.current = h;
         h.loadSource(src);
         h.attachMedia(v);

@@ -32,6 +32,9 @@ describe('live TV lag', () => {
     g.opened(0);
     expect(g.bad(11_000)).toBe(false);
     expect(g.bad(12_000)).toBe(true);
+    g.opened(0, true); // the same channel is on another server too
+    expect(g.bad(7_000)).toBe(false);
+    expect(g.bad(8_000)).toBe(true);
     g.opened(20_000);
     g.moved();
     for (const at of [50_000, 90_000, 130_000, 170_000]) {

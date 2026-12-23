@@ -1,4 +1,4 @@
-import { StallGuard, type Channel } from '@janala/core';
+import { CopyTries, StallGuard, type Channel } from '@janala/core';
 import { ArrowLeft, Bell, BellRing, Heart, List, Maximize2, Mic, Minimize2, Radio, RefreshCw, Search as SearchIcon, SkipBack, SkipForward, Tv, X, RectangleHorizontal, VolumeX } from 'lucide-react';
 import { VolumeControl } from '../../playback/presentation/VolumeControl';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
@@ -153,13 +153,16 @@ const ChannelTile = memo(function ChannelTile({ c, fav, on, sure, bn, onPick, on
           <Heart className={`h-3.5 w-3.5 ${fav ? 'fill-current' : ''}`} />
         </span>
       </div>
-      <span className={`line-clamp-1 text-xs font-semibold ${sure ? '' : 'opacity-60'}`}>{c.name}</span>
+      {/* a long name without spaces must not push the page wider than the phone */}
+      <span className={`line-clamp-1 max-w-full break-all text-center text-xs font-semibold ${sure ? '' : 'opacity-60'}`}>{c.name}</span>
     </F>
   );
 });
 
 /** channels drawn at first, and added each time the end of the list comes near */
 const STEP = 60;
+/** apps before 0.40: how many times the big player may open again for another server's copy */
+const OLD_REOPENS = 2;
 
 export function Live() {
   const bn = useLang() === 'bn';
@@ -346,6 +349,8 @@ export function Live() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const video = useRef<HTMLVideoElement | null>(null);
+  // the stream player's code is fetched when the page opens, so the first channel doesn't wait for it
+  useEffect(() => void import('hls.js').catch(() => {}), []);
   const androidPhone = isAndroid() && !isTV();
 
   // Only servers that are switched on AND answer on this network. Channels saved from a server that
@@ -783,6 +788,8 @@ export function Live() {
     let c = first; // the viewer can move to other channels inside the big player
     const key = keyOf(c);
     let copies = groups.get(key) ?? [c];
+    let tries = new CopyTries(copies.length, alt);
+    let off = false; // the big player shows "not playing right now" for this channel
     const pick = copies[alt] ?? c;
     const n = attempt.current.n + 1;
     attempt.current = { key, alt, again: false, n };
@@ -790,17 +797,34 @@ export function Live() {
     setDown(false);
     setCur(pick);
     setPlay(null); // only one picture and one sound
-    const src = await freshChannelUrl(pick);
+    const src = await quickUrl(pick, 60_000);
     if (attempt.current.n !== n) return;
     const r = await playNativeLive(
-      { url: src, title: c.name, engine: 'vlc', lang: bn ? 'bn' : 'en', liveAlt: copies.length > alt + 1, live: bigList(c) },
-      async (k) => {
+      { url: src, title: c.name, engine: 'vlc', lang: bn ? 'bn' : 'en', liveAlt: tries.more && alt < OLD_REOPENS, live: bigList(c) },
+      async (k, failed) => {
         const to = groupsRef.current.get(k);
-        if (!to?.length || attempt.current.n !== n) return null;
+        if (attempt.current.n !== n) return null;
+        if (failed) {
+          // this copy failed: the next one, in the open player (closing and opening it for each looked like a restart loop)
+          const at = tries.next(failed.why, failed.playedMs);
+          if (at !== null && copies[at]) {
+            alt = at;
+            return { url: await quickUrl(copies[at], 0), liveAlt: tries.more };
+          }
+          if (failed.why !== 'slow') {
+            off = true;
+            void reportChannelFailed(copies);
+            channelResult(false);
+          }
+          return null;
+        }
+        if (!to?.length) return null;
         c = channelsRef.current.find((x) => keyOf(x) === k) ?? to[0];
         copies = to;
         alt = 0;
-        return { url: await freshChannelUrl(to[0]), liveAlt: to.length > 1 };
+        off = false;
+        tries = new CopyTries(to.length);
+        return { url: await quickUrl(to[0], 60_000), liveAlt: tries.more };
       },
     );
     if (attempt.current.n !== n) return;
@@ -812,9 +836,17 @@ export function Live() {
     // the player could not reach this page for the new channel's address: open it from here
     const asked = r.reason?.startsWith('channel:') && channelsRef.current.find((x) => keyOf(x) === r.reason.slice(8));
     if (asked) return void openFull(asked);
-    if (r.reason?.startsWith('error')) {
-      // it didn't play or kept stalling: the same channel from the next server (each copy once)
-      if (copies.length > alt + 1) return void openFull(c, alt + 1);
+    if (off) {
+      // the viewer already read that it doesn't play, and came back
+      if (liveFullFirst()) return closePreview();
+      attempt.current = { key: keyOf(c), alt, again: false, n: n + 1 };
+      setCur(c);
+      bigFailed.current = true;
+      return setDown(true);
+    }
+    if (r.reason?.startsWith('error') || r.reason === 'ended') {
+      // apps before 0.40 close the player when a copy fails: the next server's copy opens it again, a few times at most
+      if (copies.length > alt + 1 && alt < OLD_REOPENS) return void openFull(c, alt + 1);
       void reportChannelFailed(copies);
       channelResult(false);
       bigFailed.current = true;
@@ -830,6 +862,9 @@ export function Live() {
     }
     void tune(c, alt);
   };
+  /** a channel's address right before playing: a panel that is slow to answer must not hold the player up */
+  const quickUrl = (c: Channel, maxAgeMs: number) =>
+    Promise.race([freshChannelUrl(c, maxAgeMs), new Promise<string>((r) => window.setTimeout(() => r(c.url), 4000))]);
   const closePreview = () => {
     attempt.current = { key: '', alt: 0, again: false, n: attempt.current.n + 1 };
     exitFull();
@@ -883,7 +918,8 @@ export function Live() {
     if (!play || down) return;
     const release = holdHealth(); // background checks wait while a channel plays
     const g = guard.current;
-    g.opened(Date.now());
+    // another server has this channel too: don't wait so long for one that doesn't start
+    g.opened(Date.now(), !!cur && (groups.get(keyOf(cur))?.length ?? 0) > attempt.current.alt + 1);
     setSilent(false);
     let at = -1;
     let moving = 0;
@@ -1198,7 +1234,8 @@ export function Live() {
 
   return (
     <div className="px-4 pb-10 pt-4 md:px-12 md:pt-8">
-      {androidPhone && (
+      {/* gone while a channel plays: the small player then sits at the very top and stays exactly there while the list scrolls */}
+      {androidPhone && !cur && (
         <div className="mb-3 flex items-center justify-between">
           <h1 className="text-2xl font-black tracking-tight">{t('live')}</h1>
           <span className="text-xs font-semibold text-white/50">{works.size > 0 && (bn ? `${bnNum(works.size)} চ্যানেল` : `${works.size} channels`)}</span>
@@ -1207,7 +1244,7 @@ export function Live() {
       {/* the small player; on phones only once a channel is picked (full screen = the libVLC player) */}
       {(!androidPhone || cur) && (
       <div
-        className={`sticky top-0 ${full ? 'z-[90]' : 'z-30'} -mx-4 grid gap-6 bg-ink-950 px-4 pb-3 pt-1 md:-mx-12 md:px-12 lg:static lg:mx-0 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0`}
+        className={`sticky top-0 ${full ? 'z-[90]' : 'z-30'} -mx-4 grid gap-6 bg-ink-950 px-4 pb-3 pt-1 ${androidPhone ? '-mt-4 md:-mt-8 lg:mt-0' : ''} md:-mx-12 md:px-12 lg:static lg:mx-0 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0`}
       >
         <div
           ref={box}
@@ -1271,20 +1308,14 @@ export function Live() {
             </Button>
           )}
           {androidPhone && !full && cur && (
-            <>
-              <div className="pointer-events-none absolute left-3 top-3 flex max-w-[75%] items-center gap-2 rounded-lg bg-black/55 px-2.5 py-1 text-xs font-bold">
-                <span className="h-2 w-2 shrink-0 rounded-full bg-brand" />
-                <span className="truncate">{cur.name}</span>
-              </div>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={(e) => (e.stopPropagation(), closePreview())}
-                className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-black/50 text-white active:scale-90"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </>
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={(e) => (e.stopPropagation(), closePreview())}
+              className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-black/50 text-white active:scale-90"
+            >
+              <X className="h-5 w-5" />
+            </button>
           )}
           {!useAv && !full && (
             <div className={`absolute bottom-3 right-16 transition-opacity ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>

@@ -8,7 +8,7 @@ import { Button, Chip, Empty, F, Spinner, Zone } from '../../../components/ui';
 import { ensureMeta, markUnwatched, markWatched, resolveTitle, type SourceOption } from '../../../lib/engine';
 import { t, useLang } from '../../../lib/i18n';
 import { isTV } from '../../../lib/platform';
-import { DownloadButton } from '../../downloads/presentation/DownloadButton';
+import { DownloadButton, EpisodeDownload } from '../../downloads/presentation/DownloadButton';
 import { OpenInPlayer } from '../../../components/OpenInPlayer';
 import { setPlayback, type Playback } from '../../playback/presentation/PlayerPage';
 import { BackdropMotion } from './BackdropMotion';
@@ -394,6 +394,20 @@ export function TitlePage() {
                               </span>
                             )}
                           </span>
+                          {!isTV() && (() => {
+                            const f = epFiles(e)[0] ?? e.files[0];
+                            return f && (
+                              <EpisodeDownload
+                                url={f.url}
+                                fileName={f.name || `${title.title} S${e.season}E${e.episode}.mp4`}
+                                title={title.title}
+                                titleKey={title.key}
+                                subtitle={`S${e.season} E${e.episode}`}
+                                poster={title.poster}
+                                lang={lang}
+                              />
+                            );
+                          })()}
                           {part > 0 && <span className="absolute bottom-0 left-0 h-1 bg-brand" style={{ width: `${Math.max(4, part * 100)}%` }} />}
                         </F>
                       );

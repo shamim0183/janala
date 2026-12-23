@@ -3,6 +3,7 @@ import { registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { isAndroid, platform } from './platform';
+import type { LiveFail } from '@janala/core';
 import { holdHealth } from './channelHealth';
 import { settings } from './settings';
 import { LIVE_MAX_CHARS, trimLive, type LiveList } from './liveTrim';
@@ -70,9 +71,9 @@ const ExternalPlayer = registerPlugin<ExternalPlayerPlugin>('ExternalPlayer');
 interface NativePlayerPlugin {
   play(o: { url: string; speed?: number; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string }): Promise<{ position: number; duration: number; reason: string }>;
   /** live TV: the channel the page found for a "liveTune" event, played in the open player */
-  liveOpen(o: { n: number; url: string; liveAlt: boolean }): Promise<void>;
+  liveOpen(o: { n: number; url: string; liveAlt: boolean }): Promise<void>; // url '' = no copy left (0.40)
   saveText(o: { name: string; text: string }): Promise<void>;
-  addListener(event: 'liveTune', fn: (e: { key: string; n: number }) => void): Promise<{ remove(): Promise<void> }>;
+  addListener(event: 'liveTune', fn: (e: { key: string; n: number; why?: LiveFail; playedMs?: number }) => void): Promise<{ remove(): Promise<void> }>;
 }
 const NativePlayer = registerPlugin<NativePlayerPlugin>('NativePlayer');
 
@@ -91,14 +92,17 @@ export async function playNative(o: { url: string; speed?: number; key?: string;
   }
 }
 
-/** The big player with a channel list. [tune] is asked for a channel's address each time the viewer picks another one there. */
+/** The big player with a channel list. [tune] is asked for a channel's address each time the viewer picks another one there,
+ *  and (with [failed], from app 0.40) when the copy that plays there fails; null = no copy left. */
 export async function playNativeLive(
   o: Parameters<typeof playNative>[0] & { live: LiveList },
-  tune: (key: string) => Promise<{ url: string; liveAlt: boolean } | null>,
+  tune: (key: string, failed?: { why: LiveFail; playedMs: number }) => Promise<{ url: string; liveAlt: boolean } | null>,
 ) {
   if (!isAndroid()) return null;
-  const sub = await NativePlayer.addListener('liveTune', ({ key, n }) => {
-    void tune(key).then((r) => r && NativePlayer.liveOpen({ n, ...r })).catch(() => {});
+  const sub = await NativePlayer.addListener('liveTune', ({ key, n, why, playedMs }) => {
+    void tune(key, why && { why, playedMs: playedMs ?? 0 })
+      .then((r) => NativePlayer.liveOpen({ n, ...(r ?? { url: '', liveAlt: false }) }))
+      .catch(() => {});
   }).catch(() => null);
   try {
     // 0.38 keeps the list out of what Android saves; older apps closed when it was long

@@ -9,6 +9,8 @@ body,
   background: #07070a;
 }
 body {
+  /* the page never slides sideways, whatever is on it (clip, unlike hidden, keeps "sticky" working) */
+  overflow-x: clip;
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
 }

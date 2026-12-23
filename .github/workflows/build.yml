@@ -103,6 +103,27 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: android, path: Janala-Android.apk }
 
+  # the real full-screen live player on an emulator, against channels that hang, drop, never answer … (LivePlayerTest)
+  live-player:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 20, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npm run build -w apps/web
+      - run: node scripts/android-setup.mjs
+      - run: npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#07070a' --splashBackgroundColor '#07070a'
+        working-directory: apps/web
+      - run: bash scripts/live-player-test.sh
+
   hub:
     needs: test
     runs-on: ubuntu-latest
