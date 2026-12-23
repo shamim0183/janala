@@ -57,6 +57,9 @@ const emit = () => {
 };
 
 // ── a video or channel is playing: the check goes on slowly until it stops ──
+/** A wait that ends on time. Android holds the timers of a page behind the full-screen player back by up to 160 s (measured),
+ *  so native.ts puts the app's own clock here. */
+export const CLOCK = { sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) };
 /** calmMs: a picture that just started gets everything for itself · everyMs: then one question at a time, this far apart */
 export const WATCH = { calmMs: 15_000, everyMs: 2000 };
 let calmFrom = 0;
@@ -80,8 +83,8 @@ export function holdHealth(): () => void {
 }
 const nap = (ms: number) =>
   new Promise<void>((r) => {
-    const t = setTimeout(r, ms);
-    resume.push(() => (clearTimeout(t), r()));
+    resume.push(r);
+    void CLOCK.sleep(ms).then(r);
   });
 let turn: Promise<void> = Promise.resolve();
 /** at once when nothing plays; else in turn, one at a time */
@@ -341,7 +344,7 @@ async function askWitnesses(probe: Probe, saved: Channel[]): Promise<boolean | u
  */
 export function lineUp(probe: Probe, saved: Channel[] = []): Promise<boolean | undefined> {
   if (!judging)
-    judging = new Promise<void>((r) => setTimeout(r, LINE.gatherMs)).then(() => {
+    judging = CLOCK.sleep(LINE.gatherMs).then(() => {
       judging = null; // who comes from now on needs a newer answer
       return askWitnesses(probe, saved);
     });
@@ -373,7 +376,7 @@ export async function runHealth(copies: Channel[], probe: Probe, workers: number
     (back ??= (async () => {
       const until = Date.now() + LINE.giveUpMs;
       while (Date.now() < until && asn === asnAtStart) {
-        await new Promise((r) => setTimeout(r, LINE.retryMs));
+        await CLOCK.sleep(LINE.retryMs);
         if (await askWitnesses(probe, [])) return;
       }
       stopped = true;

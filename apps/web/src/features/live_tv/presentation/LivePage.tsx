@@ -9,7 +9,7 @@ import { PopupLangToggle } from '../../sync/presentation/SyncPanels';
 import { Video } from '../../playback/presentation/Video';
 import { AvVideo, avplay } from '../../playback/presentation/AvVideo';
 import { freshChannelUrl, lineWorks, reportChannelFailed, reportCopyFailed } from '../../../lib/engine';
-import { calmHealth, channelPlayed, healthyChannels, holdHealth, liveFullFirst, playsHere, speedHere, useHealthProgress, useHealthRuns, useHealthVersion, useHealthWaiting } from '../../../lib/channelHealth';
+import { CLOCK, calmHealth, channelPlayed, healthyChannels, holdHealth, liveFullFirst, playsHere, speedHere, useHealthProgress, useHealthRuns, useHealthVersion, useHealthWaiting } from '../../../lib/channelHealth';
 import { useHomeHidden, useLiveHidden } from '../../../lib/viewPrefs';
 import { t, useLang } from '../../../lib/i18n';
 import { guardBack, cancelMatchNotify, immersive, playNativeLive, scheduleMatchNotify, type LiveList } from '../../../lib/native';
@@ -851,7 +851,7 @@ export function Live() {
   };
   /** a channel's address right before playing: a panel that is slow to answer must not hold the player up */
   const quickUrl = (c: Channel, maxAgeMs: number) =>
-    Promise.race([freshChannelUrl(c, maxAgeMs), new Promise<string>((r) => window.setTimeout(() => r(c.url), 4000))]);
+    Promise.race([freshChannelUrl(c, maxAgeMs), CLOCK.sleep(4000).then(() => c.url)]);
   const closePreview = () => {
     attempt.current = { key: '', alt: 0, again: false, n: attempt.current.n + 1 };
     exitFull();

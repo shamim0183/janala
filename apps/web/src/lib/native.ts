@@ -4,7 +4,7 @@ import { App } from '@capacitor/app';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { isAndroid, platform } from './platform';
 import type { LiveFail } from '@janala/core';
-import { holdHealth } from './channelHealth';
+import { CLOCK, holdHealth } from './channelHealth';
 import { settings } from './settings';
 import { LIVE_MAX_CHARS, trimLive, type LiveList } from './liveTrim';
 export type { LiveList };
@@ -73,9 +73,14 @@ interface NativePlayerPlugin {
   /** live TV: the channel the page found for a "liveTune" event, played in the open player */
   liveOpen(o: { n: number; url: string; liveAlt: boolean }): Promise<void>; // url '' = no copy left (0.40)
   saveText(o: { name: string; text: string }): Promise<void>;
+  sleep(o: { ms: number }): Promise<void>; // from 0.41
   addListener(event: 'liveTune', fn: (e: { key: string; n: number; why?: LiveFail; playedMs?: number }) => void): Promise<{ remove(): Promise<void> }>;
 }
 const NativePlayer = registerPlugin<NativePlayerPlugin>('NativePlayer');
+if (isAndroid()) {
+  const timer = CLOCK.sleep;
+  CLOCK.sleep = (ms) => (document.hidden ? NativePlayer.sleep({ ms }).catch(() => timer(ms)) : timer(ms));
+}
 
 /** Android: play in Janala's built-in ExoPlayer (all codecs, audio & subtitle tracks). null = not available. */
 export async function playNative(o: { url: string; speed?: number; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string; qualities?: string[]; qualityCur?: number; liveAlt?: boolean; live?: LiveList }) {
