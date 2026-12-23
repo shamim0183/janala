@@ -153,7 +153,8 @@ const ChannelTile = memo(function ChannelTile({ c, fav, on, sure, bn, onPick, on
           <Heart className={`h-3.5 w-3.5 ${fav ? 'fill-current' : ''}`} />
         </span>
       </div>
-      <span className={`line-clamp-1 text-xs font-semibold ${sure ? '' : 'opacity-60'}`}>{c.name}</span>
+      {/* a long name without spaces must not push the page wider than the phone */}
+      <span className={`line-clamp-1 max-w-full break-all text-center text-xs font-semibold ${sure ? '' : 'opacity-60'}`}>{c.name}</span>
     </F>
   );
 });
@@ -346,6 +347,8 @@ export function Live() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const video = useRef<HTMLVideoElement | null>(null);
+  // the stream player's code is fetched when the page opens, so the first channel doesn't wait for it
+  useEffect(() => void import('hls.js').catch(() => {}), []);
   const androidPhone = isAndroid() && !isTV();
 
   // Only servers that are switched on AND answer on this network. Channels saved from a server that
@@ -883,7 +886,8 @@ export function Live() {
     if (!play || down) return;
     const release = holdHealth(); // background checks wait while a channel plays
     const g = guard.current;
-    g.opened(Date.now());
+    // another server has this channel too: don't wait so long for one that doesn't start
+    g.opened(Date.now(), !!cur && (groups.get(keyOf(cur))?.length ?? 0) > attempt.current.alt + 1);
     setSilent(false);
     let at = -1;
     let moving = 0;
@@ -1198,7 +1202,8 @@ export function Live() {
 
   return (
     <div className="px-4 pb-10 pt-4 md:px-12 md:pt-8">
-      {androidPhone && (
+      {/* gone while a channel plays: the small player then sits at the very top and stays exactly there while the list scrolls */}
+      {androidPhone && !cur && (
         <div className="mb-3 flex items-center justify-between">
           <h1 className="text-2xl font-black tracking-tight">{t('live')}</h1>
           <span className="text-xs font-semibold text-white/50">{works.size > 0 && (bn ? `${bnNum(works.size)} চ্যানেল` : `${works.size} channels`)}</span>
@@ -1207,7 +1212,7 @@ export function Live() {
       {/* the small player; on phones only once a channel is picked (full screen = the libVLC player) */}
       {(!androidPhone || cur) && (
       <div
-        className={`sticky top-0 ${full ? 'z-[90]' : 'z-30'} -mx-4 grid gap-6 bg-ink-950 px-4 pb-3 pt-1 md:-mx-12 md:px-12 lg:static lg:mx-0 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0`}
+        className={`sticky top-0 ${full ? 'z-[90]' : 'z-30'} -mx-4 grid gap-6 bg-ink-950 px-4 pb-3 pt-1 ${androidPhone ? '-mt-4 md:-mt-8 lg:mt-0' : ''} md:-mx-12 md:px-12 lg:static lg:mx-0 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-0`}
       >
         <div
           ref={box}
@@ -1271,20 +1276,14 @@ export function Live() {
             </Button>
           )}
           {androidPhone && !full && cur && (
-            <>
-              <div className="pointer-events-none absolute left-3 top-3 flex max-w-[75%] items-center gap-2 rounded-lg bg-black/55 px-2.5 py-1 text-xs font-bold">
-                <span className="h-2 w-2 shrink-0 rounded-full bg-brand" />
-                <span className="truncate">{cur.name}</span>
-              </div>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={(e) => (e.stopPropagation(), closePreview())}
-                className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-black/50 text-white active:scale-90"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </>
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={(e) => (e.stopPropagation(), closePreview())}
+              className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-black/50 text-white active:scale-90"
+            >
+              <X className="h-5 w-5" />
+            </button>
           )}
           {!useAv && !full && (
             <div className={`absolute bottom-3 right-16 transition-opacity ${chrome ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>

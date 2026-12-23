@@ -110,7 +110,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             }
             liveTime = lastTimeMs;
             while (!liveStops.isEmpty() && now - liveStops.peek() > 60_000) liveStops.poll();
-            if ((liveSince != 0 && now - liveSince >= (liveMoved ? 10_000 : 12_000)) || liveStops.size() >= 4) {
+            if ((liveSince != 0 && now - liveSince >= (liveMoved ? 10_000 : 8_000)) || liveStops.size() >= 4) {
                 finishWith("error:stall");
                 return;
             }
@@ -276,7 +276,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         setContentView(root);
 
         ArrayList<String> opts = new ArrayList<>();
-        opts.add("--network-caching=2500");
+        opts.add("--network-caching=" + (live ? 1500 : 2500));
         opts.add("--http-reconnect");
         opts.add("--audio-time-stretch");
         // subtitle size and colour picked in the Subtitles sheet (#127)
@@ -777,7 +777,17 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         try { mp.setRate(2f); } catch (Exception ignored) { return; }
         mode = 5;
         v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-        showHud("2×  ▶▶", 0);
+        smallHud(true);
+        showHud("2× ▶▶", 0);
+    }
+
+    /** the "2×" note is small and close to the top edge, so it doesn't cover the picture */
+    private void smallHud(boolean small) {
+        hud.setTextSize(small ? 12 : 16);
+        hud.setPadding(dp(small ? 10 : 18), dp(small ? 4 : 10), dp(small ? 10 : 18), dp(small ? 4 : 10));
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) hud.getLayoutParams();
+        p.topMargin = dp(small ? 16 : 80);
+        hud.setLayoutParams(p);
     }
 
     private void endFast() {
@@ -785,7 +795,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         mode = 0;
         try { mp.setRate(rate); } catch (Exception ignored) { }
         ui.removeCallbacks(hideHud);
-        ui.post(hideHud);
+        hideHud.run();
+        smallHud(false);
     }
 
     // ── gestures ──
@@ -1050,34 +1061,148 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
     @Override protected void onStart() {
         super.onStart();
-        reattachPicture();
+        if (wasHidden) watchPicture();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        // after unlocking, some phones swap the surface once more just after onStart: look again a moment later
-        ui.postDelayed(this::reattachPicture, 600);
+        if (wasHidden) watchPicture();
+        wasHidden = false;
     }
 
-    /** Back from the subtitle file picker, the lock screen, Home or another app (#148): Android took the picture's surface away
-     *  while we were hidden. libVLC then lets go of its views, switches the video track off and never takes them
-     *  back by itself, so only the sound went on, with no picture and no subtitles. Give it the views again. */
-    private void reattachPicture() {
-        if (mp == null) return;
-        try {
-            if (mp.isReleased() || mp.getVLCVout().areViewsAttached()) return;
-            mp.detachViews(); // clears the old view listeners
-            mp.attachViews(videoLayout, null, true, false);
-            applyScale(false);
-            ui.post(this::applySubLift);
-        } catch (Throwable t) {
-            return;
+    // ── the picture after the lock screen, the subtitle file picker, Home or another app (#148) ──
+    // Android takes the picture's surface away while we are hidden, and some phones swap it once more just after unlocking.
+    // libVLC then switches the video track off and only the sound goes on. Giving the views back is not enough: libVLC
+    // switches the track on again only when it has already noticed that the old picture is gone, and a track switched on
+    // before the new surface exists never draws. So look again and again until pictures are really drawn, one step further
+    // each time: views back + track on → everything attached afresh → the video opened again at the same spot.
+    private boolean wasHidden;
+    private long picUntil, picFrom;
+    private int picStep, picDrawn;
+
+    private void watchPicture() {
+        ui.removeCallbacks(picTick);
+        picUntil = android.os.SystemClock.elapsedRealtime() + 60_000;
+        picFrom = -1;
+        picStep = 0;
+        ui.post(picTick);
+    }
+
+    private final Runnable picTick = new Runnable() {
+        @Override public void run() {
+            if (mp == null || mp.isReleased() || isFinishing() || handedOver) return;
+            boolean done = false;
+            try { done = lookAtPicture(); } catch (Throwable ignored) { }
+            long now = android.os.SystemClock.elapsedRealtime();
+            // the minute runs only while the video plays: it stays paused after unlocking until the viewer presses play
+            if (!mp.isPlaying()) picUntil = now + 60_000;
+            if (!done && now < picUntil) ui.postDelayed(this, 300);
         }
+    };
+
+    /** true = pictures are drawn again (or there is nothing left to try) */
+    private boolean lookAtPicture() {
+        if (tuning) return false;
+        android.view.SurfaceView sv = videoLayout.findViewById(org.videolan.R.id.surface_video);
+        // no surface yet: a track switched on now would never draw
+        if (sv == null || !sv.getHolder().getSurface().isValid()) { picFrom = -1; return false; }
+        if (!mp.getVLCVout().areViewsAttached()) {
+            attachAgain();
+            return false;
+        }
+        if (mp.getVideoTracksCount() > 0 && mp.getVideoTrack() == -1) {
+            mp.setVideoTrackEnabled(true);
+            sameSpot();
+        }
+        if (!mp.isPlaying() || !started) { picFrom = -1; return false; }
+        int drawn = drawnPictures();
+        if (drawn < 0) return false; // can't tell yet
+        long moved = lastTimeMs - picFrom;
+        if (picFrom < 0 || moved < 0 || moved > 15_000) { // the start, or a jump in the video
+            picFrom = lastTimeMs;
+            picDrawn = drawn;
+            return false;
+        }
+        if (drawn != picDrawn) return true;
+        if (moved < 2500) return false;
+        // 2.5 s of the video went by with sound and not one picture came
+        if (mp.getVideoTracksCount() == 0) return true; // only sound in this file
+        picFrom = -1;
+        if (picStep++ == 0) {
+            attachAgain();
+            return false;
+        }
+        if (picStep == 2) {
+            openAgain();
+            return false;
+        }
+        ProblemLog.note(this, "video-black", "android vlc: sound, no picture after coming back", "");
+        return true;
+    }
+
+    /** how many pictures libVLC has drawn from this video so far; -1 = unknown */
+    private int drawnPictures() {
+        org.videolan.libvlc.interfaces.IMedia m = mp.getMedia();
+        if (m == null) return -1;
+        try {
+            org.videolan.libvlc.interfaces.IMedia.Stats st = ((Media) m).getStats();
+            return st == null || st.playedAbuffers == 0 && st.displayedPictures == 0 ? -1 : st.displayedPictures;
+        } finally {
+            m.release();
+        }
+    }
+
+    private void attachAgain() {
+        mp.detachViews(); // clears the old view listeners
+        mp.attachViews(videoLayout, null, true, false);
+        applyScale(false);
+        ui.post(this::applySubLift);
         vouts = 0;
-        ui.postDelayed(() -> checkPicture("coming back"), 9000);
-        // jump to the same spot, so the picture is there at once instead of at the next key frame
+        sameSpot();
+    }
+
+    /** jump to the same spot, so the picture is there at once instead of at the next key frame */
+    private void sameSpot() {
         if (!isLive && started && lengthMs > 0)
-            ui.postDelayed(() -> { if (mp != null && mp.isSeekable() && lastTimeMs > 0) mp.setTime(lastTimeMs); }, 400);
+            ui.postDelayed(() -> { if (mp != null && !mp.isReleased() && mp.isSeekable() && lastTimeMs > 0) mp.setTime(lastTimeMs); }, 400);
+    }
+
+    /** the last resort: open the same video afresh where it was, with the sound and subtitles that were chosen */
+    private void openAgain() {
+        long at = isLive ? 0 : lastTimeMs;
+        int sound = mp.getAudioTrack(), subs = mp.getSpuTrack();
+        Media m;
+        if (localFd != null) {
+            try {
+                android.os.ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(Uri.parse(url), "r");
+                if (fd == null) return;
+                mp.stop();
+                localFd.close();
+                localFd = fd;
+            } catch (java.io.IOException | SecurityException e) {
+                return;
+            }
+            m = new Media(vlc, localFd.getFileDescriptor());
+        } else {
+            m = new Media(vlc, Uri.parse(url));
+        }
+        m.setHWDecoderEnabled(true, false);
+        if (at > 0) m.addOption(":start-time=" + (at / 1000.0));
+        started = false;
+        vouts = 0;
+        ring(true);
+        mp.setMedia(m);
+        m.release();
+        attachAgain();
+        mp.play();
+        ui.removeCallbacks(noStart);
+        ui.postDelayed(noStart, 25_000);
+        // after the player has chosen its own (preferLanguages)
+        if (!isLive) ui.postDelayed(() -> {
+            if (mp == null || mp.isReleased()) return;
+            if (sound > 0) mp.setAudioTrack(sound);
+            mp.setSpuTrack(subs);
+        }, 4000);
     }
 
     @Override protected void onPause() {
@@ -1087,6 +1212,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
     @Override protected void onStop() {
         super.onStop();
+        wasHidden = true;
+        ui.removeCallbacks(picTick);
         if (mp != null && mp.isPlaying()) mp.pause();
     }
 

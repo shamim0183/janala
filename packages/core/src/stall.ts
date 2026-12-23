@@ -3,14 +3,17 @@
  * same channel from the next server can take over. Same numbers as Janala Next (lib/engine/live_switch.dart).
  * Times are ms, given by the caller.
  */
-export const STALL = { startMs: 12_000, stopMs: 10_000, windowMs: 60_000, maxStops: 4 };
+export const STALL = { startMs: 12_000, startMoreMs: 8_000, stopMs: 10_000, windowMs: 60_000, maxStops: 4 };
 
 export class StallGuard {
   shown = false;
+  private startMs = STALL.startMs;
   private since: number | null = null;
   private stops: number[] = [];
 
-  opened(now: number) {
+  /** more = another server has the same channel: the wait for a first picture is shorter */
+  opened(now: number, more = false) {
+    this.startMs = more ? STALL.startMoreMs : STALL.startMs;
     this.shown = false;
     this.since = now;
     this.stops = [];
@@ -31,7 +34,7 @@ export class StallGuard {
     if (this.since !== null) this.since = now;
   }
   bad(now: number): boolean {
-    if (this.since !== null && now - this.since >= (this.shown ? STALL.stopMs : STALL.startMs)) return true;
+    if (this.since !== null && now - this.since >= (this.shown ? STALL.stopMs : this.startMs)) return true;
     this.stops = this.stops.filter((t) => now - t <= STALL.windowMs);
     return this.stops.length >= STALL.maxStops;
   }

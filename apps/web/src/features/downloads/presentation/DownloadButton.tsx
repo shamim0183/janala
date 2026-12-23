@@ -1,5 +1,5 @@
 import { Check, Download, Loader2, Pause } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type SyntheticEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { openUrl } from '../../../lib/native';
 import { itemPercent, startHubDownload, useHubDownloads } from '../data/hubDownloads';
@@ -33,16 +33,8 @@ function triggerDirectDownload(href: string, name: string) {
   openUrl(href);
 }
 
-/**
- * Eye-catching Download button with a 100% full-height liquid progress fill
- * behind the button, sweeping shimmer sheen, glowing leading edge, and dynamic
- * near-completion emerald energy (Brand -> Amber -> Glowing Emerald).
- *
- * - On PC Hub (Windows/Mac/Linux): streams directly to disk via local Hub API
- *   with zero browser popup and live % · MB/s progress.
- * - On Mobile / Web: hands off cleanly to the OS/browser downloader.
- */
-export function DownloadButton({ url, fileName, title, titleKey, subtitle = '', poster, lang }: DownloadButtonProps) {
+/** one file's download: its state, and what a press does (start it, or open the Downloads page when it is already there) */
+function useDownload({ url, fileName, title, titleKey, subtitle = '', poster }: Omit<DownloadButtonProps, 'lang'>) {
   const nav = useNavigate();
   const hub = useHubDownloads();
   const [fallbackDone, setFallbackDone] = useState(false);
@@ -53,9 +45,8 @@ export function DownloadButton({ url, fileName, title, titleKey, subtitle = '', 
   const isDone = existing?.status === 'completed' || fallbackDone;
   const isFailed = existing?.status === 'failed';
   const pct = existing ? itemPercent(existing) : fallbackDone ? 100 : 0;
-  const speed = existing && isActive ? fmtSpeed(existing.speedBps) : '';
 
-  const handlePress = async () => {
+  const press = async () => {
     if (hub.available) {
       if (existing) {
         nav('/downloads');
@@ -67,6 +58,22 @@ export function DownloadButton({ url, fileName, title, titleKey, subtitle = '', 
     triggerDirectDownload(url, fileName);
     setFallbackDone(true);
   };
+
+  return { existing, isActive, isPaused, isDone, isFailed, fallbackDone, pct, press };
+}
+
+/**
+ * Eye-catching Download button with a 100% full-height liquid progress fill
+ * behind the button, sweeping shimmer sheen, glowing leading edge, and dynamic
+ * near-completion emerald energy (Brand -> Amber -> Glowing Emerald).
+ *
+ * - On PC Hub (Windows/Mac/Linux): streams directly to disk via local Hub API
+ *   with zero browser popup and live % · MB/s progress.
+ * - On Mobile / Web: hands off cleanly to the OS/browser downloader.
+ */
+export function DownloadButton({ url, fileName, title, titleKey, subtitle = '', poster, lang }: DownloadButtonProps) {
+  const { existing, isActive, isPaused, isDone, isFailed, fallbackDone, pct, press: handlePress } = useDownload({ url, fileName, title, titleKey, subtitle, poster });
+  const speed = existing && isActive ? fmtSpeed(existing.speedBps) : '';
 
   const fillGradient = isDone
     ? 'linear-gradient(90deg, rgba(6,95,70,0.34), rgba(5,150,105,0.48))'
@@ -160,6 +167,33 @@ export function DownloadButton({ url, fileName, title, titleKey, subtitle = '', 
         <span>{label}</span>
       </span>
     </button>
+  );
+}
+
+/** The small download button beside one episode. It sits inside the episode's own button, so nothing it does may reach that one. */
+export function EpisodeDownload({ lang, ...file }: DownloadButtonProps) {
+  const { isActive, isPaused, isDone, isFailed, pct, press } = useDownload(file);
+  const bn = lang === 'bn';
+  const label = `${bn ? 'ডাউনলোড' : 'Download'} ${file.subtitle ?? ''}`.trim();
+  const stop = (e: SyntheticEvent) => (e.stopPropagation(), e.preventDefault());
+  return (
+    <span
+      role="button"
+      tabIndex={-1}
+      title={label}
+      aria-label={label}
+      onContextMenu={stop}
+      onClick={(e) => (stop(e), void press())}
+      className={`-my-1 -mr-2 grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-full transition hover:bg-white/15 active:scale-90 ${isDone ? 'text-emerald-400' : isFailed ? 'text-red-400' : 'text-white/75'}`}
+    >
+      {isDone ? (
+        <Check className="h-5 w-5" />
+      ) : isActive || isPaused ? (
+        <span className="text-[11px] font-bold tabular-nums">{pct}%</span>
+      ) : (
+        <Download className="h-5 w-5" />
+      )}
+    </span>
   );
 }
 

@@ -534,7 +534,17 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         try { player.setPlaybackSpeed(2f); } catch (Exception ignored) { return; }
         mode = 5;
         v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-        showHud("2×  ▶▶", 0);
+        smallHud(true);
+        showHud("2× ▶▶", 0);
+    }
+
+    /** the "2×" note is small and close to the top edge, so it doesn't cover the picture */
+    private void smallHud(boolean small) {
+        hud.setTextSize(small ? 12 : 16);
+        hud.setPadding(dp(small ? 10 : 18), dp(small ? 4 : 10), dp(small ? 10 : 18), dp(small ? 4 : 10));
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) hud.getLayoutParams();
+        p.topMargin = dp(small ? 16 : 80);
+        hud.setLayoutParams(p);
     }
 
     private void endFast() {
@@ -542,7 +552,8 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         mode = 0;
         try { player.setPlaybackSpeed(rate); } catch (Exception ignored) { }
         ui.removeCallbacks(hideHud);
-        ui.post(hideHud);
+        hideHud.run();
+        smallHud(false);
     }
 
     /** drag sideways = seek, right side up/down = volume, left side = brightness, double-tap sides = ±10 s */
