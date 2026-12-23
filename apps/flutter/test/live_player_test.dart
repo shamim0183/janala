@@ -7,11 +7,14 @@ import 'package:janala_next/engine/live_switch.dart';
 import 'package:media_kit/media_kit.dart';
 
 /// The live switching with the real player engine (libmpv) against channels as bad as real ones (Normal's LivePlayerTest):
-/// good · dead (404) · silent (never answers) · hang (the third piece stops halfway) · drop (cut from the third piece on).
+/// good · dead (404) · silent (never answers) · hang (the fourth piece it sends stops halfway) · drop (cut from the fourth
+/// piece on). The list moves on like a live one.
 /// Runs where libmpv is installed (CI sets JANALA_MPV).
 class FakeStreams {
   late final ServerSocket _s;
   final _stuck = <Socket>[];
+  final _age = Stopwatch()..start();
+  final _first = <String, int>{};
   final _ts = [for (var i = 0; i < 3; i++) File('test/live/a$i.ts').readAsBytesSync()];
 
   Future<void> start() async {
@@ -42,15 +45,17 @@ class FakeStreams {
       return c.close();
     }
     if (file.endsWith('.m3u8')) {
-      final b = StringBuffer('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:0\n');
-      for (var i = 0; i < 60; i++) {
-        b.write('${i > 0 && i % 3 == 0 ? '#EXT-X-DISCONTINUITY\n' : ''}#EXTINF:2.0,\n$i.ts\n');
+      final b = StringBuffer('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n');
+      final from = _age.elapsed.inSeconds ~/ 2;
+      b.write('#EXT-X-MEDIA-SEQUENCE:$from\n#EXT-X-DISCONTINUITY-SEQUENCE:${(from + 2) ~/ 3}\n');
+      for (var i = from; i < from + 5; i++) {
+        b.write('${i % 3 == 0 ? '#EXT-X-DISCONTINUITY\n' : ''}#EXTINF:2.0,\n$i.ts\n');
       }
       c.write('HTTP/1.1 200 OK\r\nContent-Type: application/x-mpegURL\r\nContent-Length: ${b.length}\r\nConnection: close\r\n\r\n$b');
       return c.close();
     }
     final n = int.parse(file.split('.').first), d = _ts[n % 3];
-    final bad = n >= 2 && (kind == 'hang' || kind == 'drop');
+    final bad = n >= (_first[kind] ??= n) + 3 && (kind == 'hang' || kind == 'drop');
     c.write('HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nContent-Length: ${d.length}\r\nConnection: close\r\n\r\n');
     c.add(bad ? d.sublist(0, d.length ~/ 3) : d);
     await c.flush();
@@ -137,7 +142,7 @@ void main() {
     await pick([from, 'good']);
     expect(await until(45, () => opened.isNotEmpty && opened.last == 'good'), isTrue, reason: 'opened $opened');
     final at = player.state.position;
-    expect(await until(15, () => player.state.position > Duration.zero && player.state.position != at), isTrue);
+    expect(await until(15, () => player.state.position > Duration.zero && player.state.position != at), isTrue, reason: 'stands still, opened $opened');
     expect(gaveUp, isFalse);
   }
 
