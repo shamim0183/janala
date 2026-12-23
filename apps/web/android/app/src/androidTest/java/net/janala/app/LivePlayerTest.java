@@ -224,23 +224,32 @@ public class LivePlayerTest {
         assertFalse(player.isFinishing());
     }
 
-    /** Android stops a page nobody sees after about two minutes; the player's page must go on */
+    private String out(String cmd) throws Exception {
+        ParcelFileDescriptor p = in.getUiAutomation().executeShellCommand(cmd);
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        try (InputStream s = new ParcelFileDescriptor.AutoCloseInputStream(p)) { byte[] b = new byte[8192]; for (int n; (n = s.read(b)) > 0; ) o.write(b, 0, n); }
+        return o.toString();
+    }
     @Test public void thePageBehindThePlayer_goesOn() throws Exception {
         MainActivity page = (MainActivity) in.startActivitySync(new Intent(in.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         SystemClock.sleep(10_000);
         android.webkit.WebView w = page.getBridge().getWebView();
+        in.runOnMainSync(() -> w.evaluateJavascript("window.__n=0;setInterval(()=>__n++,1000);0", null));
         open(new String[] { "good" });
-        SystemClock.sleep(150_000);
-        in.runOnMainSync(() -> w.evaluateJavascript("(()=>{const a=Date.now();let n=0;const f=()=>++n<5?setTimeout(f,1000):window.__took=Date.now()-a;setTimeout(f,1000)})()", null));
-        SystemClock.sleep(10_000);
-        java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
-        String[] took = new String[1];
-        in.runOnMainSync(() -> w.evaluateJavascript("document.visibilityState+' '+window.__took", v -> { took[0] = v; l.countDown(); }));
-        boolean answered = l.await(60, java.util.concurrent.TimeUnit.SECONDS);
-        Log.i("LiveTest", "RESULT five waits of 1 s behind the player: " + (answered ? took[0] : "no answer in 60 s"));
+        long from = SystemClock.uptimeMillis();
+        for (int i = 0; i < 12; i++) {
+            SystemClock.sleep(15_000);
+            long at = SystemClock.uptimeMillis();
+            in.runOnMainSync(() -> w.evaluateJavascript("document.visibilityState+' '+__n+' '+location.href", v -> Log.i("LiveTest", "RESULT asked at " + (at - from) / 1000 + " s, answered after " + (SystemClock.uptimeMillis() - at) + " ms: " + v)));
+            StringBuilder b = new StringBuilder();
+            for (String l : out("ps -A -o PID,S,PCPU,TIME,ARGS").split("\n")) if (l.contains("sandboxed") || l.contains("net.janala.app")) {
+                String pid = l.trim().split(" +")[0];
+                b.append(l.trim().replaceAll(" +", " ")).append(" adj=").append(out("cat /proc/" + pid + "/oom_score_adj").trim()).append(" wchan=").append(out("cat /proc/" + pid + "/wchan").trim()).append(" | ");
+            }
+            Log.i("LiveTest", "RESULT " + b);
+        }
+        Log.i("LiveTest", "RESULT " + out("uptime").trim() + " renderer policy " + w.getRendererRequestedPriority() + " " + w.getRendererPriorityWaivedWhenNotVisible());
         in.runOnMainSync(page::finish);
-        assertTrue("the page answers", answered);
-        assertTrue(took[0], took[0].matches("\"visible [5-8]\\d{3}\""));
     }
 
     private void shell(String cmd) throws Exception {

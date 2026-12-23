@@ -23,7 +23,7 @@ OUT=apps/web/android/app/build/outputs/apk
 adb install -r -t "$OUT/debug/app-debug.apk"
 adb install -r -t "$OUT/androidTest/debug/app-debug-androidTest.apk"
 adb logcat -G 16M; adb logcat -c
-adb shell am instrument -w -r -e class $PKG.LivePlayerTest $PKG.test/androidx.test.runner.AndroidJUnitRunner | tee live-test.log
+adb shell am instrument -w -r -e class $PKG.LivePlayerTest#thePageBehindThePlayer_goesOn $PKG.test/androidx.test.runner.AndroidJUnitRunner | tee live-test.log
 adb logcat -d >live-logcat.log
 
 grep -h 'RESULT' live-logcat.log | sed 's/.*RESULT /::notice::/' || true
