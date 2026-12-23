@@ -9,6 +9,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -26,7 +27,9 @@ import '../core/types.dart';
 import '../features/live_tv/domain/isp_channel_probe.dart' show channelQuality;
 import 'meta.dart';
 import 'store.dart';
+import '../features/live_tv/domain/live_cats.dart' show liveCatRank, liveInfo;
 import 'channel_health.dart';
+import 'channel_video.dart';
 import 'live_switch.dart';
 
 String directoryUrl = 'https://janala-directory.janala-bd.workers.dev';
@@ -857,11 +860,16 @@ class Engine {
     _healthT?.cancel();
     // give the app a calm start first (TV boxes are slow while everything loads)
     _healthT = Timer(Duration(seconds: tv ? 25 : 8), () {
+      if (tv || lowRam) ChannelHealth.every = const Duration(seconds: 5);
+      final favs = liveFavs();
       unawaited(ChannelHealth.run(
         List.of(_copies),
         _probeChannel,
         workers: tv || lowRam ? 3 : 8,
         onChange: _applyHealth,
+        // the favourites, then the categories as Live TV shows them (Bangladesh, Bangla News, …)
+        order: (c) => favs.contains(liveKey(c)) ? 0 : 1 + liveInfo(c).cats.map(liveCatRank).fold(99, math.min),
+        probeVideo: (c) => _probeChannel(c, video: true),
       ));
     });
   }
@@ -869,18 +877,21 @@ class Engine {
   static final _m3u8 = RegExp(r'\.m3u8?(\?|$)', caseSensitive: false);
 
   /// can this copy be played here, and how fast does it answer? (4 KB of its playlist / stream, real status code)
-  static Future<Probed> _probeChannel(Channel c) async {
+  /// [video]: its newest piece of video must be there too
+  static Future<Probed> _probeChannel(Channel c, {bool video = false}) async {
     try {
       final url = await channelUrl(c, maxAge: const Duration(seconds: 60)).timeout(const Duration(seconds: 6));
       final w = Stopwatch()..start();
-      final r = await _ctx.http(HttpReq(url, headers: const {'User-Agent': 'VLC/3.0.18'}, timeout: const Duration(seconds: 4), maxBytes: 4096));
+      final r = await _ctx.http(HttpReq(url, headers: const {'User-Agent': 'VLC/3.0.18'}, timeout: const Duration(seconds: 4), maxBytes: video ? 524288 : 4096));
+      final ms = w.elapsedMilliseconds;
       const no = (ms: null, answered: true);
       if (r.status < 200 || r.status >= 400) return no;
       final head = r.text.trimLeft();
       // a web page instead of a channel: a login page, or the ISP's "pay your bill" page while the line is cut off
       if (head.startsWith('<!') || head.toLowerCase().startsWith('<html')) return (ms: null, answered: false);
       if (_m3u8.hasMatch(url) && !isPlaylist(r.text)) return no;
-      return (ms: w.elapsedMilliseconds, answered: true);
+      if (video && !await videoAnswers(_ctx.http, r.url.isEmpty ? url : r.url, r.text)) return no;
+      return (ms: ms, answered: true);
     } catch (_) {
       return (ms: null, answered: false);
     }
@@ -893,13 +904,20 @@ class Engine {
     _applyHealth();
   }
 
+  /// the player got no picture from this copy ([slow]: one that stops again and again)
+  static Future<void> copyFailed(Channel c, {required bool slow}) async {
+    if (_asn == 0) return;
+    await ChannelHealth.copyFailed(c, slow: slow, probe: _probeChannel, all: _copies);
+    _applyHealth();
+  }
+
   /// the line works right now (some servers known to answer do): only then a silent channel is really off
   static Future<bool> lineWorks() async => await ChannelHealth.lineUp(_probeChannel, saved: _copies) == true;
 
   /// a picture came: it plays here, whatever the check said
   static void channelPlayed(Channel c) {
     if (_asn == 0 || ChannelHealth.playsHere(c)) return;
-    ChannelHealth.mark(c, 800); // the time wasn't measured: "normal"
+    ChannelHealth.played(c);
     _applyHealth();
   }
 

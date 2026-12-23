@@ -12,7 +12,10 @@
 /// • "No answer" only counts while other servers do answer: when this line itself is down, nothing is saved and
 ///   the check waits until it is back.
 /// • How fast each one answered is kept too: Live TV shows the quick ones first.
-/// • Waits while something plays: the picture gets the whole phone and the whole line.
+/// • The favourites come first, then the Bangla groups, and a favourite's video itself is asked for, not only its playlist.
+/// • Goes on slowly while something plays (one small question at a time): the picture keeps the phone and the line, and
+///   the check still gets to its end for someone who watches a lot.
+/// • A channel the player got no picture from is dimmed for a day, also when its playlist answers.
 /// • Fail-open: if nothing at all passes (e.g. a broken check on an old phone), nothing is hidden.
 library;
 
@@ -35,31 +38,67 @@ class ChannelHealth {
   /// no answer at all can be a short outage of that server or this line: asked again the next day
   static const _silentTtl = Duration(days: 1);
 
+  /// favourites are looked at again each day
+  static const _favTtl = Duration(days: 1);
+
+  /// a playlist that answers without a picture behind it: believed this long
+  static const _noPictureTtl = Duration(days: 1);
+
   /// (checked, total) while a check runs; null when idle
   static final progress = ValueNotifier<(int, int)?>(null);
 
   /// bumps whenever results change (Live TV rebuilds its list)
   static final version = ValueNotifier<int>(0);
 
-  /// a video or channel is playing: no new checks until it stops
-  static final paused = ValueNotifier<bool>(false);
+  /// a video or channel is playing: the check goes on slowly until it stops
+  static final ValueNotifier<bool> paused = ValueNotifier(false)
+    ..addListener(() {
+      if (paused.value) calm();
+    });
 
-  static Future<void> _whenIdle() {
-    if (!paused.value) return Future.value();
+  /// a picture that just started gets everything for itself; then one question at a time, this far apart
+  static var calmFor = const Duration(seconds: 15), every = const Duration(seconds: 2);
+  static int _calmFrom = 0;
+
+  /// another channel starts in the open player
+  static void calm() => _calmFrom = _clock.elapsedMilliseconds;
+
+  /// [d] later, or as soon as the playing stops
+  static Future<void> _nap(Duration d) {
     final c = Completer<void>();
+    late final Timer t;
     void on() {
-      if (paused.value) return;
+      if (paused.value || c.isCompleted) return;
+      t.cancel();
       paused.removeListener(on);
       c.complete();
     }
 
+    t = Timer(d, () {
+      paused.removeListener(on);
+      c.complete();
+    });
     paused.addListener(on);
     return c.future;
   }
 
+  static Future<void> _turn = Future.value();
+
+  /// at once when nothing plays; else in turn, one at a time
+  static Future<void> _whenIdle() => !paused.value
+      ? Future.value()
+      : _turn = _turn.then((_) async {
+          while (paused.value) {
+            final left = _calmFrom + calmFor.inMilliseconds - _clock.elapsedMilliseconds;
+            await _nap(left > 0 ? Duration(milliseconds: left) : every);
+            if (left <= 0) return;
+          }
+        });
+
   static int _asn = 0;
 
-  /// key → [ok 1/0, checkedAt ms, answer time in ms (not in results saved before 22 Dec 2026)]
+  /// key → [ok 1/0, checkedAt ms, answer time in ms (not in results saved before 22 Dec 2026),
+  /// when the player got no picture from it]
   static Map<String, List<int>> _m = {};
 
   /// 2: a playlist must really list video. Older "works" results still count, but are checked again.
@@ -155,7 +194,8 @@ class ChannelHealth {
   static bool get anyOk => _m.values.any((v) => v[0] == 1);
 
   /// checked, and it plays on this internet
-  static bool playsHere(Channel c) => state(c) == true;
+  static bool playsHere(Channel c) => state(c) == true && !_noPicture(_m[keyOf(c)]!);
+  static bool _noPicture(List<int> v) => v.length > 3 && DateTime.now().millisecondsSinceEpoch - v[3] < _noPictureTtl.inMilliseconds;
 
   /// How quickly it answered here: 0 fast · 1 normal (or not measured) · 2 slow · 3 not known to play here.
   /// Steps, not exact times: those change every minute.
@@ -169,7 +209,40 @@ class ChannelHealth {
   /// [ms]: the answer time, null = it doesn't play here ([silent]: not even an answer)
   static void mark(Channel c, int? ms, {bool silent = false}) {
     final now = DateTime.now().millisecondsSinceEpoch;
-    _m[keyOf(c)] = ms == null ? [0, silent ? now - (_badTtl - _silentTtl).inMilliseconds : now] : [1, now, ms];
+    final was = _m[keyOf(c)];
+    _m[keyOf(c)] = ms == null
+        ? [0, silent ? now - (_badTtl - _silentTtl).inMilliseconds : now]
+        // the playlist answered before too: only a picture takes "no picture" back
+        : [1, now, ms, if (was != null && _noPicture(was)) was[3]];
+    _saveSoon();
+  }
+
+  /// a picture came: it plays here (the time wasn't measured: "normal")
+  static void played(Channel c) {
+    _m[keyOf(c)] = [1, DateTime.now().millisecondsSinceEpoch, 800];
+    _saveSoon();
+  }
+
+  /// The player tried this copy: no picture came, or ([slow]) it stopped again and again. Its playlist can still answer, so
+  /// the check alone would call it fine for ever: it is dimmed for a day, or counts as slow, and its other servers go
+  /// first. Says nothing when this line may be down.
+  static Future<void> copyFailed(Channel c, {required bool slow, required Future<Probed> Function(Channel c) probe, required Iterable<Channel> all}) async {
+    final asn = _asn;
+    if (await lineUp(probe, saved: all) != true || asn != _asn) return;
+    final v = _m[keyOf(c)];
+    if (v != null && v[0] == 0 && _fresh(v)) return; // known not to play here
+    final ms = v != null && v.length > 2 ? v[2] : 800;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (slow) {
+      if (v == null || v[0] == 0) return;
+      _m[keyOf(c)] = [1, v[1], ms > 5000 ? ms : 5000, ...v.skip(3)];
+    } else {
+      _m[keyOf(c)] = [1, v != null && v[0] == 1 ? v[1] : now - _okTtl.inMilliseconds, ms, now]; // never checked: still due for its check
+    }
+    _saveSoon();
+  }
+
+  static void _saveSoon() {
     _dirty = true;
     _saveT ??= Timer(const Duration(seconds: 4), () {
       _saveT = null;
@@ -264,12 +337,16 @@ class ChannelHealth {
   }
 
   /// Check every channel copy that has no fresh result. [probe] = can this copy be played here, and how fast.
-  static Future<void> run(List<Channel> copies, Future<Probed> Function(Channel c) probe, {required int workers, required VoidCallback onChange}) async {
+  /// [order]: 0 = a favourite, checked before everything else and each day with [probeVideo] · the others lowest first.
+  static Future<void> run(List<Channel> copies, Future<Probed> Function(Channel c) probe, {required int workers, required VoidCallback onChange, int Function(Channel c)? order, Future<Probed> Function(Channel c)? probeVideo}) async {
     if (_running || copies.isEmpty) return;
     final asnAtStart = _asn;
+    final rank = Map<Channel, int>.identity();
+    int rankOf(Channel c) => rank[c] ??= order?.call(c) ?? 1;
+    final favDue = DateTime.now().subtract(_favTtl).millisecondsSinceEpoch;
     final todo = copies.where((c) {
       final v = _m[keyOf(c)];
-      return v == null || !_fresh(v);
+      return v == null || !_fresh(v) || (v[1] < favDue && rankOf(c) == 0);
     }).toList();
     if (todo.isEmpty) {
       if (!_fullPass) {
@@ -294,13 +371,13 @@ class ChannelHealth {
             .whenComplete(() => back = null);
 
     /// a result that can be trusted; null = no server has answered yet, so nobody can say
-    Future<Probed?> check(Channel c) async {
+    Future<Probed?> check(Channel c, [Future<Probed> Function(Channel c)? ask]) async {
       while (true) {
         await _whenIdle();
         if (back != null) await back;
         if (stopped || _asn != asnAtStart) throw StateError('network changed or lost');
         final t0 = _clock.elapsedMilliseconds;
-        final r = await probe(c);
+        final r = await (ask ?? probe)(c);
         if (r.answered) {
           if (r.ms != null) _keepQuickest(_answered, c, r.ms!);
           return r;
@@ -320,7 +397,8 @@ class ChannelHealth {
       done += n;
       progress.value = (done, total);
       // the list and its counts move on every second and a half: often enough to watch, rarely enough to stay smooth
-      if (sinceUi.elapsedMilliseconds >= 1500) {
+      // (while something plays the list isn't what is looked at: rebuilding it would disturb the picture)
+      if (sinceUi.elapsedMilliseconds >= (paused.value ? 15000 : 1500)) {
         sinceUi.reset();
         version.value++;
         onChange();
@@ -328,10 +406,21 @@ class ChannelHealth {
     }
 
     try {
+      // 0) the favourites, each with its video
+      final others = [for (final c in todo) if (rankOf(c) != 0) c];
+      await _pool([for (final c in todo) if (rankOf(c) == 0) c], workers, (c) async {
+        final r = await check(c, probeVideo);
+        if (r == null) {
+          others.add(c);
+          return;
+        }
+        mark(c, r.ms, silent: !r.answered);
+        tick(1);
+      });
       // 1) hosts: a silent one is out after 2 samples; one that answers gets up to 8, spread over its list (a few
       //    channels are always off air); all fail → every channel on that host is out
       final byHost = <String, List<Channel>>{};
-      for (final c in todo) {
+      for (final c in others) {
         (byHost[_host(c)] ??= []).add(c);
       }
       final hosts = byHost.entries.toList()..sort((a, b) => b.value.length.compareTo(a.value.length));
@@ -380,6 +469,8 @@ class ChannelHealth {
         await _pool(again, workers, sample);
       }
       // 2) channels on the hosts that answer
+      final at = {for (final (i, c) in perChannel.indexed) c: i};
+      perChannel.sort((a, b) => rankOf(a) != rankOf(b) ? rankOf(a) - rankOf(b) : at[a]! - at[b]!);
       await _pool<Channel>(perChannel, workers, (c) async {
         if (stopped || _asn != asnAtStart) return;
         final v = _m[keyOf(c)];

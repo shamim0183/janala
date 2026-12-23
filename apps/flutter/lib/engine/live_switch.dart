@@ -142,13 +142,17 @@ class LiveWatch {
     required this.gaveUp,
     this.copiesOf = Engine.liveCopies,
     this.reportFailed = Engine.channelFailed,
+    this.reportCopy = Engine.copyFailed,
   }) {
     _subs = [
       player.stream.buffering.listen((v) => _guard.buffering(v, _now)),
       player.stream.position.listen((p) {
         if (p <= Duration.zero || p == _pos) return;
         _pos = p;
-        if (_on && _movedAt == 0) Problems.channelResult(true);
+        if (_on && _movedAt == 0) {
+          Problems.channelResult(true);
+          if (current case final c?) Engine.channelPlayed(c);
+        }
         _movedAt = _now;
         _guard.moved(_now);
       }),
@@ -183,6 +187,9 @@ class LiveWatch {
   final List<Channel> Function(Channel c) copiesOf;
   final Future<void> Function(String id) reportFailed;
 
+  /// this copy gave no picture, or (slow) stops again and again: its other servers go first next time
+  final Future<void> Function(Channel c, {required bool slow}) reportCopy;
+
   late final List<StreamSubscription> _subs;
   late final Timer _tick;
   Timer? _errT;
@@ -205,6 +212,7 @@ class LiveWatch {
   void picked(Channel c) {
     _q = CopyTries(c, copiesOf(c));
     _on = true;
+    ChannelHealth.calm();
     _opened();
   }
 
@@ -240,6 +248,7 @@ class LiveWatch {
     if (played && _now - _openedAt > 5 * 60 * 1000) q = _q = CopyTries(q.current, copiesOf(q.current));
     // checked once more in the background and left out on this internet if it really doesn't answer
     if (!played) unawaited(reportFailed(q.current.id));
+    if (!played || why == LiveFail.slow) unawaited(reportCopy(q.current, slow: why == LiveFail.slow));
     final n = q.next(why, played: played);
     if (n != null) {
       _opened();

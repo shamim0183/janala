@@ -756,7 +756,7 @@ class LiveCheckStrip extends StatelessWidget {
                 TextSpan(text: found, style: green, children: [
                   TextSpan(
                     text: wait
-                        ? t(' · the check waits while you watch ($done / $total)', ' · দেখার সময় চেক থেমে আছে (${bnNum(done)} / ${bnNum(total)})')
+                        ? t(' · checking slowly while you watch $done / $total', ' · দেখার সময় ধীরে চেক চলছে ${bnNum(done)} / ${bnNum(total)}')
                         : t(' · checking $done / $total', ' · চেক চলছে ${bnNum(done)} / ${bnNum(total)}'),
                     style: const TextStyle(color: Colors.white60),
                   ),
