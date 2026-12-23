@@ -1,5 +1,6 @@
 /** Native extras: voice search, external player, Android back button. All optional. */
 import { registerPlugin } from '@capacitor/core';
+import type { HttpRequest, HttpResponse } from '@janala/core';
 import { App } from '@capacitor/app';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { isAndroid, platform } from './platform';
@@ -73,9 +74,24 @@ interface NativePlayerPlugin {
   /** live TV: the channel the page found for a "liveTune" event, played in the open player */
   liveOpen(o: { n: number; url: string; liveAlt: boolean }): Promise<void>; // url '' = no copy left (0.40)
   saveText(o: { name: string; text: string }): Promise<void>;
+  /** the start of a server's answer (0.41) */
+  ask(o: { url: string; method: string; headers: Record<string, string>; timeoutMs: number; maxBytes: number }): Promise<HttpResponse>;
   addListener(event: 'liveTune', fn: (e: { key: string; n: number; why?: LiveFail; playedMs?: number }) => void): Promise<{ remove(): Promise<void> }>;
 }
 const NativePlayer = registerPlugin<NativePlayerPlugin>('NativePlayer');
+
+let noAsk = false;
+/** Android: reads only the start of the answer. null = the installed app is older than 0.41 */
+export async function askStart(q: HttpRequest): Promise<HttpResponse | null> {
+  if (noAsk) return null;
+  try {
+    return await NativePlayer.ask({ url: q.url, method: q.method ?? 'GET', headers: q.headers ?? {}, timeoutMs: q.timeoutMs ?? 15000, maxBytes: q.maxBytes ?? 4096 });
+  } catch (e) {
+    if ((e as { code?: string }).code !== 'UNIMPLEMENTED') throw e;
+    noAsk = true;
+    return null;
+  }
+}
 
 /** Android: play in Janala's built-in ExoPlayer (all codecs, audio & subtitle tracks). null = not available. */
 export async function playNative(o: { url: string; speed?: number; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string; qualities?: string[]; qualityCur?: number; liveAlt?: boolean; live?: LiveList }) {

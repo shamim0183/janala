@@ -348,6 +348,30 @@ public class NativePlayerPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    private static final java.util.concurrent.ExecutorService ASKS = java.util.concurrent.Executors.newFixedThreadPool(8);
+
+    /** the start of a live server's answer, see LiveAsk */
+    @PluginMethod
+    public void ask(PluginCall call) {
+        String url = call.getString("url", "");
+        java.util.Map<String, String> send = new java.util.HashMap<>();
+        JSObject h = call.getObject("headers", new JSObject());
+        for (java.util.Iterator<String> i = h.keys(); i.hasNext(); ) {
+            String k = i.next();
+            send.put(k, h.optString(k));
+        }
+        ASKS.execute(() -> {
+            try {
+                LiveAsk r = LiveAsk.go(url, call.getString("method", "GET"), send, call.getInt("timeoutMs", 4000), call.getInt("maxBytes", 4096));
+                JSObject hs = new JSObject();
+                for (java.util.Map.Entry<String, String> e : r.headers.entrySet()) hs.put(e.getKey(), e.getValue());
+                call.resolve(new JSObject().put("status", r.status).put("url", r.url).put("headers", hs).put("text", r.text));
+            } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()), "no-answer");
+            }
+        });
+    }
+
     /** a subtitle file: small, so it is copied into the app (VLC reads a plain file best) */
     @PluginMethod
     public void pickSubtitle(PluginCall call) {

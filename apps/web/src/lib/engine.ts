@@ -922,7 +922,7 @@ export async function probeChannel(c: Channel, video = false): Promise<Probed> {
     const url = await freshChannelUrl(c, 60_000);
     const hls = /\.m3u8?(\?|$)/i.test(url) || /m3u8|playlist|\/hls\//i.test(url);
     const t0 = Date.now();
-    const r = await ctx().http({ url, method: hls ? 'GET' : 'HEAD', timeoutMs: 4000, headers: { 'User-Agent': 'VLC/3.0.18' } });
+    const r = await ctx().http({ url, method: hls ? 'GET' : 'HEAD', timeoutMs: 4000, headers: { 'User-Agent': 'VLC/3.0.18' }, maxBytes: 524288 });
     // a HEAD that the server doesn't allow still proves the host and path answer
     if (!hls && (r.status === 405 || r.status === 501)) return Date.now() - t0;
     if (r.status < 200 || r.status >= 400) return 'no';

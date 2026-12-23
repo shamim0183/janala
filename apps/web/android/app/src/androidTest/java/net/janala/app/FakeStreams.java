@@ -49,6 +49,12 @@ final class FakeStreams implements AutoCloseable {
         if (kind.equals("silent")) { stay(); return; }
         if (kind.equals("slow")) Thread.sleep(1500);
         if (kind.equals("dead")) { out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes()); return; }
+        if (kind.startsWith("endless")) { // a live stream at an address that looks like a playlist
+            byte[] d = kind.equals("endless-video") ? ts[0] : "line of a list that never ends\n".getBytes();
+            out.write("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\n\r\n".getBytes());
+            while (open) { out.write(d); out.flush(); if (kind.equals("endless-slow")) Thread.sleep(300); }
+            return;
+        }
         if (file.endsWith(".m3u8")) {
             StringBuilder b = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n");
             int from = (int) ((System.nanoTime() - born) / 2_000_000_000L);

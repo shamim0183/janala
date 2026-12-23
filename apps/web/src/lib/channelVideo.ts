@@ -16,8 +16,8 @@ export async function videoAnswers(http: Ctx['http'], url: string, text: string,
   try {
     const to = new URL(next, url).toString();
     const headers = { 'User-Agent': 'VLC/3.0.18' };
-    const r = await http({ url: to, method: master ? 'GET' : 'HEAD', timeoutMs: 4000, headers });
-    if (r.status >= 400) return !master && (await http({ url: to, method: 'GET', timeoutMs: 4000, headers: { ...headers, Range: 'bytes=0-1' } })).status < 400;
+    const r = await http({ url: to, method: master ? 'GET' : 'HEAD', timeoutMs: 4000, headers, maxBytes: 524288 });
+    if (r.status >= 400) return !master && (await http({ url: to, method: 'GET', timeoutMs: 4000, headers: { ...headers, Range: 'bytes=0-1' }, maxBytes: 2 })).status < 400;
     return !master || deep > 1 ? true : await videoAnswers(http, r.url || to, r.text || '', deep + 1);
   } catch {
     return true;

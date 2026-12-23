@@ -225,6 +225,21 @@ public class LivePlayerTest {
         assertFalse(player.isFinishing());
     }
 
+    /** the channel check meets addresses that are an endless stream: only the start may be read */
+    @Test public void askingAnEndlessStream_ends() throws Exception {
+        java.util.Map<String, String> none = java.util.Collections.emptyMap();
+        for (String kind : new String[] { "endless", "endless-slow", "endless-video", "good" }) {
+            long at = SystemClock.uptimeMillis();
+            LiveAsk r = LiveAsk.go(streams.url(kind), "GET", none, 4000, 524288);
+            long took = SystemClock.uptimeMillis() - at;
+            Log.i("LiveTest", "RESULT asked \"" + kind + "\": " + r.status + ", " + r.text.length() + " characters after " + took + " ms");
+            assertTrue(kind + " took " + took + " ms", took < 10_000);
+            assertTrue(kind, r.status == 200 && r.text.length() <= 524288);
+            if (kind.equals("endless-video")) assertTrue("video is not text", r.text.isEmpty());
+            if (kind.equals("good")) assertTrue(r.text, r.text.startsWith("#EXTM3U") && r.text.endsWith(".ts\n"));
+        }
+    }
+
     /** Android stops a page nobody sees after about two minutes; the player's page must go on */
     @Test public void thePageBehindThePlayer_goesOn() throws Exception {
         MainActivity page = (MainActivity) in.startActivitySync(new Intent(in.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -239,6 +254,9 @@ public class LivePlayerTest {
         in.runOnMainSync(() -> w.evaluateJavascript("document.visibilityState+' '+window.__took", v -> { took[0] = v; l.countDown(); }));
         boolean answered = l.await(60, java.util.concurrent.TimeUnit.SECONDS);
         Log.i("LiveTest", "RESULT five waits of 1 s behind the player: " + (answered ? took[0] : "no answer in 60 s"));
+        Runtime m = Runtime.getRuntime();
+        long mb = (m.totalMemory() - m.freeMemory()) >> 20;
+        Log.i("LiveTest", "RESULT memory used " + mb + " of " + (m.maxMemory() >> 20) + " MB, page closed by Android: " + page.isDestroyed());
         in.runOnMainSync(page::finish);
         assertTrue("the page answers", answered);
         assertTrue(took[0], took[0].matches("\"visible [5-8]\\d{3}\""));
