@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/types.dart';
 import '../engine/engine.dart';
+import '../engine/live_switch.dart' show liveKey;
 import '../features/live_tv/domain/live_cats.dart' show currentHidden, isLiveHidden, liveInfo;
 
 /// [defaults] re-ordered by [saved]. Ids not in [saved] (e.g. a row added in a later update)
@@ -133,10 +134,11 @@ class ViewPrefs {
     Engine.prefs.setStringList(key, next.toList());
   }
 
-  /// channels without the categories the user hid
+  /// channels without the categories the user hid; a favourite (♥) stays
   static List<Channel> liveChannels(List<Channel> all) {
     final h = liveHidden.value;
     if (h.isEmpty) return all;
-    return all.where((c) => !isLiveHidden(liveInfo(c).cats, h)).toList();
+    final favs = Engine.liveFavs();
+    return all.where((c) => !isLiveHidden(liveInfo(c).cats, h) || favs.contains(liveKey(c))).toList();
   }
 }

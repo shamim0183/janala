@@ -6,6 +6,7 @@ import 'package:janala_next/core/connectors.dart';
 import 'package:janala_next/core/http.dart';
 import 'package:janala_next/core/types.dart';
 import 'package:janala_next/engine/channel_health.dart';
+import 'package:janala_next/engine/engine.dart';
 import 'package:janala_next/engine/live_switch.dart';
 
 Channel ch(String name, String url, {String? id}) => Channel(id: id ?? name, serverId: 's', name: name, url: url);
@@ -127,5 +128,14 @@ void main() {
     expect(all.where(ChannelHealth.playsHere).length, 30);
     expect(silent, 2);
     expect([5, 12, 30].map((i) => ChannelHealth.speed(all[i])), [3, 0, 2]);
+  });
+
+  test('a favourite stays in the list when the check got no answer, after the ones that play', () {
+    final up = ch('Up One', 'http://a/up.m3u8'), dead = ch('BTV', 'http://b/btv.m3u8'), other = ch('Off Air', 'http://b/off.m3u8');
+    ChannelHealth.mark(up, 100);
+    ChannelHealth.mark(dead, null);
+    ChannelHealth.mark(other, null, silent: true);
+    expect(Engine.listedChannels([dead, other, up]).map((c) => c.name), ['Up One']);
+    expect(Engine.listedChannels([dead, other, up], favs: {liveKey(dead)}).map((c) => c.name), ['Up One', 'BTV']);
   });
 }
