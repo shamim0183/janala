@@ -55,7 +55,11 @@ public class LivePlayerTest {
             alt = why == null ? 0 : alt + 1;
             String to = alt < copies[c].length ? streams.url(copies[c][alt]) : "";
             Log.i("LiveTest", "ask " + key + " why=" + why + " played=" + playedMs + " -> " + to);
-            ui.postDelayed(() -> { if (to.isEmpty()) player.liveNone(n); else { opened.add(to); player.liveOpen(n, to, alt + 1 < copies[c].length); } }, 200);
+            ui.postDelayed(() -> {
+                JanalaVlcActivity p = JanalaVlcActivity.front.get(); // [player] isn't set yet when the first copy fails at once
+                if (to.isEmpty()) p.liveNone(n);
+                else { opened.add(to); p.liveOpen(n, to, alt + 1 < copies[c].length); }
+            }, 200);
         };
         shell("input keyevent KEYCODE_WAKEUP");
         shell("wm dismiss-keyguard");

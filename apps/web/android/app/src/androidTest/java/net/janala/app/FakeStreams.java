@@ -11,11 +11,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Live channels as bad as real ones. The first part of the address is the kind:
- * good · slow (each answer 3 s late) · dead (404) · silent (never answers) · hang (the third piece stops halfway, the
- * connection stays open) · drop (from the third piece on every connection is cut).
+ * good · slow (each answer 1.5 s late) · dead (404) · silent (never answers) · hang (the fourth piece it sends stops halfway,
+ * the connection stays open) · drop (from the fourth piece on every connection is cut). The list moves on like a live one.
  */
 final class FakeStreams implements AutoCloseable {
-    private static final int PIECES = 90; // 3 min
+    private static final int WINDOW = 5; // pieces of 2 s in the list
+    private final long born = System.nanoTime();
+    /** per kind: the first piece a player asked for */
+    private final java.util.concurrent.ConcurrentHashMap<String, Integer> first = new java.util.concurrent.ConcurrentHashMap<>();
     private final ServerSocket server;
     private final byte[][] ts = new byte[3][];
     private volatile boolean open = true;
@@ -44,17 +47,20 @@ final class FakeStreams implements AutoCloseable {
         String kind = path[1], file = path[2];
         OutputStream out = s.getOutputStream();
         if (kind.equals("silent")) { stay(); return; }
-        if (kind.equals("slow")) Thread.sleep(3000);
+        if (kind.equals("slow")) Thread.sleep(1500);
         if (kind.equals("dead")) { out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes()); return; }
         if (file.endsWith(".m3u8")) {
-            StringBuilder b = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:0\n");
-            for (int i = 0; i < PIECES; i++) b.append(i > 0 && i % ts.length == 0 ? "#EXT-X-DISCONTINUITY\n" : "").append("#EXTINF:2.0,\n").append(i).append(".ts\n");
+            StringBuilder b = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n");
+            int from = (int) ((System.nanoTime() - born) / 2_000_000_000L);
+            b.append("#EXT-X-MEDIA-SEQUENCE:").append(from).append("\n#EXT-X-DISCONTINUITY-SEQUENCE:").append((from + ts.length - 1) / ts.length).append('\n');
+            for (int i = from; i < from + WINDOW; i++) b.append(i % ts.length == 0 ? "#EXT-X-DISCONTINUITY\n" : "").append("#EXTINF:2.0,\n").append(i).append(".ts\n");
             send(out, "application/x-mpegURL", b.toString().getBytes(), -1);
             return;
         }
         int n = Integer.parseInt(file.substring(0, file.indexOf('.')));
         byte[] d = ts[n % ts.length];
-        boolean bad = n >= 2 && (kind.equals("hang") || kind.equals("drop"));
+        first.putIfAbsent(kind, n);
+        boolean bad = n >= first.get(kind) + 3 && (kind.equals("hang") || kind.equals("drop"));
         send(out, "video/mp2t", d, bad ? d.length / 3 : -1);
         if (bad && kind.equals("hang")) stay();
     }
