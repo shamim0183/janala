@@ -22,16 +22,16 @@
 <meta property="og:locale:alternate" content="en_US" />
 <meta property="og:title" content="জানালা (Janala) — BDIX মুভি, সিরিজ ও লাইভ টিভি প্লেয়ার অ্যাপ" />
 <meta property="og:description" content="ফোন, টিভি আর PC-তে আপনার ISP-র BDIX সার্ভারের সব মুভি, সিরিজ ও লাইভ টিভি। ফ্রি, বিজ্ঞাপন নেই, লগইন নেই।" />
-<meta property="og:image" content="https://janalabd.cv/video/app-guide.jpg" />
-<meta property="og:image:secure_url" content="https://janalabd.cv/video/app-guide.jpg" />
+<meta property="og:image" content="https://janalabd.cv/img/share-bn.jpg" />
+<meta property="og:image:secure_url" content="https://janalabd.cv/img/share-bn.jpg" />
 <meta property="og:image:type" content="image/jpeg" />
-<meta property="og:image:width" content="1280" />
-<meta property="og:image:height" content="720" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="জানালা অ্যাপ — ফোন, টিভি আর PC-তে BDIX মুভি, সিরিজ ও লাইভ টিভি" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="জানালা (Janala) — BDIX মুভি, সিরিজ ও লাইভ টিভি প্লেয়ার অ্যাপ" />
 <meta name="twitter:description" content="আপনার ISP-র BDIX সার্ভারের মুভি, সিরিজ আর লাইভ টিভি এক অ্যাপে। ফ্রি, বিজ্ঞাপন নেই।" />
-<meta name="twitter:image" content="https://janalabd.cv/video/app-guide.jpg" />
+<meta name="twitter:image" content="https://janalabd.cv/img/share-bn.jpg" />
 <meta name="twitter:image:alt" content="জানালা অ্যাপ — ফোন, টিভি আর PC-তে BDIX মুভি, সিরিজ ও লাইভ টিভি" />
 <link rel="icon" href="/favicon.ico" sizes="48x48" />
 <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png" />
@@ -90,7 +90,7 @@
       "url": "https://janalabd.cv/",
       "downloadUrl": "https://janalabd.cv/#download",
       "installUrl": "https://janalabd.cv/#download",
-      "image": "https://janalabd.cv/video/app-guide.jpg",
+      "image": "https://janalabd.cv/img/share-bn.jpg",
       "screenshot": "https://janalabd.cv/video/app-guide.jpg",
       "inLanguage": [
         "bn",
@@ -191,9 +191,9 @@
   ]
 }
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@600;700;800&family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet" />
+<link rel="preload" href="/fonts/hind-siliguri-bengali-400.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/baloo-da-2-bengali.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="/fonts/fonts.css" />
 <style>
   :root{--bg:#07070a;--card:#111117;--card2:#16161e;--line:#ffffff14;--line2:#ffffff24;--green:#22c55e;--green2:#16a34a;--red:#f43f5e;--amber:#f5b301;--muted:#ffffffa8;--dim:#ffffff6b}
   *{box-sizing:border-box;margin:0;padding:0}
@@ -683,7 +683,7 @@
       </div>
     </div>
     <div class="duo-film">
-      <video id="duoVid" src="/video/duo-ad.mp4" poster="/video/duo-ad-poster.jpg" playsinline preload="none" aria-label="জানালা Duo বিজ্ঞাপন"></video>
+      <video id="duoVid" src="/video/duo-ad.mp4" data-poster="/video/duo-ad-poster.jpg" playsinline preload="none" aria-label="জানালা Duo বিজ্ঞাপন"></video>
       <button class="duo-snd" id="duoSnd" type="button" hidden>🔊 <span>শব্দসহ দেখুন</span></button>
       <div class="duo-ctl">
         <button type="button" id="duoPlay" aria-label="চালান / থামান">❚❚</button>
@@ -956,6 +956,7 @@
         <a class="btn outline" href="https://github.com/shamim0183/janala/releases/latest" target="_blank" rel="noopener"><svg class="i"><use href="#i-git"/></svg><span class="btn-lbl">Releases দেখুন</span></a>
       </div>
     </div>
+    <p class="pick-note rv" id="guides">ধাপে ধাপে গাইড: <a href="/guide/android" style="color:#86efac;font-weight:600">Android ফোন</a> · <a href="/guide/android-tv" style="color:#86efac;font-weight:600">Android TV</a> · <a href="/tv" style="color:#86efac;font-weight:600">Samsung TV</a> · <a href="/guide/lg" style="color:#86efac;font-weight:600">LG TV</a> · <a href="/guide/windows" style="color:#86efac;font-weight:600">Windows PC</a></p>
   </section>
 
   <section class="s" id="reviews">
@@ -1429,6 +1430,7 @@
       ['.dl .card:last-child .head small','All versions &amp; source code'],
       ['.dl .card:last-child ol','<li>Every new release is published here</li><li>Official files are only on this website and GitHub — never download from elsewhere</li>'],
       ['.dl .card:last-child .btn .btn-lbl','View Releases'],
+      ['#guides','Step-by-step guides: <a href="/en/guide/android" style="color:#86efac;font-weight:600">Android phone</a> · <a href="/en/guide/android-tv" style="color:#86efac;font-weight:600">Android TV</a> · <a href="/en/guide/samsung" style="color:#86efac;font-weight:600">Samsung TV</a> · <a href="/en/guide/lg" style="color:#86efac;font-weight:600">LG TV</a> · <a href="/en/guide/windows" style="color:#86efac;font-weight:600">Windows PC</a>'],
       ['#reviews .eyebrow','REVIEWS'],
       ['#reviews h2','What users are saying'],
       ['#reviews .sub','Enjoying Janala? Your feedback helps others discover it.'],
@@ -1564,6 +1566,7 @@
    so it tries with sound, falls back to muted and turns sound on at the first touch anywhere. */
 (function(){
   var v=document.getElementById('duoVid');if(!v||document.documentElement.classList.contains('duo-off'))return;
+  v.poster=v.dataset.poster; // loaded only when Duo is shown
   var snd=document.getElementById('duoSnd'),pb=document.getElementById('duoPlay'),mb=document.getElementById('duoMute');
   var userMuted=false,userPaused=false,started=false,ended=false;
   var en=function(){return document.documentElement.lang==='en'};
@@ -1605,7 +1608,7 @@
       <span class="duo-new"><i></i>নতুন</span>
     </div>
     <div class="dpop-vid">
-      <video id="dpopV" src="/video/duo-short.mp4" poster="/video/duo-ad-poster.jpg" playsinline preload="none"></video>
+      <video id="dpopV" src="/video/duo-short.mp4" data-poster="/video/duo-ad-poster.jpg" playsinline preload="none"></video>
       <button class="duo-snd" id="dpopS" type="button" hidden>🔊 <span>শব্দসহ দেখুন</span></button>
     </div>
     <div class="dpop-chips">
@@ -1630,6 +1633,7 @@
   var show=Date.now()<END&&!st.off&&st.day!==today&&!/[?&]nopop/.test(location.search);
   window.duoPopupShowing=show;if(!show)return;
   function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+  document.getElementById('dpopV').poster=document.getElementById('dpopV').dataset.poster;
   var v=document.getElementById('dpopV'),snd=document.getElementById('dpopS'),en=function(){return document.documentElement.lang==='en'},last=document.activeElement;
   function ui(){snd.hidden=!v.muted;snd.querySelector('span').textContent=en()?'Watch with sound':'শব্দসহ দেখুন'}
   function open(){p.hidden=false;requestAnimationFrame(function(){p.classList.add('on')});st.day=today;st.n=(st.n||0)+1;save();

@@ -10,7 +10,8 @@
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
+import { guidePages, UPDATED } from './site-guides.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const out = join(root, 'site/public');
@@ -32,6 +33,15 @@ const ANDROID_LEVEL = 38;
 rmSync(out, { recursive: true, force: true });
 cpSync(join(root, 'site/static'), out, { recursive: true });
 writeFileSync(join(out, 'en.html'), englishPage(readFileSync(join(out, 'index.html'), 'utf8')));
+let guideUrls = '';
+for (const g of guidePages()) {
+  const file = join(out, `${g.path}.html`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, g.html);
+  guideUrls += `  <url>\n    <loc>https://janalabd.cv${g.path}</loc>\n    <lastmod>${UPDATED}</lastmod>\n  </url>\n`;
+}
+const sitemap = join(out, 'sitemap.xml');
+writeFileSync(sitemap, readFileSync(sitemap, 'utf8').replace('</urlset>', `${guideUrls}</urlset>`));
 cpSync(web, join(out, 'app'), { recursive: true });
 // Samsung / LG self-update: the TV apps run the newest copy from here (see apps/tv/loader.js)
 for (const tv of ['tizen', 'webos']) {
@@ -109,6 +119,7 @@ function englishPage(html) {
   swap(/(<meta property="og:locale:alternate" content=")[^"]*(")/, 'bn_BD');
   for (const k of ['property="og:title"', 'name="twitter:title"']) swap(new RegExp(`(<meta ${k} content=")[^"]*(")`), t);
   for (const k of ['name="description"', 'property="og:description"', 'name="twitter:description"']) swap(new RegExp(`(<meta ${k} content=")[^"]*(")`), desc);
+  for (const k of ['property="og:image"', 'property="og:image:secure_url"', 'name="twitter:image"']) swap(new RegExp(`(<meta ${k} content=")[^"]*(")`), 'https://janalabd.cv/img/share-en.jpg');
   // the FAQ data is in Bangla; this page shows the questions in English
   return html.replace(/(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/, (_, a, json, b) => {
     const data = JSON.parse(json);
