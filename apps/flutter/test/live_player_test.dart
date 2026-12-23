@@ -7,8 +7,8 @@ import 'package:janala_next/engine/live_switch.dart';
 import 'package:media_kit/media_kit.dart';
 
 /// The live switching with the real player engine (libmpv) against channels as bad as real ones (Normal's LivePlayerTest):
-/// good · dead (404) · silent (never answers) · hang (the fourth piece it sends stops halfway) · drop (cut from the fourth
-/// piece on). The list moves on like a live one.
+/// good · dead (404) · silent (never answers) · hang (the fourth piece it sends stops halfway) · drop (from the fourth
+/// piece on every connection is cut before any video). The list moves on like a live one.
 /// Runs where libmpv is installed (CI sets JANALA_MPV).
 class FakeStreams {
   late final ServerSocket _s;
@@ -57,7 +57,7 @@ class FakeStreams {
     final n = int.parse(file.split('.').first), d = _ts[n % 3];
     final bad = n >= (_first[kind] ??= n) + 3 && (kind == 'hang' || kind == 'drop');
     c.write('HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nContent-Length: ${d.length}\r\nConnection: close\r\n\r\n');
-    c.add(bad ? d.sublist(0, d.length ~/ 3) : d);
+    c.add(!bad ? d : d.sublist(0, kind == 'drop' ? 0 : d.length ~/ 3));
     await c.flush();
     if (bad && kind == 'hang') return _stuck.add(c);
     c.destroy();
