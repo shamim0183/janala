@@ -95,6 +95,8 @@ const whenIdle = () =>
         }
       }))
     : Promise.resolve();
+/** a video or channel plays, also in the player on top of this page */
+export const somethingPlays = () => players.size > 0;
 /** React: true while the check goes slowly because something plays */
 export function useHealthWaiting(): boolean {
   return useSyncExternalStore(
