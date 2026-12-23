@@ -75,7 +75,6 @@ public class NativePlayerPlugin extends Plugin {
         final LiveChans chans = exo ? null : LiveChans.parse(call.getObject("live"));
         // Android saves the call's data when the page behind the player stops, and closes the app when that is over 1 MB
         call.getData().remove("live");
-        self = new WeakReference<>(this);
         // a player still open (PiP window) closes first and saves its spot, then this one opens (#92)
         PlayerSlot.replaceThen(() -> {
             LiveChans.put(chans);
@@ -84,6 +83,8 @@ public class NativePlayerPlugin extends Plugin {
     }
 
     private static WeakReference<NativePlayerPlugin> self = new WeakReference<>(null);
+
+    @Override public void load() { self = new WeakReference<>(this); }
 
     /** the live player's questions to the page (LivePlayerTest answers them itself) */
     interface Page {
