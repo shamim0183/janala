@@ -237,12 +237,12 @@ public class LivePlayerTest {
         in.runOnMainSync(() -> w.evaluateJavascript("window.__n=0;setInterval(()=>__n++,1000);0", null));
         open(new String[] { "good" });
         long from = SystemClock.uptimeMillis();
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 11; i++) {
             SystemClock.sleep(15_000);
             long at = SystemClock.uptimeMillis();
             in.runOnMainSync(() -> w.evaluateJavascript("document.visibilityState+' '+__n+' '+location.href", v -> Log.i("LiveTest", "RESULT asked at " + (at - from) / 1000 + " s, answered after " + (SystemClock.uptimeMillis() - at) + " ms: " + v)));
             StringBuilder b = new StringBuilder();
-            for (String l : out("ps -A -o PID,S,PCPU,TIME,ARGS").split("\n")) if (l.contains("sandboxed") || l.contains("net.janala.app")) {
+            for (String l : out("ps -A -o PID,S,RSS,TIME,NAME").split("\n")) if (l.contains("sandboxed") || l.trim().endsWith("net.janala.app")) {
                 String pid = l.trim().split(" +")[0];
                 b.append(l.trim().replaceAll(" +", " ")).append(" adj=").append(out("cat /proc/" + pid + "/oom_score_adj").trim()).append(" wchan=").append(out("cat /proc/" + pid + "/wchan").trim()).append(" | ");
             }
