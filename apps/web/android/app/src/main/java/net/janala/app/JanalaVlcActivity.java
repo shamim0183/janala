@@ -110,7 +110,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             }
             liveTime = lastTimeMs;
             while (!liveStops.isEmpty() && now - liveStops.peek() > 60_000) liveStops.poll();
-            if ((liveSince != 0 && now - liveSince >= (liveMoved ? 10_000 : 8_000)) || liveStops.size() >= 4) {
+            if ((liveSince != 0 && now - liveSince >= (liveMoved ? 10_000 : 12_000)) || liveStops.size() >= 4) {
                 finishWith("error:stall");
                 return;
             }
@@ -276,7 +276,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         setContentView(root);
 
         ArrayList<String> opts = new ArrayList<>();
-        opts.add("--network-caching=" + (live ? 1500 : 2500));
+        opts.add("--network-caching=2500");
         opts.add("--http-reconnect");
         opts.add("--audio-time-stretch");
         // subtitle size and colour picked in the Subtitles sheet (#127)
