@@ -12,6 +12,7 @@ import 'engine/bg_music.dart';
 import 'engine/engine.dart';
 import 'engine/site_link.dart';
 import 'engine/hello.dart';
+import 'engine/problems.dart';
 import 'engine/sync.dart';
 import 'ui/app.dart';
 import 'features/catalog/presentation/screens/browse_screen.dart';
@@ -27,6 +28,7 @@ import 'features/local/presentation/screens/local_videos_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  Problems.start(); // before anything else, so a problem at the start is caught too
   installJanalaTlsOverrides();
   MediaKit.ensureInitialized();
   if (isDesktop) await windowManager.ensureInitialized(); // real full screen in the player
@@ -65,18 +67,23 @@ class JanalaApp extends StatefulWidget {
 
 class _JanalaAppState extends State<JanalaApp> {
   final ready = ValueNotifier<bool>(false);
+  final _problemRoutes = ProblemRoutes();
   bool splash = true;
 
   @override
   void initState() {
     super.initState();
+    AppState.tab.addListener(() => Problems.tab(AppState.tab.value));
+    Future<void>.delayed(const Duration(seconds: 25), () {
+      if (mounted && splash) Problems.report('start', 'still on the first screen after 25 s', place: 'app');
+    });
     // Failsafe: never stay stuck on Splash even if disk I/O or a Windows antivirus lock stalls startup
     Future<void>.delayed(const Duration(seconds: 5), () {
       if (!ready.value) ready.value = true;
     });
     () async {
       try {
-        await Engine.init().timeout(const Duration(seconds: 8), onTimeout: () {});
+        await Engine.init().timeout(const Duration(seconds: 8), onTimeout: () => Problems.report('start', 'saved data took over 8 s to open', place: 'app'));
       } catch (_) {}
       try {
         AppState.load();
@@ -104,6 +111,7 @@ class _JanalaAppState extends State<JanalaApp> {
         // PC: rows and lists can be dragged with the mouse too (Flutter allows only touch by default)
         scrollBehavior: const MaterialScrollBehavior().copyWith(dragDevices: PointerDeviceKind.values.toSet()),
         title: 'Janala',
+        navigatorObservers: [_problemRoutes],
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           brightness: Brightness.dark,
@@ -182,7 +190,11 @@ class _JanalaAppState extends State<JanalaApp> {
         // the remote's OK / centre button works like Enter everywhere
         builder: (context, child) => Listener(
           behavior: HitTestBehavior.translucent,
-          onPointerDown: (_) => BgMusic.recordActivity(),
+          onPointerDown: (e) {
+            BgMusic.recordActivity();
+            Problems.pointerDown(e);
+          },
+          onPointerUp: Problems.pointerUp,
           onPointerSignal: (_) => BgMusic.recordActivity(),
           child: FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: _focusAndCenter), child: child!),
         ),

@@ -18,6 +18,19 @@ class Hello {
   /// sent. Same rule as Normal Janala (usage.ts statsOn).
   static bool statsOn(bool? choice, String? from, String today) => choice ?? (from != null && today.compareTo(from) > 0);
 
+  /// "Samsung SM-A515F (Android 13)", "Windows PC (10.0.22631)"; '' when it isn't known
+  static Future<String> deviceModel() async {
+    try {
+      if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+        final v = RegExp(r'(\d+\.\d+\.\d+)').firstMatch(Platform.operatingSystemVersion)?.group(1);
+        return '${Platform.isWindows ? 'Windows' : Platform.isMacOS ? 'Mac' : 'Linux'} PC${v != null ? ' ($v)' : ''}';
+      }
+      return await _ch.invokeMethod<String>('model') ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   static Future<void> send() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -35,20 +48,16 @@ class Hello {
       if (from == null) await prefs.setString('stats-from', day);
       final choice = prefs.getBool('share-stats'); // false → off: 1, only added to the day's total of switched-off devices
       final share = statsOn(choice, from, day);
-      if (share && (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
-        // "Windows PC (10.0.22631)"
-        final v = RegExp(r'(\d+\.\d+\.\d+)').firstMatch(Platform.operatingSystemVersion)?.group(1);
-        model = '${Platform.isWindows ? 'Windows' : Platform.isMacOS ? 'Mac' : 'Linux'} PC${v != null ? ' ($v)' : ''}';
-      } else if (share) {
-        try {
-          model = await _ch.invokeMethod<String>('model') ?? '';
-        } catch (_) {}
-      }
+      if (share) model = await deviceModel();
       final res = await http
           .post(dirUri('/v1/hello'),
               headers: {'Content-Type': 'application/json'}, body: jsonEncode({'dev': dev, 'plat': 'next', 'model': model, if (choice == false) 'off': 1}))
           .timeout(const Duration(seconds: 10));
-      if (res.statusCode == 200) await prefs.setString('hello-day', day);
+      if (res.statusCode == 200) {
+        await prefs.setString('hello-day', day);
+        // the server takes problem reports (problems.dart)
+        await prefs.setBool('problems-ok', res.body.contains('"problems":true'));
+      }
     } catch (_) {
       // offline or the directory is down: try again next time the app opens
     }

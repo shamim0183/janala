@@ -18,6 +18,7 @@ import '../../../../core/types.dart';
 import '../../../../engine/bg_music.dart';
 import '../../../../engine/engine.dart';
 import '../../../../engine/live_switch.dart';
+import '../../../../engine/problems.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
 import '../../../live_tv/presentation/widgets/live_guide.dart';
@@ -690,6 +691,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (wasTop) _onTop = (_below != null && _below!.mounted) ? _below : null;
     BgMusic.setVideoActive(false);
     _watch.dispose();
+    _problems.dispose();
     Engine.setPlaybackActive(false, this);
     _save(flush: true);
     if (full) windowManager.setFullScreen(false);
@@ -746,7 +748,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     },
   );
 
+  /// notices a film that doesn't start, stands still or has no picture (automatic problem reports)
+  late final _problems = VideoWatch(player);
+
   Future<void> _open(PlayItem it, {Duration? at}) async {
+    _problems.opened(it.file.url, live: it.live);
     buffering = true;
     _bufferingVN.value = true;
     setState(() {

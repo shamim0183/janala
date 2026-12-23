@@ -10,6 +10,7 @@ import '../core/types.dart';
 import '../features/live_tv/domain/live_cats.dart' show abroadTag;
 import 'channel_health.dart';
 import 'engine.dart';
+import 'problems.dart';
 
 final liveLeadNum = RegExp(r'^\s*\d+[\s.\-_:)\]]+');
 final _parenRe = RegExp(r'\([^)]*\)|\[[^\]]*\]');
@@ -117,6 +118,7 @@ class LiveWatch {
       player.stream.position.listen((p) {
         if (p <= Duration.zero || p == _pos) return;
         _pos = p;
+        if (_on && _movedAt == 0) Problems.channelResult(true);
         _movedAt = _now;
         _guard.moved(_now);
       }),
@@ -200,7 +202,10 @@ class LiveWatch {
       return;
     }
     stop(); // the last copy: stay on it, no more hopping
-    if (broken) gaveUp();
+    if (broken) {
+      Problems.channelResult(false);
+      gaveUp();
+    }
   }
 
   void dispose() {

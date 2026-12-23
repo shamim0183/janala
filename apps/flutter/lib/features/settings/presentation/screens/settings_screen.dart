@@ -8,6 +8,7 @@ import 'package:flutter/material.dart' hide Title;
 import '../../../../core/types.dart';
 import '../../../../engine/bg_music.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/problems.dart';
 import '../../../../engine/sync.dart';
 import '../../../../engine/wifi_hub.dart';
 import '../../../../ui/app.dart';
@@ -109,6 +110,20 @@ class SettingsScreen extends StatelessWidget {
                 activeThumbColor: bdGreen,
                 value: Engine.prefs.getBool('share-stats') != false,
                 onChanged: (v) => set(() => Engine.prefs.setBool('share-stats', v)),
+              ),
+            ),
+            StatefulBuilder(
+              builder: (context, set) => SwitchListTile(
+                secondary: const Icon(Icons.bug_report_rounded, color: Colors.white54),
+                title: Text(t('Automatic problem reports', 'সমস্যা হলে নিজে নিজে জানানো')),
+                subtitle: Text(
+                  t('When the app crashes, stays black, or a video or button doesn’t work, a small report goes out (what happened, device model, the last few steps) so it can be fixed. Never film names, searches, links or passwords.',
+                      'অ্যাপ ক্র্যাশ, কালো স্ক্রিন, ভিডিও বা বোতাম কাজ না করলে ছোট একটা রিপোর্ট যায় (কী হয়েছে, ডিভাইস মডেল, শেষ কয়েকটা ধাপ), যাতে ঠিক করা যায়। মুভির নাম, সার্চ, লিংক বা পাসওয়ার্ড কখনো না।'),
+                  style: const TextStyle(color: Colors.white60),
+                ),
+                activeThumbColor: bdGreen,
+                value: Problems.enabled,
+                onChanged: (v) => set(() => Problems.setEnabled(v)),
               ),
             ),
             SwitchListTile(
