@@ -31,6 +31,7 @@ const ANDROID_LEVEL = 38;
 
 rmSync(out, { recursive: true, force: true });
 cpSync(join(root, 'site/static'), out, { recursive: true });
+writeFileSync(join(out, 'en.html'), englishPage(readFileSync(join(out, 'index.html'), 'utf8')));
 cpSync(web, join(out, 'app'), { recursive: true });
 // Samsung / LG self-update: the TV apps run the newest copy from here (see apps/tv/loader.js)
 for (const tv of ['tizen', 'webos']) {
@@ -87,3 +88,31 @@ writeFileSync(
   ),
 );
 console.log(`site ready: ${files.length} files, version ${version}`);
+
+/**
+ * janalabd.cv/en: the same page with its own address, title and description, so search engines can list
+ * the English version. The body text is switched by the page's own script (it sees the /en path).
+ */
+function englishPage(html) {
+  const [, title, desc] = html.match(/en:\['([^']+)','([^']+)'\]\}\[curLang\]/) ?? [];
+  if (!title) throw new Error('English title/description not found in site/static/index.html');
+  const swap = (from, to) => {
+    if (!from.test(html)) throw new Error(`en.html: ${from} not found`);
+    html = html.replace(from, (_, a, b) => a + to + b);
+  };
+  const t = title.replace(/&/g, '&amp;');
+  swap(/(<html lang=")bn(")/, 'en');
+  swap(/(<title>)[^<]*(<\/title>)/, t);
+  swap(/(<link rel="canonical" href=")[^"]*(")/, 'https://janalabd.cv/en');
+  swap(/(<meta property="og:url" content=")[^"]*(")/, 'https://janalabd.cv/en');
+  swap(/(<meta property="og:locale" content=")[^"]*(")/, 'en_US');
+  swap(/(<meta property="og:locale:alternate" content=")[^"]*(")/, 'bn_BD');
+  for (const k of ['property="og:title"', 'name="twitter:title"']) swap(new RegExp(`(<meta ${k} content=")[^"]*(")`), t);
+  for (const k of ['name="description"', 'property="og:description"', 'name="twitter:description"']) swap(new RegExp(`(<meta ${k} content=")[^"]*(")`), desc);
+  // the FAQ data is in Bangla; this page shows the questions in English
+  return html.replace(/(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/, (_, a, json, b) => {
+    const data = JSON.parse(json);
+    data['@graph'] = data['@graph'].filter((x) => x['@type'] !== 'FAQPage');
+    return `${a}\n${JSON.stringify(data)}\n${b}`;
+  });
+}
