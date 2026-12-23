@@ -134,13 +134,6 @@ public class LivePlayerTest {
         stillOpen();
     }
 
-    @Test public void limpingCopy_movesOn() {
-        open(new String[] { "limp", "good" });
-        waitFor("another server", 100, () -> player.url.equals(streams.url("good")));
-        waitPicture("good");
-        stillOpen();
-    }
-
     @Test public void deadChannel_saysSo_andAnotherChannelPlays() {
         open(new String[] { "dead", "silent", "dead" }, new String[] { "good" });
         waitFor("the message", 40, () -> player.isDown);

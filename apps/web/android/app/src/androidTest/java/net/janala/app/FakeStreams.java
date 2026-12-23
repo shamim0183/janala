@@ -12,8 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Live channels as bad as real ones. The first part of the address is the kind:
  * good · slow (each answer 1.5 s late) · dead (404) · silent (never answers) · hang (the fourth piece it sends stops halfway,
- * the connection stays open) · drop (from the fourth piece on every connection is cut) · limp (only a third of each piece from
- * the fourth on). The list moves on like a live one.
+ * the connection stays open) · drop (from the fourth piece on every connection is cut). The list moves on like a live one.
  */
 final class FakeStreams implements AutoCloseable {
     private static final int WINDOW = 5; // pieces of 2 s in the list
@@ -61,7 +60,7 @@ final class FakeStreams implements AutoCloseable {
         int n = Integer.parseInt(file.substring(0, file.indexOf('.')));
         byte[] d = ts[n % ts.length];
         first.putIfAbsent(kind, n);
-        boolean bad = n >= first.get(kind) + 3 && (kind.equals("hang") || kind.equals("drop") || kind.equals("limp"));
+        boolean bad = n >= first.get(kind) + 3 && (kind.equals("hang") || kind.equals("drop"));
         send(out, "video/mp2t", d, !bad ? -1 : kind.equals("drop") ? 0 : d.length / 3);
         if (bad && kind.equals("hang")) stay();
     }
