@@ -19,9 +19,11 @@ export interface Problem {
   ver: string;
 }
 
-/** Takes out everything that could be a title, link, address or name. */
+/** Takes out everything that could be a title, link, address or name. Only the first line is read: a parser's message goes on with a piece of the page. */
 export function cleanProblemText(s: unknown, max = 200): string {
   return String(s ?? '')
+    .trimStart()
+    .split('\n')[0]
     .slice(0, 4000)
     .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s)]+/gi, '[link]')
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[mail]')

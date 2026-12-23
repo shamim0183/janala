@@ -10,6 +10,7 @@ describe('problem reports', () => {
   it('never keeps links, IPs, titles, mails or Bangla text', () => {
     const s = cleanProblemText('GET http://172.16.50.4/Movies/Inception.2010.mkv failed for "The Dark Knight" at 10.1.2.3:8080 a@b.com হাওয়া Up.2009.mp4');
     for (const bad of ['172', 'Inception', 'Dark', '10.1', 'a@b', 'হা', 'Up.2009']) expect(s).not.toContain(bad);
+    expect(cleanProblemText('SyntaxError: bad\n<html>Secret Movie')).toBe('SyntaxError: bad');
     expect(cleanProblemText("Cannot read properties of undefined (reading 'length')")).toBe('Cannot read properties of undefined (reading length)');
   });
   it('a stack keeps code positions only', () => {
