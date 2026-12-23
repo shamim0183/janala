@@ -20,6 +20,7 @@ class OfflineDownloadButton extends ConsumerWidget {
     this.poster,
     this.season,
     this.episode,
+    this.compact = false,
   });
 
   final String titleKey;
@@ -29,6 +30,9 @@ class OfflineDownloadButton extends ConsumerWidget {
   final String? poster;
   final int? season;
   final int? episode;
+
+  /// only a small round button (beside each episode)
+  final bool compact;
 
   String _fmtSpeed(int bps) {
     if (bps <= 0) return '';
@@ -71,6 +75,39 @@ class OfflineDownloadButton extends ConsumerWidget {
                     ? t('Retry', 'আবার চেষ্টা')
                     : t('Download', 'ডাউনলোড');
 
+    Future<void> press() async {
+      if (existing != null) {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadsScreen()));
+        return;
+      }
+      await ctrl.startDownload(
+        titleKey: titleKey,
+        title: title,
+        file: file!,
+        subtitle: subtitle,
+        poster: poster,
+        season: season,
+        episode: episode,
+      );
+      if (context.mounted) {
+        toast(
+          context,
+          t('Download started — view in Downloads ✓', 'ডাউনলোড শুরু হয়েছে — Downloads-এ দেখুন ✓'),
+          ok: true,
+        );
+      }
+    }
+
+    if (compact) {
+      return IconButton(
+        onPressed: press,
+        tooltip: '${t('Download', 'ডাউনলোড')} $subtitle',
+        icon: isActive || isPaused
+            ? Text('${existing!.percent}%', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800))
+            : Icon(icon, size: 21, color: isDone ? const Color(0xFF86EFAC) : isFailed ? const Color(0xFFF87171) : Colors.white70),
+      );
+    }
+
     return SizedBox(
       height: 44,
       child: DownloadFillBackdrop(
@@ -91,28 +128,7 @@ class OfflineDownloadButton extends ConsumerWidget {
             focusColor: Colors.white.withValues(alpha: 0.14),
             highlightColor: Colors.white.withValues(alpha: 0.06),
             splashColor: Colors.white.withValues(alpha: 0.08),
-            onTap: () async {
-              if (existing != null) {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadsScreen()));
-                return;
-              }
-              await ctrl.startDownload(
-                titleKey: titleKey,
-                title: title,
-                file: file!,
-                subtitle: subtitle,
-                poster: poster,
-                season: season,
-                episode: episode,
-              );
-              if (context.mounted) {
-                toast(
-                  context,
-                  t('Download started — view in Downloads ✓', 'ডাউনলোড শুরু হয়েছে — Downloads-এ দেখুন ✓'),
-                  ok: true,
-                );
-              }
-            },
+            onTap: press,
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),

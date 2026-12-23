@@ -1,5 +1,5 @@
 /// Live TV: when a channel doesn't open or keeps stalling, the same channel from the next server plays by itself.
-/// Every copy is tried at most once per pick (no endless hopping). Used by the small and the full-screen player.
+/// Every copy is tried at most once per pick, four openings in all (no endless hopping). Used by the small and the full-screen player.
 library;
 
 import 'dart:async';
@@ -51,15 +51,18 @@ int liveCopyStep(Channel c) => switch (ChannelHealth.speed(c)) { 3 => 2, 2 => 1,
 /// Times are in ms, given by the caller (so it can be tested without waiting).
 class StallGuard {
   static const startMs = 12000; // no picture after opening
+  static const startMoreMs = 8000; // …when another server has the same channel
   static const stopMs = 10000; // one long stop
   static const windowMs = 60000; // …or [maxStops] stops within this time
   static const maxStops = 4;
 
   bool shown = false;
+  int _startMs = startMs;
   int? _since;
   final List<int> _stops = [];
 
-  void opened(int now) {
+  void opened(int now, {bool more = false}) {
+    _startMs = more ? startMoreMs : startMs;
     shown = false;
     _since = now;
     _stops.clear();
@@ -86,33 +89,60 @@ class StallGuard {
     if (_since != null) _since = now;
   }
 
-  bool bad(int now) {
+  /// stands still, or never came
+  bool stuck(int now) {
     final s = _since;
-    if (s != null && now - s >= (shown ? stopMs : startMs)) return true;
+    return s != null && now - s >= (shown ? stopMs : _startMs);
+  }
+
+  /// stops again and again
+  bool stutters(int now) {
     _stops.removeWhere((t) => now - t > windowMs);
     return _stops.length >= maxStops;
   }
+
+  bool bad(int now) => stuck(now) || stutters(now);
 }
 
-/// The copies of one picked channel, each used once; a single copy gets one more try with a fresh link.
-class CopyQueue {
-  CopyQueue(this.current, List<Channel> copies) : _left = [for (final c in copies) if (c.url != current.url) c];
+/// Why a copy failed: it stutters (stops again and again) · it stands still or never came · it can't be opened or ended.
+enum LiveFail { slow, stall, broken }
+
+/// Which copy of a channel plays after one failed. A copy that did play gets a fresh link once (its session may have run
+/// out), then the other servers' copies follow, each once and at most [max] openings in all, so a channel that is off ends
+/// with a message instead of loading for ever. Same rules as Normal Janala (CopyTries in packages/core/src/stall.ts).
+class CopyTries {
+  CopyTries(this.current, List<Channel> copies, {this.max = 4}) : _left = [for (final c in copies) if (c.url != current.url) c];
   Channel current;
+  final int max;
   final List<Channel> _left;
+  int _opened = 1;
   bool _again = false;
+  bool get more => _opened < max && _left.isNotEmpty;
 
   /// what to play after [current] failed; null = nothing left
-  Channel? next({required bool retry}) {
-    if (_left.isNotEmpty) return current = _left.removeAt(0);
-    if (!retry || _again) return null;
-    _again = true;
+  Channel? next(LiveFail why, {required bool played}) {
+    if (_opened >= max) return null;
+    if (!_again && why != LiveFail.slow && (played || (_left.isEmpty && why == LiveFail.broken))) {
+      _again = true;
+    } else {
+      if (_left.isEmpty) return null;
+      current = _left.removeAt(0);
+      _again = false;
+    }
+    _opened++;
     return current;
   }
 }
 
 /// Watches one player while it shows live TV.
 class LiveWatch {
-  LiveWatch(this.player, {required this.play, required this.gaveUp}) {
+  LiveWatch(
+    this.player, {
+    required this.play,
+    required this.gaveUp,
+    this.copiesOf = Engine.liveCopies,
+    this.reportFailed = Engine.channelFailed,
+  }) {
     _subs = [
       player.stream.buffering.listen((v) => _guard.buffering(v, _now)),
       player.stream.position.listen((p) {
@@ -131,7 +161,13 @@ class LiveWatch {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!_on) return;
       if (!player.state.playing) return _guard.idle(_now);
-      if (_guard.bad(_now)) _fail(broken: !_guard.shown);
+      // a picture that stands still counts even when the player doesn't call it buffering (a server that cuts every piece)
+      if (_movedAt != 0 && _now - _movedAt >= 2000) _guard.buffering(true, _now);
+      if (_guard.stuck(_now)) {
+        _fail(LiveFail.stall);
+      } else if (!_slowOk && _guard.stutters(_now)) {
+        _fail(LiveFail.slow);
+      }
     });
   }
 
@@ -143,12 +179,19 @@ class LiveWatch {
   /// no copy plays
   final void Function() gaveUp;
 
+  /// the same channel on the other servers; tests give their own
+  final List<Channel> Function(Channel c) copiesOf;
+  final Future<void> Function(String id) reportFailed;
+
   late final List<StreamSubscription> _subs;
   late final Timer _tick;
   Timer? _errT;
   final _guard = StallGuard();
-  CopyQueue? _q;
+  CopyTries? _q;
   bool _on = false;
+
+  /// nothing better than this stuttering copy: stay on it
+  bool _slowOk = false;
   int _openedAt = 0;
   Duration _pos = Duration.zero;
   int _movedAt = 0;
@@ -160,7 +203,7 @@ class LiveWatch {
 
   /// the viewer picked a channel
   void picked(Channel c) {
-    _q = CopyQueue(c, Engine.liveCopies(c));
+    _q = CopyTries(c, copiesOf(c));
     _on = true;
     _opened();
   }
@@ -176,36 +219,40 @@ class LiveWatch {
     _errT = null;
     _pos = Duration.zero;
     _movedAt = 0;
+    _slowOk = false;
     _openedAt = _now;
-    _guard.opened(_now);
+    _guard.opened(_now, more: _q?.more ?? false);
   }
 
   void _suspect() {
     if (!_on) return;
     _errT ??= Timer(const Duration(seconds: 2), () {
       _errT = null;
-      if (_movedAt == 0 || _now - _movedAt > 1500) _fail(broken: true);
+      if (_movedAt == 0 || _now - _movedAt > 1500) _fail(LiveFail.broken);
     });
   }
 
-  void _fail({required bool broken}) {
+  void _fail(LiveFail why) {
     var q = _q;
     if (q == null || !_on) return;
+    final played = _guard.shown;
     // it played well for a while: a new problem starts with all copies again
-    if (_guard.shown && _now - _openedAt > 5 * 60 * 1000) q = _q = CopyQueue(q.current, Engine.liveCopies(q.current));
+    if (played && _now - _openedAt > 5 * 60 * 1000) q = _q = CopyTries(q.current, copiesOf(q.current));
     // checked once more in the background and left out on this internet if it really doesn't answer
-    if (broken) unawaited(Engine.channelFailed(q.current.id));
-    final n = q.next(retry: broken);
+    if (!played) unawaited(reportFailed(q.current.id));
+    final n = q.next(why, played: played);
     if (n != null) {
       _opened();
       play(n);
       return;
     }
-    stop(); // the last copy: stay on it, no more hopping
-    if (broken) {
-      Problems.channelResult(false);
-      gaveUp();
+    if (why == LiveFail.slow) {
+      _slowOk = true;
+      return;
     }
+    stop();
+    Problems.channelResult(false);
+    gaveUp();
   }
 
   void dispose() {
