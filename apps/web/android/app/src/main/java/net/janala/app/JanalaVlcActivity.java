@@ -165,10 +165,10 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     /** hidden (another app, screen off): a channel that opens meanwhile waits until we are back */
     private boolean away = false, playOnReturn = false;
     private final Runnable noStart = () -> { if (!started) handOver(); };
-    // a moment later, so pressing ⏭ five times opens only the fifth channel
-    private final Runnable askTune = () -> NativePlayerPlugin.page.ask(chans.keys[chans.cur], tuneN, null, watchedMs);
     /** how long the channel before showed a picture */
     private long watchedMs = 0;
+    // a moment later, so pressing ⏭ five times opens only the fifth channel
+    private final Runnable askTune = () -> NativePlayerPlugin.page.ask(chans.keys[chans.cur], tuneN, null, watchedMs);
     private boolean ownUrlTried = false;
     // The page didn't answer in time: the address from the list plays here. Closing the player for the page to open it again
     // went full screen, small, full screen (#173). Only a page that sent no addresses still has to do that.
