@@ -92,7 +92,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         if (mp != null && mp.isPlaying() && lastTimeMs == bufAt) { bufShown = true; ring(true); }
     };
 
-    // live TV: a copy that never starts (8 s, 12 s where the player can't ask the page), stops for 10 s, or stops 4 times in a minute is bad: the same channel from
+    // live TV: a copy that never starts (8 s, 12 s where the player can't ask the page), stops for 10 s, or stops 4 times (or 15 s in all) in a
+    // minute is bad: the same channel from
     // the next server plays in the same open player (liveFailed). Same numbers as packages/core/src/stall.ts.
     private boolean liveAlt = false, liveMoved = false;
     private long liveSince = 0, liveTime = -1, liveFrom = 0;
@@ -100,6 +101,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     /** the page has no better copy for a stuttering picture: leave it, only a picture that stands still counts */
     private boolean slowOk = false;
     private final java.util.ArrayDeque<Long> liveStops = new java.util.ArrayDeque<>();
+    /** the seconds of the last minute in which the picture stood still, also the short ones */
+    private final java.util.ArrayDeque<Long> liveStill = new java.util.ArrayDeque<>();
     private final Runnable liveWatch = new Runnable() {
         @Override public void run() {
             if (mp == null || isFinishing() || handedOver || isDown) return;
@@ -119,17 +122,19 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                 if (liveMoved && liveSince != 0 && now - liveSince >= 2000) liveStops.add(now);
                 liveMoved = true;
                 liveSince = 0;
-            } else if (liveSince == 0) {
-                liveSince = now;
+            } else {
+                if (liveSince == 0) liveSince = now;
+                if (liveMoved) liveStill.add(now);
             }
             liveTime = lastTimeMs;
             while (!liveStops.isEmpty() && now - liveStops.peek() > 60_000) liveStops.poll();
+            while (!liveStill.isEmpty() && now - liveStill.peek() > 60_000) liveStill.poll();
             // the only copy gets longer to start: there is nothing else to try
             if (liveSince != 0 && now - liveSince >= (liveMoved ? 10_000 : !liveAlt ? 20_000 : inPlace() ? 8_000 : 12_000)) {
                 liveFailed("stall");
                 return;
             }
-            if (liveStops.size() >= 4 && liveAlt && !slowOk) {
+            if ((liveStops.size() >= 4 || liveStill.size() >= 15) && liveAlt && !slowOk) {
                 liveFailed("slow");
                 return;
             }
@@ -224,6 +229,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         asked = false;
         slowOk = true;
         liveStops.clear();
+        liveStill.clear();
         ui.removeCallbacks(liveWatch);
         ui.postDelayed(liveWatch, 1000);
     }
@@ -312,6 +318,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         liveTime = -1;
         slowOk = false;
         liveStops.clear();
+        liveStill.clear();
         clearBuffering();
         if (!freshPlayer()) return;
         ring(true);
