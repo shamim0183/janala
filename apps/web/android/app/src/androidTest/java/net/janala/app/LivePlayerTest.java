@@ -224,6 +224,23 @@ public class LivePlayerTest {
         assertFalse(player.isFinishing());
     }
 
+    /** TEMPORARY measurement: how late is a 4 s timer of the page behind the player, minute by minute */
+    @Test public void tmpPageBehindThePlayer() throws Exception {
+        MainActivity page = (MainActivity) in.startActivitySync(new Intent(in.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        SystemClock.sleep(15000);
+        android.webkit.WebView w = page.getBridge().getWebView();
+        in.runOnMainSync(() -> w.evaluateJavascript("window.__t=[];window.__p=()=>{const a=Date.now();setTimeout(()=>__t.push(Math.round((Date.now()-a)/100)/10),4000)}", null));
+        open(new String[] { "good" });
+        for (int i = 0; i < 16; i++) {
+            in.runOnMainSync(() -> w.evaluateJavascript("__p()", null));
+            SystemClock.sleep(30000);
+        }
+        java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+        in.runOnMainSync(() -> w.evaluateJavascript("document.visibilityState+' '+JSON.stringify(__t)", v -> { Log.i("LiveTest", "RESULT page timers of 4 s, every 30 s: " + v); l.countDown(); }));
+        if (!l.await(20, java.util.concurrent.TimeUnit.SECONDS)) Log.i("LiveTest", "RESULT the page does not answer at all");
+        in.runOnMainSync(page::finish);
+    }
+
     private void shell(String cmd) throws Exception {
         ParcelFileDescriptor p = in.getUiAutomation().executeShellCommand(cmd);
         try (InputStream s = new ParcelFileDescriptor.AutoCloseInputStream(p)) { while (s.read() >= 0) { /* until done */ } }
