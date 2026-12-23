@@ -161,6 +161,8 @@ class LiveWatch {
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!_on) return;
       if (!player.state.playing) return _guard.idle(_now);
+      // a picture that stands still counts even when the player doesn't call it buffering (a server that cuts every piece)
+      if (_movedAt != 0 && _now - _movedAt >= 2000) _guard.buffering(true, _now);
       if (_guard.stuck(_now)) {
         _fail(LiveFail.stall);
       } else if (!_slowOk && _guard.stutters(_now)) {
