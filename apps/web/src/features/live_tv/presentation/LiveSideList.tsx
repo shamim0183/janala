@@ -1,5 +1,5 @@
 import type { Channel } from '@janala/core';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Heart } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 const ROW = 60;
@@ -14,6 +14,8 @@ export function LiveSideList(p: {
   logo: (c: Channel) => ReactNode;
   onPick: (c: Channel) => void;
   onClose: () => void;
+  isFav: (c: Channel) => boolean;
+  onFav: (c: Channel) => void;
   bn: boolean;
 }) {
   const tab = p.tabs[p.tab] ? p.tab : 0;
@@ -58,21 +60,29 @@ export function LiveSideList(p: {
         </button>
       </div>
       <div ref={box} onScroll={(e) => setTop(e.currentTarget.scrollTop)} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {!list.length && (
+          <p className="p-6 text-center text-sm text-white/75">{p.bn ? 'এখনো কোনো পছন্দের চ্যানেল নেই। অন্য তালিকায় চ্যানেলের পাশের ♥ চাপুন।' : 'No favourite channels yet. Press the ♥ beside a channel in another list.'}</p>
+        )}
         <div className="relative" style={{ height: list.length * ROW }}>
           {shown.map((c, i) => {
             const on = p.keyOf(c) === p.cur;
+            const fav = p.isFav(c);
+            const label = fav ? (p.bn ? 'পছন্দ থেকে সরান' : 'Remove from Favourites') : p.bn ? 'পছন্দে যোগ করুন' : 'Add to Favourites';
             return (
-              <button
-                key={p.keyOf(c)}
-                type="button"
-                aria-current={on}
-                onClick={() => !on && p.onPick(c)}
-                className={`absolute inset-x-0 flex items-center px-3 text-left ${on ? 'bg-brand/80' : 'hover:bg-white/10'}`}
-                style={{ top: (from + i) * ROW, height: ROW }}
-              >
-                <span className="flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white">{p.logo(c)}</span>
-                <span className="ml-3 min-w-0 flex-1 truncate text-sm font-semibold text-white">{c.name}</span>
-              </button>
+              <div key={p.keyOf(c)} className={`absolute inset-x-0 flex items-center pr-1 ${on ? 'bg-brand/80' : 'hover:bg-white/10'}`} style={{ top: (from + i) * ROW, height: ROW }}>
+                <button
+                  type="button"
+                  aria-current={on}
+                  onClick={() => !on && p.onPick(c)}
+                  className="flex h-full min-w-0 flex-1 items-center pl-3 text-left"
+                >
+                  <span className="flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white">{p.logo(c)}</span>
+                  <span className="ml-3 min-w-0 flex-1 truncate text-sm font-semibold text-white">{c.name}</span>
+                </button>
+                <button type="button" aria-label={label} title={label} aria-pressed={fav} onClick={() => p.onFav(c)} className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-white/15">
+                  <Heart className={`h-5 w-5 ${fav ? (on ? 'fill-white text-white' : 'fill-rose-500 text-rose-500') : 'text-white/60'}`} />
+                </button>
+              </div>
             );
           })}
         </div>

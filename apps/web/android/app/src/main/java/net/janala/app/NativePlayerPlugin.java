@@ -96,6 +96,16 @@ public class NativePlayerPlugin extends Plugin {
         void ask(String key, int n, String why, long playedMs);
     }
 
+    /** a heart pressed in the full-screen list: the page keeps the favourites */
+    static void fav(String key, boolean on) {
+        NativePlayerPlugin p = self.get();
+        if (p == null) return;
+        JSObject o = new JSObject();
+        o.put("key", key);
+        o.put("on", on);
+        p.notifyListeners("liveFav", o);
+    }
+
     static Page page = (key, n, why, playedMs) -> {
         NativePlayerPlugin p = self.get();
         if (p == null) return;

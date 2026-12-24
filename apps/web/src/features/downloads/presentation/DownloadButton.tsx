@@ -2,7 +2,9 @@ import { Check, Download, Loader2, Pause } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { openUrl } from '../../../lib/native';
-import { itemPercent, startHubDownload, useHubDownloads } from '../data/hubDownloads';
+import { settings } from '../../../lib/settings';
+import { toast } from '../../../lib/store';
+import { itemPercent, onPhone, refreshHubDownloads, startHubDownload, useHubDownloads } from '../data/hubDownloads';
 
 interface DownloadButtonProps {
   url: string;
@@ -47,13 +49,16 @@ function useDownload({ url, fileName, title, titleKey, subtitle = '', poster }: 
   const pct = existing ? itemPercent(existing) : fallbackDone ? 100 : 0;
 
   const press = async () => {
-    if (hub.available) {
+    if (hub.available || (!hub.checked && (await refreshHubDownloads()))) {
       if (existing) {
         nav('/downloads');
         return;
       }
       const ok = await startHubDownload({ url, title, titleKey, subtitle, poster });
-      if (ok) return;
+      if (ok) {
+        if (onPhone()) toast(settings.get().lang === 'bn' ? 'ডাউনলোড শুরু হয়েছে। চলতে থাকবে, জানালা বন্ধ করলেও ✓' : 'Download started. It goes on even when you close Janala ✓');
+        return;
+      }
     }
     triggerDirectDownload(url, fileName);
     setFallbackDone(true);
@@ -69,7 +74,8 @@ function useDownload({ url, fileName, title, titleKey, subtitle = '', poster }: 
  *
  * - On PC Hub (Windows/Mac/Linux): streams directly to disk via local Hub API
  *   with zero browser popup and live % · MB/s progress.
- * - On Mobile / Web: hands off cleanly to the OS/browser downloader.
+ * - On an Android phone (app 0.43): Android's download service, without leaving Janala.
+ * - On the web and older apps: hands off cleanly to the OS/browser downloader.
  */
 export function DownloadButton({ url, fileName, title, titleKey, subtitle = '', poster, lang }: DownloadButtonProps) {
   const { existing, isActive, isPaused, isDone, isFailed, fallbackDone, pct, press: handlePress } = useDownload({ url, fileName, title, titleKey, subtitle, poster });
@@ -217,6 +223,27 @@ export function DownloadsCornerButton({ lang }: { lang: 'bn' | 'en' }) {
           {activeCount}
         </span>
       )}
+    </button>
+  );
+}
+
+/** Phones: the round button on Home's top row, there once something was downloaded */
+export function DownloadsRoundButton({ lang }: { lang: 'bn' | 'en' }) {
+  const nav = useNavigate();
+  const hub = useHubDownloads();
+  if (!hub.available || !hub.items.length) return null;
+  const label = lang === 'bn' ? 'ডাউনলোডস' : 'Downloads';
+  const active = hub.items.some((x) => x.status === 'downloading' || x.status === 'queued');
+  return (
+    <button
+      type="button"
+      onClick={() => nav('/downloads')}
+      title={label}
+      aria-label={label}
+      className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-ink-900 text-white transition active:scale-95"
+    >
+      <Download className="h-4 w-4 text-emerald-400" />
+      {active && <span className="absolute right-0 top-0 h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-400" />}
     </button>
   );
 }

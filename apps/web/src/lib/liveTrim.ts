@@ -3,7 +3,7 @@ export interface LiveList {
   /** urls: its copies, for app 0.41 on, played when this page doesn't answer in time (Android slows down a page nobody sees) */
   channels: { key: string; name: string; urls?: string[]; logo?: string }[];
   /** the lists to choose from, as positions in [channels]; ⏮ ⏭ follow the chosen one */
-  tabs: { label: string; at: number[] }[];
+  tabs: { label: string; at: number[]; /** Favourites: the hearts in the list change it (app 0.43) */ fav?: true }[];
   cur: string;
 }
 

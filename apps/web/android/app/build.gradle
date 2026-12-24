@@ -7,8 +7,8 @@ android {
         applicationId "net.janala.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 41
-        versionName "0.41.0"
+        versionCode 43
+        versionName "0.43.0"
         // CI's emulator (LivePlayerTest) is x86_64: -PtestAbi=x86_64
         ndk { abiFilters(*(project.hasProperty('testAbi') ? [project.testAbi] : ['arm64-v8a', 'armeabi-v7a'])) }
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

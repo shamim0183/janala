@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { Logo } from '../../../components/Nav';
 import { Row } from './Row';
 import { ShareCornerButton } from '../../../components/ShareJanala';
-import { DownloadsCornerButton } from '../../downloads/presentation/DownloadButton';
+import { DownloadsCornerButton, DownloadsRoundButton } from '../../downloads/presentation/DownloadButton';
 import { BackdropMotion } from './BackdropMotion';
 import { Poster } from './TitleCard';
 import { Button, Empty, F, PageLoader, Zone } from '../../../components/ui';
@@ -362,6 +362,7 @@ export function Home() {
               <Logo />
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              <DownloadsRoundButton lang={lang} />
               <ShareCornerButton />
               <button
                 type="button"

@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-23f';
+const NEWS_ID = '2026-12-24b';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,8 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Android phone: movies and episodes now download inside Janala, no browser. The download goes on when you close the app, and the file plays without internet from Downloads (new app version 0.43)', 'Android ফোন: মুভি আর এপিসোড এখন জানালার ভেতরেই ডাউনলোড হয়, ব্রাউজার খোলে না। অ্যাপ বন্ধ করলেও ডাউনলোড চলতে থাকে, আর নামানো ফাইল “ডাউনলোডস” থেকে ইন্টারনেট ছাড়াই চলে (নতুন অ্যাপ ভার্সন 0.43)'],
+  ['Live TV full screen: the channel list always has a Favourites tab, and every channel there has a ♥ to add or remove it (Android: new app version 0.43)', 'লাইভ টিভি ফুল স্ক্রিন: চ্যানেলের তালিকায় এখন সবসময় “পছন্দের” ট্যাব থাকে, আর তালিকাতেই প্রতিটা চ্যানেলের পাশে ♥ চেপে যোগ বা বাদ দেওয়া যায় (Android: নতুন অ্যাপ ভার্সন 0.43)'],
   ['Live TV on Android: leaving full screen no longer throws you back into it, and changing channel stays in full screen (new app version 0.41)', 'Android-এ লাইভ টিভি: ফুল স্ক্রিন থেকে বের হলে আর নিজে থেকে আবার ফুল স্ক্রিন হয় না, আর চ্যানেল বদলালে ফুল স্ক্রিনেই থাকে (নতুন অ্যাপ ভার্সন 0.41)'],
   ['Live TV full screen: the volume bar no longer covers the next-channel button', 'লাইভ টিভি ফুল স্ক্রিন: ভলিউম বার আর পরের চ্যানেলের বাটন ঢেকে দেয় না'],
   ['Live TV: your favourites and the Bangla channels are checked first, the check goes on slowly while you watch, and a channel that gave no picture is dimmed', 'লাইভ টিভি: পছন্দের আর বাংলা চ্যানেল আগে চেক হয়, দেখার সময়ও চেক ধীরে চলতে থাকে, আর যে চ্যানেলে ছবি আসেনি সেটা ঝাপসা দেখায়'],
