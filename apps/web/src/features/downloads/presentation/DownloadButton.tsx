@@ -227,11 +227,10 @@ export function DownloadsCornerButton({ lang }: { lang: 'bn' | 'en' }) {
   );
 }
 
-/** Phones: the round button on Home's top row, there once something was downloaded */
+/** Phones: the round button on Home's top row */
 export function DownloadsRoundButton({ lang }: { lang: 'bn' | 'en' }) {
   const nav = useNavigate();
   const hub = useHubDownloads();
-  if (!hub.available || !hub.items.length) return null;
   const label = lang === 'bn' ? 'ডাউনলোডস' : 'Downloads';
   const active = hub.items.some((x) => x.status === 'downloading' || x.status === 'queued');
   return (

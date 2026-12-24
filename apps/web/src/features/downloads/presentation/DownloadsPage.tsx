@@ -312,7 +312,7 @@ export function DownloadsPage() {
                           </span>
                         </div>
                       ) : (
-                        <div className={`truncate text-xs font-semibold ${isFail ? 'text-red-400' : 'text-white/80'}`}>
+                        <div className={`${phone ? '' : 'truncate '}text-xs font-semibold ${isFail ? 'text-red-400' : 'text-white/80'}`}>
                           {isFail
                             ? `${lang === 'bn' ? 'ব্যর্থ' : 'Failed'} · ${d.error || ''}`
                             : isDown && d.waiting
