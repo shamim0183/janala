@@ -98,6 +98,7 @@ void main() {
       gaveUp: () => gaveUp = true,
       copiesOf: (_) => copies,
       reportFailed: (_) async {},
+      reportCopy: (_, {required slow}) async {},
     );
     watch.picked(copies.first);
     await player.open(Media(copies.first.url));

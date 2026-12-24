@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +5,7 @@ import 'package:janala_next/core/connectors.dart';
 import 'package:janala_next/core/http.dart';
 import 'package:janala_next/core/types.dart';
 import 'package:janala_next/engine/channel_health.dart';
+import 'package:janala_next/engine/channel_video.dart';
 import 'package:janala_next/engine/engine.dart';
 import 'package:janala_next/engine/live_switch.dart';
 
@@ -29,7 +29,7 @@ void main() {
     expect(lists, 2);
   });
 
-  test('channel checks stop while something plays and go on afterwards', () async {
+  test('channel checks wait while a picture starts and go on afterwards', () async {
     final all = [for (var i = 0; i < 30; i++) ch('C$i', 'http://h/$i.m3u8')];
     var n = 0;
     final run = ChannelHealth.run(all, (c) async {
@@ -46,6 +46,72 @@ void main() {
     ChannelHealth.paused.value = false;
     await run;
     expect(n, 30);
+  });
+
+  test('a channel plays the whole time: the check still ends, one question at a time', () async {
+    ChannelHealth.calmFor = const Duration(milliseconds: 200);
+    ChannelHealth.every = const Duration(milliseconds: 5);
+    final all = [for (var i = 0; i < 30; i++) ch('W$i', 'http://w/$i.m3u8')];
+    ChannelHealth.paused.value = true;
+    var n = 0, now = 0, most = 0;
+    final run = ChannelHealth.run(all, (c) async {
+      n++;
+      now++;
+      if (now > most) most = now;
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+      now--;
+      return (ms: 5, answered: true);
+    }, workers: 8, onChange: () {}).catchError((_) {});
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(n, 0);
+    await run.timeout(const Duration(seconds: 5));
+    expect(n, 30);
+    expect(most, lessThanOrEqualTo(2));
+    ChannelHealth.paused.value = false;
+    ChannelHealth.calmFor = const Duration(seconds: 15);
+    ChannelHealth.every = const Duration(seconds: 2);
+  });
+
+  test('favourites are checked first, with their video', () async {
+    final all = [for (var i = 0; i < 20; i++) ch('F$i', 'http://f/$i.m3u8')];
+    final asked = <String>[];
+    Future<Probed> ask(Channel c, String how) async {
+      asked.add(how + c.name);
+      return (ms: 5, answered: true);
+    }
+
+    await ChannelHealth.run(all, (c) => ask(c, ''), workers: 1, onChange: () {}, order: (c) => c.name == 'F13' ? 0 : 1, probeVideo: (c) => ask(c, 'video '))
+        .catchError((_) {});
+    expect(asked.first, 'video F13');
+    expect(asked.length, 20);
+  });
+
+  test('the player got no picture although the playlist answers: dimmed until it plays', () async {
+    final all = [for (var i = 0; i < 4; i++) ch('P$i', 'http://p/$i.m3u8')];
+    Future<Probed> up(Channel c) async => (ms: 5, answered: true);
+    await ChannelHealth.run(all, up, workers: 2, onChange: () {}).catchError((_) {});
+    await ChannelHealth.copyFailed(all[0], slow: false, probe: (c) async => (ms: null, answered: false), all: all);
+    expect(ChannelHealth.playsHere(all[0]), isTrue); // the line was down
+    await ChannelHealth.copyFailed(all[0], slow: false, probe: up, all: all);
+    await ChannelHealth.copyFailed(all[1], slow: true, probe: up, all: all);
+    expect(ChannelHealth.playsHere(all[0]), isFalse);
+    expect(ChannelHealth.state(all[0]), isTrue); // still in the list
+    expect(ChannelHealth.speed(all[1]), 2);
+    ChannelHealth.mark(all[0], 5); // the playlist answers again
+    expect(ChannelHealth.playsHere(all[0]), isFalse);
+    ChannelHealth.played(all[0]);
+    expect(ChannelHealth.playsHere(all[0]), isTrue);
+  });
+
+  test('a playlist without video behind it', () async {
+    HttpFn server(Map<String, int> codes) =>
+        (r) async => HttpRes(codes[Uri.parse(r.url).path] ?? 404, r.url, '#EXTM3U\n#EXTINF:2,\n1.ts\n#EXTINF:2,\n2.ts\n');
+    const media = '#EXTM3U\n#EXTINF:2,\n1.ts\n#EXTINF:2,\n2.ts\n', master = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8\n';
+    expect(await videoAnswers(server({'/2.ts': 206}), 'http://h/a.m3u8', media), isTrue);
+    expect(await videoAnswers(server({}), 'http://h/a.m3u8', media), isFalse);
+    expect(await videoAnswers(server({'/low.m3u8': 200, '/2.ts': 200}), 'http://h/a.m3u8', master), isTrue);
+    expect(await videoAnswers(server({'/low.m3u8': 200}), 'http://h/a.m3u8', master), isFalse);
+    expect(await videoAnswers((_) async => throw Exception('timeout'), 'http://h/a.m3u8', media), isTrue);
   });
 
   test('a new session code is still the same channel; a channel number is not dropped', () {
