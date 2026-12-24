@@ -164,17 +164,37 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     private TextView downMsg;
     /** hidden (another app, screen off): a channel that opens meanwhile waits until we are back */
     private boolean away = false, playOnReturn = false;
+    private final Runnable keepPage = () -> NativePlayerPlugin.pageAwake(true);
     private final Runnable noStart = () -> { if (!started) handOver(); };
+    /** how long the channel before showed a picture */
+    private long watchedMs = 0;
     // a moment later, so pressing ⏭ five times opens only the fifth channel
-    private final Runnable askTune = () -> NativePlayerPlugin.page.ask(chans.keys[chans.cur], tuneN, null, 0);
-    // no answer from the page: it opens the channel itself
-    private final Runnable tuneLate = () -> finishWith("channel:" + chans.keys[chans.cur]);
+    private final Runnable askTune = () -> NativePlayerPlugin.page.ask(chans.keys[chans.cur], tuneN, null, watchedMs);
+    /** how many of this channel's own copies played because the page didn't answer; and that it was slow the last time */
+    private int ownTried = 0;
+    private boolean pageSlow = false;
+    // The page didn't answer in time: the addresses from the list play here. Closing the player for the page to open it again
+    // went full screen, small, full screen (#173). Only a page that sent no addresses still has to do that.
+    private final Runnable tuneLate = () -> { if (!playOwn()) finishWith("channel:" + chans.keys[chans.cur]); };
+
+    private boolean playOwn() {
+        pageSlow = true;
+        String[] own = chans.urls[chans.cur];
+        if (ownTried >= own.length) return false;
+        String to = own[ownTried++];
+        open(to, ownTried < own.length);
+        return true;
+    }
+
+    private long pictureMs() { return liveMoved ? android.os.SystemClock.elapsedRealtime() - liveFrom : 0; }
 
     /** the page can be asked for this channel's address */
     private boolean inPlace() { return chans != null && chans.cur >= 0; }
 
     private void tuneTo(int c) {
         if (chans == null || mp == null || c < 0 || c == chans.cur && !isDown) return;
+        if (!tuning) watchedMs = isDown ? 0 : pictureMs();
+        ownTried = 0;
         chans.cur = c;
         tuneN++;
         tuning = true;
@@ -189,7 +209,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         clearBuffering();
         ring(true);
         ui.postDelayed(askTune, 350);
-        ui.postDelayed(tuneLate, 8350);
+        ui.postDelayed(tuneLate, pageSlow ? 1500 : 5350); // the page gives itself 4 s
     }
 
     private void stopAsking() {
@@ -212,12 +232,14 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         tuning = !slow; // a stuttering picture plays on until there is something better
         clearBuffering();
         if (!slow) ring(true);
-        long played = liveMoved ? android.os.SystemClock.elapsedRealtime() - liveFrom : 0;
-        NativePlayerPlugin.page.ask(chans.keys[chans.cur], tuneN, why, played);
-        ui.postDelayed(noAnswer, 8000);
+        NativePlayerPlugin.page.ask(chans.keys[chans.cur], tuneN, why, pictureMs());
+        ui.postDelayed(noAnswer, pageSlow ? 1000 : 5000);
     }
-    // the page didn't answer: as before, it opens the next copy itself
-    private final Runnable noAnswer = () -> { if ("slow".equals(failWhy)) keepSlow(); else finishWith("error:" + failWhy); };
+    // the page didn't answer: the copies in the list, each once, then the message; the player stays open
+    private final Runnable noAnswer = () -> {
+        if ("slow".equals(failWhy)) keepSlow();
+        else if (!playOwn()) none();
+    };
 
     /** nothing better than this stuttering copy: stay on it */
     private void keepSlow() {
@@ -230,7 +252,13 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
     /** the page's answer: no copy left */
     void liveNone(int n) {
-        if (mp == null || n != tuneN || !asked || isFinishing() || handedOver) return;
+        if (n != tuneN || !asked) return;
+        pageSlow = false;
+        none();
+    }
+
+    private void none() {
+        if (mp == null || isFinishing() || handedOver) return;
         stopAsking();
         if ("slow".equals(failWhy)) { keepSlow(); return; }
         asked = false;
@@ -294,7 +322,13 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
     /** the page's answer: play it in the same picture */
     void liveOpen(int n, String to, boolean alt) {
-        if (mp == null || vlc == null || n != tuneN || !asked || isFinishing() || handedOver) return;
+        if (n != tuneN || !asked) return;
+        pageSlow = false;
+        open(to, alt);
+    }
+
+    private void open(String to, boolean alt) {
+        if (mp == null || vlc == null || isFinishing() || handedOver) return;
         stopAsking();
         boolean again = !failWhy.isEmpty();
         asked = false;
@@ -1210,6 +1244,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     @Override protected void onStart() {
         super.onStart();
         away = false;
+        if (chans != null) for (long ms : new long[] { 1000, 5000 }) ui.postDelayed(keepPage, ms); // once the page's own screen has gone
         if (playOnReturn && mp != null) { playOnReturn = false; mp.play(); }
         if (wasHidden) watchPicture();
     }
@@ -1365,6 +1400,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         super.onStop();
         wasHidden = true;
         away = true;
+        ui.removeCallbacks(keepPage);
+        if (chans != null && !isFinishing()) NativePlayerPlugin.pageAwake(false); // Home, screen off: the page rests too
         ui.removeCallbacks(picTick);
         if (mp != null && mp.isPlaying()) mp.pause();
     }

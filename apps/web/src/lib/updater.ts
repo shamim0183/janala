@@ -5,6 +5,7 @@
  *                          only offer "reload" when it has a newer UI ready
  *  • When the installed APK / exe itself is too old for the newest features, show a notice.
  */
+import { somethingPlays } from './channelHealth';
 import { APP_VERSION, UPDATE_BASE, vnum, type VersionInfo } from './version';
 import { isAndroid, platform } from './platform';
 import { useStore } from './store';
@@ -83,8 +84,9 @@ async function androidUpdate(v: VersionInfo) {
   }
 }
 let switchOnLeave = false;
-/** never switch versions under a running video (picture-in-picture, the native player on top) */
-const playing = () => location.hash.startsWith('#/play') || !!document.querySelector('video:not([muted])');
+/** never switch versions under a running video (picture-in-picture, the native player on top: the reloaded page would no
+ *  longer answer it, and the live player closed) */
+const playing = () => somethingPlays() || location.hash.startsWith('#/play') || !!document.querySelector('video:not([muted])');
 
 async function hubUpdate(v: VersionInfo) {
   const r = await fetch('/hub-info').then((x) => x.json() as Promise<{ level?: number; webVersion?: string }>).catch(() => null);

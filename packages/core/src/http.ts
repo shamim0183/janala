@@ -11,6 +11,8 @@ export interface HttpRequest {
   headers?: Record<string, string>;
   body?: string;
   timeoutMs?: number;
+  /** the start of the answer is enough: a live stream never ends */
+  maxBytes?: number;
   signal?: AbortSignal;
 }
 

@@ -10,7 +10,10 @@
  *  • a channel that fails to play is checked once more and hidden if it really doesn't answer
  *  • "no answer" only counts while other servers do answer: when this line itself is down, nothing is saved and the
  *    check waits until it is back
- *  • waits while something plays: the picture gets the whole device and the whole line
+ *  • the favourites come first, then the Bangla groups, and a favourite's video itself is asked for, not only its playlist
+ *  • goes on slowly while something plays (one small question at a time): the picture keeps the device and the line, and the
+ *    check still gets to its end for someone who watches a lot
+ *  • a channel the player got no picture from is dimmed for a day, also when its playlist answers
  *  • how fast each one answered is kept too: Live TV shows the quick ones first
  *  • fail-open: if nothing passes at all (a broken check), nothing is hidden
  */
@@ -23,14 +26,19 @@ const BAD_TTL = 7 * 864e5;
 /** no answer at all can be a short outage of that server or this line: asked again the next day */
 const SILENT_TTL = 864e5;
 
-/** [works, when checked, how many ms the answer took (not in results saved before 22 Dec 2026)] */
-type Rec = [ok: 0 | 1, at: number, ms?: number];
+/** [works, when checked, how many ms the answer took (not in results saved before 22 Dec 2026), when the player got no picture from it] */
+type Rec = [ok: 0 | 1, at: number, ms?: number, noPicture?: number];
+/** a playlist that answers without a picture behind it: believed this long */
+const NO_PICTURE_TTL = 864e5;
+/** favourites are looked at again each day */
+const FAV_TTL = 864e5;
 /** 2: a playlist must really list video. Older "works" results still count, but are checked again.
  *  3: no result comes from a line that was down. Older "doesn't play" results are checked again. */
 const RULES = 3;
 /** a check: the answer time in ms · 'no' = the server answers but this channel doesn't play · 'silent' = no answer at all */
 export type Probed = number | 'no' | 'silent';
-export type Probe = (c: Channel) => Promise<Probed>;
+/** [video]: ask for the channel's video too, not only its playlist */
+export type Probe = (c: Channel, video?: boolean) => Promise<Probed>;
 let asn = 0;
 let m: Record<string, Rec> = {};
 let fullPass = false;
@@ -48,13 +56,19 @@ const emit = () => {
   subs.forEach((f) => f());
 };
 
-// ── a video or channel is playing: no new checks until it stops ──
+// ── a video or channel is playing: the check goes on slowly until it stops ──
+/** calmMs: a picture that just started gets everything for itself · everyMs: then one question at a time, this far apart */
+export const WATCH = { calmMs: 15_000, everyMs: 2000 };
+let calmFrom = 0;
+/** another channel starts in the open player */
+export const calmHealth = () => void (calmFrom = Date.now());
 const players = new Set<unknown>();
 let resume: (() => void)[] = [];
 /** returns the release; call it when the playing stops */
 export function holdHealth(): () => void {
   const me = {};
   players.add(me);
+  calmHealth();
   subs.forEach((f) => f());
   return () => {
     if (!players.delete(me) || players.size) return;
@@ -64,8 +78,26 @@ export function holdHealth(): () => void {
     subs.forEach((f) => f());
   };
 }
-const whenIdle = () => (players.size ? new Promise<void>((r) => resume.push(r)) : Promise.resolve());
-/** React: true while the check waits for the player */
+const nap = (ms: number) =>
+  new Promise<void>((r) => {
+    const t = setTimeout(r, ms);
+    resume.push(() => (clearTimeout(t), r()));
+  });
+let turn: Promise<void> = Promise.resolve();
+/** at once when nothing plays; else in turn, one at a time */
+const whenIdle = () =>
+  players.size
+    ? (turn = turn.then(async () => {
+        while (players.size) {
+          const calm = calmFrom + WATCH.calmMs - Date.now();
+          await nap(calm > 0 ? calm : WATCH.everyMs);
+          if (calm <= 0) return;
+        }
+      }))
+    : Promise.resolve();
+/** a video or channel plays, also in the player on top of this page */
+export const somethingPlays = () => players.size > 0;
+/** React: true while the check goes slowly because something plays */
 export function useHealthWaiting(): boolean {
   return useSyncExternalStore(
     (f) => (subs.add(f), () => subs.delete(f)),
@@ -156,7 +188,14 @@ function state(c: Channel): boolean | undefined {
 }
 
 function mark(c: Channel, r: Probed) {
+  const was = m[keyOf(c)];
   m[keyOf(c)] = typeof r === 'string' ? [0, r === 'silent' ? Date.now() - BAD_TTL + SILENT_TTL : Date.now()] : [1, Date.now(), Math.round(r)];
+  // the playlist answered before too: only a picture takes this back
+  if (typeof r === 'number' && was && noPicture(was)) m[keyOf(c)] = [1, Date.now(), Math.round(r), was[3]];
+  saveSoon();
+}
+const noPicture = (v: Rec) => !!v[3] && Date.now() - v[3] < NO_PICTURE_TTL;
+function saveSoon() {
   dirty = true;
   if (!saveT) saveT = setTimeout(() => ((saveT = null), void flush()), 4000);
 }
@@ -170,7 +209,7 @@ async function flush() {
 }
 
 /** checked, and it plays on this internet */
-export const playsHere = (c: Channel) => state(c) === true;
+export const playsHere = (c: Channel) => state(c) === true && !noPicture(m[keyOf(c)]);
 /** how quickly it answered here: 0 fast · 1 normal (or not measured) · 2 slow. Steps, not exact times: those change every minute. */
 export function speedHere(c: Channel): 0 | 1 | 2 {
   const ms = m[keyOf(c)]?.[2];
@@ -179,7 +218,24 @@ export function speedHere(c: Channel): 0 | 1 | 2 {
 /** a picture came: it plays here, whatever the check said */
 export function channelPlayed(c: Channel) {
   if (!asn || playsHere(c)) return;
-  mark(c, 800); // the time wasn't measured: "normal"
+  m[keyOf(c)] = [1, Date.now(), 800]; // the time wasn't measured: "normal"
+  saveSoon();
+  emit();
+}
+
+/** The player tried this copy: no picture came, or ('slow') it stopped again and again. Its playlist can still answer, so the
+ *  check alone would call it fine for ever: it is dimmed for a day, or counts as slow, and its other servers go first.
+ *  Says nothing when this line may be down. */
+export async function copyFailed(c: Channel, slow: boolean, probe: Probe, all: Channel[]) {
+  const forAsn = asn;
+  if (!asn || (await lineUp(probe, all)) !== true || asn !== forAsn) return;
+  const v = m[keyOf(c)];
+  if (v && !v[0] && fresh(v)) return; // known not to play here
+  if (slow) {
+    if (!v?.[0]) return;
+    v[2] = Math.max(v[2] ?? 0, 5000);
+  } else m[keyOf(c)] = [1, v?.[0] ? v[1] : Date.now() - OK_TTL, v?.[2] ?? 800, Date.now()]; // never checked: still due for its check
+  saveSoon();
   emit();
 }
 
@@ -294,13 +350,14 @@ export function lineUp(probe: Probe, saved: Channel[] = []): Promise<boolean | u
   return judging;
 }
 
-/** check every copy without a fresh result; probe = can this copy be played here, and how fast does it answer */
-export async function runHealth(copies: Channel[], probe: Probe, workers: number) {
+/** check every copy without a fresh result; probe = can this copy be played here, and how fast does it answer.
+ *  [order]: 0 = a favourite, checked before everything else and each day · the others lowest first */
+export async function runHealth(copies: Channel[], probe: Probe, workers: number, order: (c: Channel) => number = () => 1) {
   if (running || !copies.length || !asn) return;
   const asnAtStart = asn;
   const todo = copies.filter((c) => {
     const v = m[keyOf(c)];
-    return !v || !fresh(v);
+    return !v || !fresh(v) || (Date.now() - v[1] > FAV_TTL && order(c) === 0);
   });
   if (!todo.length) {
     if (!fullPass) {
@@ -324,13 +381,13 @@ export async function runHealth(copies: Channel[], probe: Probe, workers: number
       stopped = true;
     })().finally(() => (back = null)));
   /** a result that can be trusted; undefined = no server has answered yet, so nobody can say */
-  const check = async (c: Channel): Promise<Probed | undefined> => {
+  const check = async (c: Channel, video = false): Promise<Probed | undefined> => {
     for (;;) {
       await whenIdle();
       if (back) await back;
       if (stopped || asn !== asnAtStart) throw new Error('network changed or lost');
       const t0 = Date.now();
-      const r = await probe(c);
+      const r = await probe(c, video);
       if (r !== 'silent') {
         heard(c, r);
         return r;
@@ -347,14 +404,23 @@ export async function runHealth(copies: Channel[], probe: Probe, workers: number
     done += n;
     progress = [done, total];
     // the list and its counts move on every second and a half: often enough to watch, rarely enough to stay smooth
-    if (Date.now() - lastEmit >= 1500) emit();
+    // (while something plays the list isn't what is looked at: redrawing thousands of channels would disturb the picture)
+    if (Date.now() - lastEmit >= (players.size ? 15_000 : 1500)) emit();
     else subs.forEach((f) => f());
   };
   progress = [0, total];
   emit();
   try {
+    const others: Channel[] = todo.filter((c) => order(c) !== 0);
+    await pool(todo.filter((c) => order(c) === 0), workers, async (c) => {
+      const r = await check(c, true);
+      if (r === undefined) return void others.push(c);
+      mark(c, r);
+      tick(1);
+    });
+    emit();
     const byHost = new Map<string, Channel[]>();
-    for (const c of todo) {
+    for (const c of others) {
       const h = hostOf(c);
       const l = byHost.get(h);
       if (l) l.push(c);
@@ -392,6 +458,7 @@ export async function runHealth(copies: Channel[], probe: Probe, workers: number
     await pool(hosts, workers, sample);
     // silent before any other server had answered: asked again now that some did
     if (answered.size) await pool(later.splice(0), workers, sample);
+    perChannel.sort((a, b) => order(a) - order(b));
     await pool(perChannel, workers, async (c) => {
       if (stopped || asn !== asnAtStart) return;
       const v = m[keyOf(c)];

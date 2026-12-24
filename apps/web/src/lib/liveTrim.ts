@@ -1,6 +1,7 @@
 /** the channels the full-screen player offers: ⏮ ⏭ and the list at the side (#173) */
 export interface LiveList {
-  channels: { key: string; name: string; logo?: string }[];
+  /** urls: its copies, for app 0.41 on, played when this page doesn't answer in time (Android slows down a page nobody sees) */
+  channels: { key: string; name: string; urls?: string[]; logo?: string }[];
   /** the lists to choose from, as positions in [channels]; ⏮ ⏭ follow the chosen one */
   tabs: { label: string; at: number[] }[];
   cur: string;
@@ -14,6 +15,7 @@ export interface LiveList {
 export const LIVE_MAX_CHARS = 80_000;
 
 export function trimLive(l: LiveList, max = LIVE_MAX_CHARS): LiveList {
+  if (l.channels.some((c) => c.urls)) l = { ...l, channels: l.channels.map(({ urls: _, ...c }) => c) }; // those apps don't know it
   if (JSON.stringify(l).length <= max) return l;
   const bare = { ...l, channels: l.channels.map(({ key, name }) => ({ key, name })) };
   if (JSON.stringify(bare).length <= max) return bare;

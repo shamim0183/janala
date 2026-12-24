@@ -1,10 +1,15 @@
 /** Picks the HTTP client that can read BDIX servers on this platform. */
 import { CapacitorHttp } from '@capacitor/core';
 import { fetchClient, MAX_BODY, type HttpClient, type HttpResponse } from '@janala/core';
+import { askStart } from './native';
 import { platform } from './platform';
 import { settings } from './settings';
 
 const nativeClient: HttpClient = async (req) => {
+  if (req.maxBytes) {
+    const r = await askStart(req);
+    if (r) return r;
+  }
   const res = await CapacitorHttp.request({
     url: req.url,
     method: req.method ?? 'GET',

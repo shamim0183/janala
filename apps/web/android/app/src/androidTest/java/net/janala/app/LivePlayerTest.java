@@ -47,10 +47,12 @@ public class LivePlayerTest {
     /** the page's part: which copies were asked for */
     private final List<String> opened = new ArrayList<>();
     private int alt;
+    private volatile boolean pageSilent = false;
 
     @Before public void start() throws Exception {
         streams = new FakeStreams(in.getContext().getAssets());
         NativePlayerPlugin.page = (key, n, why, playedMs) -> {
+            if (pageSilent) return;
             int c = Integer.parseInt(key);
             alt = why == null ? 0 : alt + 1;
             String to = alt < copies[c].length ? streams.url(copies[c][alt]) : "";
@@ -89,9 +91,10 @@ public class LivePlayerTest {
     private void open(String[]... channels) {
         copies = channels;
         String[] keys = new String[channels.length], names = new String[channels.length], logos = new String[channels.length];
+        String[][] urls = new String[channels.length][];
         int[] at = new int[channels.length];
-        for (int i = 0; i < at.length; i++) { keys[i] = "" + i; names[i] = "Channel " + i; logos[i] = ""; at[i] = i; }
-        LiveChans.put(new LiveChans(keys, names, logos, new String[] { "All" }, new int[][] { at }, 0));
+        for (int i = 0; i < at.length; i++) { keys[i] = "" + i; names[i] = "Channel " + i; logos[i] = ""; urls[i] = new String[channels[i].length]; at[i] = i; for (int j = 0; j < urls[i].length; j++) urls[i][j] = streams.url(channels[i][j]); }
+        LiveChans.put(new LiveChans(keys, names, logos, urls, new String[] { "All" }, new int[][] { at }, 0));
         Intent i = new Intent(in.getTargetContext(), JanalaVlcActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("url", streams.url(channels[0][0])).putExtra("title", names[0]).putExtra("lang", "en").putExtra("liveAlt", channels[0].length > 1);
         player = (JanalaVlcActivity) in.startActivitySync(i);
@@ -142,6 +145,19 @@ public class LivePlayerTest {
         in.runOnMainSync(() -> player.channel(1));
         waitPicture("good");
         assertFalse(player.isDown);
+        stillOpen();
+    }
+
+    /** Android slows down the page behind the player: full screen, small, full screen (#173) */
+    @Test public void thePageDoesNotAnswer_thePlayerStaysOpen() {
+        open(new String[] { "good" }, new String[] { "dead", "slow" }, new String[] { "dead" });
+        waitPicture("good");
+        pageSilent = true;
+        in.runOnMainSync(() -> player.channel(1));
+        waitPicture("slow");
+        stillOpen();
+        in.runOnMainSync(() -> player.channel(1));
+        waitFor("the message", 40, () -> player.isDown);
         stillOpen();
     }
 
@@ -207,6 +223,43 @@ public class LivePlayerTest {
         in.runOnMainSync(() -> had[0] = player.drawnPictures());
         waitFor("new pictures after unlocking", 30, () -> player.drawnPictures() > had[0] + 10);
         assertFalse(player.isFinishing());
+    }
+
+    /** the channel check meets addresses that are an endless stream: only the start may be read */
+    @Test public void askingAnEndlessStream_ends() throws Exception {
+        java.util.Map<String, String> none = java.util.Collections.emptyMap();
+        for (String kind : new String[] { "endless", "endless-slow", "endless-video", "good" }) {
+            long at = SystemClock.uptimeMillis();
+            LiveAsk r = LiveAsk.go(streams.url(kind), "GET", none, 4000, 524288);
+            long took = SystemClock.uptimeMillis() - at;
+            Log.i("LiveTest", "RESULT asked \"" + kind + "\": " + r.status + ", " + r.text.length() + " characters after " + took + " ms");
+            assertTrue(kind + " took " + took + " ms", took < 10_000);
+            assertTrue(kind, r.status == 200 && r.text.length() <= 524288);
+            if (kind.equals("endless-video")) assertTrue("video is not text", r.text.isEmpty());
+            if (kind.equals("good")) assertTrue(r.text, r.text.startsWith("#EXTM3U") && r.text.endsWith(".ts\n"));
+        }
+    }
+
+    /** Android stops a page nobody sees after about two minutes; the player's page must go on */
+    @Test public void thePageBehindThePlayer_goesOn() throws Exception {
+        MainActivity page = (MainActivity) in.startActivitySync(new Intent(in.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        SystemClock.sleep(10_000);
+        android.webkit.WebView w = page.getBridge().getWebView();
+        open(new String[] { "good" });
+        SystemClock.sleep(150_000);
+        in.runOnMainSync(() -> w.evaluateJavascript("(()=>{const a=Date.now();let n=0;const f=()=>++n<5?setTimeout(f,1000):window.__took=Date.now()-a;setTimeout(f,1000)})()", null));
+        SystemClock.sleep(10_000);
+        java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+        String[] took = new String[1];
+        in.runOnMainSync(() -> w.evaluateJavascript("document.visibilityState+' '+window.__took", v -> { took[0] = v; l.countDown(); }));
+        boolean answered = l.await(60, java.util.concurrent.TimeUnit.SECONDS);
+        Log.i("LiveTest", "RESULT five waits of 1 s behind the player: " + (answered ? took[0] : "no answer in 60 s"));
+        Runtime m = Runtime.getRuntime();
+        long mb = (m.totalMemory() - m.freeMemory()) >> 20;
+        Log.i("LiveTest", "RESULT memory used " + mb + " of " + (m.maxMemory() >> 20) + " MB, page closed by Android: " + page.isDestroyed());
+        in.runOnMainSync(page::finish);
+        assertTrue("the page answers", answered);
+        assertTrue(took[0], took[0].matches("\"visible [5-8]\\d{3}\""));
     }
 
     private void shell(String cmd) throws Exception {

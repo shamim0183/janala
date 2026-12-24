@@ -41,7 +41,10 @@ import { isOldEngine, isTV } from './platform';
 import { shareChannels, shareFromPhone } from './shelf';
 import { indexProgress, useStore, toast, type Progress } from './store';
 import { t } from './i18n';
-import { loadHealth, runHealth, channelFailed as healthFailed, lineUp, type Probed } from './channelHealth';
+import { loadHealth, runHealth, channelFailed as healthFailed, copyFailed, lineUp, WATCH, type Probed } from './channelHealth';
+import { liveCatRank, liveInfo } from '../features/live_tv/domain/liveCats';
+import { liveKey } from '../features/live_tv/domain/liveKey';
+import { videoAnswers } from './channelVideo';
 
 const ctx = (): Ctx => ({ http: httpClient() });
 /** TVs stay on one ISP */
@@ -889,23 +892,45 @@ function scheduleHealth() {
   healthT = setTimeout(() => {
     healthT = null;
     if (!currentAsn) return;
-    void runHealth([...useStore.getState().channels], probeChannel, isTV() || isOldEngine() ? 3 : 8);
+    const weak = isTV() || isOldEngine();
+    if (weak) WATCH.everyMs = 5000; // TV: a channel plays the whole time Live TV is open
+    void runHealth([...useStore.getState().channels], probeChannel, weak ? 3 : 8, healthOrder());
   }, isTV() ? 25000 : 8000);
 }
 
-/** can this copy be played here, and how many ms does it take to answer? .m3u8 → its playlist must list video; other streams → a HEAD */
-export async function probeChannel(c: Channel): Promise<Probed> {
+/** what is checked first: the favourites, then the categories as Live TV shows them (Bangladesh, Bangla News, …) */
+function healthOrder(): (c: Channel) => number {
+  let favs = new Set<string>();
+  try {
+    const l = JSON.parse(localStorage.getItem('janala:live-favs') || '[]');
+    if (Array.isArray(l)) favs = new Set(l);
+  } catch {
+    /* no storage */
+  }
+  const known = new Map<Channel, number>();
+  return (c) => {
+    let o = known.get(c);
+    if (o === undefined) known.set(c, (o = favs.has(liveKey(c)) ? 0 : 1 + Math.min(...liveInfo(c).cats.map(liveCatRank))));
+    return o;
+  };
+}
+
+/** can this copy be played here, and how many ms does it take to answer? .m3u8 → its playlist must list video; other streams → a HEAD.
+ *  [video]: its newest piece of video must be there too */
+export async function probeChannel(c: Channel, video = false): Promise<Probed> {
   try {
     const url = await freshChannelUrl(c, 60_000);
     const hls = /\.m3u8?(\?|$)/i.test(url) || /m3u8|playlist|\/hls\//i.test(url);
     const t0 = Date.now();
-    const r = await ctx().http({ url, method: hls ? 'GET' : 'HEAD', timeoutMs: 4000, headers: { 'User-Agent': 'VLC/3.0.18' } });
+    const r = await ctx().http({ url, method: hls ? 'GET' : 'HEAD', timeoutMs: 4000, headers: { 'User-Agent': 'VLC/3.0.18' }, maxBytes: 524288 });
     // a HEAD that the server doesn't allow still proves the host and path answer
     if (!hls && (r.status === 405 || r.status === 501)) return Date.now() - t0;
     if (r.status < 200 || r.status >= 400) return 'no';
     // a web page instead of a channel: a login page, or the ISP's "pay your bill" page while the line is cut off
     if (/^\s*<(!|html)/i.test(r.text || '')) return 'silent';
-    return /\.m3u8?(\?|$)/i.test(url) && !isPlaylist(r.text || '') ? 'no' : Date.now() - t0;
+    const ms = Date.now() - t0;
+    if (/\.m3u8?(\?|$)/i.test(url) && !isPlaylist(r.text || '')) return 'no';
+    return video && hls && !(await videoAnswers(ctx().http, r.url || url, r.text || '')) ? 'no' : ms;
   } catch {
     return 'silent';
   }
@@ -915,6 +940,9 @@ export async function probeChannel(c: Channel): Promise<Probed> {
 export function reportChannelFailed(copies: Channel[]): Promise<boolean> {
   return healthFailed(copies, probeChannel, useStore.getState().channels);
 }
+
+/** the player got no picture from this copy ([slow]: one that stops again and again) */
+export const reportCopyFailed = (c: Channel, slow: boolean) => copyFailed(c, slow, probeChannel, useStore.getState().channels);
 
 /** the line works right now (some servers known to answer do): only then a silent channel is really off */
 export const lineWorks = async () => (await lineUp(probeChannel, useStore.getState().channels)) === true;

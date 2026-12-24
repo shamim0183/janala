@@ -1,5 +1,6 @@
 /** Native extras: voice search, external player, Android back button. All optional. */
 import { registerPlugin } from '@capacitor/core';
+import type { HttpRequest, HttpResponse } from '@janala/core';
 import { App } from '@capacitor/app';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { isAndroid, platform } from './platform';
@@ -73,9 +74,24 @@ interface NativePlayerPlugin {
   /** live TV: the channel the page found for a "liveTune" event, played in the open player */
   liveOpen(o: { n: number; url: string; liveAlt: boolean }): Promise<void>; // url '' = no copy left (0.40)
   saveText(o: { name: string; text: string }): Promise<void>;
+  /** the start of a server's answer (0.41) */
+  ask(o: { url: string; method: string; headers: Record<string, string>; timeoutMs: number; maxBytes: number }): Promise<HttpResponse>;
   addListener(event: 'liveTune', fn: (e: { key: string; n: number; why?: LiveFail; playedMs?: number }) => void): Promise<{ remove(): Promise<void> }>;
 }
 const NativePlayer = registerPlugin<NativePlayerPlugin>('NativePlayer');
+
+let noAsk = false;
+/** Android: reads only the start of the answer. null = the installed app is older than 0.41 */
+export async function askStart(q: HttpRequest): Promise<HttpResponse | null> {
+  if (noAsk) return null;
+  try {
+    return await NativePlayer.ask({ url: q.url, method: q.method ?? 'GET', headers: q.headers ?? {}, timeoutMs: q.timeoutMs ?? 15000, maxBytes: q.maxBytes ?? 4096 });
+  } catch (e) {
+    if ((e as { code?: string }).code !== 'UNIMPLEMENTED') throw e;
+    noAsk = true;
+    return null;
+  }
+}
 
 /** Android: play in Janala's built-in ExoPlayer (all codecs, audio & subtitle tracks). null = not available. */
 export async function playNative(o: { url: string; speed?: number; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string; qualities?: string[]; qualityCur?: number; liveAlt?: boolean; live?: LiveList }) {
@@ -93,14 +109,15 @@ export async function playNative(o: { url: string; speed?: number; key?: string;
 }
 
 /** The big player with a channel list. [tune] is asked for a channel's address each time the viewer picks another one there,
- *  and (with [failed], from app 0.40) when the copy that plays there fails; null = no copy left. */
+ *  and (with [failed], from app 0.40) when the copy that plays there fails; null = no copy left. [watchedMs]: how long the copy
+ *  before it showed a picture (from 0.41). */
 export async function playNativeLive(
   o: Parameters<typeof playNative>[0] & { live: LiveList },
-  tune: (key: string, failed?: { why: LiveFail; playedMs: number }) => Promise<{ url: string; liveAlt: boolean } | null>,
+  tune: (key: string, failed: { why: LiveFail; playedMs: number } | undefined, watchedMs: number) => Promise<{ url: string; liveAlt: boolean } | null>,
 ) {
   if (!isAndroid()) return null;
   const sub = await NativePlayer.addListener('liveTune', ({ key, n, why, playedMs }) => {
-    void tune(key, why && { why, playedMs: playedMs ?? 0 })
+    void tune(key, why && { why, playedMs: playedMs ?? 0 }, playedMs ?? 0)
       .then((r) => NativePlayer.liveOpen({ n, ...(r ?? { url: '', liveAlt: false }) }))
       .catch(() => {});
   }).catch(() => null);
