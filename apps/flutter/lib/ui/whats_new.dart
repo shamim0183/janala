@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.83';
+const kNewsId = 'next-0.5.84';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.83';
+const kVersion = '0.5.84';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Live TV: your favourites and the Bangla channels are checked first, the check goes on slowly while you watch, and a channel that gave no picture is dimmed', 'লাইভ টিভি: পছন্দের আর বাংলা চ্যানেল আগে চেক হয়, দেখার সময়ও চেক ধীরে চলতে থাকে, আর যে চ্যানেলে ছবি আসেনি সেটা ঝাপসা দেখায়'),
       ('Live TV: a picture that stands still gets a fresh link, then other servers are tried, four at most, and a channel that is off says so instead of loading for ever', 'লাইভ টিভি: ছবি আটকে গেলে নতুন করে সংযোগ হয়, তারপর অন্য সার্ভার চেষ্টা হয় (সব মিলিয়ে সর্বোচ্চ ৪ বার)। চ্যানেল বন্ধ থাকলে আর ঘুরতে থাকে না, লেখা দেখায়'),
       ('Series: every episode has its own download button beside it', 'সিরিজ: এখন প্রতিটা এপিসোডের পাশেই আলাদা ডাউনলোড বাটন'),
       ('Locking the phone or opening another app no longer sends the video back to the start', 'ফোন লক করলে বা অন্য অ্যাপে গেলে ভিডিও আর শুরুতে ফিরে যায় না'),
