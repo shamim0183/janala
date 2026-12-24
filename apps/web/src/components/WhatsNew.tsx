@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-23f';
+const NEWS_ID = '2026-12-24a';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,10 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Live TV full screen on Android: the picture is no longer a small box in the middle on some channels (new app version 0.42)', 'Android-এ লাইভ টিভি ফুল স্ক্রিন: কিছু চ্যানেলে ছবি আর মাঝখানে ছোট হয়ে থাকে না (নতুন অ্যাপ ভার্সন 0.42)'],
+  ['Live TV full screen: the channel list hides by itself when you don’t touch it for 8 seconds', 'লাইভ টিভি ফুল স্ক্রিন: চ্যানেল তালিকা ৮ সেকেন্ড না ছুঁলে নিজে থেকে লুকিয়ে যায়'],
+  ['Trailer: when it ends you see “Watch again” instead of other YouTube videos', 'ট্রেইলার শেষ হলে YouTube-এর অন্য ভিডিওর বদলে “আবার দেখুন” আসে'],
+  ['Home on tablet and PC: with the big banner switched off, the first row is no longer cut at the top', 'ট্যাবলেট ও PC-তে হোম: বড় ব্যানার বন্ধ রাখলে প্রথম সারির পোস্টার আর উপরে কাটা পড়ে না'],
   ['Live TV on Android: leaving full screen no longer throws you back into it, and changing channel stays in full screen (new app version 0.41)', 'Android-এ লাইভ টিভি: ফুল স্ক্রিন থেকে বের হলে আর নিজে থেকে আবার ফুল স্ক্রিন হয় না, আর চ্যানেল বদলালে ফুল স্ক্রিনেই থাকে (নতুন অ্যাপ ভার্সন 0.41)'],
   ['Live TV full screen: the volume bar no longer covers the next-channel button', 'লাইভ টিভি ফুল স্ক্রিন: ভলিউম বার আর পরের চ্যানেলের বাটন ঢেকে দেয় না'],
   ['Live TV: your favourites and the Bangla channels are checked first, the check goes on slowly while you watch, and a channel that gave no picture is dimmed', 'লাইভ টিভি: পছন্দের আর বাংলা চ্যানেল আগে চেক হয়, দেখার সময়ও চেক ধীরে চলতে থাকে, আর যে চ্যানেলে ছবি আসেনি সেটা ঝাপসা দেখায়'],

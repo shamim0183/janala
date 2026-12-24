@@ -3,6 +3,8 @@ import { ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 const ROW = 60;
+/** nobody touches the list for this long: it goes away by itself (#173) */
+const IDLE_MS = 8000;
 
 /** Full-screen Live TV: a see-through channel list at the right edge, folded away until asked for (#173). */
 export function LiveSideList(p: {
@@ -19,6 +21,25 @@ export function LiveSideList(p: {
   const tab = p.tabs[p.tab] ? p.tab : 0;
   const list = p.tabs[tab]?.list ?? [];
   const box = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const close = useRef(p.onClose);
+  close.current = p.onClose;
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    let t = 0;
+    const wake = () => {
+      clearTimeout(t);
+      t = window.setTimeout(() => close.current(), IDLE_MS);
+    };
+    const on = ['pointermove', 'pointerdown', 'touchmove', 'wheel', 'keydown'];
+    wake();
+    on.forEach((e) => el.addEventListener(e, wake, { passive: true }));
+    return () => {
+      clearTimeout(t);
+      on.forEach((e) => el.removeEventListener(e, wake));
+    };
+  }, []);
   // thousands of channels: only the rows in view are drawn
   const [top, setTop] = useState(0);
   const [height, setHeight] = useState(800);
@@ -35,6 +56,7 @@ export function LiveSideList(p: {
   const shown = list.slice(from, from + Math.ceil(height / ROW) + 8);
   return (
     <div
+      ref={root}
       className="absolute inset-y-0 right-0 z-10 flex w-[min(20rem,70vw)] flex-col bg-black/70 text-left backdrop-blur-md"
       style={{ paddingRight: 'env(safe-area-inset-right)' }}
       onClick={(e) => e.stopPropagation()}
