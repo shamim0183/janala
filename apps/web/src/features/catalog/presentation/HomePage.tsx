@@ -5,7 +5,8 @@ import { useNavigate } from 'react-router-dom';
 import { Logo } from '../../../components/Nav';
 import { Row } from './Row';
 import { ShareCornerButton } from '../../../components/ShareJanala';
-import { DownloadsCornerButton } from '../../downloads/presentation/DownloadButton';
+import { useHubDownloads } from '../../downloads/data/hubDownloads';
+import { DownloadsCornerButton, DownloadsRoundButton } from '../../downloads/presentation/DownloadButton';
 import { BackdropMotion } from './BackdropMotion';
 import { Poster } from './TitleCard';
 import { Button, Empty, F, PageLoader, Zone } from '../../../components/ui';
@@ -280,6 +281,8 @@ function HomeLiveMatches() {
 export function Home() {
   const lang = useLang();
   const nav = useNavigate();
+  const downloads = useHubDownloads();
+  const hasDownloads = downloads.available && downloads.items.length > 0;
   const baseRows = useStore((s) => s.rows);
   const catalog = useStore((s) => s.catalog);
   const later = useList('later');
@@ -372,7 +375,8 @@ export function Home() {
               >
                 <Bookmark className="h-4 w-4 text-brand" />
               </button>
-              {canPickFiles() && (
+              {/* there is no room for both: the Downloads page has a My videos button too */}
+              {hasDownloads ? <DownloadsRoundButton lang={lang} /> : canPickFiles() && (
                 <button
                   type="button"
                   onClick={() => nav('/myvideos')}

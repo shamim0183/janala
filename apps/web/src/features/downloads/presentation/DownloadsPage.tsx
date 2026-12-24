@@ -1,5 +1,5 @@
 import { ArrowLeft, CheckCircle2, Download, ExternalLink, FileVideo, Folder, FolderOpen, Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLang } from '../../../lib/i18n';
 import { canPickFiles } from '../../../lib/localVideos';
@@ -8,9 +8,12 @@ import {
   deleteHubDownload,
   hubStreamUrl,
   itemPercent,
+  onPhone,
   openHubDownloadDir,
   pauseHubDownload,
   pickHubDownloadDir,
+  playKeyOf,
+  refreshHubDownloads,
   resumeHubDownload,
   setHubDownloadDir,
   useHubDownloads,
@@ -40,6 +43,11 @@ export function DownloadsPage() {
   const nav = useNavigate();
   const lang = useLang();
   const hub = useHubDownloads();
+  const phone = onPhone();
+  // a file may have been deleted outside Janala since
+  useEffect(() => {
+    if (phone) void refreshHubDownloads();
+  }, [phone]);
   const [picking, setPicking] = useState(false);
   const [dirMsg, setDirMsg] = useState<string | null>(null);
 
@@ -69,11 +77,11 @@ export function DownloadsPage() {
   };
 
   const playOffline = (d: HubDownloadItem) => {
-    const url = hubStreamUrl(d.id);
+    const url = phone ? d.filePath : hubStreamUrl(d.id);
     setPlayback({
       title: d.title,
       label: d.subtitle || (lang === 'bn' ? 'অফলাইন' : 'Offline'),
-      progressKey: d.titleKey || d.id,
+      progressKey: playKeyOf(d),
       poster: d.poster,
       file: {
         url,
@@ -103,7 +111,11 @@ export function DownloadsPage() {
             {lang === 'bn' ? 'অফলাইন ডাউনলোডস' : 'Offline Downloads'}
           </h1>
           <p className="text-xs text-white/55">
-            {lang === 'bn'
+            {phone
+              ? lang === 'bn'
+                ? 'ফোনেই সেভ হয়, ইন্টারনেট ছাড়াই দেখুন। জানালা বন্ধ করলেও ডাউনলোড চলতে থাকে'
+                : 'Saved on your phone, watch without internet. Downloads go on when you close Janala'
+              : lang === 'bn'
               ? 'সরাসরি আপনার পিসিতে সেভ হয় — ইন্টারনেট ছাড়াই দেখুন'
               : 'Saved directly to your PC — watch offline anytime'}
           </p>
@@ -128,7 +140,7 @@ export function DownloadsPage() {
       </div>
 
       {/* Save Location Bar */}
-      {hub.available && (
+      {hub.available && !phone && (
         <div className="mb-6 rounded-2xl border border-white/12 bg-white/[0.04] p-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300">
@@ -185,10 +197,14 @@ export function DownloadsPage() {
         <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-8 text-center">
           <Download className="mx-auto mb-3 h-10 w-10 text-white/40" />
           <h2 className="text-lg font-extrabold text-white">
-            {lang === 'bn' ? 'পিসি অ্যাপ আপডেট প্রয়োজন' : 'PC App Update Needed'}
+            {phone ? (lang === 'bn' ? 'অ্যাপ আপডেট প্রয়োজন' : 'App Update Needed') : lang === 'bn' ? 'পিসি অ্যাপ আপডেট প্রয়োজন' : 'PC App Update Needed'}
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-white/60">
-            {lang === 'bn'
+            {phone
+              ? lang === 'bn'
+                ? 'জানালার নতুন ভার্সন (0.43) ইনস্টল করলে অ্যাপের ভেতরেই ডাউনলোড হবে।'
+                : 'Install the new Janala (0.43) to download inside the app.'
+              : lang === 'bn'
               ? 'ইন-অ্যাপ অফলাইন ডাউনলোড ও কাস্টম ড্রাইভ সিলেক্ট করতে সর্বশেষ Normal Janala PC অ্যাপটি ওয়েবসাইট থেকে নামিয়ে চালু করুন।'
               : 'Download the latest Normal Janala PC app from the website to use native in-app offline downloads and custom drive selection.'}
           </p>
@@ -202,7 +218,11 @@ export function DownloadsPage() {
             {lang === 'bn' ? 'এখনো কিছু ডাউনলোড করা হয়নি' : 'No offline downloads yet'}
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-white/60">
-            {lang === 'bn'
+            {phone
+              ? lang === 'bn'
+                ? 'যেকোনো মুভি বা এপিসোডে ঢুকে ডাউনলোড চাপলেই ফোনে সেভ হয়ে যাবে।'
+                : 'Open any movie or episode and tap Download to save it on your phone.'
+              : lang === 'bn'
               ? 'যেকোনো মুভি বা এপিসোডে ঢুকে Download চাপলেই সরাসরি আপনার পছন্দের ফোল্ডারে সেভ হয়ে যাবে।'
               : 'Open any movie or episode and click Download to save it directly to your chosen folder.'}
           </p>
@@ -292,10 +312,12 @@ export function DownloadsPage() {
                           </span>
                         </div>
                       ) : (
-                        <div className={`truncate text-xs font-semibold ${isFail ? 'text-red-400' : 'text-white/80'}`}>
+                        <div className={`${phone ? '' : 'truncate '}text-xs font-semibold ${isFail ? 'text-red-400' : 'text-white/80'}`}>
                           {isFail
                             ? `${lang === 'bn' ? 'ব্যর্থ' : 'Failed'} · ${d.error || ''}`
-                            : isDown
+                            : isDown && d.waiting
+                              ? `${lang === 'bn' ? 'ইন্টারনেটের অপেক্ষায়' : 'Waiting for the internet'} · ${pct}%`
+                              : isDown
                               ? `${pct}% · ${fmtBytes(d.receivedBytes)}${d.totalBytes > 0 ? ` / ${fmtBytes(d.totalBytes)}` : ''}${speedStr ? ` · ${speedStr}` : ''}`
                               : `${lang === 'bn' ? 'পজ করা' : 'Paused'} · ${pct}% (${fmtBytes(d.receivedBytes)})`}
                         </div>
@@ -306,14 +328,14 @@ export function DownloadsPage() {
                   <div className="flex shrink-0 items-center gap-1.5">
                     {isDone ? (
                       <>
-                        <button
+                        {!phone && <button
                           type="button"
                           onClick={() => void openHubDownloadDir(d.id)}
                           title={lang === 'bn' ? 'ফোল্ডারে দেখুন' : 'Show in folder'}
                           className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/[0.08] text-white/85 transition hover:bg-white/20"
                         >
                           <FolderOpen className="h-4 w-4" />
-                        </button>
+                        </button>}
                         <button
                           type="button"
                           onClick={() => playOffline(d)}
@@ -324,7 +346,7 @@ export function DownloadsPage() {
                         </button>
                       </>
                     ) : isDown ? (
-                      <button
+                      !phone && <button
                         type="button"
                         onClick={() => void pauseHubDownload(d.id)}
                         title={lang === 'bn' ? 'পজ' : 'Pause'}
@@ -336,10 +358,10 @@ export function DownloadsPage() {
                       <button
                         type="button"
                         onClick={() => void resumeHubDownload(d.id)}
-                        title={lang === 'bn' ? 'চালু করুন' : 'Resume'}
+                        title={phone ? (lang === 'bn' ? 'আবার চেষ্টা' : 'Try again') : lang === 'bn' ? 'চালু করুন' : 'Resume'}
                         className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition hover:bg-white/20"
                       >
-                        <Play className="h-4 w-4 fill-current" />
+                        {phone ? <RotateCcw className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current" />}
                       </button>
                     )}
 

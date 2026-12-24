@@ -32,6 +32,8 @@ final class LivePanel {
     interface Host {
         void pick(int channel);
         void closed();
+        /** the heart of a channel was pressed */
+        void fav(int channel, boolean on);
     }
 
     private final Activity a;
@@ -39,6 +41,7 @@ final class LivePanel {
     private final Host host;
     final LinearLayout view;
     private final ListView list;
+    private final boolean bn;
     private final TextView[] tabs;
     private final Rows rows = new Rows();
 
@@ -50,6 +53,7 @@ final class LivePanel {
         this.a = a;
         this.ch = ch;
         this.host = host;
+        this.bn = bn;
         view = new LinearLayout(a) {
             @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) { wake(); return super.dispatchTouchEvent(e); }
             @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) { wake(); return super.dispatchGenericMotionEvent(e); }
@@ -99,7 +103,18 @@ final class LivePanel {
         list.setSelector(new ColorDrawable(0x33FFFFFF));
         list.setAdapter(rows);
         list.setOnItemClickListener((p, v, i, id) -> host.pick(ch.at[ch.tab][i]));
+        // the remote has no way to the heart in a row: hold OK
+        list.setOnItemLongClickListener((p, v, i, id) -> { heart(ch.at[ch.tab][i]); return ch.fav >= 0; });
         view.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        TextView none = new TextView(a);
+        none.setText(bn ? "এখনো কোনো পছন্দের চ্যানেল নেই। অন্য তালিকায় চ্যানেলের পাশের ♥ চাপুন (রিমোটে OK চেপে ধরুন)।"
+                : "No favourite channels yet. Press the ♥ beside a channel in another list (on a remote: hold OK).");
+        none.setTextColor(0xCCFFFFFF);
+        none.setTextSize(14);
+        none.setGravity(Gravity.CENTER);
+        none.setPadding(dp(24), 0, dp(24), 0);
+        view.addView(none, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        list.setEmptyView(none); // shown in the list's place while it is empty
         paintTabs();
     }
 
@@ -145,6 +160,13 @@ final class LivePanel {
 
     void destroy() { view.removeCallbacks(idle); net.shutdownNow(); }
 
+    void heart(int c) {
+        if (ch.fav < 0) return;
+        boolean on = ch.toggleFav(c);
+        rows.notifyDataSetChanged();
+        host.fav(c, on);
+    }
+
     private void toCurrent() {
         int r = ch.row();
         list.post(() -> list.setSelectionFromTop(Math.max(0, r), r < 0 ? 0 : Math.max(0, list.getHeight() / 2 - dp(30))));
@@ -171,7 +193,7 @@ final class LivePanel {
             if (row == null) {
                 row = new LinearLayout(a);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(12), dp(8), dp(12), dp(8));
+                row.setPadding(dp(12), dp(8), dp(4), dp(8));
                 ImageView logo = new ImageView(a);
                 logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 logo.setPadding(dp(4), dp(3), dp(4), dp(3));
@@ -183,6 +205,10 @@ final class LivePanel {
                 name.setEllipsize(TextUtils.TruncateAt.END);
                 name.setPadding(dp(12), 0, 0, 0);
                 row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                ImageView heart = new ImageView(a);
+                heart.setPadding(dp(11), dp(11), dp(11), dp(11));
+                heart.setFocusable(false); // a focusable child would take the row's own press away
+                row.addView(heart, new LinearLayout.LayoutParams(dp(44), dp(44)));
             }
             int c = ch.at[ch.tab][i];
             boolean on = c == ch.cur;
@@ -191,6 +217,13 @@ final class LivePanel {
             name.setText(ch.names[c]);
             name.setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             logo((ImageView) row.getChildAt(0), ch.logos[c]);
+            ImageView heart = (ImageView) row.getChildAt(2);
+            boolean fav = ch.isFav(c);
+            heart.setVisibility(ch.fav < 0 ? View.GONE : View.VISIBLE);
+            heart.setImageResource(fav ? R.drawable.ic_n_heart : R.drawable.ic_n_heart_off);
+            heart.setColorFilter(fav ? (on ? Color.WHITE : 0xFFF43F5E) : 0x99FFFFFF);
+            heart.setContentDescription(fav ? (bn ? "পছন্দ থেকে সরান" : "Remove from Favourites") : (bn ? "পছন্দে যোগ করুন" : "Add to Favourites"));
+            heart.setOnClickListener(v -> heart(c));
             return row;
         }
     }

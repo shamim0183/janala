@@ -144,6 +144,15 @@ const OLD_REOPENS = 2;
 /** a channel watched this long in the big player really plays */
 const PLAYED_MS = 5000;
 
+function saveFavs(keys: string[]) {
+  try {
+    localStorage.setItem('janala:live-favs', JSON.stringify(keys));
+  } catch {
+    /* ignore */
+  }
+  pushSyncSoon();
+}
+
 export function Live() {
   const bn = useLang() === 'bn';
   const nav = useNavigate();
@@ -187,18 +196,22 @@ export function Live() {
       /* no storage */
     }
   };
+  /** a heart pressed in the full-screen player's list */
+  const keepFav = useCallback((k: string, on: boolean) => {
+    setFavKeys((prev) => {
+      if (prev.includes(k) === on) return prev;
+      const next = on ? [k, ...prev] : prev.filter((x) => x !== k);
+      saveFavs(next);
+      return next;
+    });
+  }, []);
   const toggleFav = useCallback(
     (c: Channel) => {
       const k = keyOf(c);
       setFavKeys((prev) => {
         const has = prev.includes(k);
         const next = has ? prev.filter((x) => x !== k) : [k, ...prev];
-        try {
-          localStorage.setItem('janala:live-favs', JSON.stringify(next));
-        } catch {
-          /* ignore */
-        }
-        pushSyncSoon();
+        saveFavs(next);
         toast(has ? (bn ? `${c.name} পছন্দের তালিকা থেকে সরানো হয়েছে` : `Removed ${c.name} from Favourites`) : bn ? `${c.name} পছন্দের তালিকায় যোগ হয়েছে ♥` : `Added ${c.name} to Favourites ♥`);
         return next;
       });
@@ -727,25 +740,30 @@ export function Live() {
   channelsRef.current = channels;
   const sideTabs = () =>
     [
-      { id: cat, label: searching ? t('search') : catLabel(cats.includes(cat) ? cat : 'all'), list },
+      { id: searching ? 'search' : cat, label: searching ? t('search') : catLabel(cats.includes(cat) ? cat : 'all'), list },
       { id: '__fav__', label: catLabel('__fav__'), list: channels.filter((c) => favSet.has(keyOf(c))) },
       { id: 'all', label: catLabel('all'), list: channels },
-    ].filter((x, i, all) => x.list.length > 0 && (i === 0 || searching || x.id !== all[0].id));
+    ].filter((x, i, all) => (x.list.length > 0 || x.id === '__fav__') && (i === 0 || searching || x.id !== all[0].id));
   const bigList = (c: Channel): LiveList => {
     const at = new Map(channels.map((x, i) => [keyOf(x), i]));
     return {
       channels: channels.map((x) => ({ key: keyOf(x), name: x.name, urls: (groups.get(keyOf(x)) ?? [x]).slice(0, 4).map((y) => y.url), ...(x.logo ? { logo: x.logo } : {}) })),
-      tabs: sideTabs().map((x) => ({ label: x.label, at: x.list.map((y) => at.get(keyOf(y)) ?? -1).filter((i) => i >= 0) })),
+      tabs: sideTabs().map((x) => ({ label: x.label, ...(x.id === '__fav__' ? { fav: true as const } : {}), at: x.list.map((y) => at.get(keyOf(y)) ?? -1).filter((i) => i >= 0) })),
       cur: keyOf(c),
     };
   };
   // ⏮ ⏭ in full screen on this page: through the list chosen at the side. The lists stay as they were when full screen
   // began: a channel that turns out to be off air must not move the others while the viewer goes through them.
   const [sideLists, setSideLists] = useState<ReturnType<typeof sideTabs>>([]);
+  // …only Favourites follows the hearts pressed in the list
+  useEffect(() => {
+    setSideLists((l) => l.map((x) => (x.id === '__fav__' ? { ...x, list: channelsRef.current.filter((c) => favSet.has(keyOf(c))) } : x)));
+  }, [favSet]);
   const [side, setSide] = useState(false);
   const [sideTab, setSideTab] = useState(0);
   const step = (by: number) => {
-    const l = (sideLists[sideTab] ?? sideLists[0])?.list ?? [];
+    const open = (sideLists[sideTab] ?? sideLists[0])?.list ?? [];
+    const l = open.length ? open : (sideLists[sideLists.length - 1]?.list ?? []); // no favourites yet: through all
     if (!l.length || !cur) return;
     const i = l.findIndex((c) => keyOf(c) === keyOf(cur));
     void tune(l[i < 0 ? 0 : (i + by + l.length) % l.length]);
@@ -811,6 +829,7 @@ export function Live() {
         tries = new CopyTries(to.length);
         return { url: await quickUrl(to[0], 60_000), liveAlt: tries.more };
       },
+      keepFav,
     );
     if (attempt.current.n !== n) return;
     if (r === null) {
@@ -1349,6 +1368,8 @@ export function Live() {
               logo={(c) => <ChannelLogo c={c} />}
               onPick={(c) => void tune(c)}
               onClose={() => setSide(false)}
+              isFav={isFav}
+              onFav={toggleFav}
               bn={bn}
             />
           )}

@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativePlayerPlugin.class);
         registerPlugin(ScreenPlugin.class);
         registerPlugin(ApkUpdatePlugin.class);
+        registerPlugin(DownloadsPlugin.class);
         registerPlugin(MatchNotifyPlugin.class);
         registerPlugin(QrScanPlugin.class);
         super.onCreate(savedInstanceState);

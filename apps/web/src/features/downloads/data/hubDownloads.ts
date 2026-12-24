@@ -1,5 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { platform } from '../../../lib/platform';
+import { isAndroid, isTV, platform } from '../../../lib/platform';
+import { settings } from '../../../lib/settings';
+import { phoneList, phoneRemove, phoneRetry, phoneStart } from './phoneDownloads';
 
 export type HubDownloadStatus = 'queued' | 'downloading' | 'paused' | 'completed' | 'failed';
 
@@ -10,12 +12,15 @@ export interface HubDownloadItem {
   subtitle: string;
   poster?: string;
   url: string;
+  /** PC: the path; phone: the finished file's content:// address */
   filePath: string;
   status: HubDownloadStatus;
   receivedBytes: number;
   totalBytes: number;
   speedBps: number;
   error?: string;
+  /** phone: held up until the internet is back */
+  waiting?: boolean;
   createdAt: number;
 }
 
@@ -26,6 +31,9 @@ export interface HubDownloadsState {
   defaultDir: string;
   items: HubDownloadItem[];
 }
+
+/** Android phone: the same list and page, but the phone's download service saves the files (no pause, no folder to choose) */
+export const onPhone = () => isAndroid() && !isTV();
 
 let state: HubDownloadsState = {
   available: false,
@@ -49,6 +57,7 @@ function setState(next: Partial<HubDownloadsState>) {
 }
 
 export async function refreshHubDownloads(): Promise<boolean> {
+  if (onPhone()) return refreshPhone();
   if (platform() !== 'hub') {
     if (!state.checked) setState({ checked: true, available: false });
     return false;
@@ -81,6 +90,22 @@ export async function refreshHubDownloads(): Promise<boolean> {
   }
 }
 
+async function refreshPhone(): Promise<boolean> {
+  if (inFlight) return state.available;
+  inFlight = true;
+  try {
+    const items = await phoneList(settings.get().lang === 'bn');
+    setState({ checked: true, available: true, items });
+    schedulePoll(items.some((x) => x.status === 'downloading' || x.status === 'queued'));
+    return true;
+  } catch {
+    setState({ checked: true, available: false }); // an app before 0.43: the browser downloads
+    return false;
+  } finally {
+    inFlight = false;
+  }
+}
+
 function schedulePoll(active: boolean) {
   if (pollTimer !== null) {
     window.clearTimeout(pollTimer);
@@ -89,7 +114,7 @@ function schedulePoll(active: boolean) {
   if (active) {
     pollTimer = window.setTimeout(() => {
       void refreshHubDownloads();
-    }, 650);
+    }, onPhone() ? 1000 : 650);
   }
 }
 
@@ -101,6 +126,11 @@ export async function startHubDownload(payload: {
   poster?: string;
 }): Promise<boolean> {
   try {
+    if (onPhone()) {
+      await phoneStart(payload);
+      await refreshPhone();
+      return true;
+    }
     const r = await fetch('/downloads-api/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -124,6 +154,11 @@ export async function pauseHubDownload(id: string) {
 }
 
 export async function resumeHubDownload(id: string) {
+  if (onPhone()) {
+    await phoneRetry(id).catch(() => {});
+    await refreshPhone();
+    return;
+  }
   await fetch('/downloads-api/resume', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -133,6 +168,11 @@ export async function resumeHubDownload(id: string) {
 }
 
 export async function deleteHubDownload(id: string) {
+  if (onPhone()) {
+    await phoneRemove(id).catch(() => {});
+    await refreshPhone();
+    return;
+  }
   await fetch(`/downloads-api/item/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
   await refreshHubDownloads();
 }
@@ -175,6 +215,12 @@ export function hubStreamUrl(id: string): string {
   return `/downloads-api/stream/${encodeURIComponent(id)}`;
 }
 
+/** the key the title page keeps this video's place under ("…|2x5", "…|movie") */
+export function playKeyOf(d: Pick<HubDownloadItem, 'id' | 'titleKey' | 'subtitle'>): string {
+  const ep = /^S(\d+) E(\d+)$/.exec(d.subtitle);
+  return d.titleKey ? `${d.titleKey}|${ep ? `${+ep[1]}x${+ep[2]}` : 'movie'}` : d.id;
+}
+
 export function itemPercent(d: HubDownloadItem): number {
   if (d.status === 'completed') return 100;
   if (d.totalBytes <= 0) return d.receivedBytes > 0 ? 5 : 0;
@@ -190,7 +236,7 @@ export function useHubDownloads(): HubDownloadsState {
     () => state,
   );
   useEffect(() => {
-    if (!state.checked && platform() === 'hub') {
+    if (!state.checked && (platform() === 'hub' || onPhone())) {
       void refreshHubDownloads();
     }
   }, []);

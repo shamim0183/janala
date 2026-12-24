@@ -76,6 +76,7 @@ interface NativePlayerPlugin {
   saveText(o: { name: string; text: string }): Promise<void>;
   /** the start of a server's answer (0.41) */
   ask(o: { url: string; method: string; headers: Record<string, string>; timeoutMs: number; maxBytes: number }): Promise<HttpResponse>;
+  addListener(event: 'liveFav', fn: (e: { key: string; on: boolean }) => void): Promise<{ remove(): Promise<void> }>; // 0.43
   addListener(event: 'liveTune', fn: (e: { key: string; n: number; why?: LiveFail; playedMs?: number }) => void): Promise<{ remove(): Promise<void> }>;
 }
 const NativePlayer = registerPlugin<NativePlayerPlugin>('NativePlayer');
@@ -110,10 +111,11 @@ export async function playNative(o: { url: string; speed?: number; key?: string;
 
 /** The big player with a channel list. [tune] is asked for a channel's address each time the viewer picks another one there,
  *  and (with [failed], from app 0.40) when the copy that plays there fails; null = no copy left. [watchedMs]: how long the copy
- *  before it showed a picture (from 0.41). */
+ *  before it showed a picture (from 0.41). [onFav]: a heart was pressed in the list there (from 0.43). */
 export async function playNativeLive(
   o: Parameters<typeof playNative>[0] & { live: LiveList },
   tune: (key: string, failed: { why: LiveFail; playedMs: number } | undefined, watchedMs: number) => Promise<{ url: string; liveAlt: boolean } | null>,
+  onFav: (key: string, on: boolean) => void,
 ) {
   if (!isAndroid()) return null;
   const sub = await NativePlayer.addListener('liveTune', ({ key, n, why, playedMs }) => {
@@ -121,12 +123,17 @@ export async function playNativeLive(
       .then((r) => NativePlayer.liveOpen({ n, ...(r ?? { url: '', liveAlt: false }) }))
       .catch(() => {});
   }).catch(() => null);
+  const hearts = await NativePlayer.addListener('liveFav', (e) => onFav(e.key, e.on)).catch(() => null);
   try {
     // 0.38 keeps the list out of what Android saves; older apps closed when it was long
     const { nativeLevel } = await import('./updater');
-    return await playNative((await nativeLevel()) >= 38 ? o : { ...o, live: trimLive(o.live) });
+    const level = await nativeLevel();
+    // before 0.43 an empty Favourites had no words to explain itself
+    const live = level >= 43 ? o.live : { ...o.live, tabs: o.live.tabs.filter((x) => x.at.length > 0) };
+    return await playNative({ ...o, live: level >= 38 ? live : trimLive(live) });
   } finally {
     void sub?.remove();
+    void hearts?.remove();
   }
 }
 

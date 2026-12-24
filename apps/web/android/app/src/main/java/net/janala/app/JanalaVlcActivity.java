@@ -436,6 +436,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             panel = new LivePanel(this, chans, "bn".equals(lang), new LivePanel.Host() {
                 @Override public void pick(int c) { tuneTo(c); }
                 @Override public void closed() { setControls(true); }
+                @Override public void fav(int c, boolean on) { NativePlayerPlugin.fav(chans.keys[c], on); }
             });
             root.addView(panel.view, panel.params());
         }

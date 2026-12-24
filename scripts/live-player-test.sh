@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs LivePlayerTest on an Android 14 emulator (CI). The results also show as notes on the run's page.
+# Runs LivePlayerTest and DownloadsTest on an Android 14 emulator (CI). The results also show as notes on the run's page.
 set -euo pipefail
 SDK="${ANDROID_HOME:?}"
 IMG='system-images;android-34;default;x86_64'
@@ -23,7 +23,7 @@ OUT=apps/web/android/app/build/outputs/apk
 adb install -r -t "$OUT/debug/app-debug.apk"
 adb install -r -t "$OUT/androidTest/debug/app-debug-androidTest.apk"
 adb logcat -G 16M; adb logcat -c
-adb shell am instrument -w -r -e class $PKG.LivePlayerTest $PKG.test/androidx.test.runner.AndroidJUnitRunner | tee live-test.log
+adb shell am instrument -w -r -e class $PKG.LivePlayerTest,$PKG.DownloadsTest $PKG.test/androidx.test.runner.AndroidJUnitRunner | tee live-test.log
 adb logcat -d >live-logcat.log
 
 grep -h 'RESULT' live-logcat.log | sed 's/.*RESULT /::notice::/' || true
