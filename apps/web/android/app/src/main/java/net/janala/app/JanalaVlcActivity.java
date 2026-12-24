@@ -151,7 +151,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     // ── live TV: other channels without leaving the player (#173) ──
     static java.lang.ref.WeakReference<JanalaVlcActivity> front = new java.lang.ref.WeakReference<>(null);
     private LiveChans chans;
-    private LivePanel panel;
+    LivePanel panel;
     /** counts the channel changes; an answer for an earlier one is dropped */
     private int tuneN = 0;
     /** waiting for the new channel's address: what happens to the old one no longer matters */
@@ -884,10 +884,16 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     private static final String[] SCALE_NAMES = {"Fit", "Crop", "Stretch", "16:9", "4:3", "100%"};
     private static final MediaPlayer.ScaleType[] SCALES = {MediaPlayer.ScaleType.SURFACE_BEST_FIT, MediaPlayer.ScaleType.SURFACE_FIT_SCREEN,
         MediaPlayer.ScaleType.SURFACE_FILL, MediaPlayer.ScaleType.SURFACE_16_9, MediaPlayer.ScaleType.SURFACE_4_3, MediaPlayer.ScaleType.SURFACE_ORIGINAL};
-    private int scaleIdx = -1;
+    int scaleIdx = -1;
+    /** live TV has no "100%": many channels are 1024x576 or smaller, a small box in the middle of a phone (#173) */
+    private int scales() { return isLive ? SCALES.length - 1 : SCALES.length; }
+    private int savedScale() {
+        int i = getSharedPreferences("janala_player", MODE_PRIVATE).getInt("vlc_scale", 0);
+        return i >= 0 && i < scales() ? i : 0;
+    }
     private void applyScale(boolean hud) {
         if (mp == null) return;
-        if (scaleIdx < 0) scaleIdx = Math.max(0, Math.min(SCALES.length - 1, getSharedPreferences("janala_player", MODE_PRIVATE).getInt("vlc_scale", 0)));
+        if (scaleIdx < 0) scaleIdx = savedScale();
         mp.setVideoScale(SCALES[scaleIdx]);
         filled = scaleIdx != 0;
         chrome.setScaleMode(SCALE_NAMES[scaleIdx], filled);
@@ -896,7 +902,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     @Override public void fill() {
         if (mp == null) return;
         if (scaleIdx < 0) applyScale(false);
-        scaleIdx = (scaleIdx + 1) % SCALES.length;
+        scaleIdx = (scaleIdx + 1) % scales();
         getSharedPreferences("janala_player", MODE_PRIVATE).edit().putInt("vlc_scale", scaleIdx).apply();
         applyScale(true);
         updateAutoPip(mp.isPlaying()); // PiP keeps the new picture size (#40)
@@ -914,8 +920,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                 if (t.orientation >= 4) { double s = w; w = h; h = s; } // LeftTop … RightBottom = turned 90°
             }
         } catch (Throwable ignored) { }
-        int i = scaleIdx >= 0 ? scaleIdx
-                : Math.max(0, Math.min(SCALES.length - 1, getSharedPreferences("janala_player", MODE_PRIVATE).getInt("vlc_scale", 0)));
+        int i = scaleIdx >= 0 ? scaleIdx : savedScale();
         View d = getWindow().getDecorView();
         return PipShape.rational(SCALE_NAMES[i], w, h, d.getWidth(), d.getHeight());
     }

@@ -225,6 +225,35 @@ public class LivePlayerTest {
         assertFalse(player.isFinishing());
     }
 
+    /** "100%" kept from a film made a 1024x576 channel a small box; the list goes away when nobody touches it (#173) */
+    @Test public void savedOriginalSize_isNotUsedForLive_andTheListHidesWhenIdle() {
+        android.content.SharedPreferences sp = in.getTargetContext().getSharedPreferences("janala_player", android.content.Context.MODE_PRIVATE);
+        sp.edit().putInt("vlc_scale", 5).commit();
+        try {
+            open(new String[] { "good" });
+            waitPicture("good");
+            in.runOnMainSync(() -> {
+                assertTrue("whole screen, not 100%: " + player.scaleIdx, player.scaleIdx == 0);
+                for (int i = 0; i < 5; i++) player.fill();
+                assertTrue("the size button skips 100%: " + player.scaleIdx, player.scaleIdx == 0);
+                player.panel.show();
+            });
+            SystemClock.sleep(LivePanel.IDLE_MS - 3000);
+            in.runOnMainSync(() -> {
+                assertTrue("still open", player.panel.open());
+                android.view.MotionEvent e = android.view.MotionEvent.obtain(0, SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_CANCEL, 5, 5, 0);
+                player.panel.view.dispatchTouchEvent(e);
+                e.recycle();
+            });
+            SystemClock.sleep(LivePanel.IDLE_MS - 3000);
+            in.runOnMainSync(() -> assertTrue("a touch starts the wait again", player.panel.open()));
+            SystemClock.sleep(4500);
+            in.runOnMainSync(() -> assertFalse("hidden after the wait", player.panel.open()));
+        } finally {
+            sp.edit().remove("vlc_scale").commit();
+        }
+    }
+
     /** the channel check meets addresses that are an endless stream: only the start may be read */
     @Test public void askingAnEndlessStream_ends() throws Exception {
         java.util.Map<String, String> none = java.util.Collections.emptyMap();

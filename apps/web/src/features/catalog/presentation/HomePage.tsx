@@ -399,7 +399,8 @@ export function Home() {
         </>
       )}
       <div className="hidden md:block">{heroes.length > 0 && <Hero titles={heroes} />}</div>
-      <div className="relative z-10 mt-5 md:-mt-32">
+      {/* the rows reach up into the big banner; without a banner they start below the Share button (#193) */}
+      <div className={`relative z-10 mt-5 ${heroes.length > 0 ? 'md:-mt-32' : 'md:mt-20'}`}>
         {!homeHidden.has('live-matches') && <HomeLiveMatches />}
         {/* "New: your own videos" once, then the viewer's own videos as a row (same as Janala Next) */}
         {!homeHidden.has('my-videos') && <MyVideosHome />}

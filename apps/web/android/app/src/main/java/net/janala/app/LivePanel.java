@@ -54,7 +54,11 @@ final class LivePanel {
         this.ch = ch;
         this.host = host;
         this.bn = bn;
-        view = new LinearLayout(a);
+        view = new LinearLayout(a) {
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) { wake(); return super.dispatchTouchEvent(e); }
+            @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) { wake(); return super.dispatchGenericMotionEvent(e); }
+            @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) { wake(); return super.dispatchKeyEvent(e); }
+        };
         view.setOrientation(LinearLayout.VERTICAL);
         view.setBackgroundColor(0xB8000000);
         view.setClickable(true); // taps between the rows don't reach the picture behind
@@ -128,9 +132,20 @@ final class LivePanel {
         view.animate().translationX(0).setDuration(180).start();
         toCurrent();
         list.requestFocus();
+        wake();
+    }
+
+    /** nobody touches the list for this long: it goes away by itself (#173) */
+    static final int IDLE_MS = 8000;
+    private final Runnable idle = this::close;
+    private void wake() {
+        view.removeCallbacks(idle);
+        android.view.accessibility.AccessibilityManager am = (android.view.accessibility.AccessibilityManager) a.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE);
+        if (am == null || !am.isTouchExplorationEnabled()) view.postDelayed(idle, IDLE_MS); // a screen reader needs its time
     }
 
     void close() {
+        view.removeCallbacks(idle);
         if (!open()) return;
         view.setVisibility(View.GONE);
         host.closed();
@@ -143,7 +158,7 @@ final class LivePanel {
         if (r >= 0 && (r < list.getFirstVisiblePosition() || r > list.getLastVisiblePosition())) toCurrent();
     }
 
-    void destroy() { net.shutdownNow(); }
+    void destroy() { view.removeCallbacks(idle); net.shutdownNow(); }
 
     void heart(int c) {
         if (ch.fav < 0) return;
