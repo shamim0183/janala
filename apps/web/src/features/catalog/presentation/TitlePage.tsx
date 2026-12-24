@@ -12,6 +12,7 @@ import { DownloadButton, EpisodeDownload } from '../../downloads/presentation/Do
 import { OpenInPlayer } from '../../../components/OpenInPlayer';
 import { setPlayback, type Playback } from '../../playback/presentation/PlayerPage';
 import { BackdropMotion } from './BackdropMotion';
+import { TrailerFrame } from './TrailerFrame';
 import { useStore, isWatched, resumeAt, toast, watchedRatio } from '../../../lib/store';
 import { pauseBgMusic, resumeBgMusic } from '../../../lib/bgMusic';
 import { toggleList, useList } from '../../../lib/mylist';
@@ -436,13 +437,7 @@ export function TitlePage() {
               </F>
             </div>
             <div className="aspect-video w-full bg-black">
-              <iframe
-                src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(m.trailer)}?autoplay=1&rel=0`}
-                title="Trailer"
-                allow="autoplay; encrypted-media; fullscreen"
-                allowFullScreen
-                className="h-full w-full border-0"
-              />
+              <TrailerFrame id={m.trailer} picture={m.backdrop} bn={lang === 'bn'} />
             </div>
           </div>
         </div>
