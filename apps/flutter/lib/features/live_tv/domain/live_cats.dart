@@ -2,6 +2,10 @@
 /// Bangla News, T Sports in Bangladesh and in Sports. Playlists label channels in many ways (or not at all), so
 /// the channel's own name and its playlist id ("SomoyTV.bd") decide where the label says too little.
 ///
+/// "Bangla" on a playlist names the language, not the country, and the channels of both countries (and cartoons, film loops …)
+/// are under it. So a channel is in Bangladesh only when its id or its name says so, never for the label alone.
+/// English channels are in "English" and in their own kind too (HBO: Movies and English).
+///
 /// Same rules, names and test cases as Normal Janala (liveCats.ts).
 library;
 
@@ -17,12 +21,12 @@ const liveCats = [
   ('Kids', 'Kids', 'কিডস'),
   ('Movies', 'Movies', 'মুভি'),
   ('Hindi / India', 'Hindi / India', 'হিন্দি / ইন্ডিয়া'),
+  ('English', 'English', 'ইংরেজি'),
   ('Music', 'Music', 'গান'),
   ('Islamic', 'Islamic', 'ইসলামিক'),
   ('Religious', 'Religious', 'ধর্মীয়'),
   ('News', 'World News', 'বিশ্বের খবর'),
   ('Documentary', 'Documentary', 'ডকুমেন্টারি'),
-  ('English', 'English', 'ইংরেজি'),
   ('Entertainment', 'Entertainment', 'বিনোদন'),
   ('Other', 'Other', 'অন্যান্য'),
 ];
@@ -39,25 +43,46 @@ int liveCatRank(String id) {
 
 /// channel names without HD / 1080p / TV …
 const _bdNames = {
-  'btv', 'btv world', 'btv news', 'btv chattogram', 'sangsad', 'atn bangla', 'atn news', 'channel i', 'ntv', 'rtv', 'boishakhi',
-  'banglavision', 'ekushey', 'etv', 'desh', 'mohona', 'maasranga', 'gazi', 'gtv', 'somoy', 'somoy news', 'independent',
-  'channel 71', 'ekattor', 'jamuna', 'deepto', 'bijoy', 'nagorik', 'news24', 'news 24', 'asian', 'sa', 'channel 9', 'my', 'dbc',
-  'dbc news', 'bangla', 'global', 'ananda', 't sports', 'duronto', 'channel 24', 'channel s', 'ekhon', 'ekotar', 'green',
-  'deshi', 'channel 1', 'channel one', 'ena', 'iqra bangla', 'peace tv bangla', 'madani bangla', 'banglavision news', 'alpona',
-  'duronto kids', 'ntv europe', 'atn music', 'channel s uk', 'deshebideshe', 'doyel', 'jonmobhumi', 'probashi news',
+  'btv', 'btv world', 'btv news', 'btv chattogram', 'sangsad', 'atn bangla', 'atn news', 'channel i', 'ntv', 'rtv',
+  'boishakhi', 'banglavision', 'ekushey', 'etv', 'desh', 'mohona', 'maasranga', 'gazi', 'gtv', 'somoy', 'somoy news',
+  'independent', 'channel 71', 'ekattor', 'jamuna', 'deepto', 'bijoy', 'nagorik', 'news24', 'news 24', 'asian', 'sa',
+  'channel 9', 'my', 'dbc', 'dbc news', 'bangla', 'global', 'ananda', 't sports', 'duronto', 'channel 24', 'channel s',
+  'ekhon', 'ekotar', 'green', 'deshi', 'channel 1', 'channel one', 'ena', 'iqra bangla', 'peace tv bangla', 'madani bangla',
+  'banglavision news', 'alpona', 'duronto kids', 'ntv europe', 'atn music', 'channel s uk', 'deshebideshe', 'doyel',
+  'jonmobhumi', 'probashi news', 'ayna', 'b24c', 'bangla21', 'bangla europe', 'bayanno', 'channel 52', '52 channel',
+  'boishakhi plus', 'btv national', 'btv chittagong', 'btv chottogram', 'btv ctg', 'bangladesh television',
+  'bangladesh television ctg', 'channel 1 news', 'channel a1', 'channel t1', 'cnn bangla', 'e ten', 'falguni', 'gaan bangla',
+  'global television', 'hernet', 'jago news 24', 'jagoroni', 'matribhumi', 'movie bangla', 'nan', 'news 21',
+  'news 21 bangla', 'nexus', 'nokshi', 'panvision', 'qtv bangla', 'rajdhani', 'rtv music', 'rupashi bangla', 'rupshi bangla',
+  'varendra', 'vokta', 'satv', 'ekushe', 'ekusey', 'shomoy', 'bangla vision', 'probashi', 'nrb', 'cbn usa', 'dtv usa',
+  'thikana', 'tbn24', 'ibtv usa', 'canbangla', 'cb24tv', 'jhankar', 'millennium usa', 'deshe bideshe', 'jumuna', 'somoi',
+  'anando', 'dipto', 'atn uk',
+};
+/// Bangladeshi too, but the name is too short or common to tell without a Bangla label
+const _bdByLabel = {
+  'n', 'g', 'r', '71', 'me', 'star news', 'voice', 'mc', 'channel 16', 'channel europe', 'ion', 'nandan', 'time television',
 };
 const _inNames = {
-  'star jalsha', 'star jalsha movies', 'jalsha movies', 'zee bangla', 'zee bangla cinema', 'zee bangla sonar', 'colors bangla',
-  'colors bangla cinema', 'sony aath', 'sun bangla', 'enterr10 bangla', 'aakash aath', 'akash aath', 'ruposhi bangla',
-  'abp ananda', 'zee 24 ghanta', '24 ghanta', 'news18 bangla', 'news 18 bangla', 'republic bangla', 'tv9 bangla', 'r plus',
-  'kolkata', 'calcutta news', 'dd bangla', 'sangeet bangla', 'khushboo bangla',
-  'aakaash aath', 'cine jomjomat', 'dd tripura', 'headlines tripura', 'akd calcutta news', 'ctvn akd plus',
-  'ananda barta', 'bhi channel', 'onkar news', 'zillarbarta news', 'zb bhakti', 'zb cartoon', 'zb cinema', 'zb music', 'jtbs classic', 'dhoom music', 'r plus gold', 'sristi',
+  'star jalsha', 'star jalsha movies', 'jalsha movies', 'zee bangla', 'zee bangla cinema', 'zee bangla sonar',
+  'colors bangla', 'colors bangla cinema', 'sony aath', 'sun bangla', 'enterr10 bangla', 'aakash aath', 'akash aath',
+  'ruposhi bangla', 'abp ananda', 'zee 24 ghanta', '24 ghanta', 'news18 bangla', 'news 18 bangla', 'republic bangla',
+  'tv9 bangla', 'r plus', 'kolkata', 'calcutta news', 'dd bangla', 'sangeet bangla', 'khushboo bangla', 'aakaash aath',
+  'cine jomjomat', 'dd tripura', 'headlines tripura', 'akd calcutta news', 'ctvn akd plus', 'ananda barta', 'bhi channel',
+  'onkar news', 'zillarbarta news', 'zb bhakti', 'zb cartoon', 'zb cinema', 'zb music', 'jtbs classic', 'dhoom music',
+  'r plus gold', 'sristi', 'enter 10 bangla', 'enter10 bangla', 'enterr 10 bangla', 'enterr 10', 'enter 10', 'rupasi bangla',
+  'akash aat', 'aakash aat', 'akash bangla', 'aakash bangla', 'aakaash bangla', 'rongeen', 'sananda', 'sanonda',
+  'bangla plus', 'bangla jago', 'ktv bangla', 'news live bangla', 'nk bangla', 'orange bangla', 'sonar bangla', 'u bangla',
+  'raatdin bangla', 'akhon kolkata', 'akhon kolkata plus', 'amar bangla', 'aamar bangla', 'amar bangla digital',
+  'amar digital', 'mon bangla', 'b prime bangla', 'shree bangla', 'stv bangla', '6 bangla', 'boogle bangla', 'bangla hunt',
+  'bangla talkies', 'bangla bhakti', 'bangla dhum', 'newstime bangla', 'news time bangla', 'rctv sangbad', 'ak bangla 24x7',
+  'srk', 'rana cables', 'balurghat', 'channel dinraat', 'kolkata news', 'music fatafati', 'samay kolkata',
+  'news bartaman 24x7', 'bhoomi 24x7', 'star ananda', 'dhoom music bangla', 'svf music', 'r plus news',
 };
 const _newsNames = {
-  'btv news', 'atn news', 'somoy', 'somoy news', 'independent', 'channel 71', 'ekattor', 'jamuna', 'news24', 'news 24', 'dbc',
-  'dbc news', 'channel 24', 'ekhon', 'banglavision news', 'abp ananda', 'zee 24 ghanta', '24 ghanta', 'kolkata', 'calcutta news',
-  'r plus', 'republic bangla', 'tv9 bangla',
+  'btv news', 'atn news', 'somoy', 'somoy news', 'independent', 'channel 71', 'ekattor', 'jamuna', 'news24', 'news 24',
+  'dbc', 'dbc news', 'channel 24', 'ekhon', 'banglavision news', 'shomoy', 'somoi', 'jumuna', '71', 'bangla jago',
+  'akhon kolkata', 'nk bangla', 'raatdin bangla', 'rctv sangbad', 'ak bangla 24x7', 'abp ananda', 'zee 24 ghanta',
+  '24 ghanta', 'kolkata', 'calcutta news', 'r plus', 'republic bangla', 'tv9 bangla',
 };
 
 /// short names that channels abroad use too: Bangla only from a plain local list (no "(1080p)" style tags)
@@ -66,15 +91,17 @@ const _sharedNames = {
   'channel 1', 'channel one', 'channel 9', 'channel s', 'ananda', 'bijoy', 'r plus', 'alpona',
 };
 
-/// Kolkata channels with everyday names: only when the playlist id says India ("FriendsTV.in")
-const _inById = {'friends', 'globe', 'zodiak', 'tara', 'high news'};
+/// Kolkata channels with everyday names: only when the playlist id says India ("FriendsTV.in") or the label says Bangla
+const _inById = {
+  'friends', 'globe', 'zodiak', 'tara', 'high news', 'maya', 'channel vision',
+};
 
-final _banglaWord = RegExp(r'bangla|bengali|kolkata|dhaka|বাংলা', caseSensitive: false);
+final _banglaWord = RegExp(r'bangla|bengali|kolkata|dhaka|[ঀ-৿]', caseSensitive: false);
 final _tagged = RegExp(r'\((\d{3,4}p|\d{3,4}i)\)|\[(geo-blocked|not 24/7)\]', caseSensitive: false);
-final _foreign = RegExp(r'(^|[^a-z])(austria|osterreich|österreich|germany|deutschland|switzerland|netherlands|belgium|france|spain|portugal|italy|greece|cyprus|turkey|turkiye|türkiye|russia|ukraine|belarus|poland|romania|moldova|bulgaria|serbia|croatia|slovenia|slovakia|czechia|czech|hungary|bosnia|kosovo|albania|macedonia|montenegro|kazakhstan|azerbaijan|georgia|armenia|mongolia|china|taiwan|hong kong|japan|korea|vietnam|thailand|indonesia|philippines|nepal|sri lanka|pakistan|iran|iraq|egypt|algeria|morocco|tunisia|nigeria|ghana|kenya|uganda|tanzania|rwanda|south africa|brazil|argentina|chile|peru|bolivia|colombia|ecuador|venezuela|mexico|panama|costa rica|guatemala|honduras|dominican|australia|newfoundland)([^a-z]|$)', caseSensitive: false);
+final _foreign = RegExp(r'(^|[^a-z])(austria|osterreich|österreich|germany|deutschland|switzerland|netherlands|belgium|france|spain|portugal|italy|greece|cyprus|turkey|turkiye|türkiye|russia|ukraine|belarus|poland|romania|moldova|bulgaria|serbia|croatia|slovenia|slovakia|czechia|czech|hungary|bosnia|kosovo|albania|macedonia|montenegro|kazakhstan|azerbaijan|georgia|armenia|mongolia|china|taiwan|hong kong|japan|korea|vietnam|thailand|indonesia|philippines|nepal|sri lanka|pakistan|iran|iraq|egypt|algeria|morocco|tunisia|nigeria|ghana|kenya|uganda|tanzania|rwanda|south africa|brazil|argentina|chile|peru|bolivia|colombia|ecuador|venezuela|mexico|panama|costa rica|guatemala|honduras|dominican|australia|newfoundland|cambodia|maldives|canada|n-tv)([^a-z]|$)', caseSensitive: false);
 
 /// brands whose Bangla channels are Indian
-final _indian = RegExp(r'(^|[^a-z])(india|indian|kolkata|calcutta|west bengal|tripura|assam|jalsha|zee|star|sony|colors|sun bangla|a?akash|ruposhi|abp|24 ghanta|news ?18|dd|sangeet|khushboo|r plus|enterr ?10|tv ?9|republic|nick|sonic|pogo|disney|discovery|nat ?geo|history|cartoon network|travel ?xp|animal planet|tlc)([^a-z]|$)', caseSensitive: false);
+final _indian = RegExp(r'(^|[^a-z])(india|indian|kolkata|calcutta|west bengal|tripura|assam|jalsha|zee|star|sony|colors|sun bangla|news live|a?akash|ruposhi|abp|24 ghanta|news ?18|dd|sangeet|khushboo|r plus|enterr ?10|tv ?9|republic|nick|sonic|pogo|disney|discovery|nat ?geo|history|cartoon network|travel ?xp|animal planet|tlc)([^a-z]|$)', caseSensitive: false);
 
 /// well-known channels: their name counts more than the playlist's label (Travelxp is no Hindi film channel)
 final _brands = [
@@ -91,7 +118,7 @@ final _brands = [
 /// otherwise the label counts, and words in the name only where the label says little (first match wins)
 final _byName = [
   ('Sports', RegExp(r'(^|[^a-z])(sports?|cricket|football|sony ten|ten [1-5]|eurosport|espn|willow|wwe|bein|laliga|nba|fifa)([^a-z]|$)', caseSensitive: false)),
-  ('Kids', RegExp(r'(^|[^a-z])(kids?|cartoons?|cartoon network|nick|nickelodeon|sonic|pogo|disney|hungama|baby ?tv|cbeebies|junior|boomerang|toons?|duronto)([^a-z]|$)', caseSensitive: false)),
+  ('Kids', RegExp(r'(^|[^a-z])(kids?|cartoons?|cartoon network|nick|nickelodeon|sonic|pogo|disney|hungama|baby ?tv|cbeebies|junior|boomerang|toons?|duronto|tom (and|&) jerry|ben 10|dorae?mon|doreamon|motu patlu|shin ?chan|oggy|ninja hattori|pokemon|scooby|looney tunes|mr\.? ?bean|gopal bh?ar|thakumar jhuli|nut boltu|nonta fonta|bantul|tenida|lullu bhuter)([^a-z]|$)', caseSensitive: false)),
   ('Music', RegExp(r'(^|[^a-z])(music|mtv|9x ?m|9x jalwa|zoom|mastii|vh1|sangeet)([^a-z]|$)', caseSensitive: false)),
   ('Documentary', RegExp(r'(^|[^a-z])(discovery|nat ?geo|national geographic|animal planet|history|tlc|bbc earth|love nature|science|travel ?xp|travel)([^a-z]|$)', caseSensitive: false)),
   ('Movies', RegExp(r'(^|[^a-z])(movies?|cinema|cineplex|films?|hbo|star gold|sony max|sony pix|and pictures|b4u|mnx|romedy|flix|axn)([^a-z]|$)|&pictures', caseSensitive: false)),
@@ -103,6 +130,24 @@ final _brackets = RegExp(r'\([^)]*\)|\[[^\]]*\]');
 final _notWord = RegExp(r'[^a-z0-9]+');
 final _extra = RegExp(r'\b(hd|fhd|uhd|sd|4k|live|bd|backup|server|ch\d*|tv)\b');
 final _spaces = RegExp(r'\s+');
+/// "04.ATN Bangla", "ENT | Dangal TV": the playlist's own numbers and stamps are no part of the name
+final _stamp = RegExp(r'^\s*\d{2,3}\s*\.\s*|^\s*[A-Z]{2,5}\s*\|\s*');
+String _plainName(String name) => name.replaceFirst(_stamp, '');
+
+/// English-language channels, whatever their kind; the feeds in other languages say so in their name
+final _english = RegExp(r'(^|[^a-z0-9])(english|hbo|axn|cinemax|star movies|star world|sony pix|movies now|mnx|mn ?(\+|plus)|romedy now|zee cafe|priv[eé]|(&|and) ?flix|colors infinity|comedy central|warner|fx|fox (movies|life|crime|news)|paramount|hallmark|starz|syfy|red ?bull|discovery(?! kids)|nat ?geo|national geographic|animal planet|tlc|love nature|bbc|cnn|cnbc|msnbc|sky news|al ?jazeera|bloomberg|euronews|france 24|dw|trt world|wion|cgtn|nhk world|abc news|cbs news|nbc news|ndtv 24x7|times now|vh1)([^a-z0-9]|$)', caseSensitive: false);
+final _notEnglish = RegExp(r'(^|[^a-z])(bangla|hindi|tamil|telugu|malayalam|kannada|marathi|gujarati|punjabi|urdu|awaaz|bajar|bharat|navbharat|arab|arabic|arabiya|asharq|pashto|antena|persian|farsi|turk|t[uü]rk|brasil|deutsch|fran[cç]ais|espa[nñ]ol|en espa[nñ]ol|latino|latin america|latam|telemundo|univision|estrella|mubasher|russian|indonesia|portugu[eê]s|italia|polska|chile|colombia|mexico|argentina)([^a-z]|$)', caseSensitive: false);
+final _saysEnglish = RegExp(r'(^|[^a-z])english([^a-z]|$)', caseSensitive: false);
+final _englishLabel = RegExp(r'english|hollywood', caseSensitive: false);
+bool _isEnglish(String raw, String type, String name, String id) {
+  if (_saysEnglish.hasMatch(name)) return true;
+  if (type == 'Islamic' || type == 'Religious' || _notEnglish.hasMatch(name) || _foreign.hasMatch(name)) return false;
+  if (_englishLabel.hasMatch(raw)) return true;
+  if (type == 'Sports') return false; // sports channels stay in Sports only
+  // the country in an id is no language: Canada has Punjabi and Tamil channels
+  return const {'', 'in', 'qa', 'sg', 'us', 'uk', 'ca', 'au', 'nz', 'ie'}.contains(_idCountry(id, name)) && _english.hasMatch(name);
+}
+
 String _liveKey(String name) =>
     name.toLowerCase().replaceAll(_brackets, ' ').replaceAll(_notWord, ' ').replaceAll(_extra, ' ').replaceAll(_spaces, ' ').trim();
 
@@ -143,19 +188,24 @@ int _regionOf(String raw, String name, String id) {
   if (cc == 'bd') return 2;
   final label = raw.trim().toLowerCase();
   final banglaLabel = label.contains('bangla') || label.contains('bengali') || label.contains('kolkata') || label == 'bd';
-  final known = _bdNames.contains(key) || _inNames.contains(key) || (cc == 'in' && _inById.contains(key));
+  final inBangla = _inNames.contains(key) || ((cc == 'in' || banglaLabel) && _inById.contains(key));
+  final bd = !inBangla && (_bdNames.contains(key) || (banglaLabel && _bdByLabel.contains(key)));
+  final indianLabel = label.contains('kolkata') || label.contains('india') || label.contains('west bengal');
   if (!_banglaWord.hasMatch(name)) {
     // "RTV (Austria)", "NTV (Turkiye)": the same short names abroad
     if (_foreign.hasMatch(name) || (cc.isNotEmpty && !const {'in', 'uk', 'us', 'ca', 'au'}.contains(cc))) return 0;
-    if (cc == 'in' && _bdNames.contains(key)) return 0; // News 24 of India is a Hindi channel
-    // a playlist can call far too much "Bangla" (Dutch "RTV …"): a tagged, unknown name needs more than the label
-    if (!known && (!banglaLabel || _fromLabel(label) == 'Sports' || _tagged.hasMatch(name))) return 0;
+    if (bd && cc == 'in') return 0; // News 24 of India is a Hindi channel
+    if (bd && !banglaLabel && _sharedNames.contains(key) && (indianLabel || label.contains('hindi'))) return 0;
+    // an unknown name: only a label for Kolkata's channels ("Indian Bangla"), or an Indian id under a Bangla label, says enough
+    if (!inBangla && !bd) {
+      return banglaLabel && (indianLabel || cc == 'in') && _fromLabel(label) != 'Sports' && !_tagged.hasMatch(name) ? 1 : 0;
+    }
     final sure = cc == 'in' || (cc == 'uk' && key == 'channel s');
     if (!banglaLabel && !sure && _sharedNames.contains(key) && _tagged.hasMatch(name)) return 0;
   }
-  if (cc == 'in' || _inNames.contains(key)) return 1;
-  if (_bdNames.contains(key)) return 2;
-  return _indian.hasMatch(name) || label.contains('kolkata') || label.contains('india') || label.contains('west bengal') ? 1 : 2;
+  if (cc == 'in' || inBangla) return 1;
+  if (bd) return 2;
+  return _indian.hasMatch(name) || indianLabel ? 1 : 2;
 }
 
 typedef LiveInfo = ({int region, List<String> cats});
@@ -173,7 +223,9 @@ LiveInfo liveInfo(Channel c) {
 
 String? _match(List<(String, RegExp)> rules, String name) => rules.where((r) => r.$2.hasMatch(name)).firstOrNull?.$1;
 
-LiveInfo _work(String raw, String name, String id) {
+LiveInfo _work(String raw, String fullName, String fullId) {
+  final name = _plainName(fullName);
+  final id = fullId == fullName ? '' : fullId; // no id of its own
   final region = _regionOf(raw, name, id);
   var type = _fromLabel(raw);
   if (region > 0 && _newsNames.contains(_liveKey(name))) {
@@ -183,7 +235,10 @@ LiveInfo _work(String raw, String name, String id) {
   }
   // Indian channels in every language of India
   if (region == 0 && (type.isEmpty || type == 'Entertainment') && _idCountry(id, name) == 'in') type = 'Hindi / India';
-  if (region == 0) return (region: 0, cats: [type.isEmpty ? 'Other' : type]);
+  if (region == 0) {
+    if (!_isEnglish(raw, type, name, id)) return (region: 0, cats: [type.isEmpty ? 'Other' : type]);
+    return (region: 0, cats: const {'', 'English', 'Hindi / India'}.contains(type) ? const ['English'] : [type, 'English']);
+  }
   final home = region == 2 ? 'Bangladesh' : 'India Bangla';
   if (_vague.contains(type)) return (region: region, cats: [home]);
   return (region: region, cats: [home, type == 'News' ? 'Bangla News' : type]);
@@ -192,7 +247,7 @@ LiveInfo _work(String raw, String name, String id) {
 /// A channel abroad with the name of a Bangla channel ("NTV (Turkiye)", "RTV (Austria)") is a channel of its own, not one
 /// more copy of the Bangla one: added to the key that puts copies together. '' for every other channel.
 String abroadTag(Channel c) {
-  final key = _liveKey(c.name);
+  final key = _liveKey(_plainName(c.name));
   if (!(_bdNames.contains(key) || _inNames.contains(key)) || liveInfo(c).region > 0) return '';
   final cc = _idCountry(c.id, c.name);
   return '~${_foreign.firstMatch(c.name)?[2]?.toLowerCase() ?? (cc.isNotEmpty ? cc : 'abroad')}';
@@ -201,10 +256,19 @@ String abroadTag(Channel c) {
 /// One channel, many copies with different labels: the copy that says the most speaks for all.
 LiveInfo liveInfoOfCopies(List<Channel> copies) {
   final all = copies.map(liveInfo).toList();
-  return all.where((x) => x.region > 0).firstOrNull ??
+  // an id that names the country ("SomoyTV.bd") is surer than a name or a label
+  final sure = [
+    for (final (i, x) in all.indexed)
+      if (x.region > 0 && const {'bd', 'in'}.contains(_idCountry(copies[i].id, copies[i].name))) x,
+  ].firstOrNull;
+  final best = sure ??
+      all.where((x) => x.region > 0).firstOrNull ??
       all.where((x) => x.cats.first != 'Other').firstOrNull ??
       all.firstOrNull ??
       (region: 0, cats: const ['Other']);
+  // one list says English, another only "Movies": it is in both
+  if (best.region > 0 || best.cats.contains('English') || !all.any((x) => x.cats.contains('English'))) return best;
+  return (region: 0, cats: [...best.cats, 'English']);
 }
 
 /// The hidden categories as they are now: before 22 Dec 2026 both Bangla categories were one, "Bangla".
