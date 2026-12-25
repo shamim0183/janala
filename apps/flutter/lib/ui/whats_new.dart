@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.86';
+const kNewsId = 'next-0.5.87';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.86';
+const kVersion = '0.5.87';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -33,6 +33,7 @@ const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-
 
 List<(String, String)> get _points => const [
       ('Live TV categories sorted again: Bangladesh shows only Bangladeshi channels, Kolkata’s Bangla channels are in India Bangla, the English tab is back, and movies have three tabs: Bangla, Hindi and English', 'লাইভ টিভির ট্যাব আবার গোছানো: “বাংলাদেশ” ট্যাবে শুধু বাংলাদেশের চ্যানেল, কলকাতার চ্যানেল “ভারতীয় বাংলা”-তে, “ইংরেজি” ট্যাব ফিরেছে, আর মুভির তিনটা আলাদা ট্যাব: বাংলা, হিন্দি, ইংরেজি'),
+      ('Anonymous statistics (if you have them on) now start on time and are not lost when the internet is off at the start. If you switched them off, they stay off', 'নাম-পরিচয়হীন পরিসংখ্যান (চালু থাকলে) এখন ঠিক সময়ে শুরু হয়, আর অ্যাপ খোলার সময় নেট না থাকলেও হারায় না। আপনি বন্ধ করে থাকলে বন্ধই আছে'),
       ('Home on the phone: the Support card is small and easy to read now', 'ফোনের হোমে সাপোর্ট কার্ড এখন ছোট আর পড়তে সহজ'),
       ('Live TV: your favourites and the Bangla channels are checked first, the check goes on slowly while you watch, and a channel that gave no picture is dimmed', 'লাইভ টিভি: পছন্দের আর বাংলা চ্যানেল আগে চেক হয়, দেখার সময়ও চেক ধীরে চলতে থাকে, আর যে চ্যানেলে ছবি আসেনি সেটা ঝাপসা দেখায়'),
       ('Live TV: a picture that stands still gets a fresh link, then other servers are tried, four at most, and a channel that is off says so instead of loading for ever', 'লাইভ টিভি: ছবি আটকে গেলে নতুন করে সংযোগ হয়, তারপর অন্য সার্ভার চেষ্টা হয় (সব মিলিয়ে সর্বোচ্চ ৪ বার)। চ্যানেল বন্ধ থাকলে আর ঘুরতে থাকে না, লেখা দেখায়'),
