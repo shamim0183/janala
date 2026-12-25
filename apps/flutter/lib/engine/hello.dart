@@ -31,11 +31,20 @@ class Hello {
     }
   }
 
+  static DateTime? _tried;
+
+  /// Safe to call often: it asks at most once an hour until it worked (offline at the start, or left open for days).
   static Future<void> send() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final day = DateTime.now().toUtc().add(const Duration(hours: 6)).toIso8601String().substring(0, 10);
+      // noted at the very first run, also when today's hello has gone already: otherwise sending starts a day late
+      final from = prefs.getString('stats-from');
+      if (from == null) await prefs.setString('stats-from', day);
       if (prefs.getString('hello-day') == day) return;
+      final tried = _tried;
+      if (tried != null && DateTime.now().difference(tried).abs() < const Duration(hours: 1)) return;
+      _tried = DateTime.now();
       var dev = prefs.getString('dev-id');
       if (dev == null) {
         final r = Random.secure();
@@ -44,14 +53,12 @@ class Hello {
       }
       var model = '';
       // the device model unless switched off in Settings; the random daily count always
-      final from = prefs.getString('stats-from');
-      if (from == null) await prefs.setString('stats-from', day);
-      final choice = prefs.getBool('share-stats'); // false → off: 1, only added to the day's total of switched-off devices
+      final choice = prefs.getBool('share-stats'); // off: 1 / 0 only goes into the day's totals of devices with it off / on
       final share = statsOn(choice, from, day);
       if (share) model = await deviceModel();
       final res = await http
           .post(dirUri('/v1/hello'),
-              headers: {'Content-Type': 'application/json'}, body: jsonEncode({'dev': dev, 'plat': 'next', 'model': model, if (choice == false) 'off': 1}))
+              headers: {'Content-Type': 'application/json'}, body: jsonEncode({'dev': dev, 'plat': 'next', 'model': model, 'off': choice == false ? 1 : 0}))
           .timeout(const Duration(seconds: 10));
       if (res.statusCode == 200) {
         await prefs.setString('hello-day', day);

@@ -440,6 +440,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       BgMusic.setAppBackgrounded(false);
+      Hello.send(); // left open since yesterday, or offline at the start
       SyncEngine.checkDeepLink();
       LocalVideos.checkIncoming();
       if (SyncEngine.paired.value) SyncEngine.pull();
