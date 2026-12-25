@@ -32,7 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
-      ('Live TV categories sorted again: Bangladesh shows only Bangladeshi channels, Kolkata’s Bangla channels are in India Bangla, and the English tab is back with English movies, news and documentaries', 'লাইভ টিভির ট্যাব আবার গোছানো: “বাংলাদেশ” ট্যাবে শুধু বাংলাদেশের চ্যানেল, কলকাতার চ্যানেল “ভারতীয় বাংলা”-তে, আর “ইংরেজি” ট্যাবে এখন ইংরেজি মুভি, খবর আর ডকুমেন্টারি চ্যানেল একসাথে'),
+      ('Live TV categories sorted again: Bangladesh shows only Bangladeshi channels, Kolkata’s Bangla channels are in India Bangla, the English tab is back, and movies have three tabs: Bangla, Hindi and English', 'লাইভ টিভির ট্যাব আবার গোছানো: “বাংলাদেশ” ট্যাবে শুধু বাংলাদেশের চ্যানেল, কলকাতার চ্যানেল “ভারতীয় বাংলা”-তে, “ইংরেজি” ট্যাব ফিরেছে, আর মুভির তিনটা আলাদা ট্যাব: বাংলা, হিন্দি, ইংরেজি'),
       ('Home on the phone: the Support card is small and easy to read now', 'ফোনের হোমে সাপোর্ট কার্ড এখন ছোট আর পড়তে সহজ'),
       ('Live TV: your favourites and the Bangla channels are checked first, the check goes on slowly while you watch, and a channel that gave no picture is dimmed', 'লাইভ টিভি: পছন্দের আর বাংলা চ্যানেল আগে চেক হয়, দেখার সময়ও চেক ধীরে চলতে থাকে, আর যে চ্যানেলে ছবি আসেনি সেটা ঝাপসা দেখায়'),
       ('Live TV: a picture that stands still gets a fresh link, then other servers are tried, four at most, and a channel that is off says so instead of loading for ever', 'লাইভ টিভি: ছবি আটকে গেলে নতুন করে সংযোগ হয়, তারপর অন্য সার্ভার চেষ্টা হয় (সব মিলিয়ে সর্বোচ্চ ৪ বার)। চ্যানেল বন্ধ থাকলে আর ঘুরতে থাকে না, লেখা দেখায়'),
