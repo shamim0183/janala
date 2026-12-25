@@ -1,7 +1,7 @@
 /**
  * Anonymous usage, counted on this device: how often the app is opened, minutes used and in
  * which hours (Bangladesh time). Nothing about what is watched. Finished days ride along with the
- * once-a-day hello (lib/directory.ts sayHello) — no extra requests. Off with Settings → share usage.
+ * once-a-day hello (lib/directory.ts sayHello) — no extra requests. Off with Settings → Anonymous statistics.
  */
 import { platform, isTV } from './platform';
 
@@ -30,36 +30,59 @@ function save(m: Record<string, UsageDay>) {
     /* storage full / private mode */
   }
 }
-function bump(f: (d: UsageDay, hour: number) => void) {
+function bump(f: (d: UsageDay, hour: number) => void, ago = 0) {
   const m = load();
-  const k = bdDay();
+  const at = new Date(bdNow().getTime() - ago * 60_000);
+  const k = at.toISOString().slice(0, 10);
   const d = (m[k] ??= { day: k, opens: 0, minutes: 0, hours: Array(24).fill(0) });
-  f(d, bdNow().getUTCHours());
+  f(d, at.getUTCHours());
   save(m);
 }
 
 export const trackOpen = () => bump((d) => d.opens++);
 
-export function trackMinutes(n: number) {
-  if (n <= 0) return;
-  bump((d, h) => {
-    d.minutes += n;
-    d.hours[h] = (d.hours[h] ?? 0) + n;
-  });
+/** the last [n] minutes, each in the hour (and day) it was really used */
+function trackMinutes(n: number) {
+  for (let left = Math.min(n, 1440), ago = 0; left > 0; ) {
+    // whole hours go in one write
+    const part = Math.min(left, new Date(bdNow().getTime() - ago * 60_000).getUTCMinutes() + 1);
+    bump((d, h) => {
+      d.minutes += part;
+      d.hours[h] = (d.hours[h] ?? 0) + part;
+    }, ago);
+    left -= part;
+    ago += part;
+  }
+}
+
+/** Android's own player (films and Live TV) covers the page: that time counts too */
+let native = 0;
+let ticks = 0;
+/** call when the native player opens; call what it returns when it closes */
+export function nativeTime(): () => void {
+  const t0 = Date.now();
+  const c0 = ticks;
+  native++;
+  return () => {
+    native--;
+    // Android may have slowed the page's clock behind the player: add what it missed
+    trackMinutes(Math.round((Date.now() - t0) / 60_000) - (ticks - c0));
+  };
 }
 
 let clock: ReturnType<typeof setInterval> | null = null;
-/** counts the minutes the app is on screen (the native player adds its own time, see Player.tsx) */
+/** counts the minutes the app is on screen, minute by minute, so nothing is lost when the app is closed from the player */
 export function startUsageClock() {
   trackOpen();
   if (clock) return;
   clock = setInterval(() => {
-    if (document.visibilityState === 'visible') trackMinutes(1);
+    if (native) ticks++;
+    if (native || document.visibilityState === 'visible') trackMinutes(1);
   }, 60_000);
   // a phone app coming back from the background counts as another open
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+    if (document.visibilityState === 'hidden') hiddenAt = native ? 0 : Date.now();
     else if (hiddenAt && Date.now() - hiddenAt > 30 * 60_000) trackOpen();
   });
 }
@@ -148,3 +171,6 @@ export function deviceModel(): string {
     return '';
   }
 }
+
+/** our own tests (a driven browser, Android's emulator): never counted as a viewer */
+export const isTestMachine = () => navigator.webdriver === true || /sdk_gphone|SDK built for|Emulator|AOSP ATD/i.test(navigator.userAgent);

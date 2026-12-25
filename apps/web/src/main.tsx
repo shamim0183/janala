@@ -96,3 +96,6 @@ createRoot(document.getElementById('root')!).render(<App />);
 // anonymous daily-active count (one random id, once a day)
 startUsageClock();
 setTimeout(sayHello, 8000);
+// an app left open for days, or offline at the start, says it later
+setInterval(() => document.visibilityState === 'visible' && sayHello(), 5 * 60_000);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && setTimeout(sayHello, 8000));
