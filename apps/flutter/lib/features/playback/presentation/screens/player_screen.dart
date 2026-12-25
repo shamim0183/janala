@@ -18,6 +18,7 @@ import '../../../../core/types.dart';
 import '../../../../engine/bg_music.dart';
 import '../../../../engine/engine.dart';
 import '../../../../engine/live_switch.dart';
+import '../../../../engine/live_track_buttons.dart';
 import '../../../../engine/problems.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
@@ -498,11 +499,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (!isDesktop) _topVol,
         if (!item.live && !isDesktop) _topSpeed,
         if (!item.live && !isDesktop) _topQual,
-        if (!isDesktop) _topAudio,
-        if (!isDesktop) _topSubs,
+        if (!isDesktop && _audioShown) _topAudio,
+        if (!isDesktop && _subsShown) _topSubs,
         if (!isDesktop && _chapters.length >= 2) _topChap,
         if (!isDesktop) _topFit,
       ].where((n) => n.context != null && n.canRequestFocus).toList();
+
+  /// live TV: Audio and Subtitles only when the channel has something to choose (#173); films always have both
+  late final _liveTracks = LiveTrackButtons(() {
+    if (!mounted) return;
+    // the remote stands on a button that goes away: on to Volume, the first of the row
+    final lost = (_topAudio.hasFocus && !_audioShown) || (_topSubs.hasFocus && !_subsShown);
+    setState(() {});
+    if (lost) _focusLater(_topVol);
+  });
+  bool get _audioShown => !item.live || _liveTracks.audio;
+  bool get _subsShown => !item.live || _liveTracks.subs;
 
   Future<void> _setMpv(String k, String v) => setMpvProperty(player, k, v);
 
@@ -623,6 +635,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }),
       // blocked languages (#16): once per video, when its tracks are known
       player.stream.tracks.listen((tr) {
+        if (item.live) _liveTracks.see(tr);
         if (_langChecked || item.live || tr.audio.where((a) => a.id != 'auto' && a.id != 'no').isEmpty) return;
         _langChecked = true;
         unawaited(Future.delayed(const Duration(milliseconds: 400), _avoidBlockedLangs));
@@ -731,6 +744,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _top.dispose();
     _topVol.dispose();
     _topQual.dispose();
+    _liveTracks.dispose();
     _topAudio.dispose();
     _topSubs.dispose();
     _topFit.dispose();
@@ -766,6 +780,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _open(PlayItem it, {Duration? at}) async {
     _problems.opened(it.file.url, live: it.live);
+    if (it.titleKey != item.titleKey) _liveTracks.reset();
     _spot.reset();
     buffering = true;
     _bufferingVN.value = true;
@@ -1265,6 +1280,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ]),
       ),
     );
+    // the button went away while its list was open: the remote needs a place to stand
+    if (Engine.tv && ((audioPart && !_audioShown) || (subsPart && !_subsShown))) _focusLater(_topVol);
     _poke();
   }
 
@@ -1868,14 +1885,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
           tooltip: t('Quality', 'কোয়ালিটি'),
           onTap: _quality,
         ),
-      _TvTopButton(
+      if (_audioShown) _TvTopButton(
         focusNode: _topAudio,
         icon: Icons.audiotrack_rounded,
         label: Engine.tv ? t('Audio', 'অডিও') : null,
         tooltip: t('Audio', 'অডিও'),
         onTap: _audioTracks,
       ),
-      _TvTopButton(
+      if (_subsShown) _TvTopButton(
         focusNode: _topSubs,
         icon: Icons.subtitles_outlined,
         label: Engine.tv ? t('Subtitles', 'সাবটাইটেল') : null,
