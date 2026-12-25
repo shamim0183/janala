@@ -5,7 +5,7 @@
  *
  * "Bangla" on a playlist names the language, not the country, and the channels of both countries (and cartoons, film loops …)
  * are under it. So a channel is in Bangladesh only when its id or its name says so, never for the label alone.
- * English channels are in "English" and in their own kind too (HBO: Movies and English).
+ * English channels are in "English" and in their own kind too (HBO: English Movies and English).
  *
  * Same rules, names and test cases as Janala Next (live_cats.dart). No imports, so both apps' tests can use it.
  */
@@ -17,7 +17,9 @@ export const LIVE_CATS: [id: string, en: string, bn: string][] = [
   ['India Bangla', 'India Bangla', 'ভারতীয় বাংলা'],
   ['Sports', 'Sports', 'খেলা'],
   ['Kids', 'Kids', 'কিডস'],
-  ['Movies', 'Movies', 'মুভি'],
+  ['Bangla Movies', 'Bangla Movies', 'বাংলা মুভি'],
+  ['Hindi Movies', 'Hindi Movies', 'হিন্দি মুভি'],
+  ['English Movies', 'English Movies', 'ইংরেজি মুভি'],
   ['Hindi / India', 'Hindi / India', 'হিন্দি / ইন্ডিয়া'],
   ['English', 'English', 'ইংরেজি'],
   ['Music', 'Music', 'গান'],
@@ -56,7 +58,7 @@ const IN_NAMES = names(
     'news 18 bangla,republic bangla,tv9 bangla,r plus,kolkata,calcutta news,dd bangla,sangeet bangla,khushboo bangla,' +
     'aakaash aath,cine jomjomat,dd tripura,headlines tripura,akd calcutta news,ctvn akd plus,' +
     'ananda barta,bhi channel,onkar news,zillarbarta news,zb bhakti,zb cartoon,zb cinema,zb music,jtbs classic,dhoom music,r plus gold,sristi,' +
-    'enter 10 bangla,enter10 bangla,enterr 10 bangla,enterr 10,enter 10,rupasi bangla,akash aat,aakash aat,akash bangla,aakash bangla,aakaash bangla,' +
+    'jolsha movies,enter 10 bangla,enter10 bangla,enterr 10 bangla,enterr 10,enter 10,rupasi bangla,akash aat,aakash aat,akash bangla,aakash bangla,aakaash bangla,' +
     'rongeen,sananda,sanonda,bangla plus,bangla jago,ktv bangla,news live bangla,nk bangla,orange bangla,sonar bangla,u bangla,raatdin bangla,' +
     'akhon kolkata,akhon kolkata plus,amar bangla,aamar bangla,amar bangla digital,amar digital,mon bangla,b prime bangla,shree bangla,' +
     'stv bangla,6 bangla,boogle bangla,bangla hunt,bangla talkies,bangla bhakti,bangla dhum,newstime bangla,news time bangla,rctv sangbad,' +
@@ -85,7 +87,7 @@ const BRANDS: [string, RegExp][] = [
   ['Sports', /(^|[^a-z0-9])(star sports|sony sports|sony ten|ten [1-5]|eurosport|espn|willow|wwe|bein|t sports|ptv sports)([^a-z0-9]|$)/i],
   ['Kids', /(^|[^a-z0-9])(cartoon network|discovery kids|nick|nickelodeon|nick jr|sonic|pogo|disney (channel|junior|jr|xd|international)|hungama|cbeebies|boomerang|baby ?tv)([^a-z0-9]|$)/i],
   ['Documentary', /(^|[^a-z0-9])(discovery|nat ?geo|national geographic|animal planet|history ?tv ?18|tlc|bbc earth|love nature|travel ?xp|food ?xp|food food|fox life)([^a-z0-9]|$)/i],
-  ['Movies', /(^|[^a-z0-9])(star gold|star movies|sony max|sony pix|zee cinema|zee action|zee bollywood|zee classic|colors cineplex|and pictures|hbo|b4u movies|movies now|mnx|romedy now)([^a-z0-9]|$)/i],
+  ['Movies', /(^|[^a-z0-9])(star gold|star movies|sony max|sony pix|zee cinema|zee action|zee bollywood|zee classic|colors cineplex|and pictures|hbo|b4u movies|movies now|mnx|mn movies|romedy now|gold ?mines?|sony wah|utv (action|movies)|(&|and) ?pictur(e|s|es)|zee boll?ywood|movieplex|b4u kadak)([^a-z0-9]|$)/i],
   ['Music', /(^|[^a-z0-9])(mtv|9xm|9x jalwa|b4u music|zee music|mastii|vh1)([^a-z0-9]|$)/i],
   ['News', /(^|[^a-z0-9])(aaj ?tak|ndtv|cnn|cnbc|al ?jazeera|republic|wion|times now|france 24|trt world|bbc (world|news)|abp news|zee news)([^a-z0-9]|$)/i],
   ['Hindi / India', /(^|[^a-z0-9])(star plus|star bharat|star utsav|sony (tv|sab|pal|entertainment)|zee tv|zee anmol|and tv|dangal|shemaroo tv|big magic)([^a-z0-9]|$)/i],
@@ -104,8 +106,18 @@ const BY_NAME: [string, RegExp][] = [
 /** "04.ATN Bangla", "ENT | Dangal TV": the playlist's own numbers and stamps are no part of the name */
 const plainName = (name: string) => name.replace(/^\s*\d{2,3}\s*\.\s*|^\s*[A-Z]{2,5}\s*\|\s*/, '');
 
+/** Hindi film channels: "Hindi" is seldom in their name */
+const HINDI_MOVIES = /(^|[^a-z0-9])(hindi|boll?ywood|bollygold|star gold|star utsav movies|sony (max ?2?|wah)|zee (cinema|action|classic)|anmol cinema|(&|and) ?pictur(e|s|es)|b4u(?! (music|bhojpuri))|(colors|rishtey) cineplex|gold ?mines?|utv (action|movies)|all time movies|manoranjan|movieplex|dhinchaak|shubh cinema)([^a-z0-9]|$)/i;
+const OTHER_INDIAN = /(^|[^a-z])(tamil|telugu|malayalam|kannada|marathi|bhojpuri|gujarati|punjabi|odia|urdu)([^a-z]|$)/i;
+/** Movie channels go by language: Bangla, Hindi or English Movies; any other language, or none known, is Entertainment. */
+function movieCat(raw: string, name: string, english: boolean): string {
+  if (/bangla|bengali/i.test(raw) && !TAGGED.test(name) && !FOREIGN.test(name) && !/hindi/i.test(name)) return 'Bangla Movies';
+  if (!OTHER_INDIAN.test(name) && (HINDI_MOVIES.test(name) || (/hindi|bollywood/i.test(raw) && !english))) return 'Hindi Movies';
+  return english ? 'English Movies' : 'Entertainment';
+}
+
 /** English-language channels, whatever their kind; the feeds in other languages say so in their name */
-const ENGLISH = /(^|[^a-z0-9])(english|hbo|axn|cinemax|star movies|star world|sony pix|movies now|mnx|mn ?(\+|plus)|romedy now|zee cafe|priv[eé]|(&|and) ?flix|colors infinity|comedy central|warner|fx|fox (movies|life|crime|news)|paramount|hallmark|starz|syfy|red ?bull|discovery(?! kids)|nat ?geo|national geographic|animal planet|tlc|love nature|bbc|cnn|cnbc|msnbc|sky news|al ?jazeera|bloomberg|euronews|france 24|dw|trt world|wion|cgtn|nhk world|abc news|cbs news|nbc news|ndtv 24x7|times now|vh1)([^a-z0-9]|$)/i;
+const ENGLISH = /(^|[^a-z0-9])(english|hbo|axn|amc(?! (europe|latin))|epix|hollywood|cinemax|star movies|star world|sony pix|movies now|mnx|mn movies|mn ?(\+|plus)|romedy now|zee cafe|priv[eé]|(&|and) ?flix|colors infinity|comedy central|warner|fx|fox (movies|life|crime|news)|paramount|hallmark|starz|syfy|red ?bull|discovery(?! kids)|nat ?geo|national geographic|animal planet|tlc|love nature|bbc|cnn|cnbc|msnbc|sky news|al ?jazeera|bloomberg|euronews|france 24|dw|trt world|wion|cgtn|nhk world|abc news|cbs news|nbc news|ndtv 24x7|times now|vh1)([^a-z0-9]|$)/i;
 const NOT_ENGLISH = /(^|[^a-z])(bangla|hindi|tamil|telugu|malayalam|kannada|marathi|gujarati|punjabi|urdu|awaaz|bajar|bharat|navbharat|arab|arabic|arabiya|asharq|pashto|antena|persian|farsi|turk|t[uü]rk|brasil|deutsch|fran[cç]ais|espa[nñ]ol|en espa[nñ]ol|latino|latin america|latam|telemundo|univision|estrella|mubasher|russian|indonesia|portugu[eê]s|italia|polska|chile|colombia|mexico|argentina)([^a-z]|$)/i;
 function isEnglish(raw: string, type: string, name: string, id?: string): boolean {
   if (/(^|[^a-z])english([^a-z]|$)/i.test(name)) return true;
@@ -202,12 +214,14 @@ function work(raw: string, fullName: string, id?: string): LiveInfo {
   // Indian channels in every language of India
   if (!region && (!type || type === 'Entertainment') && idCountry(id, name) === 'in') type = 'Hindi / India';
   if (!region) {
-    if (!isEnglish(raw, type, name, id)) return { region, cats: [type || 'Other'] };
+    const english = isEnglish(raw, type, name, id);
+    if (type === 'Movies') type = movieCat(raw, name, english);
+    if (!english || type === 'Hindi Movies' || type === 'Bangla Movies') return { region, cats: [type || 'Other'] };
     return { region, cats: !type || type === 'English' || type === 'Hindi / India' ? ['English'] : [type, 'English'] };
   }
   const home = region === 2 ? 'Bangladesh' : 'India Bangla';
   if (VAGUE.has(type)) return { region, cats: [home] };
-  return { region, cats: [home, type === 'News' ? 'Bangla News' : type] };
+  return { region, cats: [home, type === 'News' ? 'Bangla News' : type === 'Movies' ? 'Bangla Movies' : type] };
 }
 
 /**
@@ -225,14 +239,14 @@ export function liveInfoOfCopies(copies: { category?: string; name: string; id?:
   const all = copies.map(liveInfo);
   // an id that names the country ("SomoyTV.bd") is surer than a name or a label
   const sure = all.find((x, i) => x.region && /^(bd|in)$/.test(idCountry(copies[i].id, copies[i].name)));
-  const best = sure ?? all.find((x) => x.region) ?? all.find((x) => x.cats[0] !== 'Other') ?? all[0] ?? { region: 0, cats: ['Other'] };
-  // one list says English, another only "Movies": it is in both
+  const best = sure ?? all.find((x) => x.region) ?? all.find((x) => !/^(Other|Entertainment)$/.test(x.cats[0])) ?? all.find((x) => x.cats[0] !== 'Other') ?? all[0] ?? { region: 0, cats: ['Other'] };
+  // one list says English, another only "News": it is in both
   return best.region || best.cats.includes('English') || !all.some((x) => x.cats.includes('English')) ? best : { region: 0, cats: [...best.cats, 'English'] };
 }
 
-/** The hidden categories as they are now: before 22 Dec 2026 both Bangla categories were one, "Bangla". */
+/** The hidden categories as they are now: both Bangla categories were one, "Bangla" (till 22 Dec 2026), and all movies "Movies" (till 25 Dec 2026). */
 export function currentHidden(ids: Iterable<string>): string[] {
-  return [...new Set([...ids].flatMap((x) => (x === 'Bangla' ? ['Bangladesh', 'India Bangla'] : [x])))];
+  return [...new Set([...ids].flatMap((x) => (x === 'Bangla' ? ['Bangladesh', 'India Bangla'] : x === 'Movies' ? ['Bangla Movies', 'Hindi Movies', 'English Movies'] : [x])))];
 }
 /** A channel is hidden once every category it is in is hidden. */
 export const isLiveHidden = (cats: string[], hidden: Set<string>) => cats.every((x) => hidden.has(x));
