@@ -136,7 +136,7 @@ final class LivePanel {
     }
 
     /** nobody touches the list for this long: it goes away by itself (#173) */
-    static final int IDLE_MS = 8000;
+    static final int IDLE_MS = 5000;
     private final Runnable idle = this::close;
     private void wake() {
         view.removeCallbacks(idle);

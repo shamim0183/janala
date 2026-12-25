@@ -46,7 +46,7 @@ export async function detectServer(ctx: Ctx, input: string): Promise<Detection> 
   const url = normalizeUrl(input);
   if (!isAllowedServerUrl(url)) throw new Error('This address is not allowed');
   const session = extractSession(url);
-  const res = await ctx.http({ url, timeoutMs: 10000 });
+  const res = await ctx.http({ url, timeoutMs: 10000, deadlineMs: 20000 });
   if (res.status >= 400 && res.status !== 401 && res.status !== 403) throw new Error(`Server answered ${res.status}`);
   const final = res.url || url;
   const text = res.text;
@@ -142,7 +142,7 @@ export async function expandDiscovered(ctx: Ctx, urls: string[], limit = 30): Pr
 export async function probe(ctx: Ctx, url: string, timeoutMs = 3000): Promise<{ ok: boolean; ms: number }> {
   const t0 = Date.now();
   try {
-    const r = await ctx.http({ url, method: 'GET', timeoutMs });
+    const r = await ctx.http({ url, method: 'GET', timeoutMs, maxBytes: 4096, deadlineMs: timeoutMs * 2 });
     // 401 = alive but wants a login (Emby/Jellyfin); proxies & firewalls answer 403/407 for unreachable hosts
     return { ok: (r.status >= 200 && r.status < 400) || r.status === 401, ms: Date.now() - t0 };
   } catch {

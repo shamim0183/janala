@@ -1414,7 +1414,6 @@ export function Live() {
                 (
                   [
                     [bn ? 'আগের চ্যানেল' : 'Previous channel', <SkipBack key="p" className="h-5 w-5" />, () => step(-1)],
-                    [bn ? 'চ্যানেল তালিকা' : 'Channel list', <List key="l" className="h-5 w-5" />, () => setSide(true)],
                     [bn ? 'পরের চ্যানেল' : 'Next channel', <SkipForward key="n" className="h-5 w-5" />, () => step(1)],
                   ] as const
                 ).map(([label, icon, go]) => (
@@ -1450,6 +1449,18 @@ export function Live() {
                   >
                     <RectangleHorizontal className="h-4 w-4" />
                     <span className="hidden whitespace-nowrap md:inline">{fill ? t('liveFit') : t('liveFill')}</span>
+                  </button>
+                )}
+                {!side && cur && (
+                  <button
+                    type="button"
+                    aria-label={bn ? 'চ্যানেল তালিকা' : 'Channel list'}
+                    title={bn ? 'চ্যানেল তালিকা' : 'Channel list'}
+                    onClick={(e) => (e.stopPropagation(), setSide(true))}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm transition hover:bg-white/20 active:scale-90"
+                  >
+                    <List className="h-5 w-5" />
                   </button>
                 )}
               </div>

@@ -38,6 +38,7 @@ import { knownServers, probeAll } from './discover';
 import { fetchMeta } from './meta';
 import { httpClient } from './http';
 import { isOldEngine, isTV } from './platform';
+import { checkServers } from './serverCheck';
 import { shareChannels, shareFromPhone } from './shelf';
 import { indexProgress, useStore, toast, type Progress } from './store';
 import { t } from './i18n';
@@ -761,51 +762,38 @@ export async function discover(force = false, fromStart = false) {
     done = resume?.done ?? 0;
     if (!resume && last && !force) toast(t('serversUpdating'));
     useStore.setState({ discovery: { active: true, done, total, found } });
-    const CHUNK = 100;
-    for (let start = done; start < total; start += CHUNK) {
-    const hits: { url: string; ms: number }[] = [];
-    await probeAll(
-      ctx(),
-      known.slice(start, start + CHUNK).map((k) => k.u),
-      (url, ok, ms) => {
-        done++;
-        if (ok) hits.push({ url, ms });
-        if (done % (LITE ? 100 : 20) === 0 || done === total)
-          useStore.setState({
-            discovery: { active: true, done, total, found },
-          });
+    const from = done;
+    let saveAt = from + 100;
+    const urls = known.slice(from).map((k) => k.u);
+    await checkServers({
+      urls,
+      ask: (list, onEach) => probeAll(ctx(), list, onEach),
+      inspectors: LITE ? 3 : 8,
+      inspectMs: 45_000,
+      inspect: async (url, ms) => {
+        const d = await detectServer(ctx(), url);
+        if (d.kind === 'portal') return; // portals are just link pages
+        const entry = toServerEntry(d, 'discovered');
+        if (have.has(entry.id)) return;
+        const k = byUrl.get(url);
+        if (k?.n && (!entry.name || /^(index|h5ai|home|welcome|directory|ftp)/i.test(entry.name) || entry.name === new URL(entry.url).host)) entry.name = k.n;
+        entry.latencyMs = ms;
+        if (!(await hasContent(entry))) return; // a website, not a media server
+        if (have.has(entry.id)) return; // the same server under another address, a moment earlier
+        upsert(entry, { scan: false });
+        have.add(entry.id);
+        found++;
+        useStore.setState({ discovery: { active: true, done, total, found } });
       },
-    );
-    hits.sort((a, b) => a.ms - b.ms);
-    let i = 0;
-    await Promise.all(
-      Array.from({ length: 6 }, async () => {
-        while (i < hits.length) {
-          const h = hits[i++];
-          try {
-            const d = await detectServer(ctx(), h.url);
-            if (d.kind === 'portal') continue; // portals are just link pages
-            const entry = toServerEntry(d, 'discovered');
-            if (have.has(entry.id)) continue;
-            const k = byUrl.get(h.url);
-            if (k?.n && (!entry.name || /^(index|h5ai|home|welcome|directory|ftp)/i.test(entry.name) || entry.name === new URL(entry.url).host)) entry.name = k.n;
-            entry.latencyMs = h.ms;
-            if (!(await hasContent(entry))) continue; // a website, not a media server
-            upsert(entry, { scan: false });
-            have.add(entry.id);
-            found++;
-            useStore.setState({
-              discovery: { active: true, done, total, found },
-            });
-          } catch {
-            /* reachable but not a media server we understand */
-          }
+      onDone: (n, upTo) => {
+        done = from + n;
+        if (done % (LITE ? 100 : 20) === 0 || done === total) useStore.setState({ discovery: { active: true, done, total, found } });
+        if (from + upTo >= saveAt) {
+          saveAt = from + upTo + 100;
+          void db.set('discoverCursor', { at: roundAt, done: from + upTo, total });
         }
-      }),
-    );
-    done = Math.min(total, start + CHUNK);
-    await db.set('discoverCursor', { at: roundAt, done, total });
-    }
+      },
+    });
     await db.del('discoverCursor');
     await db.set('discoveredAt', Date.now());
     await db.set('discoveredCount', total);

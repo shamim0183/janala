@@ -5,8 +5,9 @@
  * Different ISP ⇒ different servers, all automatic.
  */
 import { probe, type Ctx } from '@janala/core';
-import { isOldEngine, platform } from './platform';
+import { isAndroid, isOldEngine, isTV, platform } from './platform';
 import { settings } from './settings';
+import { asksMany } from './http';
 
 export interface Known {
   u: string;
@@ -64,10 +65,12 @@ export async function probeAll(ctx: Ctx, urls: string[], onEach: (url: string, o
       void e;
     }
   }
+  // phones read only the start of each answer from 0.44, so more fit on the line at once
+  const many = isAndroid() && !isTV() && (await asksMany());
   let i = 0;
   await Promise.all(
     // an old TV chokes on 24 parallel checks (every server then looks 4-5 s slow and the remote stops responding)
-    Array.from({ length: isOldEngine() ? 6 : 24 }, async () => {
+    Array.from({ length: isOldEngine() ? 6 : many ? 40 : 24 }, async () => {
       while (i < urls.length && !signal?.aborted) {
         const u = urls[i++];
         const r = await probe(ctx, u, 3000);

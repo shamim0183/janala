@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 const ROW = 60;
 /** nobody touches the list for this long: it goes away by itself (#173) */
-const IDLE_MS = 8000;
+const IDLE_MS = 5000;
 
 /** Full-screen Live TV: a see-through channel list at the right edge, folded away until asked for (#173). */
 export function LiveSideList(p: {
