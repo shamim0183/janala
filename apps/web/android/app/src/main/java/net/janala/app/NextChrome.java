@@ -253,7 +253,9 @@ final class NextChrome {
         if (speedBtn != null) opts.addView(speedBtn);
         qualityBtn = live ? null : pill(R.drawable.ic_n_hd, qualityLabel == null || qualityLabel.isEmpty() ? "Quality" : qualityLabel, "Quality", v -> host.quality());
         if (qualityBtn != null) opts.addView(qualityBtn);
-        if (channels) opts.addView(pill(R.drawable.ic_n_list, L("চ্যানেল", "Channels"), "Channel list", v -> host.channels()));
+        // the most used button of live TV: at the right edge under the thumb (#173); on a TV next to ⏭, fewest presses away
+        TextView list = channels ? pill(R.drawable.ic_n_list, L("চ্যানেল", "Channels"), "Channel list", v -> host.channels()) : null;
+        if (list != null && tv) opts.addView(list);
         opts.addView(pill(R.drawable.ic_n_audio, L("অডিও", "Audio"), "Audio", v -> host.audio()));
         opts.addView(pill(R.drawable.ic_n_subs, L("সাবটাইটেল", "Subtitles"), "Subtitles", v -> host.subtitles()));
         chaptersBtn = pill(0, L("চ্যাপ্টার", "Chapters"), "Chapters", v -> host.chapters());
@@ -262,6 +264,7 @@ final class NextChrome {
         fillBtn = pill(R.drawable.ic_n_fill, "Fit", "Picture size: Fit, Crop, Stretch, 16:9, 4:3, 100%", v -> host.fill());
         opts.addView(fillBtn);
         if (hasNext) opts.addView(pill(R.drawable.ic_n_next, L("পরের পর্ব", "Next"), "Next episode", v -> host.next()));
+        if (list != null && !tv) opts.addView(list);
         bottom.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         view.addView(bottom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
 

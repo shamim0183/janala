@@ -358,7 +358,10 @@ public class NativePlayerPlugin extends Plugin {
         call.resolve(ret);
     }
 
-    private static final java.util.concurrent.ExecutorService ASKS = java.util.concurrent.Executors.newFixedThreadPool(8);
+    /** 48 at once: a server check asks 40, and one whose name lookup hangs must not stop the rest */
+    private static final java.util.concurrent.ThreadPoolExecutor ASKS = new java.util.concurrent.ThreadPoolExecutor(
+        48, 48, 20, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>());
+    static { ASKS.allowCoreThreadTimeOut(true); }
 
     /** the start of a live server's answer, see LiveAsk */
     @PluginMethod

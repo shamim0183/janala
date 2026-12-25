@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-24b';
+const NEWS_ID = '2026-12-25';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,10 +25,12 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['The check of BDIX servers no longer gets stuck half-way when one server never finishes answering, and it is faster (fastest on Android phones with the new app version 0.44)', 'BDIX সার্ভার চেক আর মাঝপথে আটকে থাকে না (কোনো সার্ভার উত্তর শেষ না করলেও বাকিগুলো চলতে থাকে), আর আগের চেয়ে দ্রুত (Android ফোনে সবচেয়ে দ্রুত নতুন অ্যাপ ভার্সন 0.44-এ)'],
+  ['Live TV full screen on phones and tablets: the Channels button is now at the right edge, easy to reach with the thumb (Android: new app version 0.44)', 'ফোন ও ট্যাবে লাইভ টিভি ফুল স্ক্রিন: “চ্যানেল” বোতাম এখন একদম ডানে, আঙুলে সহজে পৌঁছায় (Android-এ নতুন অ্যাপ ভার্সন 0.44)'],
   ['Android phone: movies and episodes now download inside Janala, no browser. The download goes on when you close the app, and the file plays without internet from Downloads (new app version 0.43)', 'Android ফোন: মুভি আর এপিসোড এখন জানালার ভেতরেই ডাউনলোড হয়, ব্রাউজার খোলে না। অ্যাপ বন্ধ করলেও ডাউনলোড চলতে থাকে, আর নামানো ফাইল “ডাউনলোডস” থেকে ইন্টারনেট ছাড়াই চলে (নতুন অ্যাপ ভার্সন 0.43)'],
   ['Live TV full screen: the channel list always has a Favourites tab, and every channel there has a ♥ to add or remove it (Android: new app version 0.43)', 'লাইভ টিভি ফুল স্ক্রিন: চ্যানেলের তালিকায় এখন সবসময় “পছন্দের” ট্যাব থাকে, আর তালিকাতেই প্রতিটা চ্যানেলের পাশে ♥ চেপে যোগ বা বাদ দেওয়া যায় (Android: নতুন অ্যাপ ভার্সন 0.43)'],
   ['Live TV full screen on Android: the picture is no longer a small box in the middle on some channels (new app version 0.42)', 'Android-এ লাইভ টিভি ফুল স্ক্রিন: কিছু চ্যানেলে ছবি আর মাঝখানে ছোট হয়ে থাকে না (নতুন অ্যাপ ভার্সন 0.42)'],
-  ['Live TV full screen: the channel list hides by itself when you don’t touch it for 8 seconds', 'লাইভ টিভি ফুল স্ক্রিন: চ্যানেল তালিকা ৮ সেকেন্ড না ছুঁলে নিজে থেকে লুকিয়ে যায়'],
+  ['Live TV full screen: the channel list hides by itself when you don’t touch it for 5 seconds', 'লাইভ টিভি ফুল স্ক্রিন: চ্যানেল তালিকা ৫ সেকেন্ড না ছুঁলে নিজে থেকে লুকিয়ে যায়'],
   ['Trailer: when it ends you see “Watch again” instead of other YouTube videos', 'ট্রেইলার শেষ হলে YouTube-এর অন্য ভিডিওর বদলে “আবার দেখুন” আসে'],
   ['Home on tablet and PC: with the big banner switched off, the first row is no longer cut at the top', 'ট্যাবলেট ও PC-তে হোম: বড় ব্যানার বন্ধ রাখলে প্রথম সারির পোস্টার আর উপরে কাটা পড়ে না'],
   ['Live TV on Android: leaving full screen no longer throws you back into it, and changing channel stays in full screen (new app version 0.41)', 'Android-এ লাইভ টিভি: ফুল স্ক্রিন থেকে বের হলে আর নিজে থেকে আবার ফুল স্ক্রিন হয় না, আর চ্যানেল বদলালে ফুল স্ক্রিনেই থাকে (নতুন অ্যাপ ভার্সন 0.41)'],

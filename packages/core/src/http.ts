@@ -13,6 +13,8 @@ export interface HttpRequest {
   timeoutMs?: number;
   /** the start of the answer is enough: a live stream never ends */
   maxBytes?: number;
+  /** give up after this long, whatever the server still sends (timeoutMs alone is per read on Android) */
+  deadlineMs?: number;
   signal?: AbortSignal;
 }
 
