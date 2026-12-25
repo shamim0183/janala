@@ -56,15 +56,43 @@ const CASES: [string, string, string, string][] = [
   // the name decides where the label says little
   ['Undefined', 'Star Sports 1 HD', '', 'Sports'],
   ['Hindi', 'Sony Max HD', '', 'Movies'],
-  ['English', 'Cartoon Network', '', 'Kids'],
-  ['English', 'Discovery Kids', '', 'Kids'],
-  ['', 'National Geographic', '', 'Documentary'],
+  ['English', 'Cartoon Network', '', 'Kids, English'],
+  ['English', 'Discovery Kids', '', 'Kids, English'],
+  ['', 'National Geographic', '', 'Documentary, English'],
   ['', 'Star Plus HD', '', 'Hindi / India'],
   ['General', 'Saudi Quran', '', 'Islamic'],
   ['', '9XM', '', 'Music'],
-  ['', 'BBC World News', '', 'News'],
+  ['', 'BBC World News', '', 'News, English'],
   ['Movies', 'Cartoon Classics', '', 'Movies'],
   ['', 'Something', '', 'Other'],
+  // "Bangla" on a playlist is the language: Kolkata's channels under it are not in Bangladesh
+  ['Bangla', 'Bangla Jago (720p)', '', 'India Bangla, Bangla News'],
+  ['Bangla', '38.Enter 10 Bangla', '', 'India Bangla'],
+  ['Bangla', 'Orange Bangla TV', '', 'India Bangla'],
+  ['Bangla', 'Friends TV', '', 'India Bangla'],
+  ['Bangla', 'Rupasi Bangla', '', 'India Bangla'],
+  ['BANGLADESH', 'Rupashi Bangla TV', '', 'Bangladesh'],
+  ['Indian_Bangla', 'Rongeen Tv', '', 'India Bangla'],
+  // nor is anything else a playlist puts under it
+  ['Bangladesh', 'Ver Phineas y Ferb', '', 'Other'],
+  ['Bangla', 'Tom and Jerry', '', 'Kids'],
+  ['Bangla (fast)', 'NTV (Maldives) (x)', '', 'Other'],
+  // a playlist's numbers and stamps in front of the name
+  ['Bangla', '04.ATN Bangla', '', 'Bangladesh'],
+  ['', '13.Channel I', '', 'Bangladesh'],
+  ['Bangla', '23.71 TV', '', 'Bangladesh, Bangla News'],
+  ['Bangla', 'আয়না টিভি', '', 'Bangladesh'],
+  // English: what is in English, in its own kind too
+  ['English', 'Star Movies Select HD', '', 'Movies, English'],
+  ['ENGLISH MOVIES', 'EN | HBO Movies', '', 'Movies, English'],
+  ['English', '75.Zee Cafe HD', '', 'English'],
+  ['Hindi', 'Colors Infinity', '', 'English'],
+  ['News', 'CNN', '', 'News, English'],
+  ['News', 'CNN Turk', '', 'News'],
+  ['News', 'CNBC Awaaz', '', 'News'],
+  ['Documentary', 'Discovery Hindi', '', 'Documentary'],
+  ['News', 'BBC News', 'BBCNews.uk@SD', 'News, English'],
+  ['Entertainment', 'TV Punjab', 'TVPunjab.ca@SD', 'Entertainment'],
 ];
 
 describe('Live TV categories', () => {
@@ -74,7 +102,10 @@ describe('Live TV categories', () => {
   it('the copy that says the most speaks for all copies', () => {
     const c = (category: string, name: string) => ({ category, name, id: name });
     expect(liveInfoOfCopies([c('', 'Xyz'), c('Movies', 'Xyz HD')]).cats).toEqual(['Movies']);
-    expect(liveInfoOfCopies([c('Kids', 'Xyz'), c('Bangla', 'Xyz HD')]).cats[0]).toBe('Bangladesh');
+    expect(liveInfoOfCopies([c('Entertainment', 'Xyz'), c('English', 'Xyz HD')]).cats).toEqual(['Entertainment', 'English']);
+    // an id that names the country is surer than a label
+    expect(liveInfoOfCopies([c('Bangladesh', 'Xyz Bangla'), { category: 'News', name: 'Xyz Bangla', id: 'XyzBangla.in@SD' }]).region).toBe(1);
+    expect(liveInfoOfCopies([c('Kids', 'Xyz'), c('Bangla', 'ATN Bangla')]).cats[0]).toBe('Bangladesh');
   });
   it('hidden categories: old "Bangla" covers both, a channel goes when all its categories are hidden', () => {
     expect(currentHidden(['Bangla', 'Kids'])).toEqual(['Bangladesh', 'India Bangla', 'Kids']);
