@@ -192,6 +192,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
             @Override public void onTracksChanged(Tracks tracks) {
                 if (selectMine) selectMyTrack(tracks);
                 if (!langDone && !tracks.getGroups().isEmpty()) { langDone = true; avoidBlocked(tracks); }
+                if (isLive && !tracks.getGroups().isEmpty()) chrome.setLiveTracks(choices(tracks, C.TRACK_TYPE_AUDIO) > 1, choices(tracks, C.TRACK_TYPE_TEXT) > 0);
             }
             @Override public void onIsPlayingChanged(boolean playing) {
                 chrome.setPlaying(playing);
@@ -418,6 +419,20 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         }
         if (player != null && playAfterPick) player.play();
         updateAutoPip(player != null && (playAfterPick || player.isPlaying()));
+    }
+
+    private static int choices(Tracks tracks, int type) {
+        int n = 0;
+        for (Tracks.Group g : tracks.getGroups()) {
+            if (g.getType() != type) continue;
+            for (int i = 0; i < g.length; i++) {
+                Format f = g.getTrackFormat(i);
+                // ExoPlayer lists a nameless caption track for every live stream, also when there is none
+                boolean guess = "application/cea-608".equals(f.sampleMimeType) && f.language == null && f.label == null;
+                if (g.isTrackSupported(i) && !guess) n++;
+            }
+        }
+        return n;
     }
 
     private List<NextChrome.Row> trackRows(int type) {

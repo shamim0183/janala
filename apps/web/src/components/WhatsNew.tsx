@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-25b';
+const NEWS_ID = '2026-12-25c';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Live TV full screen on Android: the Audio and Subtitles buttons show only when the channel has more than one audio or has subtitles, so the player is cleaner (new app version 0.45)', 'Android-এ লাইভ টিভি ফুল স্ক্রিন: চ্যানেলে একাধিক অডিও বা সাবটাইটেল থাকলে তবেই অডিও আর সাবটাইটেল বোতাম দেখা যায়, তাই প্লেয়ার আরও পরিষ্কার (নতুন অ্যাপ ভার্সন 0.45)'],
   ['Live TV categories sorted again: Bangladesh shows only Bangladeshi channels, Kolkata’s Bangla channels are in India Bangla, the English tab is back, and movies have three tabs: Bangla, Hindi and English', 'লাইভ টিভির ট্যাব আবার গোছানো: “বাংলাদেশ” ট্যাবে শুধু বাংলাদেশের চ্যানেল, কলকাতার চ্যানেল “ভারতীয় বাংলা”-তে, “ইংরেজি” ট্যাব ফিরেছে, আর মুভির তিনটা আলাদা ট্যাব: বাংলা, হিন্দি, ইংরেজি'],
   ['Anonymous statistics (if you have them on) now count the time in full screen and Live TV correctly. If you switched them off, they stay off: Settings → Anonymous statistics', 'নাম-পরিচয়হীন পরিসংখ্যান (চালু থাকলে) এখন ফুল স্ক্রিন আর লাইভ টিভির সময়ও ঠিকমতো গোনে। আপনি বন্ধ করে থাকলে বন্ধই আছে: Settings → নাম-পরিচয়হীন পরিসংখ্যান'],
   ['The check of BDIX servers no longer gets stuck half-way when one server never finishes answering, and it is faster (fastest on Android phones with the new app version 0.44)', 'BDIX সার্ভার চেক আর মাঝপথে আটকে থাকে না (কোনো সার্ভার উত্তর শেষ না করলেও বাকিগুলো চলতে থাকে), আর আগের চেয়ে দ্রুত (Android ফোনে সবচেয়ে দ্রুত নতুন অ্যাপ ভার্সন 0.44-এ)'],

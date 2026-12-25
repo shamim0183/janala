@@ -21,12 +21,15 @@ final class FakeStreams implements AutoCloseable {
     private final java.util.concurrent.ConcurrentHashMap<String, Integer> first = new java.util.concurrent.ConcurrentHashMap<>();
     private final ServerSocket server;
     private final byte[][] ts = new byte[3][];
+    /** the same with two audio tracks and a subtitle */
+    private final byte[][] multi = new byte[3][];
     private volatile boolean open = true;
     /** connections to silent and hanging channels */
     final AtomicInteger stuck = new AtomicInteger();
 
     FakeStreams(android.content.res.AssetManager assets) throws IOException {
         for (int i = 0; i < ts.length; i++) try (InputStream in = assets.open("live/a" + i + ".ts")) { ts[i] = read(in); }
+        for (int i = 0; i < multi.length; i++) try (InputStream in = assets.open("live/m" + i + ".ts")) { multi[i] = read(in); }
         server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
         run(() -> {
             while (open) {
@@ -64,7 +67,7 @@ final class FakeStreams implements AutoCloseable {
             return;
         }
         int n = Integer.parseInt(file.substring(0, file.indexOf('.')));
-        byte[] d = ts[n % ts.length];
+        byte[] d = (kind.equals("multi") ? multi : ts)[n % ts.length];
         first.putIfAbsent(kind, n);
         boolean bad = n >= first.get(kind) + 3 && (kind.equals("hang") || kind.equals("drop"));
         send(out, "video/mp2t", d, !bad ? -1 : kind.equals("drop") ? 0 : d.length / 3);
