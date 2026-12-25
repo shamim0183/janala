@@ -27,7 +27,7 @@ void main() {
       ('Bangla', 'Star Jalsha HD', '', 'India Bangla'),
       ('Bangla', 'Zee Bangla (1080p)', 'ZeeBangla.in', 'India Bangla'),
       ('Hindi', 'Colors Bangla HD', '', 'India Bangla'),
-      ('Bangla', 'Jalsha Movies', '', 'India Bangla, Movies'),
+      ('Bangla', 'Jalsha Movies', '', 'India Bangla, Bangla Movies'),
       ('Kolkata', 'Some Channel', '', 'India Bangla'),
       // names as in the public playlists
       ('News', 'Tara TV (720p)', 'TaraTV.in@SD', 'India Bangla, Bangla News'),
@@ -44,7 +44,7 @@ void main() {
       ('Entertainment', 'Star Sports 1 Hindi', '', 'Sports'),
       ('Movies', 'Discovery Bangla', '', 'India Bangla, Documentary'),
       ('News', 'Nick Jr', '', 'Kids'),
-      ('Kids', 'Zee Cinema', '', 'Movies'),
+      ('Kids', 'Zee Cinema', '', 'Hindi Movies'),
       // religious is not Islamic by itself; Indian channels go to Hindi / India
       ('Religious', 'Aastha HD (1080p)', 'Aastha.in@HD', 'Religious'),
       ('Religious', 'ZB Bhakti', 'ZBBhakti.in', 'India Bangla, Religious'),
@@ -60,26 +60,70 @@ void main() {
       ('News', 'News 24 (1080p)', 'News24.in', 'News'),
       // the name decides where the label says little
       ('Undefined', 'Star Sports 1 HD', '', 'Sports'),
-      ('Hindi', 'Sony Max HD', '', 'Movies'),
-      ('English', 'Cartoon Network', '', 'Kids'),
-      ('English', 'Discovery Kids', '', 'Kids'),
-      ('', 'National Geographic', '', 'Documentary'),
+      ('Hindi', 'Sony Max HD', '', 'Hindi Movies'),
+      ('English', 'Cartoon Network', '', 'Kids, English'),
+      ('English', 'Discovery Kids', '', 'Kids, English'),
+      ('', 'National Geographic', '', 'Documentary, English'),
       ('', 'Star Plus HD', '', 'Hindi / India'),
       ('General', 'Saudi Quran', '', 'Islamic'),
       ('', '9XM', '', 'Music'),
-      ('', 'BBC World News', '', 'News'),
-      ('Movies', 'Cartoon Classics', '', 'Movies'),
+      ('', 'BBC World News', '', 'News, English'),
+      ('Movies', 'Cartoon Classics', '', 'Entertainment'),
       ('', 'Something', '', 'Other'),
+      // "Bangla" on a playlist is the language: Kolkata's channels under it are not in Bangladesh
+      ('Bangla', 'Bangla Jago (720p)', '', 'India Bangla, Bangla News'),
+      ('Bangla', '38.Enter 10 Bangla', '', 'India Bangla'),
+      ('Bangla', 'Orange Bangla TV', '', 'India Bangla'),
+      ('Bangla', 'Friends TV', '', 'India Bangla'),
+      ('Bangla', 'Rupasi Bangla', '', 'India Bangla'),
+      ('BANGLADESH', 'Rupashi Bangla TV', '', 'Bangladesh'),
+      ('Indian_Bangla', 'Rongeen Tv', '', 'India Bangla'),
+      // nor is anything else a playlist puts under it
+      ('Bangladesh', 'Ver Phineas y Ferb', '', 'Other'),
+      ('Bangla', 'Tom and Jerry', '', 'Kids'),
+      ('Bangla (fast)', 'NTV (Maldives) (x)', '', 'Other'),
+      // a playlist's numbers and stamps in front of the name
+      ('Bangla', '04.ATN Bangla', '', 'Bangladesh'),
+      ('', '13.Channel I', '', 'Bangladesh'),
+      ('Bangla', '23.71 TV', '', 'Bangladesh, Bangla News'),
+      ('Bangla', 'আয়না টিভি', '', 'Bangladesh'),
+      // movies by language; another language, or none known, is Entertainment
+      ('Movies', '41.Jalsha Movies HD', '', 'India Bangla, Bangla Movies'),
+      ('BANGLADESH', 'Movie Bangla', '', 'Bangladesh, Bangla Movies'),
+      ('Bangla', 'SNB Cinema', '', 'Bangla Movies'),
+      ('Movies', 'Goldmines', '', 'Hindi Movies'),
+      ('Hindi', '50.& Pictures SD', '', 'Hindi Movies'),
+      ('HINDI MOVIE', 'Some Channel', '', 'Hindi Movies'),
+      ('Movies', 'Star Gold 2 HD', '', 'Hindi Movies'),
+      ('Hindi', 'Sony Pix HD', '', 'English Movies, English'),
+      ('Movies', 'B4U Bhojpuri Plus', '', 'Entertainment'),
+      ('Movies', 'Cine Terror', '', 'Entertainment'),
+      ('Movies', 'HBO (Romania)', '', 'Entertainment'),
+      // English: what is in English, in its own kind too
+      ('English', 'Star Movies Select HD', '', 'English Movies, English'),
+      ('ENGLISH MOVIES', 'EN | HBO Movies', '', 'English Movies, English'),
+      ('English', '75.Zee Cafe HD', '', 'English'),
+      ('Hindi', 'Colors Infinity', '', 'English'),
+      ('News', 'CNN', '', 'News, English'),
+      ('News', 'CNN Turk', '', 'News'),
+      ('News', 'CNBC Awaaz', '', 'News'),
+      ('Documentary', 'Discovery Hindi', '', 'Documentary'),
+      ('News', 'BBC News', 'BBCNews.uk@SD', 'News, English'),
+      ('Entertainment', 'TV Punjab', 'TVPunjab.ca@SD', 'Entertainment'),
     ]) {
       expect(liveInfo(_c(category, name, id)).cats.join(', '), cats, reason: '$category / $name / $id');
     }
   });
   test('the copy that says the most speaks for all copies', () {
-    expect(liveInfoOfCopies([_c('', 'Xyz'), _c('Movies', 'Xyz HD')]).cats, ['Movies']);
-    expect(liveInfoOfCopies([_c('Kids', 'Xyz'), _c('Bangla', 'Xyz HD')]).cats.first, 'Bangladesh');
+    expect(liveInfoOfCopies([_c('', 'Xyz'), _c('Documentary', 'Xyz HD')]).cats, ['Documentary']);
+    expect(liveInfoOfCopies([_c('Entertainment', 'Xyz'), _c('English', 'Xyz HD')]).cats, ['English']);
+    // an id that names the country is surer than a label
+    expect(liveInfoOfCopies([_c('Bangladesh', 'Xyz Bangla'), _c('News', 'Xyz Bangla', 'XyzBangla.in@SD')]).region, 1);
+    expect(liveInfoOfCopies([_c('Kids', 'Xyz'), _c('Bangla', 'ATN Bangla')]).cats.first, 'Bangladesh');
   });
   test('hidden categories: old "Bangla" covers both, a channel goes when all its categories are hidden', () {
     expect(currentHidden(['Bangla', 'Kids']), {'Bangladesh', 'India Bangla', 'Kids'});
+    expect(currentHidden(['Movies']), {'Bangla Movies', 'Hindi Movies', 'English Movies'});
     expect(isLiveHidden(['Bangladesh', 'Sports'], {'Bangladesh'}), false);
     expect(isLiveHidden(['Bangladesh', 'Sports'], {'Bangladesh', 'Sports'}), true);
   });
