@@ -186,6 +186,18 @@ class SettingsScreen extends StatelessWidget {
                 onPick: (v) => set(() => AppState.player = v),
               ),
             ),
+            // also under the player's Audio button, which live TV shows only when a channel has a choice of audio
+            if (isAndroidApp)
+              StatefulBuilder(
+              builder: (context, set) => SwitchListTile(
+                title: Text(t('Compatibility mode', 'কম্প্যাটিবিলিটি মোড')),
+                subtitle: Text(t('Turn on if the picture breaks up, flickers or shows coloured blocks', 'ছবি ভেঙে গেলে, ঝিরঝির করলে বা রঙিন ব্লক দেখালে চালু করুন'),
+                    style: const TextStyle(color: Colors.white60)),
+                activeThumbColor: bdGreen,
+                value: AppState.decoder == 'compat',
+                onChanged: (v) => set(() => AppState.decoder = v ? 'compat' : 'auto'),
+              ),
+            ),
             if (ExternalPlayers.supported) _Head(t('Player', 'প্লেয়ার')),
             if (ExternalPlayers.supported) const _PcPlayerPicker(),
             _Head(t('Default speed', 'ডিফল্ট স্পিড')),

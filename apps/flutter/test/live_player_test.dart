@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:janala_next/core/types.dart';
 import 'package:janala_next/engine/live_switch.dart';
+import 'package:janala_next/engine/live_track_buttons.dart';
 import 'package:media_kit/media_kit.dart';
 
 /// The live switching with the real player engine (libmpv) against channels as bad as real ones (Normal's LivePlayerTest):
@@ -16,6 +17,8 @@ class FakeStreams {
   final _age = Stopwatch()..start();
   final _first = <String, int>{};
   final _ts = [for (var i = 0; i < 3; i++) File('test/live/a$i.ts').readAsBytesSync()];
+
+  final _multi = [for (var i = 0; i < 3; i++) File('test/live/m$i.ts').readAsBytesSync()]; // two audio tracks and a subtitle
 
   Future<void> start() async {
     _s = await ServerSocket.bind('127.0.0.1', 0);
@@ -54,7 +57,7 @@ class FakeStreams {
       c.write('HTTP/1.1 200 OK\r\nContent-Type: application/x-mpegURL\r\nContent-Length: ${b.length}\r\nConnection: close\r\n\r\n$b');
       return c.close();
     }
-    final n = int.parse(file.split('.').first), d = _ts[n % 3];
+    final n = int.parse(file.split('.').first), d = (kind == 'multi' ? _multi : _ts)[n % 3];
     final bad = n >= (_first[kind] ??= n) + 3 && (kind == 'hang' || kind == 'drop');
     c.write('HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nContent-Length: ${d.length}\r\nConnection: close\r\n\r\n');
     c.add(!bad ? d : d.sublist(0, kind == 'drop' ? 0 : d.length ~/ 3));
@@ -151,6 +154,21 @@ void main() {
   test('a hanging copy: the next server plays', () => movesOn('hang'), skip: skip, timeout: wait);
   test('a cut copy: the next server plays', () => movesOn('drop'), skip: skip, timeout: wait);
   test('a silent copy: the next server plays', () => movesOn('silent'), skip: skip, timeout: wait);
+  test('Audio and Subtitles buttons only for a channel that has a choice', () async {
+    final b = LiveTrackButtons(() {});
+    final sub = player.stream.tracks.listen(b.see);
+    await pick(['good']);
+    expect(await until(20, () => player.state.tracks.audio.length == 3), isTrue); // auto, no and its own
+    expect(await until(7, () => b.audio || b.subs), isFalse); // over a join in the stream
+    await pick(['multi']);
+    expect(await until(20, () => b.audio && b.subs), isTrue, reason: '${player.state.tracks}');
+    await pick(['multi']); // the same channel opens again: the buttons stay
+    expect(await until(3, () => !b.audio || !b.subs), isFalse);
+    await pick(['good']);
+    expect(await until(20, () => !b.audio && !b.subs), isTrue, reason: '${player.state.tracks}');
+    await sub.cancel();
+    b.dispose();
+  }, skip: skip, timeout: wait);
   test('a dead channel ends with the message after four openings', () async {
     await pick(['dead', 'dead', 'dead', 'dead', 'dead', 'dead']);
     expect(await until(60, () => gaveUp), isTrue);

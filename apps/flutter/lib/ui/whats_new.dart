@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.87';
+const kNewsId = 'next-0.5.88';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.87';
+const kVersion = '0.5.88';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Live TV in full screen: the Audio and Subtitles buttons show only when the channel has more than one audio or has subtitles. Compatibility mode (for a broken picture) is now in Settings too', 'লাইভ টিভি ফুল স্ক্রিন: চ্যানেলে একাধিক অডিও বা সাবটাইটেল থাকলে তবেই অডিও আর সাবটাইটেল বোতাম দেখা যায়। কম্প্যাটিবিলিটি মোড (ছবি ভাঙলে) এখন Settings-এও আছে'),
       ('Live TV categories sorted again: Bangladesh shows only Bangladeshi channels, Kolkata’s Bangla channels are in India Bangla, the English tab is back, and movies have three tabs: Bangla, Hindi and English', 'লাইভ টিভির ট্যাব আবার গোছানো: “বাংলাদেশ” ট্যাবে শুধু বাংলাদেশের চ্যানেল, কলকাতার চ্যানেল “ভারতীয় বাংলা”-তে, “ইংরেজি” ট্যাব ফিরেছে, আর মুভির তিনটা আলাদা ট্যাব: বাংলা, হিন্দি, ইংরেজি'),
       ('Anonymous statistics (if you have them on) now start on time and are not lost when the internet is off at the start. If you switched them off, they stay off', 'নাম-পরিচয়হীন পরিসংখ্যান (চালু থাকলে) এখন ঠিক সময়ে শুরু হয়, আর অ্যাপ খোলার সময় নেট না থাকলেও হারায় না। আপনি বন্ধ করে থাকলে বন্ধই আছে'),
       ('Home on the phone: the Support card is small and easy to read now', 'ফোনের হোমে সাপোর্ট কার্ড এখন ছোট আর পড়তে সহজ'),
