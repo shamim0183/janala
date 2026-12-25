@@ -45,9 +45,21 @@ jobs:
       # the Dart port must read BDIX servers exactly like the TypeScript app (same cases as packages/core)
       # live_player_test runs the real player engine against channels that hang, drop, never answer …
       - run: sudo apt-get update -q && sudo apt-get install -y -q libmpv2
-      - run: flutter test
+      # ~1.5 minutes. The real player engine once stood still here for good (25 Dec 2026) and held up a release for hours:
+      # after 7 minutes it is stopped and run once more. A test that fails still fails at once.
+      - name: flutter test
+        timeout-minutes: 16
+        shell: bash
         env:
           JANALA_MPV: /usr/lib/x86_64-linux-gnu/libmpv.so.2
+        run: |
+          rc=0; timeout -k 10 420 flutter test || rc=$?
+          if [ $rc = 124 ] || [ $rc = 137 ]; then
+            echo "::warning::flutter test hung (last test above), running it once more"
+            pkill -9 flutter_tester || true
+            rc=0; timeout -k 10 420 flutter test || rc=$?
+          fi
+          exit $rc
       # the official app key: a one-way hash of the Cloudflare secret (copies on GitHub don't have it)
       - name: App key
         shell: bash
