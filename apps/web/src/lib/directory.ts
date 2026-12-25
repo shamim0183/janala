@@ -2,7 +2,7 @@
 import type { Meta, ServerEntry, ServerKind } from '@janala/core';
 import { stripSecrets } from '@janala/core';
 import { settings } from './settings';
-import { bdDay, clearUsage, deviceModel, pendingUsage, statsOn, usagePlatform } from './usage';
+import { bdDay, clearUsage, deviceModel, isTestMachine, pendingUsage, statsOn, usagePlatform } from './usage';
 
 export interface DirServer {
   id: string;
@@ -176,6 +176,9 @@ export function devId(): string {
       dev = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
       localStorage.setItem('janala:dev-id', dev);
     }
+    // 13-23 Dec 2026 the device link made ids with other letters, which the server refuses: such an id goes out
+    // spelled in 0-9 a-f, the stored one stays (linked devices know it)
+    if (!/^[a-f0-9]+$/.test(dev)) dev = [...dev.slice(0, 20)].map((c) => (c.charCodeAt(0) & 255).toString(16).padStart(2, '0')).join('');
     return dev;
   } catch {
     return '';
@@ -184,24 +187,28 @@ export function devId(): string {
 /** the short code the owner types in Insights to switch this device on (first 6 of the id) */
 export const deviceCode = () => devId().slice(0, 6);
 
-/** Once a day: tells the directory "one device used Janala today" with a random id (nothing else). */
+let helloAt = 0;
+/** Once a day: tells the directory "one device used Janala today" with a random id, on/off of the statistics, and
+ *  the finished days' totals when they are on. Safe to call often: it asks at most once an hour until it worked. */
 export function sayHello() {
   try {
-    const day = new Date().toDateString();
-    if (localStorage.getItem('janala:hello-day') === day) return;
-    const dev = devId();
-    if (!dev) return;
-    // anonymous statistics unless switched off in Settings; the daily random count always
-    const choice = settings.get().shareStats; // false → off: 1, only added to the day's total of switched-off devices
+    if (isTestMachine()) return;
     const today = bdDay();
+    // noted at the very first run, also when today's hello has gone already: otherwise sending starts a day late
     let from = localStorage.getItem('janala:stats-from') ?? '';
     if (!from) localStorage.setItem('janala:stats-from', (from = today));
+    if (localStorage.getItem('janala:hello-day') === today || Date.now() - helloAt < 3600_000) return;
+    const dev = devId();
+    if (!dev) return;
+    helloAt = Date.now();
+    // anonymous statistics unless switched off in Settings; the daily random count always
+    const choice = settings.get().shareStats; // off: 1 / 0 only goes into the day's totals of devices with it off / on
     const stats = statsOn(choice, from, today);
     // without a choice, minutes counted before the viewer was told are never sent
-    const usage = !stats || settings.get().shareServers === false ? [] : pendingUsage().filter((u) => choice || u.day > from);
-    void call<{ problems?: boolean }>('/v1/hello', post({ dev, plat: usagePlatform(), model: stats ? deviceModel() : '', usage, off: choice === false ? 1 : undefined })).then((r) => {
+    const usage = !stats ? [] : pendingUsage().filter((u) => choice || u.day > from);
+    void call<{ problems?: boolean }>('/v1/hello', post({ dev, plat: usagePlatform(), model: stats ? deviceModel() : '', usage, off: choice === false ? 1 : 0 })).then((r) => {
       if (!r) return;
-      localStorage.setItem('janala:hello-day', day);
+      localStorage.setItem('janala:hello-day', today);
       localStorage.setItem('janala:problems-ok', r.problems ? '1' : '0'); // the server takes problem reports (lib/problems.ts)
       // when off, the minutes counted on this device are dropped, not kept for later
       clearUsage((stats ? usage : pendingUsage()).map((u) => u.day));

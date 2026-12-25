@@ -7,6 +7,7 @@ import { isAndroid, platform } from './platform';
 import type { LiveFail } from '@janala/core';
 import { holdHealth } from './channelHealth';
 import { settings } from './settings';
+import { nativeTime } from './usage';
 import { LIVE_MAX_CHARS, trimLive, type LiveList } from './liveTrim';
 export type { LiveList };
 
@@ -98,6 +99,7 @@ export async function askStart(q: HttpRequest): Promise<HttpResponse | null> {
 export async function playNative(o: { url: string; speed?: number; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string; qualities?: string[]; qualityCur?: number; liveAlt?: boolean; live?: LiveList }) {
   if (!isAndroid() || settings.get().nativePlayer === false) return null;
   const release = holdHealth(); // background checks wait until the player closes
+  const closed = nativeTime();
   try {
     return await NativePlayer.play(o);
   } catch (e) {
@@ -106,6 +108,7 @@ export async function playNative(o: { url: string; speed?: number; key?: string;
     return null;
   } finally {
     release();
+    closed();
   }
 }
 
