@@ -46,7 +46,7 @@ export async function detectServer(ctx: Ctx, input: string): Promise<Detection> 
   const url = normalizeUrl(input);
   if (!isAllowedServerUrl(url)) throw new Error('This address is not allowed');
   const session = extractSession(url);
-  const res = await ctx.http({ url, timeoutMs: 10000 });
+  const res = await ctx.http({ url, timeoutMs: 10000, deadlineMs: 20000 });
   if (res.status >= 400 && res.status !== 401 && res.status !== 403) throw new Error(`Server answered ${res.status}`);
   const final = res.url || url;
   const text = res.text;
