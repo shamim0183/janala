@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-25';
+const NEWS_ID = '2026-12-25b';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,7 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Live TV categories sorted again: Bangladesh shows only Bangladeshi channels, Kolkata’s Bangla channels are in India Bangla, the English tab is back, and movies have three tabs: Bangla, Hindi and English', 'লাইভ টিভির ট্যাব আবার গোছানো: “বাংলাদেশ” ট্যাবে শুধু বাংলাদেশের চ্যানেল, কলকাতার চ্যানেল “ভারতীয় বাংলা”-তে, “ইংরেজি” ট্যাব ফিরেছে, আর মুভির তিনটা আলাদা ট্যাব: বাংলা, হিন্দি, ইংরেজি'],
   ['The check of BDIX servers no longer gets stuck half-way when one server never finishes answering, and it is faster (fastest on Android phones with the new app version 0.44)', 'BDIX সার্ভার চেক আর মাঝপথে আটকে থাকে না (কোনো সার্ভার উত্তর শেষ না করলেও বাকিগুলো চলতে থাকে), আর আগের চেয়ে দ্রুত (Android ফোনে সবচেয়ে দ্রুত নতুন অ্যাপ ভার্সন 0.44-এ)'],
   ['Live TV full screen on phones and tablets: the Channels button is now at the right edge, easy to reach with the thumb (Android: new app version 0.44)', 'ফোন ও ট্যাবে লাইভ টিভি ফুল স্ক্রিন: “চ্যানেল” বোতাম এখন একদম ডানে, আঙুলে সহজে পৌঁছায় (Android-এ নতুন অ্যাপ ভার্সন 0.44)'],
   ['Android phone: movies and episodes now download inside Janala, no browser. The download goes on when you close the app, and the file plays without internet from Downloads (new app version 0.43)', 'Android ফোন: মুভি আর এপিসোড এখন জানালার ভেতরেই ডাউনলোড হয়, ব্রাউজার খোলে না। অ্যাপ বন্ধ করলেও ডাউনলোড চলতে থাকে, আর নামানো ফাইল “ডাউনলোডস” থেকে ইন্টারনেট ছাড়াই চলে (নতুন অ্যাপ ভার্সন 0.43)'],
