@@ -225,6 +225,34 @@ public class LivePlayerTest {
         assertFalse(player.isFinishing());
     }
 
+    /** Audio and Subtitles are there only for a channel that has a choice; the remote never stands on nothing (#173) */
+    @Test public void trackButtons_followTheChannel() {
+        open(new String[] { "good" }, new String[] { "multi" });
+        waitPicture("good");
+        for (int i = 0; i < 40; i++) { // over several joins in the stream
+            in.runOnMainSync(() -> assertFalse("one audio, no subtitle: no buttons", player.chrome.audioShown() || player.chrome.subsShown()));
+            SystemClock.sleep(250);
+        }
+        in.runOnMainSync(() -> player.channel(1));
+        waitPicture("multi");
+        waitFor("both buttons come", 15, () -> player.chrome.audioShown() && player.chrome.subsShown());
+        for (int i = 0; i < 40; i++) {
+            in.runOnMainSync(() -> assertTrue("the buttons stay", player.chrome.audioShown() && player.chrome.subsShown()));
+            SystemClock.sleep(250);
+        }
+        in.runOnMainSync(() -> {
+            player.setControls(true);
+            player.chrome.audioButton().setFocusableInTouchMode(true); // the emulator is a phone
+            player.chrome.playButton().setFocusableInTouchMode(true);
+            assertTrue(player.chrome.audioButton().requestFocus());
+            player.channel(-1);
+            assertFalse("gone with the channel", player.chrome.audioShown() || player.chrome.subsShown());
+            assertTrue("the remote is on Play", player.chrome.playButton().hasFocus());
+        });
+        waitPicture("good");
+        stillOpen();
+    }
+
     /** "100%" kept from a film made a 1024x576 channel a small box; the list goes away when nobody touches it (#173) */
     @Test public void savedOriginalSize_isNotUsedForLive_andTheListHidesWhenIdle() {
         android.content.SharedPreferences sp = in.getTargetContext().getSharedPreferences("janala_player", android.content.Context.MODE_PRIVATE);

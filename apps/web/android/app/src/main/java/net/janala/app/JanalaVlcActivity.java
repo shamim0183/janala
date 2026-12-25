@@ -52,7 +52,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     private AudioManager audio;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    private NextChrome chrome;
+    NextChrome chrome;
     private TextView hud;
     private boolean hasNext = false, filled = false;
     private String[] qualities = new String[0];
@@ -203,6 +203,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         setDown(false);
         title = chans.names[c];
         chrome.setTitle(title);
+        noTrackButtons();
         showHud(title, 2000);
         if (panel.open()) panel.moved();
         stopAsking();
@@ -524,6 +525,30 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         return cut > 0 ? q.substring(0, cut) : q;
     }
 
+    /**
+     * Live TV: the Audio and Subtitles buttons follow what the channel has. Tracks come some seconds after the picture, and
+     * for a moment they go away or stand there twice (a new piece of the stream, the same channel from another server): so
+     * look a second after the last change, and take a button away only when it is still not needed 4 s later.
+     */
+    private final Runnable trackButtons = () -> trackButtons(false), trackButtonsOff = () -> trackButtons(true);
+    private void trackButtons(boolean sure) {
+        if (mp == null || mp.isReleased() || isFinishing()) return;
+        int a = 0, s = 0;
+        MediaPlayer.TrackDescription[] at = mp.getAudioTracks(), st = mp.getSpuTracks();
+        if (at != null) for (MediaPlayer.TrackDescription t : at) if (t.id >= 0) a++;
+        if (st != null) for (MediaPlayer.TrackDescription t : st) if (t.id >= 0) s++;
+        boolean audio = a > 1, subs = s > 0, less = chrome.audioShown() && !audio || chrome.subsShown() && !subs;
+        chrome.setLiveTracks(audio || !sure && chrome.audioShown(), subs || !sure && chrome.subsShown());
+        ui.removeCallbacks(trackButtonsOff);
+        if (less && !sure) ui.postDelayed(trackButtonsOff, 4000);
+    }
+
+    private void noTrackButtons() {
+        ui.removeCallbacks(trackButtons);
+        ui.removeCallbacks(trackButtonsOff);
+        chrome.setLiveTracks(false, false);
+    }
+
     // ── VLC events ──
     private void onVlcEvent(MediaPlayer.Event e) {
         if (tuning && (e.type == MediaPlayer.Event.EndReached || e.type == MediaPlayer.Event.EncounteredError || e.type == MediaPlayer.Event.Buffering)) return;
@@ -547,6 +572,12 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
             case MediaPlayer.Event.Paused:
                 chrome.setPlaying(false);
                 updateAutoPip(false);
+                break;
+            case MediaPlayer.Event.ESAdded:
+            case MediaPlayer.Event.ESDeleted:
+                if (!isLive) break;
+                ui.removeCallbacks(trackButtons);
+                ui.postDelayed(trackButtons, 1000);
                 break;
             case MediaPlayer.Event.Vout:
                 vouts = e.getVoutCount();
@@ -949,7 +980,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         if (chrome.dragging()) ui.removeCallbacks(hideControls); else bump();
     }
 
-    private void setControls(boolean on) {
+    void setControls(boolean on) {
         if (on && (chrome.locked || inPip())) return;
         chrome.view.setVisibility(on ? View.VISIBLE : View.GONE);
         if (on) bump(); else immersive();
