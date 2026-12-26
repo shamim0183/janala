@@ -5,7 +5,8 @@
 /// background, and remembers the result per network (ASN), so Live TV shows only what works here.
 ///
 /// • Servers first: all channels of one host share a fate, so a dead / other-ISP host (e.g. a
-///   10.x.x.x box of another ISP) is ruled out with 2 quick checks instead of hundreds.
+///   10.x.x.x box of another ISP) is ruled out with 2 checks instead of hundreds. Many servers at once, and the two
+///   checks together: each waits for seconds before it counts as silent.
 /// • Then each channel on the living hosts: a 4 KB GET of its playlist.
 /// • Results last 14 days (working) / 7 days (not working); only expired or new ones are re-checked.
 /// • A channel that fails to play is marked "not working" at once.
@@ -20,6 +21,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -57,7 +59,7 @@ class ChannelHealth {
     });
 
   /// a picture that just started gets everything for itself; then one question at a time, this far apart
-  static var calmFor = const Duration(seconds: 15), every = const Duration(seconds: 2);
+  static var calmFor = const Duration(seconds: 15), every = const Duration(seconds: 1);
   static int _calmFrom = 0;
 
   /// another channel starts in the open player
@@ -337,8 +339,9 @@ class ChannelHealth {
   }
 
   /// Check every channel copy that has no fresh result. [probe] = can this copy be played here, and how fast.
+  /// [hosts]: how many different servers are asked at the same time, [workers]: how many channels.
   /// [order]: 0 = a favourite, checked before everything else and each day with [probeVideo] · the others lowest first.
-  static Future<void> run(List<Channel> copies, Future<Probed> Function(Channel c) probe, {required int workers, required VoidCallback onChange, int Function(Channel c)? order, Future<Probed> Function(Channel c)? probeVideo}) async {
+  static Future<void> run(List<Channel> copies, Future<Probed> Function(Channel c) probe, {required int workers, int? hosts, required VoidCallback onChange, int Function(Channel c)? order, Future<Probed> Function(Channel c)? probeVideo}) async {
     if (_running || copies.isEmpty) return;
     final asnAtStart = _asn;
     final rank = Map<Channel, int>.identity();
@@ -408,7 +411,7 @@ class ChannelHealth {
     try {
       // 0) the favourites, each with its video
       final others = [for (final c in todo) if (rankOf(c) != 0) c];
-      await _pool([for (final c in todo) if (rankOf(c) == 0) c], workers, (c) async {
+      await _poolPerHost([for (final c in todo) if (rankOf(c) == 0) c], workers, (c) async {
         final r = await check(c, probeVideo);
         if (r == null) {
           others.add(c);
@@ -423,7 +426,7 @@ class ChannelHealth {
       for (final c in others) {
         (byHost[_host(c)] ??= []).add(c);
       }
-      final hosts = byHost.entries.toList()..sort((a, b) => b.value.length.compareTo(a.value.length));
+      final byServer = byHost.entries.toList()..sort((a, b) => b.value.length.compareTo(a.value.length));
       final perChannel = <Channel>[];
       final later = <MapEntry<String, List<Channel>>>[];
       Future<void> sample(MapEntry<String, List<Channel>> e) async {
@@ -433,20 +436,22 @@ class ChannelHealth {
         final samples = <Channel>[];
         var silent = 0;
         var alive = false;
-        for (var i = 0; i < list.length && samples.length < 8; i += step) {
-          final s = list[i];
-          final r = await check(s);
-          if (r == null) {
+        final spread = [for (var i = 0; i < list.length; i += step) list[i]].take(8).toList();
+        // the first two together
+        for (var i = 0; i < spread.length && !alive && silent < 2; i += i == 0 ? 2 : 1) {
+          final pair = spread.skip(i).take(i == 0 ? 2 : 1).toList();
+          final got = await Future.wait(pair.map(check));
+          if (got.contains(null) && !got.any((r) => r?.ms != null)) {
             later.add(e);
             return;
           }
-          samples.add(s);
-          mark(s, r.ms, silent: !r.answered);
-          tick(1);
-          if (!r.answered && ++silent == 2) break;
-          if (r.ms != null) {
-            alive = true;
-            break;
+          for (final (n, r) in got.indexed) {
+            if (r == null) continue; // the other one answered: this one is asked again with the rest
+            samples.add(pair[n]);
+            mark(pair[n], r.ms, silent: !r.answered);
+            tick(1);
+            if (!r.answered) silent++;
+            if (r.ms != null) alive = true;
           }
         }
         final rest = list.where((c) => !samples.contains(c) || (alive && !_m.containsKey(keyOf(c)))).toList();
@@ -461,17 +466,17 @@ class ChannelHealth {
         }
       }
 
-      await _pool(hosts, workers, sample);
+      await _pool(byServer, hosts ?? workers, sample);
       // silent before any other server had answered: asked again now that some did
       if (_answered.isNotEmpty) {
         final again = List.of(later);
         later.clear();
-        await _pool(again, workers, sample);
+        await _pool(again, hosts ?? workers, sample);
       }
       // 2) channels on the hosts that answer
       final at = {for (final (i, c) in perChannel.indexed) c: i};
       perChannel.sort((a, b) => rankOf(a) != rankOf(b) ? rankOf(a) - rankOf(b) : at[a]! - at[b]!);
-      await _pool<Channel>(perChannel, workers, (c) async {
+      await _poolPerHost(perChannel, workers, (c) async {
         if (stopped || _asn != asnAtStart) return;
         final v = _m[keyOf(c)];
         if (v != null && _fresh(v)) {
@@ -506,6 +511,37 @@ class ChannelHealth {
       }
     }
 
-    await Future.wait(List.generate(n.clamp(1, 16), (_) => worker()));
+    await Future.wait(List.generate(math.max(1, n), (_) => worker()));
+  }
+
+  /// as many questions at once as one server got before there were more workers
+  static const _perHost = 8;
+
+  /// like [_pool], in order, but a host with [_perHost] questions open is passed over until one is answered
+  static Future<void> _poolPerHost(List<Channel> items, int n, Future<void> Function(Channel) work) async {
+    final left = <String, List<(int, Channel)>>{};
+    final open = <String, int>{};
+    for (final (i, c) in items.indexed.toList().reversed) {
+      (left[_host(c)] ??= []).add((i, c)); // taken from the end
+    }
+    Future<void> worker() async {
+      while (true) {
+        String? next;
+        for (final e in left.entries) {
+          if (e.value.isEmpty || (open[e.key] ?? 0) >= _perHost) continue;
+          if (next == null || e.value.last.$1 < left[next]!.last.$1) next = e.key;
+        }
+        if (next == null) return; // the open hosts have their own workers
+        open[next] = (open[next] ?? 0) + 1;
+        try {
+          await work(left[next]!.removeLast().$2);
+        } catch (_) {
+        } finally {
+          open[next] = open[next]! - 1;
+        }
+      }
+    }
+
+    await Future.wait(List.generate(math.max(1, n), (_) => worker()));
   }
 }

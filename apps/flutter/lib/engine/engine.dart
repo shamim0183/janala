@@ -859,18 +859,24 @@ class Engine {
   static void _scheduleHealth() {
     _healthT?.cancel();
     // give the app a calm start first (TV boxes are slow while everything loads)
-    _healthT = Timer(Duration(seconds: tv ? 25 : 8), () {
-      if (tv || lowRam) ChannelHealth.every = const Duration(seconds: 5);
+    _healthT = Timer(Duration(seconds: tv ? 25 : 4), () {
+      final weak = tv || lowRam;
+      if (weak) ChannelHealth.every = const Duration(milliseconds: 2500);
       final favs = liveFavs();
+      final list = _copies;
       unawaited(ChannelHealth.run(
-        List.of(_copies),
+        List.of(list),
         _probeChannel,
-        workers: tv || lowRam ? 3 : 8,
+        hosts: weak ? 6 : 40,
+        workers: weak ? 3 : 24,
         onChange: _applyHealth,
         // the favourites, then the categories as Live TV shows them (Bangladesh, Bangla News, …)
         order: (c) => favs.contains(liveKey(c)) ? 0 : 1 + liveInfo(c).cats.map(liveCatRank).fold(99, math.min),
         probeVideo: (c) => _probeChannel(c, video: true),
-      ));
+      ).then((_) {
+        // lists that arrived meanwhile have to be checked too, not only at the next start
+        if (!identical(_copies, list)) _scheduleHealth();
+      }));
     });
   }
 
