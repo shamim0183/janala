@@ -377,7 +377,8 @@ class Progress {
   }
 
   /// The video played to its end: remember it as watched even if its length was never known.
-  static void markWatched(String titleKey, String progressKey, {String? legacyUrl, String? label}) {
+  /// [more]: another episode comes after it, so the series stays in "Continue watching".
+  static void markWatched(String titleKey, String progressKey, {String? legacyUrl, String? label, bool more = false}) {
     final now = DateTime.now().millisecondsSinceEpoch;
     Engine.prefs.setInt('pos:$progressKey', 0);
     if (legacyUrl != null && legacyUrl.isNotEmpty) Engine.prefs.setInt('pos:$legacyUrl', 0);
@@ -389,9 +390,9 @@ class Progress {
     sp[progressKey] = {'p': 0, 'd': d, 'u': now, 'w': 1, if (label != null && label.isNotEmpty) 'l': label};
     Engine.prefs.setString('sync:prog', jsonEncode(sp));
     final contMeta = _syncContMap();
-    contMeta[titleKey] = {'u': now, 'del': 1};
+    contMeta[titleKey] = {'u': now, if (!more) 'del': 1};
     Engine.prefs.setString('sync:continue', jsonEncode(contMeta));
-    Engine.prefs.setStringList('continue', [...continueKeys()]..remove(titleKey));
+    Engine.prefs.setStringList('continue', [if (more) titleKey, ...continueKeys().where((k) => k != titleKey)]);
     Engine.changed.value++;
     onChanged?.call();
   }
@@ -419,7 +420,8 @@ class Progress {
 
   static List<String> continueKeys() => Engine.prefs.getStringList('continue') ?? const [];
 
-  static void save(String titleKey, String progressKey, int pos, int dur, {String? legacyUrl, String? label, int? atMs, bool notifySync = true}) {
+  /// [more]: another episode comes after this one, so the series stays in "Continue watching" when it ends.
+  static void save(String titleKey, String progressKey, int pos, int dur, {String? legacyUrl, String? label, int? atMs, bool more = false, bool notifySync = true}) {
     if (dur <= 0) return;
     final now = atMs ?? DateTime.now().millisecondsSinceEpoch;
     // watched: 92 % or the last 3 minutes (the credits), also after skipping through it (#127)
@@ -446,8 +448,10 @@ class Progress {
     Engine.prefs.setString('sync:prog', jsonEncode(sp));
 
     final contMeta = _syncContMap();
-    final l = [...continueKeys()]..remove(titleKey);
-    if (!done && pos >= 60) {
+    final l = [...continueKeys()];
+    final had = l.remove(titleKey);
+    // the first minute doesn't put a title in, but it doesn't take one out either (the next episode was just opened)
+    if (done ? more : pos >= 60 || had) {
       l.insert(0, titleKey);
       contMeta[titleKey] = {'u': now};
     } else if (done) {

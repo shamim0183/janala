@@ -841,6 +841,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  bool get _hasNext => item.next?.call() != null;
+
   void _save({bool flush = false}) {
     if (_spot.lost) return; // 0:00 after unlocking isn't where the viewer is
     if (!item.live && dur > Duration.zero && LocalVideos.isLocalKey(item.titleKey)) {
@@ -848,7 +850,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
     if (!item.live && dur > Duration.zero) {
-      Progress.save(item.titleKey, item.progressKey, pos.inSeconds, dur.inSeconds, legacyUrl: item.file.url, label: item.title, notifySync: false);
+      Progress.save(item.titleKey, item.progressKey, pos.inSeconds, dur.inSeconds, legacyUrl: item.file.url, label: item.title, more: _hasNext, notifySync: false);
       if (flush) unawaited(SyncEngine.pushNow());
     }
   }
@@ -857,7 +859,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (item.live) return;
     _save(flush: true);
     // played to the end: mark it watched (also when the stream never told its length)
-    if (!LocalVideos.isLocalKey(item.titleKey)) Progress.markWatched(item.titleKey, item.progressKey, legacyUrl: item.file.url, label: item.title);
+    if (!LocalVideos.isLocalKey(item.titleKey)) Progress.markWatched(item.titleKey, item.progressKey, legacyUrl: item.file.url, label: item.title, more: _hasNext);
     final n = item.next?.call();
     if (!mounted) return;
     if (n == null) {

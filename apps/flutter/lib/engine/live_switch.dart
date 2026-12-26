@@ -145,7 +145,7 @@ class LiveWatch {
     this.reportCopy = Engine.copyFailed,
   }) {
     _subs = [
-      player.stream.buffering.listen((v) => _guard.buffering(v, _now)),
+      player.stream.buffering.listen(_buffering),
       player.stream.position.listen((p) {
         if (p <= Duration.zero || p == _pos) return;
         _pos = p;
@@ -166,7 +166,7 @@ class LiveWatch {
       if (!_on) return;
       if (!player.state.playing) return _guard.idle(_now);
       // a picture that stands still counts even when the player doesn't call it buffering (a server that cuts every piece)
-      if (_movedAt != 0 && _now - _movedAt >= 2000) _guard.buffering(true, _now);
+      if (_movedAt != 0 && _now - _movedAt >= 2000) _buffering(true);
       if (_guard.stuck(_now)) {
         _fail(LiveFail.stall);
       } else if (!_slowOk && _guard.stutters(_now)) {
@@ -204,6 +204,11 @@ class LiveWatch {
   int _movedAt = 0;
   static final _clock = Stopwatch()..start();
   int get _now => _clock.elapsedMilliseconds;
+
+  void _buffering(bool on) {
+    _guard.buffering(on, _now);
+    if (on) ChannelHealth.calm(); // the check keeps off the line until the picture moves again
+  }
 
   /// the copy on screen (it can differ from the one picked)
   Channel? get current => _q?.current;
