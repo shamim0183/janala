@@ -60,6 +60,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     private String lang = "en";
     private long lengthMs = 0, startMs = 0;
     long lastTimeMs = 0;
+    /** films and episodes only */
+    private LastSpot spot;
     private boolean started = false, handedOver = false;
     String url;
     private String title, subsJson, videoKey;
@@ -406,6 +408,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         front = new java.lang.ref.WeakReference<>(this);
         boolean live = chans != null || (url != null && url.contains(".m3u8"));
         isLive = live;
+        spot = live ? null : new LastSpot(this, in);
         // a video from this phone shot upright (camera, WhatsApp, reels): play it upright, filling the screen
         if (!live && !isTv() && url != null && (url.startsWith("content://") || url.startsWith("file://") || url.startsWith("/"))) autoOrient(url);
 
@@ -607,6 +610,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                 }
                 lastTimeMs = e.getTimeChanged();
                 chrome.setTime(lastTimeMs, lengthMs);
+                if (spot != null) spot.playing(lastTimeMs, lengthMs);
                 updateSkip();
                 break;
             case MediaPlayer.Event.EndReached:
@@ -1431,6 +1435,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     @Override protected void onPause() {
         super.onPause();
         if (!inPip() && mp != null && mp.isPlaying()) mp.pause();
+        if (spot != null && mp != null && !isFinishing()) spot.keep(lastTimeMs, lengthMs);
     }
 
     @Override protected void onStop() {

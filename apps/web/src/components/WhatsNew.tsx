@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-25c';
+const NEWS_ID = '2026-12-26';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,9 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Continue watching: what you played last comes first, and a series stays there until its last episode. Open it and the big button goes on with the right episode', '“আবার দেখুন”: শেষ যেটা চালিয়েছেন সেটা সবার আগে, আর সিরিজের শেষ পর্ব পর্যন্ত সিরিজটা ওখানেই থাকে। খুললে বড় বোতামেই ঠিক পর্বটা চালু হয়'],
+  ['Live TV: finding the channels that play on your internet is much faster', 'লাইভ টিভি: আপনার ইন্টারনেটে কোন চ্যানেল চলে তা খোঁজা এখন অনেক ফাস্ট'],
+  ['Android: if the app is closed while a video is open, your place in it is kept (new app version 0.46)', 'Android: ভিডিও চলা অবস্থায় অ্যাপ বন্ধ হয়ে গেলেও কোথায় ছিলেন মনে থাকে (নতুন অ্যাপ ভার্সন 0.46)'],
   ['Live TV full screen on Android: the Audio and Subtitles buttons show only when the channel has more than one audio or has subtitles, so the player is cleaner (new app version 0.45)', 'Android-এ লাইভ টিভি ফুল স্ক্রিন: চ্যানেলে একাধিক অডিও বা সাবটাইটেল থাকলে তবেই অডিও আর সাবটাইটেল বোতাম দেখা যায়, তাই প্লেয়ার আরও পরিষ্কার (নতুন অ্যাপ ভার্সন 0.45)'],
   ['Live TV categories sorted again: Bangladesh shows only Bangladeshi channels, Kolkata’s Bangla channels are in India Bangla, the English tab is back, and movies have three tabs: Bangla, Hindi and English', 'লাইভ টিভির ট্যাব আবার গোছানো: “বাংলাদেশ” ট্যাবে শুধু বাংলাদেশের চ্যানেল, কলকাতার চ্যানেল “ভারতীয় বাংলা”-তে, “ইংরেজি” ট্যাব ফিরেছে, আর মুভির তিনটা আলাদা ট্যাব: বাংলা, হিন্দি, ইংরেজি'],
   ['Anonymous statistics (if you have them on) now count the time in full screen and Live TV correctly. If you switched them off, they stay off: Settings → Anonymous statistics', 'নাম-পরিচয়হীন পরিসংখ্যান (চালু থাকলে) এখন ফুল স্ক্রিন আর লাইভ টিভির সময়ও ঠিকমতো গোনে। আপনি বন্ধ করে থাকলে বন্ধই আছে: Settings → নাম-পরিচয়হীন পরিসংখ্যান'],

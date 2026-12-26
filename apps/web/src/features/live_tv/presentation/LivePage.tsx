@@ -939,7 +939,10 @@ export function Live() {
       if (document.hidden || v?.paused) return g.idle(now);
       if (v) {
         if (v.currentTime > 0 && v.currentTime !== at) g.moved();
-        else g.stopped(now);
+        else {
+          g.stopped(now);
+          calmHealth(); // the check keeps off the line until the picture moves again
+        }
         if (androidPhone && v.currentTime > 0 && v.currentTime !== at && ++moving === 5) {
           const d = v as unknown as { webkitAudioDecodedByteCount?: number; webkitVideoDecodedByteCount?: number };
           if (d.webkitAudioDecodedByteCount === 0 && d.webkitVideoDecodedByteCount) setSilent(true);
@@ -962,7 +965,7 @@ export function Live() {
     document.addEventListener('visibilitychange', on);
     return () => document.removeEventListener('visibilitychange', on);
   }, [androidPhone]);
-  const onAvBuffering = (on: boolean) => (on ? guard.current.stopped(Date.now()) : (guard.current.moved(), channelResult(true)));
+  const onAvBuffering = (on: boolean) => (on ? (guard.current.stopped(Date.now()), calmHealth()) : (guard.current.moved(), channelResult(true)));
 
   useEffect(() => {
     if (cur || !list[0]) return;

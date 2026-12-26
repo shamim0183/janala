@@ -6,6 +6,8 @@ export interface Progress {
   dur: number;
   at: number;
   label?: string;
+  /** another episode comes after this one: a watched one keeps its series in "Continue watching" */
+  more?: boolean;
 }
 
 /** 0..1 — how much of a video was watched (0 while its length is unknown) */

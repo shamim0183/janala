@@ -77,6 +77,7 @@ interface NativePlayerPlugin {
   saveText(o: { name: string; text: string }): Promise<void>;
   /** the start of a server's answer (0.41) */
   ask(o: { url: string; method: string; headers: Record<string, string>; timeoutMs: number; maxBytes: number }): Promise<HttpResponse>;
+  lastSpot(): Promise<Partial<LastSpot>>; // 0.46
   addListener(event: 'liveFav', fn: (e: { key: string; on: boolean }) => void): Promise<{ remove(): Promise<void> }>; // 0.43
   addListener(event: 'liveTune', fn: (e: { key: string; n: number; why?: LiveFail; playedMs?: number }) => void): Promise<{ remove(): Promise<void> }>;
 }
@@ -92,6 +93,18 @@ export async function askStart(q: HttpRequest): Promise<HttpResponse | null> {
     if ((e as { code?: string }).code !== 'UNIMPLEMENTED') throw e;
     noAsk = true;
     return null;
+  }
+}
+
+interface LastSpot { key: string; title: string; more: boolean; pos: number; dur: number; at: number }
+/** Android, from 0.46: where the video was that was open when the app was closed (swiped away, or closed by Android) */
+export async function lastSpot(): Promise<LastSpot | null> {
+  if (!isAndroid()) return null;
+  try {
+    const s = await NativePlayer.lastSpot();
+    return s.key && s.pos && s.at ? (s as LastSpot) : null;
+  } catch {
+    return null; // an older app
   }
 }
 

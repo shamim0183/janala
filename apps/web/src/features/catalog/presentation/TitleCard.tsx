@@ -4,7 +4,7 @@ import { memo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { t } from '../../../lib/i18n';
 import { isOldEngine, isTV } from '../../../lib/platform';
-import { useStore, watchedRatio } from '../../../lib/store';
+import { isWatched, useStore, watchedRatio } from '../../../lib/store';
 import { F } from '../../../components/ui';
 
 const LITE = isOldEngine();
@@ -150,7 +150,7 @@ export const TitleCard = memo(function TitleCard({ title, wide = false, fill = f
       </div>
       {prog && (
         <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
-          <div className="h-full bg-brand" style={{ width: `${watchedRatio(prog) * 100}%` }} />
+          <div className="h-full bg-brand" style={{ width: `${prog.more && isWatched(prog) ? 0 : watchedRatio(prog) * 100}%` }} />
         </div>
       )}
     </F>

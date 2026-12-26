@@ -70,12 +70,15 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
     private final Runnable hideHud = () -> { if (hud != null) hud.setVisibility(View.GONE); };
     private final Runnable hideControls = () -> setControls(false);
     private final Runnable resetSkip = () -> skipSecs = 0;
+    /** films and episodes only */
+    private LastSpot spot;
     /** the seek bar and time follow the video twice a second */
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (player != null && chrome != null) {
                 long d = player.getDuration();
                 chrome.setTime(player.getCurrentPosition(), d == C.TIME_UNSET ? 0 : d);
+                if (spot != null && player.isPlaying()) spot.playing(player.getCurrentPosition(), d == C.TIME_UNSET ? 0 : d);
             }
             ui.postDelayed(this, 500);
         }
@@ -102,6 +105,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         subOrder = MyLang.list(in.getStringExtra("subLangs"));
         subBlock = MyLang.list(in.getStringExtra("subBlock"));
         videoKey = in.getStringExtra("key");
+        spot = live ? null : new LastSpot(this, in);
         if (videoKey == null || videoKey.isEmpty()) videoKey = url;
 
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this)
@@ -785,6 +789,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
     @Override protected void onPause() {
         super.onPause();
         if (!inPip() && player != null) player.pause();
+        if (spot != null && player != null && !isFinishing()) spot.keep(player.getCurrentPosition(), player.getDuration() == C.TIME_UNSET ? 0 : player.getDuration());
     }
 
     @Override protected void onStop() {

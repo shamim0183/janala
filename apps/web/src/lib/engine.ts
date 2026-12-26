@@ -37,11 +37,14 @@ import { settings } from './settings';
 import { knownServers, probeAll } from './discover';
 import { fetchMeta } from './meta';
 import { httpClient } from './http';
-import { isOldEngine, isTV } from './platform';
+import { isAndroid, isOldEngine, isTV } from './platform';
+import { lastSpot } from './native';
 import { checkServers } from './serverCheck';
+import { continueTitles } from './continueRow';
 import { shareChannels, shareFromPhone } from './shelf';
 import { indexProgress, useStore, toast, type Progress } from './store';
 import { t } from './i18n';
+import { asksMany } from './http';
 import { loadHealth, runHealth, channelFailed as healthFailed, copyFailed, lineUp, WATCH, type Probed } from './channelHealth';
 import { liveCatRank, liveInfo } from '../features/live_tv/domain/liveCats';
 import { liveKey } from '../features/live_tv/domain/liveKey';
@@ -90,16 +93,12 @@ function rebuild() {
   for (const [k, v] of metas) if (v) known.set(k, v);
   const catalog = buildCatalog(all, known);
   const p = useStore.getState().progress;
-  const continueKeys = Object.entries(p)
-    .filter(([, v]) => v.pos > 60 && v.pos < v.dur * 0.93)
-    .sort((a, b) => b[1].at - a[1].at)
-    .map(([k]) => k.split('|')[0]);
   const watched = Object.entries(p)
     .filter(([, v]) => v.pos > 120)
     .map(([k]) => k.split('|')[0]);
   const rows = buildRows(catalog, {
     trending: trendingIds,
-    continueKeys: [...new Set(continueKeys)],
+    continueKeys: [...continueTitles(p).keys()],
     pin: settings.get().pinRows,
     watched: [...new Set(watched)],
   });
@@ -474,6 +473,11 @@ export async function init() {
   const [m, prog] = await Promise.all([db.get<[string, Meta][]>('metas'), db.get<Record<string, Progress>>('progress')]);
   metas = new Map(m ?? []);
   const progMap = prog ?? {};
+  const spot = await lastSpot();
+  if (spot?.key.includes('|') && (progMap[spot.key]?.at ?? 0) < spot.at) {
+    progMap[spot.key] = { pos: spot.pos, dur: spot.dur, at: spot.at, label: spot.title, more: spot.more };
+    void db.set('progress', progMap);
+  }
   useStore.setState({ progress: progMap, progressByTitle: indexProgress(progMap) });
   const channels: Channel[] = [];
   await Promise.all(
@@ -881,9 +885,16 @@ function scheduleHealth() {
     healthT = null;
     if (!currentAsn) return;
     const weak = isTV() || isOldEngine();
-    if (weak) WATCH.everyMs = 5000; // TV: a channel plays the whole time Live TV is open
-    void runHealth([...useStore.getState().channels], probeChannel, weak ? 3 : 8, healthOrder());
-  }, isTV() ? 25000 : 8000);
+    if (weak) WATCH.everyMs = 2500; // TV: a channel plays the whole time Live TV is open
+    void (async () => {
+      const list = useStore.getState().channels;
+      // phones read only the start of each answer from 0.44, so more fit on the line at once; a TV's engine chokes on many
+      const many = isAndroid() && !weak && (await asksMany());
+      await runHealth([...list], probeChannel, weak ? { hosts: 6, channels: 3 } : many ? { hosts: 40, channels: 24 } : { hosts: 8, channels: 8 }, healthOrder());
+      // lists that arrived meanwhile have to be checked too, not only at the next start
+      if (useStore.getState().channels !== list) scheduleHealth();
+    })();
+  }, isTV() ? 25000 : 4000);
 }
 
 /** what is checked first: the favourites, then the categories as Live TV shows them (Bangladesh, Bangla News, …) */
@@ -999,9 +1010,9 @@ export function saveProgress(key: string, p: Progress, flush = false) {
 
 /** The video played to its end: remember it as fully watched even when the player didn't say where it stopped
  *  (MX Player / VLC often report 0 at the end) or how long it was. */
-export function markWatched(key: string, pos: number, dur: number, label?: string) {
+export function markWatched(key: string, pos: number, dur: number, label?: string, more?: boolean) {
   const d = dur > 0 ? dur : Math.max(pos, 1);
-  saveProgress(key, { pos: d, dur: d, at: Date.now(), label }, true);
+  saveProgress(key, { pos: d, dur: d, at: Date.now(), label, more }, true);
 }
 
 /** "Not watched" picked by hand: back to the start (newest change wins on your other devices too) */
