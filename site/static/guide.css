@@ -1,0 +1,45 @@
+/* install guides (scripts/site-guides.mjs), same look as tv.html */
+:root{--bg:#07070a;--card:#111117;--line:#ffffff14;--line2:#ffffff24;--muted:#ffffffad;--dim:#ffffff70;--green:#22c55e;--amber:#f5b301;--red:#f43f5e}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:#fff;font:17px/1.7 'Hind Siliguri','Inter',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(50vmax 40vmax at 0 0,#16a34a40,transparent 60%),radial-gradient(40vmax 30vmax at 100% 10%,#e11d4830,transparent 60%)}
+a{color:#86efac}
+h1,h2,h3{font-family:'Baloo Da 2','Hind Siliguri',sans-serif;line-height:1.25}
+.wrap{max-width:860px;margin:0 auto;padding:0 20px}
+nav{display:flex;align-items:center;gap:12px;padding:18px 0}
+nav a.brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font:700 23px 'Baloo Da 2'}
+nav img{width:38px;height:38px}
+nav .back{margin-left:auto;color:var(--muted);text-decoration:none;font-size:15px;padding:8px 14px;border:1px solid var(--line2);border-radius:12px}
+header{padding:30px 0 10px}
+h1{font-size:clamp(32px,5.5vw,48px)}
+.lead{color:var(--muted);margin-top:10px;font-size:18px}
+.toc{margin:26px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+.toc a{font-size:14.5px;text-decoration:none;color:#fff;background:#ffffff0d;border:1px solid var(--line2);padding:6px 12px;border-radius:99px}
+.step{position:relative;margin-top:44px;padding:26px 24px 24px 24px;background:var(--card);border:1px solid var(--line);border-radius:24px}
+.num{position:absolute;top:-22px;left:22px;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#22c55e,#15803d);font:800 23px/1 'Baloo Da 2';box-shadow:0 10px 30px -8px #22c55e}
+.step h2{font-size:26px;margin:8px 0 4px}
+ol,ul{padding-left:24px;color:var(--muted)}
+li{margin:7px 0}
+li::marker{color:#4ade80;font-weight:700}
+b,strong{color:#fff}
+.btn{display:inline-flex;align-items:center;gap:10px;margin-top:14px;padding:13px 20px;border-radius:14px;font-weight:700;text-decoration:none;color:#fff;background:linear-gradient(135deg,#22c55e,#15803d);box-shadow:0 12px 30px -10px #22c55e}
+.btn.o{background:#ffffff0d;border:1.5px solid var(--line2);box-shadow:none}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+h2.sec{font-size:30px;margin:60px 0 6px}
+details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:0 18px;margin-top:10px}
+details[open]{border-color:#22c55e55}
+summary{cursor:pointer;list-style:none;padding:15px 0;font-weight:600;display:flex;justify-content:space-between;gap:12px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:#4ade80;font:700 22px/1 Inter;transition:transform .3s}
+details[open] summary::after{transform:rotate(45deg)}
+details>div{padding-bottom:16px;color:var(--muted);font-size:16px}
+footer{margin:60px 0 30px;color:var(--dim);font-size:14px;text-align:center}
+nav .back+.back{margin-left:0}
+main{display:block}
+.step ol{margin-top:8px}
+.ask{margin-top:18px;color:var(--muted)}
+.step,details{overflow-wrap:anywhere}
+code{background:#ffffff1a;border-radius:6px;padding:1px 6px;font-size:.88em}
+a:focus-visible,summary:focus-visible{outline:3px solid #f5b301;outline-offset:3px}
+@media (max-width:640px){.step{padding:26px 18px 20px}nav{gap:8px}nav .back{padding:7px 11px;font-size:14px}.btn{width:100%}}
