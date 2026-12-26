@@ -63,8 +63,7 @@ class _TitlePageState extends State<TitlePage> {
     final eps = _episodes();
     final files = _files();
     if (eps.isNotEmpty) {
-      final last = Progress.lastEpisode(s.key);
-      final e = eps.firstWhere((x) => '${x.season}:${x.episode}' == last, orElse: () => eps.first);
+      final e = goOnWith(s.key, eps) ?? eps.first;
       _play(e.files.first, label: '${s.name} · S${e.season} E${e.episode}', ep: e, eps: eps);
     } else if (files.isNotEmpty) {
       _play(files.first.$2);
@@ -83,9 +82,7 @@ class _TitlePageState extends State<TitlePage> {
       _pendingAutoPlay = false;
       final eps = _episodes();
       if (eps.isNotEmpty) {
-        final last = Progress.lastEpisode(s.key);
-        season = last != null ? int.tryParse(last.split(':').first) ?? eps.first.season : eps.first.season;
-        if (!eps.any((e) => e.season == season)) season = eps.first.season;
+        season = (goOnWith(s.key, eps) ?? eps.first).season;
       }
     });
     if (shouldAutoPlay) {
@@ -378,7 +375,8 @@ class _TitlePageState extends State<TitlePage> {
                       if (seen) {
                         Progress.markUnwatched(s.key, pkey, legacyUrl: e.files.first.url, label: lb);
                       } else {
-                        Progress.markWatched(s.key, pkey, legacyUrl: e.files.first.url, label: lb);
+                        // a series that isn't in "Continue watching" isn't put there by hand
+                        Progress.markWatched(s.key, pkey, legacyUrl: e.files.first.url, label: lb, more: Progress.continueKeys().contains(s.key) && e != eps.last);
                       }
                       setState(() {});
                       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
@@ -495,31 +493,27 @@ class _TitlePageState extends State<TitlePage> {
 
   /// the episode to watch next in a season: the half-watched one, or the first unwatched after the last played
   int? _upNext(String titleKey, List<Episode> eps, int se) {
-    final list = _seasonEps(eps, se);
-    final last = Progress.lastEpisode(titleKey);
-    if (last == null) return null;
-    final p = last.split(':');
-    if (int.tryParse(p.first) != se) return null;
-    final idx = list.indexOf(int.tryParse(p.last) ?? -1);
-    if (idx < 0) return null;
-    if (!Progress.watched(Progress.keyFor(titleKey, season: se, episode: list[idx]))) return list[idx];
-    for (final ep in list.skip(idx + 1)) {
-      if (!Progress.watched(Progress.keyFor(titleKey, season: se, episode: ep))) return ep;
-    }
-    return null;
+    return goOnWith(titleKey, [for (final e in eps) if (e.season == se) e])?.episode;
   }
 
   String _resumeLabel(Title s, List<Episode> eps) {
     if (eps.isNotEmpty) {
-      final last = Progress.lastEpisode(s.key);
-      if (last != null) {
-        final p = last.split(':');
-        return t('Continue S${p[0]} E${p[1]}', 'চালিয়ে যান · সিজন ${bnNum(p[0])} পর্ব ${bnNum(p[1])}');
-      }
+      final e = goOnWith(s.key, eps);
+      if (e != null) return t('Continue S${e.season} E${e.episode}', 'চালিয়ে যান · সিজন ${bnNum(e.season)} পর্ব ${bnNum(e.episode)}');
       return t('Play S${eps.first.season} E${eps.first.episode}', 'দেখুন · সিজন ${bnNum(eps.first.season)} পর্ব ${bnNum(eps.first.episode)}');
     }
     return (Progress.fraction(s.key) ?? 0) > 0 ? t('Continue', 'যেখানে থেমেছিলেন সেখান থেকে') : t('Play', 'দেখুন');
   }
+}
+
+/// The episode to go on with: the one played last, or once that is watched the next unwatched one. null = nothing played
+/// yet, or nothing left. [eps] in watching order.
+Episode? goOnWith(String titleKey, List<Episode> eps) {
+  final last = Progress.lastEpisode(titleKey);
+  final at = eps.indexWhere((e) => '${e.season}:${e.episode}' == last);
+  if (at < 0) return null;
+  bool seen(Episode e) => Progress.watched(Progress.keyFor(titleKey, season: e.season, episode: e.episode));
+  return seen(eps[at]) ? eps.skip(at + 1).where((e) => !seen(e)).firstOrNull : eps[at];
 }
 
 /// CAM / Dual Audio / Subtitles labels from a file name

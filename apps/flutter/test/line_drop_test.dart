@@ -1,6 +1,7 @@
 // A lost line must never hide a channel (same checks as packages/core/test/lineDrop.test.ts).
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +98,24 @@ void main() {
     expect(ChannelHealth.playsHere(all[0]), isTrue);
     expect(await ChannelHealth.failed([all[0]], (c) async => c == all[0] ? silent : quick, all: all), isTrue);
     expect(ChannelHealth.playsHere(all[0]), isFalse);
+  });
+
+  test('many servers at once: the dead ones hold nothing up, and one server never gets more than 8 questions at once', () async {
+    final all = list('f', 360, 10);
+    final open = <String, int>{};
+    var most = 0;
+    final w = Stopwatch()..start();
+    await ChannelHealth.run(all, (c) async {
+      final h = Uri.parse(c.url).host;
+      final dead = int.parse(h.substring(1, h.indexOf('.'))) % 6 != 0;
+      most = math.max(most, open[h] = (open[h] ?? 0) + 1);
+      await Future<void>.delayed(Duration(milliseconds: dead ? 80 : 6)); // 50 times faster than life
+      open[h] = open[h]! - 1;
+      return dead ? silent : quick;
+    }, workers: 24, hosts: 40, onChange: () {});
+    expect(all.where(ChannelHealth.playsHere).length, 600);
+    expect(most, lessThanOrEqualTo(8));
+    expect(w.elapsedMilliseconds, lessThan(6000)); // 8.5 s and more with 8 at once, one after another
   });
 
   test('actor search asks again after the line was down, and only once when it was answered', () async {
