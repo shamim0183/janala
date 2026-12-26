@@ -27,6 +27,7 @@ import {
   autoindexList,
   h5aiList,
   type DirEntry,
+  mayShare,
   isCamItem,
   withoutCam,
   isPlaylist,
@@ -373,7 +374,9 @@ export async function refresh(force = false, checkServers: boolean | 'new' = tru
       } finally {
         useStore.setState({ probing: { active: false, done, total } });
       }
-      if (results.length) directory.reach(results);
+      const shareable = new Set(useStore.getState().servers.filter(mayShare).map((s) => s.id));
+      const report = results.filter((r) => shareable.has(r.id));
+      if (report.length) directory.reach(report);
       await saveServers();
       rememberIsp();
       rebuild();
@@ -684,6 +687,14 @@ export async function addServer(input: string): Promise<{ added: ServerEntry[] }
   if (!candidates.length) throw new Error(t('notSupported'));
   const added = candidates.map((x) => upsert(toServerEntry(x, 'user')));
   return { added };
+}
+
+/** The viewer's yes for one playlist they added: now its address may be shared (never a personal link). */
+export async function sharePlaylist(id: string) {
+  patchServer(id, { shared: true });
+  await saveServers();
+  const s = useStore.getState().servers.find((x) => x.id === id);
+  if (s) await directory.submit(s);
 }
 
 function upsert(s: ServerEntry, opts: { scan?: boolean } = {}): ServerEntry {

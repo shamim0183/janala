@@ -1,6 +1,6 @@
 /** Client for the free community directory (Cloudflare Worker). Everything here is best-effort. */
 import type { Meta, ServerEntry, ServerKind } from '@janala/core';
-import { stripSecrets } from '@janala/core';
+import { mayShare, stripSecrets } from '@janala/core';
 import { settings } from './settings';
 import { bdDay, clearUsage, deviceModel, isTestMachine, pendingUsage, statsOn, usagePlatform } from './usage';
 
@@ -129,7 +129,7 @@ export const directory = {
   },
   /** Share a server. Secrets are stripped here AND again on the server. */
   submit(s: ServerEntry) {
-    if (!settings.get().shareServers || s.kind === 'portal') return Promise.resolve(null);
+    if (!settings.get().shareServers || s.kind === 'portal' || !mayShare(s)) return Promise.resolve(null);
     return call('/v1/servers', post({ url: stripSecrets(s.url), kind: s.kind, name: s.name, roots: s.roots }));
   },
   /** Which servers work on this internet. Only what changed since the last report is sent

@@ -2,7 +2,8 @@ import { Camera, CheckCircle2, CircleDashed, FolderOpen, Plus, QrCode, Radar, Re
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, F, FocusWrap, Spinner, Zone } from '../../../components/ui';
 import { directory } from '../../../lib/directory';
-import { addServer, canBrowseFolders, discover, refresh, removeServer, rescan } from '../../../lib/engine';
+import { addServer, canBrowseFolders, discover, refresh, removeServer, rescan, sharePlaylist } from '../../../lib/engine';
+import { isPersonalLink } from '@janala/core';
 import { useNavigate } from 'react-router-dom';
 import { t, useLang } from '../../../lib/i18n';
 import { isTV } from '../../../lib/platform';
@@ -18,15 +19,20 @@ export function AddServerBox({ compact = false }: { compact?: boolean }) {
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<'none' | 'qr' | 'pair'>('none');
+  // a playlist just added: share it with everyone? (no answer = it stays on this device)
+  const [ask, setAsk] = useState<{ id: string; name: string } | null>(null);
 
   const submit = async (value = url) => {
     if (!value.trim() || busy) return;
     setBusy(true);
+    setAsk(null);
     try {
       const { added } = await addServer(value);
       toast(`✓ ${added.map((s) => s.name).join(', ')} ${t('added')}`);
       setUrl('');
       setMode('none');
+      const list = added.find((s) => s.kind === 'm3u' && !s.shared && s.source !== 'directory');
+      if (list && settings.get().shareServers && !isPersonalLink(list.url)) setAsk({ id: list.id, name: list.name });
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'err');
     } finally {
@@ -65,6 +71,27 @@ export function AddServerBox({ compact = false }: { compact?: boolean }) {
           {t('usePhone')}
         </Button>
       </Zone>
+      {ask && (
+        <Zone className="mt-3 rounded-2xl border border-white/10 bg-black/30 p-4">
+          <p className="font-semibold">{t('shareListAsk')}</p>
+          <p className="mb-3 mt-1 text-sm text-white/55">{t('shareListSub')}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button autoFocus className="text-sm" onPress={() => setAsk(null)}>
+              {t('shareListNo')}
+            </Button>
+            <Button
+              variant="ghost"
+              className="text-sm"
+              onPress={() => {
+                void sharePlaylist(ask.id);
+                setAsk(null);
+              }}
+            >
+              {t('shareListYes')}
+            </Button>
+          </div>
+        </Zone>
+      )}
       {mode === 'qr' && <QrScan onClose={() => setMode('none')} onResult={(v) => submit(v)} />}
       {mode === 'pair' && <Pair onClose={() => setMode('none')} onResult={(v) => submit(v)} />}
     </div>
