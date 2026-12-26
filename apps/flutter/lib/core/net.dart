@@ -12,6 +12,37 @@ String stripSecrets(String raw) {
   return kept.isEmpty ? out.replaceFirst(RegExp(r'\?$'), '') : out;
 }
 
+const _plainParams = {'type', 'output', 'format', 'country', 'lang', 'language', 'category', 'group', 'raw', 'dl', 'v'};
+final _publicHosts = RegExp(r'^(raw|gist)\.githubusercontent\.com$|\.github\.io$', caseSensitive: false);
+
+/// Does this playlist link look like one person's own? (a login or code in the query or in the path)
+/// Anything not clearly plain counts as personal: such a link is only used on this device.
+/// Same rules as `isPersonalLink` in packages/core/src/net.ts.
+bool isPersonalLink(String raw) {
+  try {
+    final u = Uri.parse(raw);
+    if (u.host.isEmpty || u.userInfo.isNotEmpty) return true;
+    for (final e in u.queryParametersAll.entries) {
+      if (!_plainParams.contains(e.key.toLowerCase()) || e.value.any((v) => v.length > 24)) return true;
+    }
+    if (_publicHosts.hasMatch(u.host)) return false;
+    final seg = u.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (seg.any((s) => RegExp(r'^(get|player_api|xmltv)\.php$', caseSensitive: false).hasMatch(s))) return true;
+    // /live/<name>/<password>/22.m3u8 · /playlist/<name>/<password>/m3u_plus · /<name>/<password>/22
+    if (seg.length >= 4 && RegExp(r'^(live|playlist|movie|series|hls|get)$', caseSensitive: false).hasMatch(seg[seg.length - 4])) return true;
+    if (seg.length == 3 && RegExp(r'^\d+(\.\w+)?$').hasMatch(seg[2])) return true;
+    return seg.any((s) {
+      final code = s.replaceFirst(RegExp(r'\.(m3u8?|txt|php)$', caseSensitive: false), '');
+      return code.contains('@') ||
+          RegExp(r'^[0-9a-f-]{12,}$', caseSensitive: false).hasMatch(code) ||
+          (RegExp(r'^[A-Za-z0-9]{10,}$').hasMatch(code) && RegExp(r'\d').hasMatch(code) && RegExp(r'[A-Za-z]').hasMatch(code)) ||
+          RegExp(r'^[\w-]{24,}$').hasMatch(code);
+    });
+  } catch (_) {
+    return true;
+  }
+}
+
 /// Normalise user input: adds http://, trims, keeps path, drops hash.
 String normalizeUrl(String input) {
   var s = input.trim();

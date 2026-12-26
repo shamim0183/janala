@@ -21,6 +21,9 @@ class ServerEntry {
   String source; // user | directory | discovered
   bool enabled;
 
+  /// a playlist (m3u) the viewer chose to share with everyone; otherwise it stays on this device
+  bool shared;
+
   ServerEntry({
     required this.id,
     required this.url,
@@ -34,6 +37,7 @@ class ServerEntry {
     this.lastTry,
     this.source = 'directory',
     this.enabled = true,
+    this.shared = false,
   })  : roots = roots ?? [],
         secret = secret ?? {};
 
@@ -52,6 +56,7 @@ class ServerEntry {
         lastTry: (j['lastTry'] as num?)?.toInt(),
         source: '${j['source'] ?? 'directory'}',
         enabled: j['enabled'] != false,
+        shared: j['shared'] == true,
       );
 
   Map<String, dynamic> toJson() => {
@@ -67,6 +72,7 @@ class ServerEntry {
         if (lastTry != null) 'lastTry': lastTry,
         'source': source,
         'enabled': enabled,
+        if (shared) 'shared': true,
       };
 }
 
