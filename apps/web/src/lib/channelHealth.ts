@@ -4,8 +4,9 @@
  * The channel list is every live server's playlist together (6000+), but most streams only answer
  * inside one ISP or are dead. The device checks them quietly in the background and remembers the
  * result per network (ASN), so Live TV shows only what works here.
- *  • hosts first: all channels of one host share a fate → a dead / other-ISP host is ruled out with 2 checks
- *  • then each channel on the hosts that answer (a small GET of its .m3u8, or a HEAD for other streams)
+ *  • hosts first, many at once: all channels of one host share a fate → a dead / other-ISP host is ruled out with 2 checks
+ *    (asked together: each waits for seconds before it counts as silent)
+ *  • then each channel on the hosts that answer (a small GET of its .m3u8, or a HEAD for other streams), a few per host at once
  *  • results last 14 days (works) / 7 days (doesn't) / 1 day (no answer at all); only expired or new ones are re-checked
  *  • a channel that fails to play is checked once more and hidden if it really doesn't answer
  *  • "no answer" only counts while other servers do answer: when this line itself is down, nothing is saved and the
@@ -58,9 +59,9 @@ const emit = () => {
 
 // ── a video or channel is playing: the check goes on slowly until it stops ──
 /** calmMs: a picture that just started gets everything for itself · everyMs: then one question at a time, this far apart */
-export const WATCH = { calmMs: 15_000, everyMs: 2000 };
+export const WATCH = { calmMs: 15_000, everyMs: 1000 };
 let calmFrom = 0;
-/** another channel starts in the open player */
+/** another channel starts in the open player, or its picture stopped: the check keeps off the line */
 export const calmHealth = () => void (calmFrom = Date.now());
 const players = new Set<unknown>();
 let resume: (() => void)[] = [];
@@ -298,7 +299,38 @@ async function pool<T>(items: T[], n: number, work: (x: T) => Promise<void>) {
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(16, n)) }, worker));
+  await Promise.all(Array.from({ length: Math.max(1, n) }, worker));
+}
+
+/** as many questions at once as one server got before there were more workers */
+const PER_HOST = 8;
+/** like pool, in order, but a host with PER_HOST questions open is passed over until one is answered */
+async function poolPerHost(items: Channel[], n: number, work: (c: Channel) => Promise<void>) {
+  const queues = new Map<string, { left: { c: Channel; i: number }[]; open: number }>();
+  items.forEach((c, i) => {
+    const h = hostOf(c);
+    let q = queues.get(h);
+    if (!q) queues.set(h, (q = { left: [], open: 0 }));
+    q.left.push({ c, i });
+  });
+  for (const q of queues.values()) q.left.reverse(); // taken from the end
+  const worker = async () => {
+    for (;;) {
+      let next: { left: { c: Channel; i: number }[]; open: number } | undefined;
+      for (const q of queues.values())
+        if (q.left.length && q.open < PER_HOST && (!next || q.left[q.left.length - 1].i < next.left[next.left.length - 1].i)) next = q;
+      if (!next) return; // the open hosts have their own workers
+      next.open++;
+      try {
+        await work(next.left.pop()!.c);
+      } catch {
+        /* one bad channel never stops the rest */
+      } finally {
+        next.open--;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, n) }, worker));
 }
 
 // ── is it the channel, or this line? ──
@@ -351,9 +383,11 @@ export function lineUp(probe: Probe, saved: Channel[] = []): Promise<boolean | u
 }
 
 /** check every copy without a fresh result; probe = can this copy be played here, and how fast does it answer.
+ *  [many]: how many different hosts, then how many channels, are asked at the same time
  *  [order]: 0 = a favourite, checked before everything else and each day · the others lowest first */
-export async function runHealth(copies: Channel[], probe: Probe, workers: number, order: (c: Channel) => number = () => 1) {
+export async function runHealth(copies: Channel[], probe: Probe, many: number | { hosts: number; channels: number }, order: (c: Channel) => number = () => 1) {
   if (running || !copies.length || !asn) return;
+  const atOnce = typeof many === 'number' ? { hosts: many, channels: many } : many;
   const asnAtStart = asn;
   const todo = copies.filter((c) => {
     const v = m[keyOf(c)];
@@ -412,7 +446,7 @@ export async function runHealth(copies: Channel[], probe: Probe, workers: number
   emit();
   try {
     const others: Channel[] = todo.filter((c) => order(c) !== 0);
-    await pool(todo.filter((c) => order(c) === 0), workers, async (c) => {
+    await poolPerHost(todo.filter((c) => order(c) === 0), atOnce.channels, async (c) => {
       const r = await check(c, true);
       if (r === undefined) return void others.push(c);
       mark(c, r);
@@ -437,17 +471,19 @@ export async function runHealth(copies: Channel[], probe: Probe, workers: number
       const samples: Channel[] = [];
       let alive = false;
       let silent = 0;
-      for (const s of spread) {
-        const r = await check(s);
-        if (r === undefined) return void later.push(list);
-        samples.push(s);
-        mark(s, r);
-        tick(1);
-        if (r === 'silent' && ++silent === 2) break;
-        if (typeof r === 'number') {
-          alive = true;
-          break;
-        }
+      // the first two together
+      for (let i = 0; i < spread.length && !alive && silent < 2; i += i ? 1 : 2) {
+        const pair = spread.slice(i, i ? i + 1 : 2);
+        const got = await Promise.all(pair.map((s) => check(s)));
+        if (got.includes(undefined) && !got.some((r) => typeof r === 'number')) return void later.push(list);
+        got.forEach((r, n) => {
+          if (r === undefined) return; // the other one answered: this one is asked again with the rest
+          samples.push(pair[n]);
+          mark(pair[n], r);
+          tick(1);
+          if (r === 'silent') silent++;
+          if (typeof r === 'number') alive = true;
+        });
       }
       const rest = list.filter((c) => !samples.includes(c) || (alive && !m[keyOf(c)]));
       if (!alive) {
@@ -455,11 +491,11 @@ export async function runHealth(copies: Channel[], probe: Probe, workers: number
         tick(rest.length);
       } else perChannel.push(...rest);
     };
-    await pool(hosts, workers, sample);
+    await pool(hosts, atOnce.hosts, sample);
     // silent before any other server had answered: asked again now that some did
-    if (answered.size) await pool(later.splice(0), workers, sample);
+    if (answered.size) await pool(later.splice(0), atOnce.hosts, sample);
     perChannel.sort((a, b) => order(a) - order(b));
-    await pool(perChannel, workers, async (c) => {
+    await poolPerHost(perChannel, atOnce.channels, async (c) => {
       if (stopped || asn !== asnAtStart) return;
       const v = m[keyOf(c)];
       if (!(v && fresh(v))) {

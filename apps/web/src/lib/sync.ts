@@ -10,6 +10,7 @@ import { db } from './db';
 import { exportListForSync, applyRemoteList, onListChange } from './mylist';
 import { platform } from './platform';
 import { settings, SPEEDS } from './settings';
+import { continueTitles, stillInRow } from './continueRow';
 import { indexProgress, isWatched, toast, useStore, type Progress } from './store';
 import { deviceModel } from './usage';
 import { loadLift, saveLift } from '../features/playback/presentation/subLift';
@@ -465,7 +466,6 @@ function historyPayload() {
   const progStore = useStore.getState().progress;
   const delMap = readContDel();
   const prog: Record<string, { p: number; d: number; u: number; l?: string; w?: 1 }> = {};
-  const contMap: Record<string, number> = {};
   const ep: Record<string, { v: string; u: number }> = {};
 
   for (const [k, v] of Object.entries(progStore)) {
@@ -477,12 +477,13 @@ function historyPayload() {
     if (isWatched(v)) prog[k].w = 1; // p goes back to 0 at the end, so "watched" travels on its own (same as Next)
     const parts = k.split('|');
     const tk = parts[0];
-    if (!done && v.pos >= 60 && (!delMap[tk] || u > delMap[tk]) && (!contMap[tk] || u > contMap[tk])) contMap[tk] = u;
     if (parts[1] && /^\d+x\d+$/.test(parts[1])) {
       const se = parts[1].replace('x', ':');
       if (!ep[tk] || u > ep[tk].u) ep[tk] = { v: se, u };
     }
   }
+  const contMap: Record<string, number> = {};
+  for (const [k, u] of continueTitles(progStore)) if (k !== 'file' && (!delMap[k] || u > delMap[k])) contMap[k] = u;
   const cont: { k: string; u: number; del?: 1 }[] = Object.entries(contMap).map(([k, u]) => ({ k, u }));
   for (const [k, u] of Object.entries(delMap)) {
     if (!u || (contMap[k] && contMap[k] > u)) continue;
@@ -637,8 +638,12 @@ function applyHistory(data: Record<string, unknown>) {
       if (dAt && (v.at || 0) <= dAt && !isWatched(v)) {
         delete cur[k];
         changed = true;
+      } else if (dAt && (v.at || 0) <= dAt && v.more) {
+        cur[k] = { ...v, more: false };
+        changed = true;
       }
     }
+    if (Array.isArray(data.continue) && stillInRow(cur, data.continue)) changed = true;
     if (changed) {
       useStore.setState({ progress: cur, progressByTitle: indexProgress(cur) });
       db.set('progress', cur);

@@ -82,6 +82,10 @@ public class NativePlayerPlugin extends Plugin {
         });
     }
 
+    /** the video that was open when the app was closed, once; empty = none */
+    @PluginMethod
+    public void lastSpot(PluginCall call) { call.resolve(LastSpot.take(getContext())); }
+
     private static WeakReference<NativePlayerPlugin> self = new WeakReference<>(null);
 
     @Override public void load() { self = new WeakReference<>(this); }
@@ -272,9 +276,10 @@ public class NativePlayerPlugin extends Plugin {
     @ActivityCallback
     private void onDone(PluginCall call, ActivityResult result) {
         PlayerSlot.resultDelivered(); // a new video waiting for this player to close can start now
-        if (call == null) return;
-        JSObject ret = new JSObject();
+        if (call == null) return; // the page was started again meanwhile: LastSpot still has it
         Intent d = result.getData();
+        if (d != null) LastSpot.clear(getContext());
+        JSObject ret = new JSObject();
         ret.put("position", d == null ? 0 : d.getLongExtra("position", 0) / 1000.0);
         ret.put("duration", d == null ? 0 : d.getLongExtra("duration", 0) / 1000.0);
         ret.put("reason", d == null ? "back" : d.getStringExtra("reason"));

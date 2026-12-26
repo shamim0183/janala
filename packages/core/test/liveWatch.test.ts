@@ -37,8 +37,8 @@ it('a channel plays the whole time: the check still ends, one question at a time
   await vi.advanceTimersByTimeAsync(14_000);
   expect(asked).toBe(0);
   await vi.advanceTimersByTimeAsync(46_000);
-  expect(asked).toBeGreaterThan(15);
-  expect(asked).toBeLessThan(30);
+  expect(asked).toBeGreaterThan(30);
+  expect(asked).toBeLessThan(60);
   await vi.advanceTimersByTimeAsync(200_000);
   expect(done).toBe(true);
   expect(most).toBe(1);
