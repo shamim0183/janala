@@ -16,6 +16,7 @@ import 'package:window_manager/window_manager.dart';
 import '../../../../core/parse.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/bg_music.dart';
+import '../../../../engine/sound_focus.dart';
 import '../../../../engine/engine.dart';
 import '../../../../engine/live_switch.dart';
 import '../../../../engine/live_track_buttons.dart';
@@ -382,6 +383,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _pipOk = false;
   bool _inPip = false;
   Timer? unlockT;
+  VoidCallback _sound = () {}; // a phone call pauses the video
   double? _swipeStart; // brightness / volume when the swipe began
   double _swipeDy = 0;
   bool _brightTouched = false;
@@ -653,6 +655,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _showError(t('Could not play this copy — try another copy', 'এই কপিটা চালানো গেল না — অন্য কপি দেখুন'));
       }),
     ]);
+    _sound = SoundFocus.follow(player.stream.playing, play: () => mounted && _isTop ? player.play() : null, pause: player.pause);
     if (_touch) {
       _bindSys();
       _sys.invokeMethod<bool>('pipSupported').then((ok) {
@@ -721,6 +724,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final wasTop = _isTop;
     if (wasTop) _onTop = (_below != null && _below!.mounted) ? _below : null;
     BgMusic.setVideoActive(false);
+    _sound();
     _watch.dispose();
     _spotLife.dispose();
     _problems.dispose();

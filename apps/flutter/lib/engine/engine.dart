@@ -599,16 +599,18 @@ class Engine {
     }
     final targetUrl = text.contains('://') ? text : 'http://$text';
     final uri = Uri.tryParse(targetUrl);
-    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty || !isAllowedServerUrl(targetUrl)) {
       return ServerCheckResult(ok: false, error: t('Invalid URL format', 'সঠিক লিংক দিন (যেমন http://... বা https://...)'));
     }
     final sw = Stopwatch()..start();
     try {
-      final res = await http.get(uri, headers: const {'User-Agent': 'VLC/3.0.18'}).timeout(const Duration(seconds: 7));
+      final address = normalizeUrl(targetUrl);
+      final res = await _ctx.http(HttpReq(address, headers: playerHeaders, timeout: const Duration(seconds: 7)));
       sw.stop();
       final ms = sw.elapsedMilliseconds;
-      final code = res.statusCode;
-      if (code < 200 || code >= 300) {
+      final code = res.status;
+      // 401 / 403 at the front door is normal for some movie servers (#5): what is behind it decides
+      if ((code < 200 || code >= 300) && code != 401 && code != 403) {
         return ServerCheckResult(
           ok: false,
           statusCode: code,
@@ -619,9 +621,9 @@ class Engine {
           ),
         );
       }
-      final body = res.body;
+      final body = res.text;
       final head = body.length > 4000 ? body.substring(0, 4000) : body;
-      final looksM3u = head.contains('#EXTM3U') || targetUrl.toLowerCase().contains('.m3u');
+      final looksM3u = isChannelList(body) || targetUrl.toLowerCase().contains('.m3u');
       if (looksM3u) {
         final isSingleHls = (head.contains('#EXT-X-TARGETDURATION') || head.contains('#EXT-X-STREAM-INF')) && !head.contains('tvg-');
         if (isSingleHls) {
@@ -667,13 +669,18 @@ class Engine {
           kind: 'm3u',
           channelCount: names.length,
           sampleChannels: names.take(5).toList(),
+          server: await detectFrom(_ctx, address, res, source: 'user'),
         );
       }
+      // any website opens: it "works" only when there is something in it to read
+      final found = await detectFrom(_ctx, address, res, source: 'user');
       return ServerCheckResult(
-        ok: true,
+        ok: found != null,
         statusCode: code,
         latencyMs: ms,
-        kind: 'server',
+        kind: found?.kind ?? '',
+        server: found,
+        error: found == null ? _nothingToRead(t) : null,
       );
     } catch (_) {
       sw.stop();
@@ -688,26 +695,30 @@ class Engine {
     }
   }
 
+  static String _nothingToRead(String Function(String en, String bn) t) =>
+      t("The site opens, but no movie server Janala can read was found on it. Add the FTP / movie server's own link, or send the link on Telegram and we'll add it.", 'সাইটটা খোলে, কিন্তু এর ভেতরে জানালা পড়তে পারে এমন কোনো মুভি সার্ভার পাওয়া যায়নি। FTP/মুভি সার্ভারের সরাসরি লিংক দিন, বা লিংকটা Telegram-এ পাঠান — আমরা যোগ করে দেব।');
+
   /// Settings → "Add a server": an IP, a web address or an IPTV (m3u) link. Works out what it is, adds
   /// it, shares it with everyone (an IPTV playlist waits for the owner's OK there), then reads it.
   /// Returns null when added, otherwise what went wrong (in the viewer's words).
-  static Future<String?> addServer(String input, {required String Function(String en, String bn) t}) async {
+  /// [tested]: what testServerUrl just found there, so "works" and "added" can't disagree.
+  static Future<String?> addServer(String input, {required String Function(String en, String bn) t, ServerEntry? tested}) async {
     final text = input.trim();
     if (text.isEmpty) return t('Type an address', 'একটা ঠিকানা লিখুন');
     final targetUrl = text.contains('://') ? text : 'http://$text';
     // #5: no short probe first: it failed on slow servers and on ones whose front page is 403/404 and said
     // "couldn't reach it" for a server that works. Detection opens the address itself; only when it finds nothing
     // a probe tells "doesn't open from this internet" apart from "opens, but Janala can't read it".
-    ServerEntry? found;
+    ServerEntry? found = tested;
     try {
-      found = await detectServer(_ctx, text, source: 'user');
+      found ??= await detectServer(_ctx, text, source: 'user');
     } catch (_) {
       found = null;
     }
     if (found == null) {
       final r = await probe(_ctx, targetUrl, timeout: const Duration(seconds: 10));
       return r.ok
-          ? t("The site opens, but no movie server Janala can read was found on it. Add the FTP / movie server's own link, or send the link on Telegram and we'll add it.", 'সাইটটা খোলে, কিন্তু এর ভেতরে জানালা পড়তে পারে এমন কোনো মুভি সার্ভার পাওয়া যায়নি। FTP/মুভি সার্ভারের সরাসরি লিংক দিন, বা লিংকটা Telegram-এ পাঠান — আমরা যোগ করে দেব।')
+          ? _nothingToRead(t)
           : t("Couldn't reach it from this internet — not saved", 'এই ইন্টারনেট থেকে ঠিকানাটা খোলে না — সেভ করা হয়নি');
     }
     final sv = found;
@@ -728,7 +739,7 @@ class Engine {
         .timeout(const Duration(seconds: 10))
         .then((_) {}, onError: (_) {}));
     if (sv.isLive) {
-      await _loadChannels();
+      await _addChannelsOf(sv);
       _rebuild();
     } else {
       unawaited(_scanStale(only: sv.id));
@@ -796,8 +807,35 @@ class Engine {
 
   static bool _loadingChannels = false;
 
+  /// lists added while the servers' lists are being read: that round began without them and must not drop them
+  static final _justAdded = <String, List<Channel>>{};
+
+  /// a server the viewer just added: its own list alone, at once, also while the others are being read
+  static Future<void> _addChannelsOf(ServerEntry sv) async {
+    sv.lastTry = DateTime.now().millisecondsSinceEpoch;
+    final List<Channel> got;
+    try {
+      got = await channelsOf(_ctx, sv);
+    } catch (_) {
+      return; // the next round asks again
+    }
+    if (got.isEmpty) return;
+    sv.lastScan = DateTime.now().millisecondsSinceEpoch;
+    if (_loadingChannels) _justAdded[sv.id] = got;
+    _publishChannels([..._copies.where((c) => c.serverId != sv.id), ...got], servers.value.where((x) => x.enabled && x.isLive).toList());
+    await Store.write('channels', _copies.map((c) => c.toJson()).toList());
+    _scheduleHealth();
+    await _saveServers();
+  }
+
   static void _publishChannels(List<Channel> all, List<ServerEntry> live) {
     if (all.isEmpty) return;
+    final read = {for (final c in all) c.serverId};
+    all = [
+      ...all,
+      for (final e in _justAdded.entries)
+        if (!read.contains(e.key) && servers.value.any((x) => x.id == e.key && x.enabled)) ...e.value,
+    ];
     final order = {for (final (i, sv) in live.indexed) sv.id: sv.latencyMs ?? 9999 + i};
     _copies = List<Channel>.of(all)
       ..sort((a, b) => (order[a.serverId] ?? 9999).compareTo(order[b.serverId] ?? 9999));
@@ -987,6 +1025,7 @@ class Engine {
       _scheduleHealth();
       await _saveServers();
     } finally {
+      _justAdded.clear();
       _loadingChannels = false;
     }
   }
@@ -1143,6 +1182,7 @@ class ServerCheckResult {
     this.sampleChannels = const [],
     this.isSingleStream = false,
     this.error,
+    this.server,
   });
 
   final bool ok;
@@ -1153,6 +1193,9 @@ class ServerCheckResult {
   final List<String> sampleChannels;
   final bool isSingleStream;
   final String? error;
+
+  /// what was found there, ready to be added
+  final ServerEntry? server;
 }
 
 List<Title> _buildCatalogIsolate((List<RawItem>, Map<String, Meta>, bool) args) =>

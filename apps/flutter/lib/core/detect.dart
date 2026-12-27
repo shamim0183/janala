@@ -17,6 +17,13 @@ String _cleanName(String title, String url, String fallback) {
 
 String _title(String html) => (RegExp(r'<title[^>]*>([\s\S]*?)</title>', caseSensitive: false).firstMatch(html)?[1] ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
 
+/// a list of channels; some have a few lines before #EXTM3U, or go straight to the first channel
+bool isChannelList(String text) =>
+    RegExp(r'^\s*#EXT(M3U|INF)', multiLine: true).hasMatch(text.length > 4000 ? text.substring(0, 4000) : text);
+
+/// some playlist servers answer only TV players; the lists themselves are read this way too
+const playerHeaders = {'User-Agent': 'VLC/3.0.18'};
+
 /// null when nothing this app can read answers there
 Future<ServerEntry?> detectServer(Ctx ctx, String input, {String name = '', String source = 'discovered'}) async {
   final String url;
@@ -28,10 +35,15 @@ Future<ServerEntry?> detectServer(Ctx ctx, String input, {String name = '', Stri
   if (!isAllowedServerUrl(url)) return null;
   final HttpRes res;
   try {
-    res = await ctx.http(HttpReq(url, timeout: const Duration(seconds: 6)));
+    res = await ctx.http(HttpReq(url, headers: RegExp(r'm3u|playlist|get\.php', caseSensitive: false).hasMatch(url) ? playerHeaders : null, timeout: const Duration(seconds: 6)));
   } catch (_) {
     return null;
   }
+  return detectFrom(ctx, url, res, name: name, source: source);
+}
+
+/// The same from an answer that is already here ([res], asked at [url]): what the viewer's test saw is what gets added.
+Future<ServerEntry?> detectFrom(Ctx ctx, String url, HttpRes res, {String name = '', String source = 'discovered'}) async {
   if (res.status >= 400 && res.status != 401 && res.status != 403) return null;
   final fin = res.url.isNotEmpty ? res.url : url;
   final text = res.text;
@@ -41,7 +53,7 @@ Future<ServerEntry?> detectServer(Ctx ctx, String input, {String name = '', Stri
   final roots = path != '/' && path.endsWith('/') ? [Uri.decodeFull(path)] : <String>[];
   ServerEntry make(String kind, String u, {List<String>? r}) => ServerEntry(id: serverIdFor(u), url: u, kind: kind, name: nm, roots: [...?r], source: source);
 
-  if (text.trimLeft().startsWith('#EXTM3U')) return make('m3u', fin);
+  if (isChannelList(text)) return make('m3u', fin);
   if (RegExp(r'channel_logo|/api/channels|LiveTV', caseSensitive: false).hasMatch(text)) {
     try {
       final r = await ctx.http(HttpReq('${base}api/channels', timeout: const Duration(seconds: 6)));

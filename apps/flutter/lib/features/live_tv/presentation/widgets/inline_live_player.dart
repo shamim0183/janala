@@ -13,6 +13,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../../../core/types.dart';
 import '../../../../engine/bg_music.dart';
+import '../../../../engine/sound_focus.dart';
 import '../../../../engine/engine.dart';
 import '../../../../engine/live_switch.dart';
 import '../../../../engine/sleep_timer.dart';
@@ -62,6 +63,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   Timer? _hide;
   bool switching = false; // on the way to another server's copy
   late final LiveWatch _watch;
+  VoidCallback _sound = () {}; // a phone call pauses the picture
   bool muted = false;
   /// sound 0–100, remembered (Normal Janala's live player has the same bar)
   double vol = (Engine.prefs.getDouble('live-inline-vol') ?? 100).clamp(0, 100).toDouble();
@@ -103,6 +105,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
       },
       gaveUp: _fail,
     );
+    _sound = SoundFocus.follow(player.stream.playing, play: () => mounted && _onLiveTab && !failed ? player.play() : null, pause: player.pause);
     // another tab, or the app in the background: no sound from a picture nobody sees
     AppState.tab.addListener(_onTab);
     PlayerScreen.open.addListener(_onTab);
@@ -241,6 +244,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
       s.cancel();
     }
     BgMusic.hold(this, false);
+    _sound();
     _watch.dispose();
     Engine.setPlaybackActive(false, this);
     player.dispose();
