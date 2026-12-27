@@ -987,6 +987,26 @@ Future<void> showSupportDecisionDialog(BuildContext context, String status, {int
   );
 }
 
+/// longer feedback is cut off by the server, which counts UTF-16 units (Flutter's own maxLength counts whole letters,
+/// and one Bangla letter can be several units)
+const _feedbackMax = 500;
+
+class CodeUnitLimit extends TextInputFormatter {
+  CodeUnitLimit(this.max);
+  final int max;
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    if (newValue.text.length <= max) return newValue;
+    if (oldValue.text.length >= max) return oldValue;
+    final cut = StringBuffer(); // a long paste: as many whole letters as fit
+    for (final c in newValue.text.characters) {
+      if (cut.length + c.length > max) break;
+      cut.write(c);
+    }
+    return TextEditingValue(text: '$cut', selection: TextSelection.collapsed(offset: cut.length));
+  }
+}
+
 class _QuickFeedbackBox extends StatefulWidget {
   const _QuickFeedbackBox();
   @override
@@ -1090,28 +1110,36 @@ class _QuickFeedbackBoxState extends State<_QuickFeedbackBox> {
             ),
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _ctrl,
-                  style: const TextStyle(fontSize: 12.5),
-                  decoration: InputDecoration(
-                    hintText: bn ? 'মতামত বা নতুন ফিচার লিখুন…' : 'Write feedback or feature request…',
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    filled: true,
-                    fillColor: AppTheme.surface800,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Colors.white12)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              FilledButton.tonal(
-                onPressed: _busy ? null : _send,
-                child: Text(_busy ? '…' : (bn ? 'পাঠান' : 'Send'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-              ),
-            ],
+          TextField(
+            controller: _ctrl,
+            keyboardType: TextInputType.multiline,
+            minLines: 6,
+            maxLines: 12,
+            inputFormatters: [CodeUnitLimit(_feedbackMax)],
+            style: const TextStyle(fontSize: 15, height: 1.45),
+            decoration: InputDecoration(
+              hintText: bn ? 'মতামত বা নতুন ফিচার লিখুন…' : 'Write feedback or feature request…',
+              contentPadding: const EdgeInsets.all(12),
+              filled: true,
+              fillColor: AppTheme.surface800,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Colors.white12)),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerRight,
+            child: ValueListenableBuilder(
+              valueListenable: _ctrl,
+              builder: (_, v, __) => Text('${v.text.length} / $_feedbackMax', style: const TextStyle(fontSize: 11, color: Colors.white54)),
+            ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonal(
+              onPressed: _busy ? null : _send,
+              child: Text(_busy ? '…' : (bn ? 'পাঠান' : 'Send'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+            ),
           ),
         ],
       ),

@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.91';
+const kNewsId = 'next-0.5.92';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.91';
+const kVersion = '0.5.92';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,8 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Live TV: the ✕, sound and full-screen buttons of the small player hide after 5 seconds; tap the picture to see them again', 'লাইভ টিভি: ছোট প্লেয়ারের ✕, শব্দ আর ফুল স্ক্রিন বোতাম ৫ সেকেন্ড পর লুকিয়ে যায়, ছবিতে একবার চাপলে আবার আসে'),
+      ('The box for writing feedback is much bigger, so a long message is easy to write, read and edit', 'মতামত লেখার বক্স অনেক বড় হয়েছে, লম্বা লেখাও সহজে লেখা, পড়া আর ঠিক করা যায়'),
       ('Live TV on Android TV: just ↑ ↓ on the remote changes the channel, no menu needed. The channels of your category show at the side: hold ↑ ↓ to run to one far away, ← → changes the category, OK plays at once', 'Android টিভিতে লাইভ টিভি: রিমোটের ↑ ↓ চাপলেই চ্যানেল বদলায়, মেনু খুলতে হয় না। পাশে আপনার ক্যাটাগরির চ্যানেলগুলো দেখায়: দূরের চ্যানেলে যেতে ↑ ↓ চেপে ধরুন, ← → চাপলে ক্যাটাগরি বদলায়, OK চাপলে সাথে সাথে চলে'),
       ('Phones: small buttons (♥ on Live TV channels, Football / Cricket, “See all”, Support) are bigger and easier to tap', 'ফোনে ছোট বোতামগুলো (লাইভ টিভি চ্যানেলের ♥, ফুটবল / ক্রিকেট, “সব দেখুন”, সাপোর্ট) এখন বড় আর সহজে চাপা যায়'),
       ('Continue watching: what you played last comes first, and a series stays there until its last episode. Open it and the big button goes on with the right episode', '“আবার দেখুন”: শেষ যেটা চালিয়েছেন সেটা সবার আগে, আর সিরিজের শেষ পর্ব পর্যন্ত সিরিজটা ওখানেই থাকে। খুললে বড় বোতামেই ঠিক পর্বটা চালু হয়'),
