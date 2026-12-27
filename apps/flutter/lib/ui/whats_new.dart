@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.93';
+const kNewsId = 'next-0.5.94';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.93';
+const kVersion = '0.5.94';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,8 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Sleep timer: the moon button in the player stops films and live TV by itself after 30, 60 or 90 minutes. A minute before the end you can press “Keep playing”', 'স্লিপ টাইমার: প্লেয়ারের চাঁদ বোতামে চাপলে ৩০, ৬০ বা ৯০ মিনিট পর মুভি বা লাইভ টিভি নিজে বন্ধ হয়। বন্ধ হওয়ার এক মিনিট আগে “চালু রাখুন” চাপলে চলতে থাকে'),
+      ('New episodes: when a series in your ♥ Favourites gets a new episode, Home shows it in its own row', 'নতুন পর্ব: ♥ পছন্দের সিরিজে নতুন পর্ব এলে হোমে আলাদা সারিতে দেখা যায়'),
       ('Android: a phone, WhatsApp or Messenger call pauses the video, and it goes on after the call', 'Android: ফোন, WhatsApp বা Messenger-এ কল এলে ভিডিও থেমে যায়, কল শেষে নিজে থেকেই আবার চলে'),
       ('Adding your own M3U: a list that shows “Working” is now really added, and its channels show in Live TV at once. An ordinary website no longer shows “Working”', 'নিজের M3U যোগ: “চালু আছে” দেখালে লিস্ট এখন সত্যিই যোগ হয়, আর চ্যানেল সাথে সাথে লাইভ টিভিতে আসে। সাধারণ ওয়েবসাইটে আর “চালু আছে” দেখায় না'),
       ('Live TV: the ✕, sound and full-screen buttons of the small player hide after 5 seconds; tap the picture to see them again', 'লাইভ টিভি: ছোট প্লেয়ারের ✕, শব্দ আর ফুল স্ক্রিন বোতাম ৫ সেকেন্ড পর লুকিয়ে যায়, ছবিতে একবার চাপলে আবার আসে'),
