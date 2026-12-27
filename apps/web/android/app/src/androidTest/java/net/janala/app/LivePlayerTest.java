@@ -319,6 +319,19 @@ public class LivePlayerTest {
         assertTrue(took[0], took[0].matches("\"visible [5-8]\\d{3}\""));
     }
 
+    private void diagGone(String url) throws Exception {
+        MainActivity page = (MainActivity) in.startActivitySync(new Intent(in.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        SystemClock.sleep(10_000);
+        android.webkit.WebView w = page.getBridge().getWebView();
+        open(new String[] { "good" });
+        waitPicture("good");
+        in.runOnMainSync(() -> w.loadUrl(url));
+        SystemClock.sleep(10_000);
+        stillOpen();
+    }
+    @Test public void zKill() throws Exception { diagGone("chrome://kill"); }
+    @Test public void zCrash() throws Exception { diagGone("chrome://crash"); }
+
     private void shell(String cmd) throws Exception {
         ParcelFileDescriptor p = in.getUiAutomation().executeShellCommand(cmd);
         try (InputStream s = new ParcelFileDescriptor.AutoCloseInputStream(p)) { while (s.read() >= 0) { /* until done */ } }
