@@ -30,7 +30,7 @@ tasks.configureEach { task ->
         task.outputs.files.each { dir ->
             fileTree(dir).matching { include '**/libvlc.so' }.each { so ->
                 def place = places[so.parentFile.name]
-                if (place == null) throw new GradleException("vlc-fix.gradle: no place known for ${so.parentFile.name}")
+                if (place == null) return // x86: collected here too, but never part of our APK (abiFilters in build.gradle)
                 new RandomAccessFile(so, 'rw').withCloseable { f ->
                     def bytes = new byte[place.old.length().intdiv(2)]
                     f.seek(place.at)
