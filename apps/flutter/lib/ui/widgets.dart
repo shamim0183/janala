@@ -369,7 +369,7 @@ class ShelfView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 18),
+      padding: EdgeInsets.only(top: AppState.tv || onAll == null ? 18 : 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -379,14 +379,17 @@ class ShelfView extends StatelessWidget {
               Pressable(
                 onTap: onAll!,
                 radius: 8,
-                child: Row(children: [
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: AppState.tv ? 2 : 11), // phones: easy to tap
+                  child: Row(children: [
                   Text(t('See all', 'সব দেখুন'), style: const TextStyle(fontSize: 13, color: Colors.white60)),
                   const Icon(Icons.chevron_right, size: 18, color: Colors.white60),
-                ]),
+                  ]),
+                ),
               ),
           ]),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: AppState.tv || onAll == null ? 10 : 0),
         SizedBox(
           height: 118 * 1.5,
           child: ListView.separated(
@@ -491,6 +494,38 @@ class _StatusStripState extends State<StatusStrip> {
       },
     );
   }
+}
+
+/// The ♥ in a channel tile's corner: a small circle inside a bigger touch area, so a finger doesn't start the channel instead.
+class FavCorner extends StatelessWidget {
+  const FavCorner({super.key, required this.isFav, required this.onTap, this.area = 44, this.dot = 28, this.inset = 4});
+  final bool isFav;
+  final VoidCallback? onTap;
+
+  /// the touch area, the circle in it, and the circle's distance from the corner
+  final double area, dot, inset;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            width: area,
+            height: area,
+            alignment: Alignment.topRight,
+            padding: EdgeInsets.only(top: inset, right: inset),
+            child: Container(
+              width: dot,
+              height: dot,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: isFav ? const Color(0xFFE11D48) : Colors.black.withValues(alpha: 0.55), shape: BoxShape.circle),
+              child: Icon(isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded, size: dot * 0.56, color: Colors.white),
+            ),
+          ),
+        ),
+      );
 }
 
 /// A grid of posters (Movies / Series / Search / See all).

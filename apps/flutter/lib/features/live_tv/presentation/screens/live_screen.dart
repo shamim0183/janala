@@ -476,15 +476,16 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                           child: Row(children: [
+                            Expanded(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
                             for (final (key, en, bn) in [('football', '⚽ Football', '⚽ ফুটবল'), ('cricket', '🏏 Cricket', '🏏 ক্রিকেট')])
                               Padding(
                                 padding: const EdgeInsets.only(right: 6),
                                 child: InkWell(
-                                  borderRadius: BorderRadius.circular(16),
+                                  borderRadius: BorderRadius.circular(99),
                                   onTap: () => setState(() => sportTab = key),
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                                    decoration: BoxDecoration(color: sportTab == key ? Colors.white : Colors.white12, borderRadius: BorderRadius.circular(16)),
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                                    decoration: BoxDecoration(color: sportTab == key ? Colors.white : Colors.white12, borderRadius: BorderRadius.circular(99)),
                                     child: Text(t(en, bn), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: sportTab == key ? Colors.black : Colors.white70)),
                                   ),
                                 ),
@@ -493,12 +494,12 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                               const SizedBox(width: 4),
                               Container(width: 8, height: 8, decoration: const BoxDecoration(color: brand, shape: BoxShape.circle)),
                             ],
-                            const Spacer(),
+                            ]))),
                             InkWell(
                               borderRadius: BorderRadius.circular(8),
                               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FootballPage(initial: fbMatches, initialCricket: crMatches, initialSport: sportTab))),
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
                                 child: Text(t('See all →', 'সব দেখুন →'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF34D399))),
                               ),
                             ),
@@ -692,28 +693,7 @@ class _ChannelTile extends StatelessWidget {
           ),
         ),
         if (!AppState.tv || isFav)
-          Positioned(
-            top: 4,
-            right: 4,
-            child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: AppState.tv ? null : onToggleFav,
-              child: Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: isFav ? const Color(0xFFE11D48) : Colors.black.withValues(alpha: 0.55),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                  size: 13.5,
-                  color: Colors.white,
-                ),
-              ),
-            )),
-          ),
+          Positioned(top: 0, right: 0, child: FavCorner(isFav: isFav, onTap: AppState.tv ? null : onToggleFav)),
       ]),
     );
   }
