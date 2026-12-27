@@ -15,7 +15,9 @@ import '../../../../core/types.dart';
 import '../../../../engine/bg_music.dart';
 import '../../../../engine/engine.dart';
 import '../../../../engine/live_switch.dart';
+import '../../../../engine/sleep_timer.dart';
 import '../../../../ui/app.dart';
+import '../../../../ui/sleep_ui.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
 
 class InlineLivePlayer extends StatefulWidget {
@@ -73,6 +75,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   void initState() {
     super.initState();
     _hold();
+    SleepTimer.add(this, plays: () => _onLiveTab && !failed, stop: () => widget.onClose());
     subs.addAll([
       // the theme music stays quiet exactly while this small player plays (paused on another tab → music may return)
       player.stream.playing.listen((v) => BgMusic.hold(this, v)),
@@ -230,6 +233,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   @override
   void dispose() {
     _hide?.cancel();
+    SleepTimer.remove(this);
     AppState.tab.removeListener(_onTab);
     PlayerScreen.open.removeListener(_onTab);
     _life.dispose();
@@ -399,6 +403,14 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
                   icon: const Icon(Icons.stop_rounded),
                   label: Text(t('Stop', 'বন্ধ করুন')),
                   style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
+                ),
+                SleepBuilder(
+                  builder: (context) => OutlinedButton.icon(
+                    onPressed: () => pickSleep(context),
+                    icon: const Icon(Icons.bedtime_outlined),
+                    label: Text(sleepShort() ?? t('Sleep timer', 'স্লিপ টাইমার')),
+                    style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
+                  ),
                 ),
               ]),
               const SizedBox(height: 10),

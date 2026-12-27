@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'engine.dart';
+import 'sleep_timer.dart';
 
 class BgMusic {
   static const _prefKey = 'bg:music';
@@ -57,7 +58,10 @@ class BgMusic {
 
   /// Throttled activity ping from touch, mouse, or TV remote keys (zero lag during rapid scrolling).
   static void recordActivity() {
+    final slept = SleepTimer.asleep;
+    SleepTimer.wake(); // somebody is here again
     if (!_started) return;
+    if (slept) _isIdle = true; // the music comes back below
     final now = DateTime.now().millisecondsSinceEpoch;
     if (!_isIdle && now - _lastActivityMs < 2500) return;
     _lastActivityMs = now;
@@ -142,7 +146,7 @@ class BgMusic {
     _sync();
   }
 
-  static bool get _shouldPlay => _started && enabled.value && !_videoActive && !_appBackgrounded && !_isIdle;
+  static bool get _shouldPlay => _started && enabled.value && !_videoActive && !_appBackgrounded && !_isIdle && !SleepTimer.asleep;
 
   static Future<void> _sync() async {
     _fadeTimer?.cancel();

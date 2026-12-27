@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/catalog.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/new_episodes.dart';
 import '../providers/catalog_providers.dart';
 import '../../../live_tv/data/isp_channel_prober.dart';
 import '../../../live_tv/domain/isp_channel_probe.dart';
@@ -38,12 +39,13 @@ class HomeScreen extends ConsumerWidget {
     final catalogState = ref.watch(catalogControllerProvider);
     final playbackState = ref.watch(playbackControllerProvider);
     return ListenableBuilder(
-      listenable: Listenable.merge([AppState.lang, AppTheme.current, ViewPrefs.homeHidden, ViewPrefs.homeOrder]),
+      listenable: Listenable.merge([AppState.lang, AppTheme.current, ViewPrefs.homeHidden, ViewPrefs.homeOrder, NewEpisodes.all]),
       builder: (context, _) {
         final cat = catalogState.titles;
         // the user's own Home: rows they switched off in "Customize Home" are left out
         // …and in the order the user set there (e.g. Korean first)
         final built = buildRows(cat, continueKeys: playbackState.continueKeys, lists: [
+          ('new-episodes', 'New episodes', 'নতুন পর্ব', NewEpisodes.keys(playbackState.favouriteKeys)),
           ('later', 'Watch later', 'পরে দেখব', playbackState.watchLaterKeys),
           ('fav', 'Favourites', 'পছন্দের', playbackState.favouriteKeys),
         ]);

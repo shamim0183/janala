@@ -234,6 +234,9 @@ class Engine {
   static final _players = <Object>{};
   static bool get _playbackActive => _players.isNotEmpty;
 
+  /// a film or channel is on screen
+  static bool get playing => _playbackActive;
+
   /// Pause background catalog scanning and metadata fetching while a video is actively playing
   /// so TVs, 2 GB RAM projectors, and phones dedicate 100% of CPU & Wi-Fi bandwidth to smooth playback.
   /// [owner]: the small and the big Live TV player overlap for a moment when one takes over from the other.
@@ -1051,6 +1054,7 @@ class Engine {
                       if (withoutCam(e.files) case final f when f.isNotEmpty) Episode(season: e.season, episode: e.episode, title: e.title, files: f),
                   ],
             poster: res.poster,
+            partial: res.partial,
           );
         }
         if (res.files.isNotEmpty || (res.episodes?.isNotEmpty ?? false)) out.add((sv, res));

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../core/catalog.dart';
 import '../engine/engine.dart';
+import '../engine/new_episodes.dart';
 import 'app.dart';
 import '../features/local/data/local_videos.dart';
 import '../features/local/presentation/screens/local_videos_screen.dart';
@@ -239,8 +240,11 @@ void openTitle(BuildContext context, Title t) => Navigator.of(context).push(Mate
 
 /// A poster card: tap opens the title.
 class TitleCard extends StatelessWidget {
-  const TitleCard(this.title, {super.key, this.width = 118, this.showProgress = false, this.onRemove});
+  const TitleCard(this.title, {super.key, this.width = 118, this.showProgress = false, this.news, this.onRemove});
   final Title title;
+
+  /// what is new, instead of "NEW": "New S2 E5"
+  final String? news;
   final double width;
   final bool showProgress;
   final VoidCallback? onRemove;
@@ -274,7 +278,7 @@ class TitleCard extends StatelessWidget {
                   left: 5,
                   right: 5,
                   child: Row(children: [
-                    if (isNew) Tag(t('NEW', 'নতুন'), color: accent),
+                    if (news != null) Tag(news!, color: accent) else if (isNew) Tag(t('NEW', 'নতুন'), color: accent),
                     const Spacer(),
                     if (onRemove != null && !AppState.tv)
                       Tooltip(
@@ -400,6 +404,7 @@ class ShelfView extends StatelessWidget {
             itemBuilder: (_, i) => TitleCard(
               shelf.items[i],
               showProgress: shelf.id == 'continue',
+              news: shelf.id == 'new-episodes' ? NewEpisodes.label(shelf.items[i].key) : null,
               onRemove: onRemove == null ? null : () => onRemove!(shelf.items[i]),
             ),
           ),

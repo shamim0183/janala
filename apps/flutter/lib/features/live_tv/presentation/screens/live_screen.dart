@@ -10,6 +10,7 @@ import '../../../../core/chan_match.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
 import '../../../../engine/live_switch.dart';
+import '../../../../engine/sleep_timer.dart';
 import '../../../../engine/sync.dart';
 import '../../../../engine/channel_health.dart';
 import '../../../../ui/view_prefs.dart';
@@ -353,7 +354,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
         final external = _externalPlayer;
         setState(() {
           _fullOpen = false;
-          if (isAndroidApp && !AppState.tv && Engine.liveFullFirst) {
+          if (SleepTimer.asleep || (isAndroidApp && !AppState.tv && Engine.liveFullFirst)) { // the sleep timer: nothing starts again
             _cur = null;
           } else if (!external) {
             _cur = last ?? c;

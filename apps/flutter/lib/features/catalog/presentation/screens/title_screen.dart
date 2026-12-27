@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/catalog.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/new_episodes.dart';
 import '../../../../ui/app.dart';
 import '../../../playback/data/external_players.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
@@ -75,6 +76,7 @@ class _TitlePageState extends State<TitlePage> {
     if (s == null) return;
     Engine.wantMeta(s);
     final r = await Engine.resolve(s);
+    NewEpisodes.seen(s.key, r);
     if (!mounted) return;
     final shouldAutoPlay = _pendingAutoPlay;
     setState(() {
