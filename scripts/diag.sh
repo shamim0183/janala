@@ -27,7 +27,7 @@ run() { # what
 C=$PKG.LivePlayerTest
 res() { adb logcat -d | grep -E "RESULT|vlc-fix" | tail -${1:-8} | cut -c1-200; }
 case "$MODE" in
-size) run $C#savedOriginalSize_isNotUsedForLive_andTheListHidesWhenIdle,$C#thePageCrashes_theVideoGoesOn; res 80; exit 0;;
+size*) run $C#savedOriginalSize_isNotUsedForLive_andTheListHidesWhenIdle,$C#thePageCrashes_theVideoGoesOn; res 80; exit 0;;
 two) run $C#thePageCrashes_theVideoGoesOn; res 60; run $C#thePageCrashes_theVideoGoesOn; res 80; exit 0;;
 stop) run $C#libVlcStop_onAHangingStream_takesLongerThanAndroidAllows,$C#thePageCrashes_theVideoGoesOn; res 80; exit 0;;
 all) run $C; res 300; exit 0;;
