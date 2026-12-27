@@ -1,5 +1,8 @@
 # QA report — v0.1.0 (1 Dec 2026)
 
+> Kept as history: this is the first version. Today's checks are `npm test`, `npm run typecheck`, the browser tests in
+> [`qa/`](../qa/README.md) and the Android player tests that CI runs on every pull request (`scripts/live-player-test.sh`).
+
 | Area | Result |
 |---|---|
 | Unit + connector tests (`npm test`) | **26 / 26** |
