@@ -112,6 +112,8 @@ npm run mock             # fake BDIX servers on 127.0.0.1:18080 and up
 npm run build -w apps/web && BDIX_DEV=1 npm run hub   # app + hub on http://localhost:7777
 ```
 
+Reading the code for the first time? [`docs/CODE-GUIDE.md`](docs/CODE-GUIDE.md) (Bangla) says what is where and what to change.
+
 | Folder | What |
 |---|---|
 | `packages/core` | Server connectors, filename parser, catalog, search (pure TypeScript, tested) |

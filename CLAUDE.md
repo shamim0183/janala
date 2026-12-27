@@ -30,6 +30,16 @@ graphify affected NAME     # what a change could break
 ```
 Use these before opening whole files; then read only the lines you need.
 
+## Code the owner can read and edit
+
+The owner reads the code through its comments and sometimes changes small things without an AI.
+
+- Every main file starts with a short comment: what it does and where to change the usual things (one line in Bangla helps).
+- Comment the **why** (the bug, the limit, the device), not what the line plainly says. Update a comment together with its code.
+- Clear names, one job per file, values that may change (texts, times, lists) as named constants at the top.
+- New file, moved file or new setting: update [`docs/CODE-GUIDE.md`](docs/CODE-GUIDE.md) in the same pull request.
+- Don't restructure working code only to make it look tidy.
+
 ## When a task is done
 1. Update `janala-server/docs/SESSION_HANDOFF.md` (live versions, open PRs, next steps; under 60 lines) and the part of
    `docs/JANALA-PROJECT-GUIDE.md` the change touches.
