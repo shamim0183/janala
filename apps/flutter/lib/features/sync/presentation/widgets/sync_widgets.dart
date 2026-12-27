@@ -3044,7 +3044,7 @@ class FloatingSupportFeedbackDock extends StatelessWidget {
         onTap: () => SupportPopup.show(context),
         borderRadius: BorderRadius.circular(999),
         child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: const Color(0xE812121A),
             borderRadius: BorderRadius.circular(999),

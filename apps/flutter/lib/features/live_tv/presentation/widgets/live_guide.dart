@@ -440,28 +440,7 @@ class _Tile extends StatelessWidget {
                       ),
                     ),
                   if (onToggleFav != null && (!AppState.tv || isFav))
-                    Positioned(
-                      right: 3,
-                      top: 3,
-                      child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: AppState.tv ? null : onToggleFav,
-                        child: Container(
-                          width: 20,
-                          height: 20,
-                          decoration: BoxDecoration(
-                            color: isFav ? const Color(0xFFE11D48) : Colors.black.withValues(alpha: 0.55),
-                            shape: BoxShape.circle,
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                            size: 11.5,
-                            color: Colors.white,
-                          ),
-                        ),
-                      )),
-                    ),
+                    Positioned(right: 0, top: 0, child: FavCorner(isFav: isFav, area: 38, dot: 22, inset: 3, onTap: AppState.tv ? null : onToggleFav)),
                 ]),
               ),
               const SizedBox(height: 5),
