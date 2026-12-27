@@ -110,6 +110,12 @@ public class LivePlayerTest {
             in.runOnMainSync(() -> ok[0] = c.ok());
             if (!ok[0]) SystemClock.sleep(200);
         }
+        if (!ok[0]) try {
+            Log.i("LiveTest", "RESULT FAIL " + what + " player playing=" + player.isPlaying() + " drawn=" + player.drawnPictures() + " url=" + player.url + " front=" + (player == JanalaVlcActivity.front.get()));
+            ParcelFileDescriptor d = in.getUiAutomation().executeShellCommand("dumpsys audio");
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(new ParcelFileDescriptor.AutoCloseInputStream(d)));
+            for (String l; (l = r.readLine()) != null; ) if (l.contains("ocus")) Log.i("LiveTest", "RESULT dump " + l);
+        } catch (Exception e) { Log.i("LiveTest", "RESULT " + e); }
         assertTrue(what + " (within " + seconds + " s)", ok[0]);
     }
 
@@ -405,6 +411,7 @@ public class LivePlayerTest {
         stillOpen();
     }
 
+<<<<<<< HEAD
     @Test public void zRealCall() {
         open(new String[] { "good" });
         waitPicture("good");
@@ -419,6 +426,8 @@ public class LivePlayerTest {
         stillOpen();
     }
 
+=======
+>>>>>>> ai/android-player-crash
     private void shell(String cmd) throws Exception {
         ParcelFileDescriptor p = in.getUiAutomation().executeShellCommand(cmd);
         try (InputStream s = new ParcelFileDescriptor.AutoCloseInputStream(p)) { while (s.read() >= 0) { /* until done */ } }

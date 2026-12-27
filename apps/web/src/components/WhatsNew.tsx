@@ -12,7 +12,7 @@ import { isTV } from '../lib/platform';
 import { settings } from '../lib/settings';
 import { Button, Zone } from './ui';
 
-const NEWS_ID = '2026-12-27d';
+const NEWS_ID = '2026-12-27e';
 const TELEGRAM = 'https://t.me/+81JRX2cBNJFhNWM1';
 const SEEN = 'janala:news-seen';
 /** the first few points show; the rest open with "আরও দেখুন" */
@@ -25,6 +25,8 @@ export function showWhatsNew() {
 
 /** [English, Bangla] — shown in the app's language */
 const POINTS: [string, string][] = [
+  ['Android: live TV no longer closes the app when the internet stops for a moment or after a long pause, and the video goes on when the phone is short of memory (needs the new APK)', 'Android: নেট একটু আটকে গেলে বা অনেকক্ষণ পজ করে রাখলে লাইভ টিভি আর অ্যাপ বন্ধ করে দেয় না, আর ফোনের মেমোরি কমে গেলেও ভিডিও চলতে থাকে (নতুন APK লাগবে)'],
+  ['Android: a phone, WhatsApp or Messenger call pauses the video, and it goes on after the call (needs the new APK)', 'Android: ফোন, WhatsApp বা Messenger-এ কল এলে ভিডিও থেমে যায়, কল শেষে নিজে থেকেই আবার চলে (নতুন APK লাগবে)'],
   ['PC: Live TV and other pages no longer stop with an error when Janala updated itself while its window was open', 'পিসি: জানালা খোলা থাকা অবস্থায় আপডেট হলে লাইভ টিভি বা অন্য পেজে আর error আসে না, নিজেই নতুন ভার্সনে খুলে যায়'],
   ['Live TV on phones: the ✕ and full-screen buttons of the small player hide after 5 seconds; tap the picture to see them again', 'ফোনে লাইভ টিভি: ছোট প্লেয়ারের ✕ আর ফুল স্ক্রিন বোতাম ৫ সেকেন্ড পর লুকিয়ে যায়, ছবিতে একবার চাপলে আবার আসে'],
   ['The box for writing feedback is much bigger, so a long message is easy to write, read and edit', 'মতামত লেখার বক্স অনেক বড় হয়েছে, লম্বা লেখাও সহজে লেখা, পড়া আর ঠিক করা যায়'],

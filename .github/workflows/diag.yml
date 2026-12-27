@@ -7,7 +7,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy: { matrix: { apk: [fix, nofix] } }
+    strategy: { matrix: { apk: [fix] } }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 50
     strategy:
       fail-fast: false
-      matrix: { m: [nofix, call, a, b, c, d, e] }
+      matrix: { m: [size, two, stop, all] }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4

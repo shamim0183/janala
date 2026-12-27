@@ -37,6 +37,7 @@ final class SoundFocus implements AudioManager.OnAudioFocusChangeListener {
 
     /** the player started or stopped, whoever did it */
     void playing(boolean on) {
+        android.util.Log.i("LiveTest", "RESULT focus playing=" + on + " asked=" + asked + " paused=" + paused);
         if (am == null) return;
         if (on) {
             paused = goOn = false;
@@ -71,6 +72,7 @@ final class SoundFocus implements AudioManager.OnAudioFocusChangeListener {
     }
 
     @Override public void onAudioFocusChange(int change) {
+        android.util.Log.i("LiveTest", "RESULT focus change " + change + " playing=" + player.playing());
         switch (change) {
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT: // a call rings, or a voice assistant listens
                 goOn = false;

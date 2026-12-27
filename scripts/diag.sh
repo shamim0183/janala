@@ -27,6 +27,10 @@ run() { # what
 C=$PKG.LivePlayerTest
 res() { adb logcat -d | grep -E "RESULT|vlc-fix" | tail -${1:-8} | cut -c1-200; }
 case "$MODE" in
+size) run $C#savedOriginalSize_isNotUsedForLive_andTheListHidesWhenIdle,$C#thePageCrashes_theVideoGoesOn; res 80; exit 0;;
+two) run $C#thePageCrashes_theVideoGoesOn; res 60; run $C#thePageCrashes_theVideoGoesOn; res 80; exit 0;;
+stop) run $C#libVlcStop_onAHangingStream_takesLongerThanAndroidAllows,$C#thePageCrashes_theVideoGoesOn; res 80; exit 0;;
+all) run $C; res 300; exit 0;;
 nofix) run $C#theListJumpsAhead_theAppStaysOpen; run $C#aLongPause_theChannelGoesOn; run $C#thePageCrashes_theVideoGoesOn; exit 0;;
 call) (adb logcat -T1 | while read -r l; do case "$l" in *"RESULT CALLME"*) sleep 2; adb emu gsm call 5551234 </dev/null;; *"RESULT HANGUP"*) adb emu gsm cancel 5551234 </dev/null;; esac; done) &
   run $C#zRealCall; res; run $C#aCallPausesTheVideo_andItGoesOnAfterIt; res; run $C#thePagesProcessIsClosed_theVideoGoesOn; res; run $C#thePageCrashes_theVideoGoesOn; res; run $C#theListJumpsAhead_theAppStaysOpen; res; run $C#aLongPause_theChannelGoesOn; res; pkill -P $$ ; exit 0;;
