@@ -72,6 +72,8 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
     private final Runnable resetSkip = () -> skipSecs = 0;
     /** films and episodes only */
     private LastSpot spot;
+    /** a phone call pauses the video */
+    private SoundFocus sound;
     /** the seek bar and time follow the video twice a second */
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -106,6 +108,11 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
         subBlock = MyLang.list(in.getStringExtra("subBlock"));
         videoKey = in.getStringExtra("key");
         spot = live ? null : new LastSpot(this, in);
+        sound = new SoundFocus(this, new SoundFocus.Player() {
+            @Override public boolean playing() { return player != null && player.getPlayWhenReady(); }
+            @Override public void pause() { player.pause(); setControls(true); }
+            @Override public void play() { if (player != null) player.play(); }
+        });
         if (videoKey == null || videoKey.isEmpty()) videoKey = url;
 
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this)
@@ -198,6 +205,7 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
                 if (!langDone && !tracks.getGroups().isEmpty()) { langDone = true; avoidBlocked(tracks); }
                 if (isLive && !tracks.getGroups().isEmpty()) chrome.setLiveTracks(choices(tracks, C.TRACK_TYPE_AUDIO) > 1, choices(tracks, C.TRACK_TYPE_TEXT) > 0);
             }
+            @Override public void onPlayWhenReadyChanged(boolean on, int reason) { sound.playing(on); }
             @Override public void onIsPlayingChanged(boolean playing) {
                 chrome.setPlaying(playing);
                 updateAutoPip(playing);
@@ -794,11 +802,18 @@ public class JanalaPlayerActivity extends Activity implements NextChrome.Host, P
 
     @Override protected void onStop() {
         super.onStop();
+        if (sound != null) sound.shown(false);
         if (player != null) player.pause();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (sound != null) sound.shown(true);
     }
 
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
+        if (sound != null) sound.leave();
         if (player != null) { player.release(); player = null; }
         PlayerSlot.closed(this);
         super.onDestroy();

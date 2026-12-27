@@ -12,7 +12,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Live channels as bad as real ones. The first part of the address is the kind:
  * good · slow (each answer 1.5 s late) · dead (404) · silent (never answers) · hang (the fourth piece it sends stops halfway,
- * the connection stays open) · drop (from the fourth piece on every connection is cut). The list moves on like a live one.
+ * the connection stays open) · drop (from the fourth piece on every connection is cut)
+ * · jump (after 10 s the list is 40 s further on, as after a stop of the internet). The list moves on like a live one.
  */
 final class FakeStreams implements AutoCloseable {
     private static final int WINDOW = 5; // pieces of 2 s in the list
@@ -61,6 +62,7 @@ final class FakeStreams implements AutoCloseable {
         if (file.endsWith(".m3u8")) {
             StringBuilder b = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n");
             int from = (int) ((System.nanoTime() - born) / 2_000_000_000L);
+            if (kind.equals("jump") && from >= first.getOrDefault(kind, from) + 5) from += 20;
             b.append("#EXT-X-MEDIA-SEQUENCE:").append(from).append("\n#EXT-X-DISCONTINUITY-SEQUENCE:").append((from + ts.length - 1) / ts.length).append('\n');
             for (int i = from; i < from + WINDOW; i++) b.append(i % ts.length == 0 ? "#EXT-X-DISCONTINUITY\n" : "").append("#EXTINF:2.0,\n").append(i).append(".ts\n");
             send(out, "application/x-mpegURL", b.toString().getBytes(), -1);

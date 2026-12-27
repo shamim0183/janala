@@ -1,0 +1,52 @@
+// ── Fix for a crash inside VLC (libvlc-all 3.6.0) ──────────────────────────────────────────────────────────
+//
+// THE PROBLEM
+//   A live channel is a short list of video pieces that keeps moving on. When the internet stands still for some seconds,
+//   or the viewer pauses for a while, the next list starts later than the last one ended: some pieces are missing.
+//   VLC then checks "assert(duration)" (modules/demux/adaptive/playlist/SegmentList.cpp, line 133). For this kind of
+//   channel the value is always 0, so the check fails and Android closes the WHOLE app, without a message.
+//   VLC for PC is built without such checks and simply plays on. The newest libvlc for Android (3.7.8) still has it.
+//
+// THE FIX
+//   While the APK is built, one jump instruction in libvlc.so is changed: instead of going to "stop the app" it goes to
+//   the next line, as on a PC. Nothing else in VLC changes.
+//     at  = the place in the file      old = the bytes VLC ships there      now = the bytes we put there
+//
+// WHEN YOU UPDATE libvlc-all IN build.gradle
+//   The places are then different and the build stops with the message below. Look if VLC fixed the check
+//   (then delete this file and its "apply from" line), otherwise find the new places.
+//   Test: LivePlayerTest.theListJumpsAhead_theAppStaysOpen
+def places = [
+    'arm64-v8a'  : [at: 0x5f822c, old: '30000014',   now: 'c4ffff17'],   // most phones
+    'armeabi-v7a': [at: 0x4c9ff0, old: '350000ea',   now: 'a8ffffea'],   // older phones and most TVs
+    'x86_64'     : [at: 0x785ce3, old: 'e9f1000000', now: 'e928ffffff'], // the test emulator
+]
+
+// "merge…NativeLibs" is the build step that collects the .so files for the APK
+tasks.configureEach { task ->
+    if (!(task.name ==~ /merge(Debug|Release)NativeLibs/)) return
+    task.doLast {
+        def found = 0
+        task.outputs.files.each { dir ->
+            fileTree(dir).matching { include '**/libvlc.so' }.each { so ->
+                def place = places[so.parentFile.name]
+                if (place == null) throw new GradleException("vlc-fix.gradle: no place known for ${so.parentFile.name}")
+                new RandomAccessFile(so, 'rw').withCloseable { f ->
+                    def bytes = new byte[place.old.length().intdiv(2)]
+                    f.seek(place.at)
+                    f.readFully(bytes)
+                    def here = bytes.encodeHex().toString()
+                    if (here == place.old) {
+                        f.seek(place.at)
+                        f.write(place.now.decodeHex())
+                    } else if (here != place.now) { // place.now: already changed by an earlier build
+                        throw new GradleException("vlc-fix.gradle: this libvlc.so is not from libvlc-all 3.6.0, read the notes in vlc-fix.gradle")
+                    }
+                }
+                found++
+            }
+        }
+        if (found == 0) throw new GradleException('vlc-fix.gradle: libvlc.so not found')
+        println "vlc-fix.gradle: ${found} libvlc.so fixed"
+    }
+}

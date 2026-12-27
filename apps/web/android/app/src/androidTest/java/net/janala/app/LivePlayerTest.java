@@ -319,18 +319,105 @@ public class LivePlayerTest {
         assertTrue(took[0], took[0].matches("\"visible [5-8]\\d{3}\""));
     }
 
-    private void diagGone(String url) throws Exception {
-        MainActivity page = (MainActivity) in.startActivitySync(new Intent(in.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        SystemClock.sleep(10_000);
-        android.webkit.WebView w = page.getBridge().getWebView();
-        open(new String[] { "good" });
-        waitPicture("good");
-        in.runOnMainSync(() -> w.loadUrl(url));
-        SystemClock.sleep(10_000);
+    /** after a stop of the internet the channel's list goes on much later: VLC closed the whole app (vlc-fix.gradle) */
+    @Test public void theListJumpsAhead_theAppStaysOpen() {
+        open(new String[] { "jump" });
+        waitPicture("jump");
+        SystemClock.sleep(25_000); // the list has jumped
+        int drawn = player.drawnPictures();
+        waitFor("the picture moves again", 40, () -> player.drawnPictures() != drawn && player.isPlaying());
         stillOpen();
     }
-    @Test public void zKill() throws Exception { diagGone("chrome://kill"); }
-    @Test public void zCrash() throws Exception { diagGone("chrome://crash"); }
+
+    /** the same gap in the list, made by the viewer: a live channel paused for longer than its list is */
+    @Test public void aLongPause_theChannelGoesOn() {
+        open(new String[] { "good" });
+        waitPicture("good");
+        in.runOnMainSync(player::playPause);
+        waitFor("paused", 5, () -> !player.isPlaying());
+        SystemClock.sleep(25_000);
+        in.runOnMainSync(player::playPause);
+        SystemClock.sleep(5000);
+        int drawn = player.drawnPictures();
+        waitFor("the picture moves again", 40, () -> player.drawnPictures() != drawn && player.isPlaying());
+        stillOpen();
+    }
+
+    /** Android ends the page's process when memory is short, or it crashes: the video goes on, then the page starts again */
+    @Test public void thePagesProcessIsClosed_theVideoGoesOn() throws Exception { pageEnds("chrome://kill"); }
+
+    @Test public void thePageCrashes_theVideoGoesOn() throws Exception { pageEnds("chrome://crash"); }
+
+    private void pageEnds(String how) throws Exception {
+        MainActivity page = (MainActivity) in.startActivitySync(new Intent(in.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        SystemClock.sleep(8000);
+        open(new String[] { "good" });
+        waitPicture("good");
+        in.runOnMainSync(() -> page.getBridge().getWebView().loadUrl(how));
+        waitFor("the app knows", 20, () -> page.pageGone);
+        int drawn = player.drawnPictures();
+        waitFor("the picture moves", 20, () -> player.drawnPictures() > drawn + 20);
+        stillOpen();
+        in.runOnMainSync(player::finish);
+        MainActivity[] now = new MainActivity[1];
+        waitFor("a new page", 30, () -> {
+            for (android.app.Activity a : androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED))
+                if (a instanceof MainActivity && a != page) now[0] = (MainActivity) a;
+            return now[0] != null;
+        });
+        String[] text = { "" };
+        for (int i = 0; i < 40 && text[0].length() < 20; i++) {
+            in.runOnMainSync(() -> now[0].getBridge().getWebView().evaluateJavascript("document.body.innerText", v -> text[0] = "" + v));
+            SystemClock.sleep(500);
+        }
+        Log.i("LiveTest", "RESULT the page after " + how + ": " + text[0].length() + " characters");
+        in.runOnMainSync(now[0]::finish);
+        assertTrue("the new page shows something: " + text[0], text[0].length() >= 20);
+    }
+
+    /** a call takes the sound for a while (every calling app does), another player takes it for good */
+    @Test public void aCallPausesTheVideo_andItGoesOnAfterIt() {
+        open(new String[] { "good" });
+        waitPicture("good");
+        android.media.AudioManager am = (android.media.AudioManager) in.getTargetContext().getSystemService(android.content.Context.AUDIO_SERVICE);
+        android.media.AudioManager.OnAudioFocusChangeListener other = c -> { };
+        am.requestAudioFocus(other, android.media.AudioManager.STREAM_RING, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+        waitFor("paused by the call", 5, () -> !player.isPlaying());
+        SystemClock.sleep(3000);
+        waitFor("still paused", 1, () -> !player.isPlaying());
+        am.abandonAudioFocus(other);
+        waitFor("goes on after the call", 10, () -> player.isPlaying());
+        am.requestAudioFocus(other, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN);
+        waitFor("paused by another player", 5, () -> !player.isPlaying());
+        am.abandonAudioFocus(other);
+        SystemClock.sleep(3000);
+        waitFor("the viewer starts it again, not the app", 1, () -> !player.isPlaying());
+        in.runOnMainSync(player::playPause);
+        waitFor("the viewer starts it", 10, () -> player.isPlaying());
+        // the viewer paused before the call: it stays paused after it
+        in.runOnMainSync(player::playPause);
+        waitFor("paused by the viewer", 5, () -> !player.isPlaying());
+        am.requestAudioFocus(other, android.media.AudioManager.STREAM_RING, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+        SystemClock.sleep(1000);
+        am.abandonAudioFocus(other);
+        SystemClock.sleep(3000);
+        waitFor("stays paused", 1, () -> !player.isPlaying());
+        stillOpen();
+    }
+
+    @Test public void zRealCall() {
+        open(new String[] { "good" });
+        waitPicture("good");
+        Log.i("LiveTest", "RESULT CALLME");
+        waitFor("paused by the call", 40, () -> !player.isPlaying());
+        Log.i("LiveTest", "RESULT PAUSED BY CALL");
+        SystemClock.sleep(6000);
+        waitFor("still paused", 1, () -> !player.isPlaying());
+        Log.i("LiveTest", "RESULT HANGUP");
+        waitFor("goes on", 40, () -> player.isPlaying());
+        Log.i("LiveTest", "RESULT GOES ON");
+        stillOpen();
+    }
 
     private void shell(String cmd) throws Exception {
         ParcelFileDescriptor p = in.getUiAutomation().executeShellCommand(cmd);

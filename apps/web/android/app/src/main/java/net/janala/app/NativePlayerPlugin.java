@@ -128,7 +128,7 @@ public class NativePlayerPlugin extends Plugin {
      */
     static void pageAwake(boolean on) {
         NativePlayerPlugin p = self.get();
-        if (p == null || p.getBridge() == null) return;
+        if (p == null || p.getBridge() == null || (p.getActivity() instanceof MainActivity && ((MainActivity) p.getActivity()).pageGone)) return;
         android.webkit.WebView w = p.getBridge().getWebView();
         if (w != null) w.post(() -> w.dispatchWindowVisibilityChanged(on ? android.view.View.VISIBLE : android.view.View.GONE));
     }
@@ -278,6 +278,8 @@ public class NativePlayerPlugin extends Plugin {
         PlayerSlot.resultDelivered(); // a new video waiting for this player to close can start now
         if (call == null) return; // the page was started again meanwhile: LastSpot still has it
         Intent d = result.getData();
+        // the page behind the player is dead: the new one asks LastSpot
+        if (getActivity() instanceof MainActivity && ((MainActivity) getActivity()).pageGone) return;
         if (d != null) LastSpot.clear(getContext());
         JSObject ret = new JSObject();
         ret.put("position", d == null ? 0 : d.getLongExtra("position", 0) / 1000.0);

@@ -62,6 +62,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     long lastTimeMs = 0;
     /** films and episodes only */
     private LastSpot spot;
+    /** a phone call pauses the video */
+    private SoundFocus sound;
     private boolean started = false, handedOver = false;
     String url;
     private String title, subsJson, videoKey;
@@ -409,6 +411,11 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         boolean live = chans != null || (url != null && url.contains(".m3u8"));
         isLive = live;
         spot = live ? null : new LastSpot(this, in);
+        sound = new SoundFocus(this, new SoundFocus.Player() {
+            @Override public boolean playing() { return isPlaying(); }
+            @Override public void pause() { mp.pause(); setControls(true); ui.removeCallbacks(hideControls); }
+            @Override public void play() { if (mp != null && !isDown) mp.play(); }
+        });
         // a video from this phone shot upright (camera, WhatsApp, reels): play it upright, filling the screen
         if (!live && !isTv() && url != null && (url.startsWith("content://") || url.startsWith("file://") || url.startsWith("/"))) autoOrient(url);
 
@@ -568,11 +575,13 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
                     if (!isLive) { ui.postDelayed(this::loadChapters, 1500); ui.postDelayed(this::loadChapters, 6000); }
                 }
                 if (away && isLive) { mp.pause(); break; } // it opened after the viewer had left: no sound from a hidden player
+                sound.playing(true);
                 chrome.setPlaying(true);
                 updateAutoPip(true);
                 bump();
                 break;
             case MediaPlayer.Event.Paused:
+                sound.playing(false);
                 chrome.setPlaying(false);
                 updateAutoPip(false);
                 break;
@@ -1285,6 +1294,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
     @Override protected void onStart() {
         super.onStart();
         away = false;
+        if (sound != null) sound.shown(true);
         if (chans != null) for (long ms : new long[] { 1000, 5000 }) ui.postDelayed(keepPage, ms); // once the page's own screen has gone
         if (playOnReturn && mp != null) { playOnReturn = false; mp.play(); }
         if (wasHidden) watchPicture();
@@ -1366,6 +1376,8 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         return true;
     }
 
+    boolean isPlaying() { return mp != null && mp.isPlaying(); }
+
     /** how many pictures libVLC has drawn from this video so far; -1 = unknown */
     int drawnPictures() {
         org.videolan.libvlc.interfaces.IMedia m = mp.getMedia();
@@ -1442,6 +1454,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
         super.onStop();
         wasHidden = true;
         away = true;
+        if (sound != null) sound.shown(false);
         ui.removeCallbacks(keepPage);
         if (chans != null && !isFinishing()) NativePlayerPlugin.pageAwake(false); // Home, screen off: the page rests too
         ui.removeCallbacks(picTick);
@@ -1450,6 +1463,7 @@ public class JanalaVlcActivity extends Activity implements NextChrome.Host, Play
 
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
+        if (sound != null) sound.leave();
         if (panel != null) panel.destroy();
         ParcelFileDescriptor fd = localFd;
         Runnable closeFile = () -> { if (fd != null) try { fd.close(); } catch (Exception ignored) { } };

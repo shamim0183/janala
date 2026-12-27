@@ -10,7 +10,7 @@ printf 'hw.ramSize=3072\nhw.cpu.ncore=2\nhw.lcd.width=1280\nhw.lcd.height=720\nh
 emulator -avd live -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >emulator.log 2>&1 &
 timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || exit 1
 adb shell settings put global window_animation_scale 0; adb shell locksettings set-disabled true
-adb install -r -t app-debug.apk; adb install -r -t app-debug-androidTest.apk
+adb install -r -t $APK/app-debug.apk; adb install -r -t $APK/app-debug-androidTest.apk
 adb shell dumpsys package com.google.android.webview com.android.webview | grep -m2 versionName
 adb logcat -G 16M
 run() { # what
@@ -24,7 +24,12 @@ run() { # what
   sed -n "$((n>250?n-250:1)),$((n+60))p" l.log | cut -c1-300
   return 1
 }
-if [ "$MODE" = gone ]; then run $PKG.LivePlayerTest#zKill; run $PKG.LivePlayerTest#zCrash; exit 0; fi
-T=$(sed -nE 's/.*@Test public void ([a-zA-Z_]+)\(.*/\1/p' apps/web/android/app/src/androidTest/java/net/janala/app/LivePlayerTest.java | grep -vE '^z(Kill|Crash)$' | sed "s/^/$PKG.LivePlayerTest#/" | paste -sd,)
-bad=0; for i in 1 2 3 4 5; do run "$T" || { bad=$((bad+1)); [ $bad -ge 2 ] && break; }; done
+C=$PKG.LivePlayerTest
+res() { adb logcat -d | grep -E "RESULT|vlc-fix" | tail -${1:-8} | cut -c1-200; }
+case "$MODE" in
+nofix) run $C#theListJumpsAhead_theAppStaysOpen; run $C#aLongPause_theChannelGoesOn; run $C#thePageCrashes_theVideoGoesOn; exit 0;;
+call) (adb logcat -T1 | while read -r l; do case "$l" in *"RESULT CALLME"*) sleep 2; adb emu gsm call 5551234 </dev/null;; *"RESULT HANGUP"*) adb emu gsm cancel 5551234 </dev/null;; esac; done) &
+  run $C#zRealCall; res; run $C#aCallPausesTheVideo_andItGoesOnAfterIt; res; run $C#thePagesProcessIsClosed_theVideoGoesOn; res; run $C#thePageCrashes_theVideoGoesOn; res; run $C#theListJumpsAhead_theAppStaysOpen; res; run $C#aLongPause_theChannelGoesOn; res; pkill -P $$ ; exit 0;;
+esac
+bad=0; for i in 1 2 3 4 5 6 7; do run "$C#thePageBehindThePlayer_goesOn" || { res; bad=$((bad+1)); [ $bad -ge 2 ] && break; }; done
 echo "DIAG rounds $i bad $bad"
