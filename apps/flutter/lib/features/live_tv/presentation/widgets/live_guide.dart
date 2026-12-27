@@ -19,6 +19,7 @@ import 'channel_search.dart';
 import '../../domain/channel_logo.dart';
 import '../../domain/live_cats.dart';
 import 'live_cat_chip.dart';
+import 'tv_side_list.dart';
 import '../../../../ui/widgets.dart';
 
 class LiveGuide extends StatefulWidget {
@@ -138,13 +139,36 @@ class LiveGuideState extends State<LiveGuide> {
     return ViewPrefs.liveChannels(_ordered!);
   }
 
-  List<Channel> _list() {
+  List<Channel> _list() => channelsOf(openTab);
+
+  // ── for the TV's side list ──
+  /// the chips' order; '' = all
+  List<String> get tabs {
+    final cats = {for (final c in _all()) ...liveInfo(c).cats}.difference(ViewPrefs.liveHidden.value).toList();
+    return ['', '__fav__', ...cats..sort((a, b) => liveCatRank(a) - liveCatRank(b))];
+  }
+
+  String get openTab => query.isEmpty ? group : TvSideList.search;
+  bool isFav(Channel c) => _favKeys.contains(_chanKey(c));
+  List<Channel> channelsOf(String g) {
     final all = _all();
-    if (query.isNotEmpty) return searchByName<Channel>(all, (c) => c.name, query);
-    if (group == '__fav__') return _favChannels(all);
-    if (group.isEmpty) return all;
-    final list = all.where((c) => liveInfo(c).cats.contains(group)).toList();
+    if (g == TvSideList.search) return searchByName<Channel>(all, (c) => c.name, query);
+    if (g == '__fav__') return _favChannels(all);
+    if (g.isEmpty) return all;
+    final list = all.where((c) => liveInfo(c).cats.contains(g)).toList();
     return list.isEmpty ? all : list;
+  }
+
+  void openGroup(String g) {
+    if (g != TvSideList.search && g != openTab) {
+      setState(() {
+        group = g;
+        query = const [];
+      });
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scrollToPlaying();
+    });
   }
 
   /// ⏮ ⏭ in the player (#173): the channel [by] places further in the open list; copies of one channel count once

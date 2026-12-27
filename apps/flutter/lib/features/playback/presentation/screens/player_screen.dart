@@ -23,6 +23,7 @@ import '../../../../engine/problems.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
 import '../../../live_tv/presentation/widgets/live_guide.dart';
+import '../../../live_tv/presentation/widgets/tv_side_list.dart';
 import '../../../local/data/local_videos.dart';
 import '../../data/external_players.dart';
 import '../../domain/pip_shape.dart';
@@ -1315,14 +1316,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   /// live TV: switch to another channel without leaving the player
-  Future<void> _switch(Channel c) async {
+  Future<void> _switch(Channel c, {bool quiet = false}) async {
     setState(() => _going = c); // the name and the mark move at once, so a quick second press goes on from here
-    _poke();
+    if (!quiet) _poke(); // (quiet: picked in the TV's side list, the controls stay away)
     final url = await Engine.channelUrl(c);
     if (!mounted || !identical(_going, c)) return; // another one was picked meanwhile
     _going = null;
     _open(PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true, liveGroup: item.liveGroup));
-    _poke();
+    if (!quiet) _poke();
   }
 
   /// live TV: the channel being opened
@@ -1330,6 +1331,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// one guide for both ways of holding the phone, so its open list stays when the phone is turned
   final _guideKey = GlobalKey<LiveGuideState>();
+  final _sideKey = GlobalKey<TvSideListState>();
+  bool _sideOpen = false;
   void _step(int by) {
     _poke();
     _guideKey.currentState?.step(by);
@@ -1361,9 +1364,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       );
     }
     return PopScope(
-      canPop: !locked,
+      canPop: !locked && !_sideOpen,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && locked) _showUnlock();
+        if (didPop) return;
+        if (_sideOpen) return _sideKey.currentState?.close();
+        if (locked) _showUnlock();
       },
       child: Scaffold(backgroundColor: Colors.black, body: _keys(_stage(context))),
     );
@@ -1616,9 +1621,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  /// TV, live, controls hidden: ↑ ↓ (CH+ CH−) change the channel at once with the category's channels at the side,
+  /// ← → show that list and then change its category, OK opens the guide. True = the key was for this.
+  bool _sideKeys(LogicalKeyboardKey k, {required bool repeat}) {
+    final side = _sideKey.currentState;
+    if (side == null || (ui && !side.isOpen)) return false;
+    final up = k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.channelDown;
+    final down = k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.channelUp;
+    final left = k == LogicalKeyboardKey.arrowLeft, right = k == LogicalKeyboardKey.arrowRight;
+    final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
+    if (up || down || left || right || ok) _me.requestFocus(); // the controls had faded with a button in focus
+    if (up || down) {
+      side.move(down ? 1 : -1, repeat: repeat);
+    } else if (repeat && (left || right || ok)) {
+      return true; // one press, one category
+    } else if (left || right) {
+      side.tab(right ? 1 : -1);
+    } else if (ok && side.isOpen) {
+      side.ok();
+    } else if (ok) {
+      _poke();
+      _focusLater(_guide);
+    } else if (side.isOpen && k == LogicalKeyboardKey.escape) {
+      side.close();
+    } else {
+      return false;
+    }
+    return true;
+  }
+
   /// keyboard (PC) and TV remote: Space / Enter / OK play-pause, ← → 10 s, Esc back;
   /// PC: ↑ ↓ volume (films), + − / PgUp PgDn volume, M mute, mouse wheel volume, F full screen;
-  /// live TV (remote and keyboard alike): ↑ to the option row, ↓ ← → to the categories and channels
+  /// live TV while the controls show (remote and keyboard alike): ↑ to the option row, ↓ ← → to the categories and channels
   Widget _keys(Widget child) => Focus(
         focusNode: _me,
         autofocus: true,
@@ -1634,6 +1668,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             return KeyEventResult.ignored;
           }
           final k = e.logicalKey;
+          if (_sideKeys(k, repeat: e is KeyRepeatEvent)) return KeyEventResult.handled;
           // the remote's CH+ / CH−
           if (item.live && (k == LogicalKeyboardKey.channelUp || k == LogicalKeyboardKey.channelDown)) {
             _step(k == LogicalKeyboardKey.channelUp ? 1 : -1);
@@ -2045,6 +2080,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             ),
           ),
+        if (Engine.tv && item.live && !portrait && !locked)
+          TvSideList(
+            key: _sideKey,
+            tabs: () => _guideKey.currentState?.tabs ?? const [''],
+            tab: () => _guideKey.currentState?.openTab ?? '',
+            listOf: (g) => _guideKey.currentState?.channelsOf(g) ?? const [],
+            playingId: _playingId,
+            isFav: (c) => _guideKey.currentState?.isFav(c) ?? false,
+            onPick: (c, g) {
+              _guideKey.currentState?.openGroup(g); // the category it was picked in is the one the viewer is in now
+              _switch(c, quiet: true);
+            },
+            onOpen: (v) => setState(() => _sideOpen = v),
+          ),
         AnimatedOpacity(
           opacity: ui && !locked ? 1 : 0,
           duration: const Duration(milliseconds: 220),
@@ -2076,7 +2125,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             padding: const EdgeInsets.only(right: 10),
                             child: Text(
                               item.live
-                                  ? t('↑ Options  ·  ↓ Channels  ·  OK Play/Pause', '↑ অপশন  ·  ↓ চ্যানেল  ·  OK প্লে/পজ')
+                                  ? t('While hidden: ↑ ↓ change channel  ·  OK menu', 'লুকানো থাকলে: ↑ ↓ চ্যানেল বদল  ·  OK মেনু')
                                   : t('↓ Options  ·  ← → 10 s  ·  OK Play/Pause', '↓ অপশন  ·  ← → ১০ সে.  ·  OK প্লে/পজ'),
                               style: const TextStyle(fontSize: 11.5, color: Colors.white60, fontWeight: FontWeight.w600),
                             ),
