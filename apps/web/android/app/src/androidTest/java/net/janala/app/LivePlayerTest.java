@@ -411,7 +411,6 @@ public class LivePlayerTest {
         stillOpen();
     }
 
-<<<<<<< HEAD
     @Test public void zRealCall() {
         open(new String[] { "good" });
         waitPicture("good");
@@ -426,8 +425,6 @@ public class LivePlayerTest {
         stillOpen();
     }
 
-=======
->>>>>>> ai/android-player-crash
     private void shell(String cmd) throws Exception {
         ParcelFileDescriptor p = in.getUiAutomation().executeShellCommand(cmd);
         try (InputStream s = new ParcelFileDescriptor.AutoCloseInputStream(p)) { while (s.read() >= 0) { /* until done */ } }
