@@ -1,0 +1,23 @@
+name: Diag next call
+on:
+  push:
+    branches: [ai/diag-next-call]
+permissions:
+  contents: read
+jobs:
+  call:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - working-directory: apps/flutter
+        run: |
+          flutter create --org net.janala --project-name janala_next --platforms android .
+          python3 tool/patch_android.py >/dev/null
+          flutter pub get >/dev/null
+          flutter build apk --debug --target-platform android-x64 2>&1 | tail -5
+      - run: bash scripts/diag-next.sh
