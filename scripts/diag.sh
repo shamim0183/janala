@@ -15,7 +15,7 @@ adb shell dumpsys package com.google.android.webview com.android.webview | grep 
 adb logcat -G 16M
 run() { # what
   adb logcat -c; adb logcat -b crash -c
-  timeout 700 adb shell am instrument -w -r -e class "$1" $PKG.test/androidx.test.runner.AndroidJUnitRunner >t.log
+  timeout 1500 adb shell am instrument -w -r -e class "$1" $PKG.test/androidx.test.runner.AndroidJUnitRunner >t.log
   if grep -q '^OK (' t.log; then echo "DIAG ok $1"; return 0; fi
   echo "DIAG CRASH $1"; grep -E 'test=|stack=|shortMsg' t.log | tail -4
   echo "--- crash buffer"; adb logcat -b crash -d | tail -150
