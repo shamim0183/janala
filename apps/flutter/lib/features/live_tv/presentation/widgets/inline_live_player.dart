@@ -54,6 +54,10 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   final _box = FocusNode(debugLabel: 'live-inline');
   bool loading = true;
   bool failed = false;
+
+  /// ✕, sound and full screen: gone 5 s after the last touch / mouse move, back with one tap. A TV remote needs them always.
+  bool _buttons = true;
+  Timer? _hide;
   bool switching = false; // on the way to another server's copy
   late final LiveWatch _watch;
   bool muted = false;
@@ -120,7 +124,17 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
     _hold();
   }
 
+  void _showButtons() {
+    if (AppState.tv) return;
+    _hide?.cancel();
+    _hide = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _buttons = false);
+    });
+    if (!_buttons && mounted) setState(() => _buttons = true);
+  }
+
   void _pick() {
+    _showButtons();
     switching = false;
     _watch.picked(widget.channel);
     _open(widget.channel);
@@ -215,6 +229,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
 
   @override
   void dispose() {
+    _hide?.cancel();
     AppState.tab.removeListener(_onTab);
     PlayerScreen.open.removeListener(_onTab);
     _life.dispose();
@@ -243,6 +258,11 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
         ),
       );
 
+  Widget _fading(Widget child) {
+    final on = _buttons || failed;
+    return IgnorePointer(ignoring: !on, child: AnimatedOpacity(opacity: on ? 1 : 0, duration: const Duration(milliseconds: 200), child: child));
+  }
+
   Widget _picture() {
     return FocusableActionDetector(
       focusNode: _box,
@@ -255,7 +275,12 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
       onShowFocusHighlight: (v) {
         if (mounted) setState(() => boxLit = v);
       },
-      child: GestureDetector(
+      onFocusChange: (_) => _showButtons(),
+      child: Listener(
+        onPointerDown: (_) => _showButtons(),
+        onPointerMove: (_) => _showButtons(),
+        onPointerHover: (_) => _showButtons(),
+        child: GestureDetector(
         onDoubleTap: widget.onFullScreen,
         child: Container(
           foregroundDecoration: BoxDecoration(
@@ -294,19 +319,20 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
                       ]),
                     ),
                   ),
-                Positioned(top: 4, right: 4, child: _round(Icons.close_rounded, t('Close', 'বন্ধ করুন'), widget.onClose)),
+                Positioned(top: 4, right: 4, child: _fading(_round(Icons.close_rounded, t('Close', 'বন্ধ করুন'), widget.onClose))),
                 Positioned(
                   right: 6,
                   bottom: 6,
-                  child: Row(children: [
+                  child: _fading(Row(children: [
                     _soundBar(),
                     const SizedBox(width: 6),
                     _round(Icons.fullscreen_rounded, t('Full screen', 'ফুল স্ক্রিন'), widget.onFullScreen),
-                  ]),
+                  ])),
                 ),
               ]),
             ),
           ),
+        ),
         ),
       ),
     );
