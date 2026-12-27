@@ -19,9 +19,12 @@ adb shell content call --uri content://media --method scan_volume --arg external
 ID=$(adb shell content query --uri content://media/external/video/media --projection _id | grep -oE '_id=[0-9]+' | tail -1 | cut -d= -f2)
 adb shell am start -W -a android.intent.action.VIEW -d content://media/external/video/media/$ID -t video/mp4 --grant-read-uri-permission $PKG
 st() { echo "DIAG $1: focus=[$(adb shell dumpsys audio | grep -A4 'Audio Focus stack' | grep -c "pack: $PKG")] players: $(adb shell dumpsys audio | grep -E 'AudioPlaybackConfiguration' | grep "$(adb shell dumpsys package $PKG | grep -m1 -oE 'userId=[0-9]+' | sed 's/userId=/u\/pid:/')" | grep -oE 'state:[a-z]+' | sort | uniq -c | tr '\n' ' ')"; adb shell dumpsys audio | grep -A6 'Audio Focus stack' | head -8; }
-for i in 1 2 3 4 5 6; do sleep 10; st "playing? $i"; done
-adb emu gsm call 5551234; sleep 5; st "call rings"; sleep 5
-adb emu gsm cancel 5551234; sleep 5; st "call over"
-adb emu gsm call 5551234; sleep 4; adb emu gsm accept 5551234; adb shell input keyevent KEYCODE_CALL; sleep 6; st "call answered"
-adb emu gsm cancel 5551234; sleep 6; st "answered call over"
+# does the picture move? two screenshots 2 s apart, without the status bar, compared pixel by pixel
+sudo apt-get install -y -q imagemagick >/dev/null 2>&1
+moves() { adb exec-out screencap -p >a.png; sleep 2; adb exec-out screencap -p >b.png; cp b.png "shot-$n.png"; n=$((n+1)); echo "DIAG $1: $(compare -metric AE -fuzz 5% -extract 1280x400+0+250 a.png b.png null: 2>&1) pixels changed"; }
+n=1; sleep 45
+moves "before the call"; moves "before the call"
+adb emu gsm call 5551234; sleep 5; adb shell cmd statusbar collapse; sleep 1; moves "it rings"; moves "it rings"
+adb emu gsm cancel 5551234; sleep 5; moves "after the ring"; moves "after the ring"
+adb shell dumpsys activity activities | grep -m1 topResumedActivity
 adb logcat -d | grep -E "FATAL|AndroidRuntime: |E flutter" | head -20

@@ -21,3 +21,6 @@ jobs:
           flutter pub get >/dev/null
           flutter build apk --debug --target-platform android-x64 2>&1 | tail -5
       - run: bash scripts/diag-next.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: 'shot-*.png' }
