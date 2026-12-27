@@ -3,7 +3,7 @@ import { settings } from './settings';
 /**
  * Mild looping background theme music for Janala (Web, PC Hub, Android, Samsung Tizen, LG webOS).
  * - Starts automatically when the app opens (on strict browsers, unlocks on the first gesture).
- * - Auto-pauses during video playback (/play), Live TV (/live), in-app trailers, or when hidden.
+ * - Auto-pauses during video playback (/play), Live TV (/live), in-app trailers, the Android player, or when hidden.
  * - Smart idle auto-pause: smoothly fades out after 2.5 minutes of inactivity so it never feels
  *   repetitive when the TV/PC is left open, and gently resumes on the next remote/tap/scroll.
  */
@@ -26,6 +26,8 @@ let unlocked = false;
 let readyToStart = false;
 let routeBlocked = false;
 let modalPauseCount = 0;
+/** the Android app's own video player is open on top of the page */
+let playerOpen = false;
 let docHidden = typeof document !== 'undefined' ? document.hidden : false;
 let isIdle = false;
 let lastActivityAt = 0;
@@ -88,7 +90,7 @@ function fadeTo(el: HTMLAudioElement, target: number, onDone?: () => void) {
 }
 
 function shouldPlay(): boolean {
-  return readyToStart && settings.get().bgMusic && !routeBlocked && modalPauseCount <= 0 && !docHidden && !isIdle;
+  return readyToStart && settings.get().bgMusic && !routeBlocked && !playerOpen && modalPauseCount <= 0 && !docHidden && !isIdle;
 }
 
 function scheduleIdle() {
@@ -177,6 +179,12 @@ export function initBgMusic() {
     readyToStart = true;
     sync(false);
   }, delay);
+
+  // Android says when its player opens and closes (NativePlayerPlugin.pageQuiet)
+  window.addEventListener('janala-player', (e) => {
+    playerOpen = (e as CustomEvent<boolean>).detail;
+    sync(false);
+  });
 
   settings.subscribe(() => {
     isIdle = false;

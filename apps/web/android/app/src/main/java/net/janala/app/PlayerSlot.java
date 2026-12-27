@@ -28,10 +28,14 @@ final class PlayerSlot {
 
     static void opened(Activity a) {
         current = new WeakReference<>(a);
+        NativePlayerPlugin.pageQuiet(true);
     }
 
     static void closed(Activity a) {
-        if (current.get() == a) current = new WeakReference<>(null);
+        if (current.get() == a) {
+            current = new WeakReference<>(null);
+            NativePlayerPlugin.pageQuiet(false);
+        }
         // the result normally comes first; this covers a player that closed without one
         if (pending != null) ui.postDelayed(RUN, 300);
     }

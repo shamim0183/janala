@@ -133,6 +133,17 @@ public class NativePlayerPlugin extends Plugin {
         if (w != null) w.post(() -> w.dispatchWindowVisibilityChanged(on ? android.view.View.VISIBLE : android.view.View.GONE));
     }
 
+    /**
+     * The page's background music (bgMusic.ts) stops while a player is open. Android gives the sound to whoever asked last, so
+     * music that starts behind the player would pause the video, just as another app's would (SoundFocus).
+     */
+    static void pageQuiet(boolean on) {
+        NativePlayerPlugin p = self.get();
+        if (p == null || p.getBridge() == null || (p.getActivity() instanceof MainActivity && ((MainActivity) p.getActivity()).pageGone)) return;
+        android.webkit.WebView w = p.getBridge().getWebView();
+        if (w != null) w.post(() -> w.evaluateJavascript("dispatchEvent(new CustomEvent('janala-player',{detail:" + on + "}))", null));
+    }
+
     @PluginMethod
     public void liveOpen(PluginCall call) {
         String url = call.getString("url");
