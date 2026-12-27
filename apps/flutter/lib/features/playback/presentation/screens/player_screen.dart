@@ -652,6 +652,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }),
     ]);
     _sound = SoundFocus.follow(player.stream.playing, play: () => mounted && _isTop ? player.play() : null, pause: player.pause);
+    Timer.periodic(const Duration(seconds: 1), (t) => mounted ? debugPrint('POS ${player.state.playing} ${player.state.position.inMilliseconds}') : t.cancel());
     if (_touch) {
       _bindSys();
       _sys.invokeMethod<bool>('pipSupported').then((ok) {

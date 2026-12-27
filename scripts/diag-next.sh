@@ -21,10 +21,14 @@ adb shell am start -W -a android.intent.action.VIEW -d content://media/external/
 st() { echo "DIAG $1: focus=[$(adb shell dumpsys audio | grep -A4 'Audio Focus stack' | grep -c "pack: $PKG")] players: $(adb shell dumpsys audio | grep -E 'AudioPlaybackConfiguration' | grep "$(adb shell dumpsys package $PKG | grep -m1 -oE 'userId=[0-9]+' | sed 's/userId=/u\/pid:/')" | grep -oE 'state:[a-z]+' | sort | uniq -c | tr '\n' ' ')"; adb shell dumpsys audio | grep -A6 'Audio Focus stack' | head -8; }
 # does the picture move? two screenshots 2 s apart, without the status bar, compared pixel by pixel
 sudo apt-get install -y -q imagemagick >/dev/null 2>&1
-moves() { adb exec-out screencap -p >a.png; sleep 2; adb exec-out screencap -p >b.png; cp b.png "shot-$n.png"; n=$((n+1)); echo "DIAG $1: $(compare -metric AE -fuzz 5% -extract 1280x400+0+250 a.png b.png null: 2>&1) pixels changed"; }
+pos() { echo "DIAG $1: $(adb logcat -d | grep -oE "POS .*" | tail -4 | tr "\n" "|")"; }
+moves() { pos "$1"; adb exec-out screencap -p >a.png; sleep 2; adb exec-out screencap -p >b.png; cp b.png "shot-$n.png"; n=$((n+1)); echo "DIAG $1: $(compare -metric AE -fuzz 5% -extract 1280x400+0+250 a.png b.png null: 2>&1) pixels changed"; }
 n=1; sleep 45
 moves "before the call"; moves "before the call"
 adb emu gsm call 5551234; sleep 5; adb shell cmd statusbar collapse; sleep 1; moves "it rings"; moves "it rings"
 adb emu gsm cancel 5551234; sleep 5; moves "after the ring"; moves "after the ring"
 adb shell dumpsys activity activities | grep -m1 topResumedActivity
 adb logcat -d | grep -E "FATAL|AndroidRuntime: |E flutter" | head -20
+adb emu gsm call 5551234; sleep 4; adb emu gsm accept 5551234; sleep 6; pos "in the call"; adb emu gsm cancel 5551234; sleep 6; pos "after the call"
+convert shot-1.png -resize 480 -quality 40 s.jpg; echo "PIC $(base64 -w0 s.jpg)"
+convert shot-3.png -resize 480 -quality 40 s.jpg; echo "PIC $(base64 -w0 s.jpg)"
