@@ -28,6 +28,7 @@ let routeBlocked = false;
 let modalPauseCount = 0;
 /** the Android app's own video player is open on top of the page */
 let playerOpen = false;
+export const androidPlayerOpen = () => playerOpen;
 let docHidden = typeof document !== 'undefined' ? document.hidden : false;
 let isIdle = false;
 let lastActivityAt = 0;

@@ -12,6 +12,10 @@ timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" !
 adb shell settings put global window_animation_scale 0; adb shell locksettings set-disabled true
 adb install -r -t $APK/app-debug.apk; adb install -r -t $APK/app-debug-androidTest.apk
 adb shell dumpsys package com.google.android.webview com.android.webview | grep -m2 versionName
+adb root >/dev/null; sleep 3; adb wait-for-device
+APP_UID=$(adb shell dumpsys package $PKG | grep -m1 -oE '(userId|appId)=[0-9]+' | cut -d= -f2)
+for t in iptables ip6tables; do adb shell $t -I OUTPUT -p tcp --dport 443 -m owner --uid-owner "$APP_UID" -j REJECT; done
+echo "DIAG uid $APP_UID"; adb shell iptables -L OUTPUT -n | grep 443 | sed 's/^/DIAG /'
 adb logcat -G 16M
 run() { # what
   adb logcat -c; adb logcat -b crash -c
@@ -30,7 +34,7 @@ case "$MODE" in
 size*) run $C#savedOriginalSize_isNotUsedForLive_andTheListHidesWhenIdle,$C#thePageCrashes_theVideoGoesOn; res 80; exit 0;;
 two) run $C#thePageCrashes_theVideoGoesOn; res 60; run $C#thePageCrashes_theVideoGoesOn; res 80; exit 0;;
 stop) run $C#libVlcStop_onAHangingStream_takesLongerThanAndroidAllows,$C#thePageCrashes_theVideoGoesOn; res 80; exit 0;;
-all) run $C; res 300; exit 0;;
+all*) for i in 1 2 3 4 5 6; do run $C#thePageCrashes_theVideoGoesOn,$C#thePagesProcessIsClosed_theVideoGoesOn,$C#savedOriginalSize_isNotUsedForLive_andTheListHidesWhenIdle; done; res 300; exit 0;;
 nofix) run $C#theListJumpsAhead_theAppStaysOpen; run $C#aLongPause_theChannelGoesOn; run $C#thePageCrashes_theVideoGoesOn; exit 0;;
 call) (adb logcat -T1 | while read -r l; do case "$l" in *"RESULT CALLME"*) sleep 2; adb emu gsm call 5551234 </dev/null;; *"RESULT HANGUP"*) adb emu gsm cancel 5551234 </dev/null;; esac; done) &
   run $C#zRealCall; res; run $C#aCallPausesTheVideo_andItGoesOnAfterIt; res; run $C#thePagesProcessIsClosed_theVideoGoesOn; res; run $C#thePageCrashes_theVideoGoesOn; res; run $C#theListJumpsAhead_theAppStaysOpen; res; run $C#aLongPause_theChannelGoesOn; res; pkill -P $$ ; exit 0;;

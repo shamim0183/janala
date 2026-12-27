@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 50
     strategy:
       fail-fast: false
-      matrix: { m: [size, all, size2, size3] }
+      matrix: { m: [all, all2, all3] }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
