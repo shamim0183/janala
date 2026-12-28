@@ -7,6 +7,8 @@ Please report vulnerabilities privately via GitHub → **Security → Report a v
 | Area | Protection |
 |---|---|
 | Personal data | No accounts. Sessions/passwords (e.g. ICC `?session=`) stay on the device. `stripSecrets()` removes them before anything is shared, and the directory strips them again. |
+| Statistics, problem reports | Anonymous, on by default, a switch for each in Settings. Never film or channel names, searches, links, passwords or IP addresses. Full list: [privacy policy](https://janalabd.cv/privacy). |
+| Backup file | Holds only an allowlist (history, lists, settings), never keys, device ids or your own servers. A restored file is checked the same way. |
 | Hub (PC) | Answers only RFC1918/loopback clients. Fetches only `http(s)` BDIX-style URLs. Blocks loopback, link-local, metadata, multicast and IPv6 literals. Re-validates **after DNS resolution** and on **every redirect hop**. 64 KB request / 8 MB response / 30 s limits. Static files are path-traversal safe. |
 | Directory | Input validation and length caps, 32 KB bodies, per-IP rate limits, salted SHA-256 IP hashes (raw IPs never stored), two independent confirmations before "verified", report threshold auto-hides, constant-time admin token check, strict security headers & CSP on HTML. |
 | App | Server pages are parsed as text with regex (no `innerHTML`, no `eval`). Only video extensions are listed as playable. External players get a URL, never a file. |
