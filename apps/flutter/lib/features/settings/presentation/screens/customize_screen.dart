@@ -19,6 +19,7 @@ List<(String, String, String)> homeSections() => [
       ('live-matches', 'Live football & cricket', 'লাইভ ফুটবল ও ক্রিকেট'),
       ('my-videos', 'My videos (files on this device)', 'আমার ভিডিও (এই ডিভাইসের ফাইল)'),
       ('continue', 'Continue watching', 'আবার দেখুন'),
+      ('new-episodes', 'New episodes of your favourites', 'পছন্দের সিরিজের নতুন পর্ব'),
       ('later', 'Watch later', 'পরে দেখব'),
       ('fav', 'Favourites', 'পছন্দের'),
       ('trending', 'Trending now', 'এখন ট্রেন্ডিং'),
@@ -35,6 +36,7 @@ const _pinnedTop = {'hero', 'live-matches', 'my-videos'};
 /// Shown under a Home row that is switched on but empty, so it doesn't look broken.
 String emptyReason(String id) => switch (id) {
       'continue' => t('Empty for now · shows once you start watching something', 'এখন খালি · কিছু দেখা শুরু করলে এখানে আসবে'),
+      'new-episodes' => t('Empty for now · shows when a series you marked ♥ gets a new episode', 'এখন খালি · ♥ দেওয়া সিরিজে নতুন পর্ব এলে এখানে আসবে'),
       'later' => t('Empty for now · tap 🔖 Watch later on a movie or series', 'এখন খালি · কোনো মুভি বা সিরিজে 🔖 "পরে দেখব" চাপুন'),
       'fav' => t('Empty for now · tap ♥ on a movie or series you love', 'এখন খালি · পছন্দের মুভি বা সিরিজে ♥ চাপুন'),
       'trending' => t('Empty for now · today’s trending titles aren’t on your servers yet', 'এখন খালি · আজকের ট্রেন্ডিং টাইটেলগুলো এখনো আপনার সার্ভারে আসেনি'),

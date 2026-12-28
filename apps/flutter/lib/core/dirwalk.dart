@@ -328,6 +328,7 @@ Future<Resolved> resolveDirectoryItem(Ctx ctx, ServerEntry server, RawItem item)
   }
 
   final episodes = <Episode>[];
+  var partial = false;
   void addEp(MediaFile f, int fallbackSeason) {
     final p = parseName(f.name);
     episodes.add(Episode(season: p.season ?? fallbackSeason, episode: p.episode ?? episodes.length + 1, title: p.title, files: [f]));
@@ -351,12 +352,12 @@ Future<Resolved> resolveDirectoryItem(Ctx ctx, ServerEntry server, RawItem item)
         }
         attachSubs(added, sub);
       } catch (_) {
-        // skip a broken season
+        partial = true; // skip a broken season
       }
     }
     episodes.sort((a, b) => a.season != b.season ? a.season - b.season : a.episode - b.episode);
   }
   attachSubs(files, entries);
   files.sort((a, b) => (b.size ?? 0).compareTo(a.size ?? 0));
-  return Resolved(files: item.type == 'series' ? const [] : files, episodes: episodes.isEmpty ? null : episodes, poster: poster);
+  return Resolved(files: item.type == 'series' ? const [] : files, episodes: episodes.isEmpty ? null : episodes, poster: poster, partial: partial);
 }

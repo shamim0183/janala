@@ -15,6 +15,7 @@ import 'engine/bg_music.dart';
 import 'engine/engine.dart';
 import 'engine/site_link.dart';
 import 'engine/hello.dart';
+import 'engine/new_episodes.dart';
 import 'engine/problems.dart';
 import 'engine/sync.dart';
 import 'ui/app.dart';
@@ -24,6 +25,7 @@ import 'features/live_tv/presentation/screens/live_screen.dart';
 import 'ui/logo.dart';
 import 'features/settings/presentation/screens/settings_screen.dart';
 import 'ui/post_popup.dart';
+import 'ui/sleep_ui.dart';
 import 'features/sync/presentation/widgets/sync_widgets.dart';
 import 'ui/whats_new.dart';
 import 'features/local/data/local_videos.dart';
@@ -199,7 +201,10 @@ class _JanalaAppState extends State<JanalaApp> {
           },
           onPointerUp: Problems.pointerUp,
           onPointerSignal: (_) => BgMusic.recordActivity(),
-          child: FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: _focusAndCenter), child: child!),
+          child: Stack(children: [
+            FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: _focusAndCenter), child: child!),
+            const SleepCard(), // the sleep timer's last minute, over every page
+          ]),
         ),
         shortcuts: {...WidgetsApp.defaultShortcuts, const SingleActivator(LogicalKeyboardKey.select): const ActivateIntent()},
         home: ValueListenableBuilder<String?>(
@@ -436,11 +441,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       Future<void>.delayed(const Duration(milliseconds: 2400), () {
         if (mounted) BgMusic.start();
       });
+      NewEpisodes.start();
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    NewEpisodes.away = state == AppLifecycleState.paused || state == AppLifecycleState.hidden;
     if (state == AppLifecycleState.resumed) {
       BgMusic.setAppBackgrounded(false);
       Hello.send(); // left open since yesterday, or offline at the start

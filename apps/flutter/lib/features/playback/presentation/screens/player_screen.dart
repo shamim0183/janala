@@ -21,6 +21,7 @@ import '../../../../engine/engine.dart';
 import '../../../../engine/live_switch.dart';
 import '../../../../engine/live_track_buttons.dart';
 import '../../../../engine/problems.dart';
+import '../../../../engine/sleep_timer.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
 import '../../../live_tv/presentation/widgets/live_guide.dart';
@@ -34,6 +35,7 @@ import '../../domain/lang_prefs.dart';
 import '../../domain/chapters.dart';
 import '../../domain/sub_fix.dart';
 import '../../../../ui/widgets.dart';
+import '../../../../ui/sleep_ui.dart';
 
 class PlayItem {
   final String title;
@@ -486,6 +488,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // ↑ goes up to the top buttons, and in live TV ↓ goes down to the channels
   final _me = FocusNode(debugLabel: 'player');
   final _top = FocusNode(debugLabel: 'player-top');
+  final _topSleep = FocusNode(debugLabel: 'player-sleep');
   final _topVol = FocusNode(debugLabel: 'player-vol');
   final _topQual = FocusNode(debugLabel: 'player-qual');
   final _topAudio = FocusNode(debugLabel: 'player-audio');
@@ -571,6 +574,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     PlayerScreen.open.value++;
+    SleepTimer.add(this, plays: () => true, stop: _sleepStop);
     _below = _onTop;
     if (_below != null && _below!.mounted) unawaited(_below!.player.pause());
     _onTop = this;
@@ -716,6 +720,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     PlayerScreen.open.value--;
+    SleepTimer.remove(this);
     final wasTop = _isTop;
     if (wasTop) _onTop = (_below != null && _below!.mounted) ? _below : null;
     BgMusic.setVideoActive(false);
@@ -747,6 +752,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _errT?.cancel();
     _me.dispose();
     _top.dispose();
+    _topSleep.dispose();
     _topVol.dispose();
     _topQual.dispose();
     _liveTracks.dispose();
@@ -873,6 +879,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _flash(t('Next episode', 'পরের পর্ব'));
       await _open(n);
     }
+  }
+
+  /// the sleep timer's time is up: closes this player (and a menu open over it), which also keeps the place
+  void _sleepStop() {
+    final route = mounted ? ModalRoute.of(context) : null;
+    if (route == null || !route.isActive) return;
+    Navigator.of(context)
+      ..popUntil((r) => r == route)
+      ..pop();
+  }
+
+  Future<void> _sleepMenu() async {
+    hideT?.cancel(); // the controls stay while the menu is open
+    await pickSleep(context);
+    if (mounted) _poke();
   }
 
   void _poke() {
@@ -1721,7 +1742,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 return KeyEventResult.handled;
               }
             }
-            if (primary == _top) {
+            if (primary == _top && k == LogicalKeyboardKey.arrowRight) {
+              _topSleep.requestFocus();
+              return KeyEventResult.handled;
+            }
+            if (primary == _topSleep && k == LogicalKeyboardKey.arrowLeft) {
+              _top.requestFocus();
+              return KeyEventResult.handled;
+            }
+            if (primary == _top || primary == _topSleep) {
               if (k == LogicalKeyboardKey.arrowDown) {
                 if (opts.isNotEmpty) {
                   opts.first.requestFocus();
@@ -2141,6 +2170,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             child: const Text('LIVE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
                           ),
                         if (compact) ...[const SizedBox(width: 4), _favButton(), ..._optionButtons(portrait: false, icons: true)],
+                        SleepBuilder(
+                          builder: (_) => _TvTopButton(
+                            focusNode: _topSleep,
+                            icon: SleepTimer.on ? Icons.bedtime_rounded : Icons.bedtime_outlined,
+                            label: sleepShort(),
+                            tooltip: t('Sleep timer', 'স্লিপ টাইমার'),
+                            onTap: _sleepMenu,
+                          ),
+                        ),
                         if (_pipOk)
                           _TvTopButton(
                             icon: Icons.picture_in_picture_alt_rounded,

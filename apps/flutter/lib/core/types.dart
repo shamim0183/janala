@@ -210,7 +210,10 @@ class Resolved {
   final List<MediaFile> files;
   final List<Episode>? episodes;
   final String? poster;
-  const Resolved({this.files = const [], this.episodes, this.poster});
+
+  /// a season's folder did not answer: episodes are missing
+  final bool partial;
+  const Resolved({this.files = const [], this.episodes, this.poster, this.partial = false});
 }
 
 /// Details from Cinemeta (IMDb) / TMDB.
