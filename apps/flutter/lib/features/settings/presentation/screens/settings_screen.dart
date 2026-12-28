@@ -554,7 +554,7 @@ class _AddServerState extends State<_AddServer> {
       });
       return;
     }
-    final e = await Engine.addServer(_c.text, t: t);
+    final e = await Engine.addServer(_c.text, t: t, tested: check.server);
     if (!mounted) return;
     if (e == null) {
       setState(() {
@@ -565,7 +565,7 @@ class _AddServerState extends State<_AddServer> {
     } else {
       setState(() {
         _busy = false;
-        _check = check;
+        _check = ServerCheckResult(ok: false, statusCode: check.statusCode, latencyMs: check.latencyMs, error: e);
         _err = e;
       });
     }
@@ -607,7 +607,9 @@ class _AddServerState extends State<_AddServer> {
                       ? t('Added & active in your ISP!', 'সফলভাবে যোগ হয়েছে ও আপনার ISP-তে চালু আছে!')
                       : r.ok
                           ? t('Working in your ISP!', 'আপনার ISP থেকে চালু আছে!')
-                          : (isWarn ? t('Single stream, not a playlist', 'সিঙ্গেল স্ট্রিম — প্লেলিস্ট না') : t('Not working in your ISP', 'আপনার ISP থেকে কাজ করছে না')),
+                          : (isWarn ? t('Single stream, not a playlist', 'সিঙ্গেল স্ট্রিম — প্লেলিস্ট না') : r.statusCode >= 200 && r.statusCode < 300
+                              ? t('Can’t be added', 'যোগ করা যাচ্ছে না')
+                              : t('Not working in your ISP', 'আপনার ISP থেকে কাজ করছে না')),
                   style: TextStyle(color: accent, fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
               ),
