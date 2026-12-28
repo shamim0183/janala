@@ -44,6 +44,8 @@ Normal-এর পথ `apps/web/src/` থেকে, Next-এর পথ `apps/flut
 | লাইভ টিভির ট্যাব | `features/live_tv/domain/liveCats.ts`: `LIVE_CATS` | `features/live_tv/domain/live_cats.dart` |
 | কোনো চ্যানেল বাংলাদেশ ট্যাবে আনা | একই ফাইলে `BD_NAMES` | একই ফাইলে `_bdNames` |
 | আটকে গেলে কত সেকেন্ডে অন্য সার্ভার | `packages/core/src/stall.ts`: `STALL` | `engine/live_switch.dart` |
+| স্লিপ টাইমারের মিনিট (৩০, ৬০, ৯০) | `lib/sleepTimer.ts`: `SLEEP_CHOICES`, আর Android-এ `SleepTimer.java`: `CHOICES` | `engine/sleep_timer.dart`: `choices` |
+| নতুন পর্ব কতক্ষণ পরপর খোঁজে, কতদিন হোমে থাকে | `lib/newEpisodes.ts`: `LOOK_EVERY`, `KEEP` | `engine/new_episodes.dart`: `_every`, `_keep` |
 | নতুন ইউজারের শুরুর সেটিংস | `lib/settings.ts`: `DEFAULTS` | `engine/engine.dart` ও `ui/app.dart` |
 | ওয়েবসাইটের লেখা | `site/static/index.html` | |
 

@@ -1,3 +1,5 @@
+/// স্লিপ টাইমার: বাছা মিনিট পরে ভিডিও নিজে বন্ধ হয়। মিনিট বদলাতে [SleepTimer.choices]।
+///
 /// Sleep timer: films and live TV stop by themselves after a while (same as Normal Janala's sleepTimer.ts).
 ///
 /// How it works:
