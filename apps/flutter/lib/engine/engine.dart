@@ -9,6 +9,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -20,11 +21,16 @@ import '../core/connectors.dart';
 import '../core/detect.dart';
 import '../core/http.dart';
 import '../core/net.dart';
+import '../core/parse.dart' show isCamItem, withoutCam;
 import '../core/search.dart' as s;
 import '../core/types.dart';
+import '../features/live_tv/domain/isp_channel_probe.dart' show channelQuality;
 import 'meta.dart';
 import 'store.dart';
+import '../features/live_tv/domain/live_cats.dart' show liveCatRank, liveInfo;
 import 'channel_health.dart';
+import 'channel_video.dart';
+import 'live_switch.dart';
 
 String directoryUrl = 'https://janala-directory.janala-bd.workers.dev';
 
@@ -57,6 +63,13 @@ class Engine {
   /// true while the title list is being (re)built in the background (e.g. saved titles right after start):
   /// search must not say "not found" yet
   static final building = ValueNotifier<bool>(false);
+  /// true until the saved lists are read from this device
+  static final opening = ValueNotifier<bool>(true);
+  /// true until the first server check has ended, and during every later one. Between its steps [status] is 'idle',
+  /// so "no server answered" must wait for this, not only for [status].
+  static final starting = ValueNotifier<bool>(true);
+  /// everything an empty page listens to before it may say that nothing was found
+  static final waiting = Listenable.merge([opening, building, starting, status]);
   static final channels = ValueNotifier<List<Channel>>([]);
   static final status = ValueNotifier<EngineStatus>(const EngineStatus('idle'));
   static final isp = ValueNotifier<String?>(null);
@@ -72,6 +85,14 @@ class Engine {
   static Timer? _rebuildT, _metaSaveT;
 
   static Future<void> init() async {
+    try {
+      await _init();
+    } finally {
+      opening.value = false; // a big list is still being put together after this: [building]
+    }
+  }
+
+  static Future<void> _init() async {
     // web preview / automated checks only: ?dir=http://127.0.0.1:19087 points at local test servers
     if (kIsWeb) {
       final d = Uri.base.queryParameters['dir'];
@@ -155,22 +176,31 @@ class Engine {
     for (final e in _items.entries) {
       if (ok.contains(e.key)) all.addAll(e.value);
     }
+    final noCam = hideCam;
     final metaCopy = <String, Meta>{for (final e in _metas.entries) if (e.value != null) e.key: e.value!};
     final seq = ++_rebuildSeq;
     // Offload large catalog merges/sorts to a background Dart Isolate so 2 GB RAM Android TVs never stutter.
     if (!kIsWeb && all.length > 500) {
       building.value = true;
-      compute(_buildCatalogIsolate, (all, metaCopy)).then((built) {
+      compute(_buildCatalogIsolate, (all, metaCopy, noCam)).then((built) {
         if (seq == _rebuildSeq) _applyCatalog(built);
       }).catchError((_) {
-        if (seq == _rebuildSeq) _applyCatalog(buildCatalog(all, metaCopy));
+        if (seq == _rebuildSeq) _applyCatalog(_buildCatalogIsolate((all, metaCopy, noCam)));
       });
       return;
     }
-    _applyCatalog(buildCatalog(all, metaCopy));
+    _applyCatalog(_buildCatalogIsolate((all, metaCopy, noCam)));
+  }
+
+  /// #148: leave out copies filmed in a cinema (CAM); a title with only a CAM copy is hidden until a better one arrives
+  static bool get hideCam => prefs.getBool('ui:hide-cam') ?? false;
+  static set hideCam(bool v) {
+    prefs.setBool('ui:hide-cam', v);
+    _rebuild();
   }
 
   static void _rebuildSoon() {
+    if (catalog.value.isEmpty) building.value = true; // titles are on their way: an empty page keeps waiting
     _rebuildT?.cancel();
     _rebuildT = Timer(const Duration(milliseconds: 600), _rebuild);
   }
@@ -201,13 +231,17 @@ class Engine {
   // ── start-up ──────────────────────────────────────────────────────────────
 
   static bool _running = false;
-  static bool _playbackActive = false;
+  static final _players = <Object>{};
+  static bool get _playbackActive => _players.isNotEmpty;
 
   /// Pause background catalog scanning and metadata fetching while a video is actively playing
   /// so TVs, 2 GB RAM projectors, and phones dedicate 100% of CPU & Wi-Fi bandwidth to smooth playback.
-  static void setPlaybackActive(bool active) {
-    _playbackActive = active;
-    if (active) {
+  /// [owner]: the small and the big Live TV player overlap for a moment when one takes over from the other.
+  static void setPlaybackActive(bool active, Object owner) {
+    active ? _players.add(owner) : _players.remove(owner);
+    // after this frame's work: players start and end inside a build, and Live TV's strip listens to this
+    scheduleMicrotask(() => ChannelHealth.paused.value = _playbackActive);
+    if (_playbackActive) {
       _cancel = true;
     } else {
       _pumpMeta();
@@ -232,6 +266,7 @@ class Engine {
   static Future<void> start({bool force = false}) async {
     if (_running) return;
     _running = true;
+    starting.value = true;
     try {
       await _fetchServerList(force: force);
       if (force) {
@@ -251,7 +286,7 @@ class Engine {
       // behind ~1000 BDIX probes and full movie server scans.
       final needLiveNow = force ||
           channels.value.isEmpty ||
-          servers.value.any((x) => x.isLive && x.enabled && x.reachable == true && (x.lastScan ?? 0) == 0);
+          servers.value.any(_liveListDue);
       if (needLiveNow) {
         await _loadChannels(probeIfEmpty: force || channels.value.isEmpty);
       }
@@ -262,7 +297,7 @@ class Engine {
         await _discoverKnown();
         await prefs.setBool(key, true);
         if (channels.value.isEmpty ||
-            servers.value.any((x) => x.isLive && x.enabled && x.reachable == true && (x.lastScan ?? 0) == 0)) {
+            servers.value.any(_liveListDue)) {
           await _loadChannels(probeIfEmpty: channels.value.isEmpty);
         }
       }
@@ -273,6 +308,7 @@ class Engine {
       _running = false;
       autoRecheck.value = false;
       status.value = const EngineStatus('idle');
+      starting.value = false;
     }
   }
 
@@ -560,16 +596,18 @@ class Engine {
     }
     final targetUrl = text.contains('://') ? text : 'http://$text';
     final uri = Uri.tryParse(targetUrl);
-    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty || !isAllowedServerUrl(targetUrl)) {
       return ServerCheckResult(ok: false, error: t('Invalid URL format', 'সঠিক লিংক দিন (যেমন http://... বা https://...)'));
     }
     final sw = Stopwatch()..start();
     try {
-      final res = await http.get(uri, headers: const {'User-Agent': 'VLC/3.0.18'}).timeout(const Duration(seconds: 7));
+      final address = normalizeUrl(targetUrl);
+      final res = await _ctx.http(HttpReq(address, headers: playerHeaders, timeout: const Duration(seconds: 7)));
       sw.stop();
       final ms = sw.elapsedMilliseconds;
-      final code = res.statusCode;
-      if (code < 200 || code >= 300) {
+      final code = res.status;
+      // 401 / 403 at the front door is normal for some movie servers (#5): what is behind it decides
+      if ((code < 200 || code >= 300) && code != 401 && code != 403) {
         return ServerCheckResult(
           ok: false,
           statusCode: code,
@@ -580,9 +618,9 @@ class Engine {
           ),
         );
       }
-      final body = res.body;
+      final body = res.text;
       final head = body.length > 4000 ? body.substring(0, 4000) : body;
-      final looksM3u = head.contains('#EXTM3U') || targetUrl.toLowerCase().contains('.m3u');
+      final looksM3u = isChannelList(body) || targetUrl.toLowerCase().contains('.m3u');
       if (looksM3u) {
         final isSingleHls = (head.contains('#EXT-X-TARGETDURATION') || head.contains('#EXT-X-STREAM-INF')) && !head.contains('tvg-');
         if (isSingleHls) {
@@ -628,13 +666,18 @@ class Engine {
           kind: 'm3u',
           channelCount: names.length,
           sampleChannels: names.take(5).toList(),
+          server: await detectFrom(_ctx, address, res, source: 'user'),
         );
       }
+      // any website opens: it "works" only when there is something in it to read
+      final found = await detectFrom(_ctx, address, res, source: 'user');
       return ServerCheckResult(
-        ok: true,
+        ok: found != null,
         statusCode: code,
         latencyMs: ms,
-        kind: 'server',
+        kind: found?.kind ?? '',
+        server: found,
+        error: found == null ? _nothingToRead(t) : null,
       );
     } catch (_) {
       sw.stop();
@@ -675,26 +718,30 @@ class Engine {
     _share(sv);
   }
 
+  static String _nothingToRead(String Function(String en, String bn) t) =>
+      t("The site opens, but no movie server Janala can read was found on it. Add the FTP / movie server's own link, or send the link on Telegram and we'll add it.", 'সাইটটা খোলে, কিন্তু এর ভেতরে জানালা পড়তে পারে এমন কোনো মুভি সার্ভার পাওয়া যায়নি। FTP/মুভি সার্ভারের সরাসরি লিংক দিন, বা লিংকটা Telegram-এ পাঠান — আমরা যোগ করে দেব।');
+
   /// Settings → "Add a server": an IP, a web address or an IPTV (m3u) link. Works out what it is, adds
   /// it, shares it if the viewer allows that (an IPTV playlist only after a yes), then reads it.
   /// Returns null when added, otherwise what went wrong (in the viewer's words).
-  static Future<String?> addServer(String input, {required String Function(String en, String bn) t}) async {
+  /// [tested]: what testServerUrl just found there, so "works" and "added" can't disagree.
+  static Future<String?> addServer(String input, {required String Function(String en, String bn) t, ServerEntry? tested}) async {
     final text = input.trim();
     if (text.isEmpty) return t('Type an address', 'একটা ঠিকানা লিখুন');
     final targetUrl = text.contains('://') ? text : 'http://$text';
     // #5: no short probe first: it failed on slow servers and on ones whose front page is 403/404 and said
     // "couldn't reach it" for a server that works. Detection opens the address itself; only when it finds nothing
     // a probe tells "doesn't open from this internet" apart from "opens, but Janala can't read it".
-    ServerEntry? found;
+    ServerEntry? found = tested;
     try {
-      found = await detectServer(_ctx, text, source: 'user');
+      found ??= await detectServer(_ctx, text, source: 'user');
     } catch (_) {
       found = null;
     }
     if (found == null) {
       final r = await probe(_ctx, targetUrl, timeout: const Duration(seconds: 10));
       return r.ok
-          ? t("The site opens, but no movie server Janala can read was found on it. Add the FTP / movie server's own link, or send the link on Telegram and we'll add it.", 'সাইটটা খোলে, কিন্তু এর ভেতরে জানালা পড়তে পারে এমন কোনো মুভি সার্ভার পাওয়া যায়নি। FTP/মুভি সার্ভারের সরাসরি লিংক দিন, বা লিংকটা Telegram-এ পাঠান — আমরা যোগ করে দেব।')
+          ? _nothingToRead(t)
           : t("Couldn't reach it from this internet — not saved", 'এই ইন্টারনেট থেকে ঠিকানাটা খোলে না — সেভ করা হয়নি');
     }
     final sv = found;
@@ -713,7 +760,7 @@ class Engine {
     _lastAdded = sv;
     _share(sv);
     if (sv.isLive) {
-      await _loadChannels();
+      await _addChannelsOf(sv);
       _rebuild();
     } else {
       unawaited(_scanStale(only: sv.id));
@@ -781,11 +828,39 @@ class Engine {
 
   static bool _loadingChannels = false;
 
+  /// lists added while the servers' lists are being read: that round began without them and must not drop them
+  static final _justAdded = <String, List<Channel>>{};
+
+  /// a server the viewer just added: its own list alone, at once, also while the others are being read
+  static Future<void> _addChannelsOf(ServerEntry sv) async {
+    sv.lastTry = DateTime.now().millisecondsSinceEpoch;
+    final List<Channel> got;
+    try {
+      got = await channelsOf(_ctx, sv);
+    } catch (_) {
+      return; // the next round asks again
+    }
+    if (got.isEmpty) return;
+    sv.lastScan = DateTime.now().millisecondsSinceEpoch;
+    if (_loadingChannels) _justAdded[sv.id] = got;
+    _publishChannels([..._copies.where((c) => c.serverId != sv.id), ...got], servers.value.where((x) => x.enabled && x.isLive).toList());
+    await Store.write('channels', _copies.map((c) => c.toJson()).toList());
+    _scheduleHealth();
+    await _saveServers();
+  }
+
   static void _publishChannels(List<Channel> all, List<ServerEntry> live) {
     if (all.isEmpty) return;
+    final read = {for (final c in all) c.serverId};
+    all = [
+      ...all,
+      for (final e in _justAdded.entries)
+        if (!read.contains(e.key) && servers.value.any((x) => x.id == e.key && x.enabled)) ...e.value,
+    ];
     final order = {for (final (i, sv) in live.indexed) sv.id: sv.latencyMs ?? 9999 + i};
     _copies = List<Channel>.of(all)
       ..sort((a, b) => (order[a.serverId] ?? 9999).compareTo(order[b.serverId] ?? 9999));
+    channelLists.value++;
     _applyHealth();
   }
 
@@ -797,30 +872,47 @@ class Engine {
   /// Settings: show every channel, even those that don't play on this internet
   static final liveShowAll = ValueNotifier<bool>(false);
 
+  /// the ♥ channels, by [liveKey]
+  static Set<String> liveFavs() => (prefs.getStringList('live:favs') ?? const <String>[]).toSet();
+
+  /// hearts came from a linked device or a backup: channels the check left out may have to come back
+  static void liveFavsArrived() => _applyHealth();
+
+  /// phone, Settings: a channel opens straight in full screen, without the small player
+  static bool get liveFullFirst => prefs.getBool('live:full') ?? false;
+  static void setLiveFullFirst(bool v) => prefs.setBool('live:full', v);
+
   static void setLiveShowAll(bool v) {
     liveShowAll.value = v;
     prefs.setBool('live:show-all', v);
     _applyHealth();
   }
 
+  static void _applyHealth() {
+    liveShowAll.value = prefs.getBool('live:show-all') ?? false;
+    channels.value = listedChannels(_copies, favs: liveFavs(), showAll: liveShowAll.value);
+  }
+
   /// One entry per channel name (fastest working copy first). Channels that don't play on this
   /// ISP are left out; before the first full check, the not-yet-checked ones are shown after the
   /// working ones. If nothing passed at all, nothing is hidden (the check itself must be broken).
-  static void _applyHealth() {
-    liveShowAll.value = prefs.getBool('live:show-all') ?? false;
-    final filter = !liveShowAll.value && ChannelHealth.anyOk;
-    final ok = <Channel>[], unknown = <Channel>[];
-    for (final c in _copies) {
+  /// A favourite (♥) never disappears by itself: one that got no answer comes last.
+  static List<Channel> listedChannels(List<Channel> copies, {Set<String> favs = const {}, bool showAll = false}) {
+    final filter = !showAll && ChannelHealth.anyOk;
+    final ok = <Channel>[], unknown = <Channel>[], kept = <Channel>[];
+    for (final c in copies) {
       final st = ChannelHealth.state(c);
       if (!filter || st == true) {
         ok.add(c);
       } else if (st == null && !ChannelHealth.fullPass) {
         unknown.add(c);
+      } else if (favs.contains(liveKey(c))) {
+        kept.add(c);
       }
     }
     final seen = <String>{};
-    channels.value = [
-      for (final c in [...ok, ...unknown])
+    return [
+      for (final c in [...ok, ...unknown, ...kept])
         if (seen.add(c.name.toLowerCase().replaceAll(RegExp(r'\s+|hd$'), ''))) c,
     ];
   }
@@ -829,39 +921,85 @@ class Engine {
   static void _scheduleHealth() {
     _healthT?.cancel();
     // give the app a calm start first (TV boxes are slow while everything loads)
-    _healthT = Timer(Duration(seconds: tv ? 25 : 8), () {
+    _healthT = Timer(Duration(seconds: tv ? 25 : 4), () {
+      final weak = tv || lowRam;
+      if (weak) ChannelHealth.every = const Duration(milliseconds: 2500);
+      final favs = liveFavs();
+      final list = _copies;
       unawaited(ChannelHealth.run(
-        List.of(_copies),
+        List.of(list),
         _probeChannel,
-        workers: tv || lowRam ? 3 : 8,
+        hosts: weak ? 6 : 40,
+        workers: weak ? 3 : 24,
         onChange: _applyHealth,
-      ));
+        // the favourites, then the categories as Live TV shows them (Bangladesh, Bangla News, …)
+        order: (c) => favs.contains(liveKey(c)) ? 0 : 1 + liveInfo(c).cats.map(liveCatRank).fold(99, math.min),
+        probeVideo: (c) => _probeChannel(c, video: true),
+      ).then((_) {
+        // lists that arrived meanwhile have to be checked too, not only at the next start
+        if (!identical(_copies, list)) _scheduleHealth();
+      }));
     });
   }
 
-  /// can this copy be played here? (4 KB of its playlist / stream, real status code)
-  static Future<bool> _probeChannel(Channel c) async {
+  static final _m3u8 = RegExp(r'\.m3u8?(\?|$)', caseSensitive: false);
+
+  /// can this copy be played here, and how fast does it answer? (4 KB of its playlist / stream, real status code)
+  /// [video]: its newest piece of video must be there too
+  static Future<Probed> _probeChannel(Channel c, {bool video = false}) async {
     try {
-      final url = await channelUrl(c).timeout(const Duration(seconds: 6));
-      final r = await _ctx.http(HttpReq(url, headers: const {'User-Agent': 'VLC/3.0.18'}, timeout: const Duration(seconds: 4), maxBytes: 4096));
-      if (r.status < 200 || r.status >= 400) return false;
+      final url = await channelUrl(c, maxAge: const Duration(seconds: 60)).timeout(const Duration(seconds: 6));
+      final w = Stopwatch()..start();
+      final r = await _ctx.http(HttpReq(url, headers: const {'User-Agent': 'VLC/3.0.18'}, timeout: const Duration(seconds: 4), maxBytes: video ? 524288 : 4096));
+      final ms = w.elapsedMilliseconds;
+      const no = (ms: null, answered: true);
+      if (r.status < 200 || r.status >= 400) return no;
       final head = r.text.trimLeft();
-      // an HTML page (portal / login / error) is not a stream
-      if (head.startsWith('<!') || head.toLowerCase().startsWith('<html')) return false;
-      return true;
+      // a web page instead of a channel: a login page, or the ISP's "pay your bill" page while the line is cut off
+      if (head.startsWith('<!') || head.toLowerCase().startsWith('<html')) return (ms: null, answered: false);
+      if (_m3u8.hasMatch(url) && !isPlaylist(r.text)) return no;
+      if (video && !await videoAnswers(_ctx.http, r.url.isEmpty ? url : r.url, r.text)) return no;
+      return (ms: ms, answered: true);
     } catch (_) {
-      return false;
+      return (ms: null, answered: false);
     }
   }
 
   /// the player could not play this channel: check it once more (a short network blip must not
   /// hide a good channel) and, if it really doesn't answer, leave it out on this network
   static Future<void> channelFailed(String id) async {
-    for (final c in _copies.where((c) => c.id == id).toList()) {
-      if (!await _probeChannel(c)) ChannelHealth.mark(c, false);
-    }
+    await ChannelHealth.failed(_copies.where((c) => c.id == id).toList(), _probeChannel, all: _copies);
     _applyHealth();
   }
+
+  /// the player got no picture from this copy ([slow]: one that stops again and again)
+  static Future<void> copyFailed(Channel c, {required bool slow}) async {
+    if (_asn == 0) return;
+    await ChannelHealth.copyFailed(c, slow: slow, probe: _probeChannel, all: _copies);
+    _applyHealth();
+  }
+
+  /// the line works right now (some servers known to answer do): only then a silent channel is really off
+  static Future<bool> lineWorks() async => await ChannelHealth.lineUp(_probeChannel, saved: _copies) == true;
+
+  /// a picture came: it plays here, whatever the check said
+  static void channelPlayed(Channel c) {
+    if (_asn == 0 || ChannelHealth.playsHere(c)) return;
+    ChannelHealth.played(c);
+    _applyHealth();
+  }
+
+  /// bumps when the servers' channel lists were read (not on every step of the check)
+  static final channelLists = ValueNotifier<int>(0);
+
+  /// a live server whose list was never read; one that sent nothing is asked again after a day (it made the app
+  /// download every server's list again at each start)
+  static bool _liveListDue(ServerEntry x) =>
+      x.isLive &&
+      x.enabled &&
+      x.reachable == true &&
+      (x.lastScan ?? 0) == 0 &&
+      DateTime.now().millisecondsSinceEpoch - (x.lastTry ?? 0) > const Duration(days: 1).inMilliseconds;
 
   static Future<void> _loadChannels({bool probeIfEmpty = false}) async {
     if (_loadingChannels) return;
@@ -891,6 +1029,7 @@ class Engine {
       if (live.isEmpty) return;
       final all = <Channel>[];
       await pool<ServerEntry>(live, 4, (sv, _) async {
+        sv.lastTry = DateTime.now().millisecondsSinceEpoch;
         try {
           final got = await channelsOf(_ctx, sv);
           if (got.isNotEmpty) {
@@ -907,16 +1046,51 @@ class Engine {
       _scheduleHealth();
       await _saveServers();
     } finally {
+      _justAdded.clear();
       _loadingChannels = false;
     }
+  }
+
+  /// the listed channel behind a player item (its id can repeat on another server, so the name counts too)
+  static Channel liveChannel(String id, String name, String url) {
+    Channel? byId;
+    for (final c in _copies) {
+      if (c.id != id) continue;
+      if (c.url == url || c.name == name) return c;
+      byId ??= c;
+    }
+    return byId ?? Channel(id: id, serverId: '', name: name, url: url);
+  }
+
+  /// Every copy of [c]'s channel that may play here: [c] first, then those known to play and not slow, then the
+  /// best picture, then the quickest.
+  static List<Channel> liveCopies(Channel c) {
+    final k = liveKey(c);
+    final l = [
+      for (final x in _copies)
+        if (x.url != c.url && liveKey(x) == k && ChannelHealth.state(x) != false) x,
+    ];
+    final at = {for (final (i, x) in l.indexed) x: i};
+    l.sort((a, b) {
+      final s = liveCopyStep(a) - liveCopyStep(b);
+      if (s != 0) return s;
+      final q = channelQuality(b.name).compareTo(channelQuality(a.name));
+      if (q != 0) return q;
+      final v = ChannelHealth.speed(a) - ChannelHealth.speed(b);
+      return v != 0 ? v : at[a]!.compareTo(at[b]!);
+    });
+    return [c, ...l];
   }
 
   /// On-demand Live TV refresh (used by LiveScreen auto-heal & Refresh button).
   static Future<void> refreshChannels() => _loadChannels(probeIfEmpty: true);
 
-  static Future<String> channelUrl(Channel c) async {
+  static Future<String> channelUrl(Channel c, {Duration maxAge = Duration.zero}) async {
     final sv = server(c.serverId);
-    return sv == null ? c.url : freshChannelUrl(_ctx, sv, c);
+    if (sv == null) return c.url;
+    final url = freshChannelUrl(_ctx, sv, c, maxAge: maxAge);
+    // right before playing: a panel that is slow to answer must not hold the player up
+    return maxAge > Duration.zero ? url : url.timeout(const Duration(seconds: 4), onTimeout: () => c.url);
   }
 
   // ── opening a title ───────────────────────────────────────────────────────
@@ -929,7 +1103,19 @@ class Engine {
     await Future.wait(srcs.map((r) async {
       final sv = server(r.serverId)!;
       try {
-        final res = await resolveItem(_ctx, sv, r).timeout(const Duration(seconds: 20));
+        var res = await resolveItem(_ctx, sv, r).timeout(const Duration(seconds: 20));
+        if (hideCam) {
+          res = Resolved(
+            files: withoutCam(res.files),
+            episodes: res.episodes == null
+                ? null
+                : [
+                    for (final e in res.episodes!)
+                      if (withoutCam(e.files) case final f when f.isNotEmpty) Episode(season: e.season, episode: e.episode, title: e.title, files: f),
+                  ],
+            poster: res.poster,
+          );
+        }
         if (res.files.isNotEmpty || (res.episodes?.isNotEmpty ?? false)) out.add((sv, res));
         if (res.poster != null && t.poster == null) {
           t.poster = res.poster;
@@ -1016,6 +1202,7 @@ class ServerCheckResult {
     this.sampleChannels = const [],
     this.isSingleStream = false,
     this.error,
+    this.server,
   });
 
   final bool ok;
@@ -1026,9 +1213,13 @@ class ServerCheckResult {
   final List<String> sampleChannels;
   final bool isSingleStream;
   final String? error;
+
+  /// what was found there, ready to be added
+  final ServerEntry? server;
 }
 
-List<Title> _buildCatalogIsolate((List<RawItem>, Map<String, Meta>) args) => buildCatalog(args.$1, args.$2);
+List<Title> _buildCatalogIsolate((List<RawItem>, Map<String, Meta>, bool) args) =>
+    buildCatalog(args.$3 ? [for (final it in args.$1) if (!isCamItem(it)) it] : args.$1, args.$2);
 
 /// a server's saved titles (JSON list) → items; [cap] keeps TVs inside their RAM limit
 List<RawItem> _parseItems(dynamic items, int? cap) {

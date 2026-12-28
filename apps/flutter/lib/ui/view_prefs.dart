@@ -6,7 +6,8 @@ import 'package:flutter/foundation.dart';
 
 import '../core/types.dart';
 import '../engine/engine.dart';
-import '../features/live_tv/domain/isp_channel_probe.dart' show cleanLiveCategory;
+import '../engine/live_switch.dart' show liveKey;
+import '../features/live_tv/domain/live_cats.dart' show currentHidden, isLiveHidden, liveInfo;
 
 /// [defaults] re-ordered by [saved]. Ids not in [saved] (e.g. a row added in a later update)
 /// go right after the row they follow by default, so nothing ever disappears.
@@ -65,7 +66,7 @@ class ViewPrefs {
   static ValueNotifier<Set<String>> get homeHidden => _home ??= ValueNotifier((Engine.prefs.getStringList(_homeKey) ?? const <String>[]).toSet());
 
   /// Live TV categories the user switched off ('Sports', 'News', …)
-  static ValueNotifier<Set<String>> get liveHidden => _live ??= ValueNotifier((Engine.prefs.getStringList(_liveKey) ?? const <String>[]).toSet());
+  static ValueNotifier<Set<String>> get liveHidden => _live ??= ValueNotifier(currentHidden(Engine.prefs.getStringList(_liveKey) ?? const <String>[]));
 
   static const _orderKey = 'home:order';
   static ValueNotifier<List<String>>? _order;
@@ -105,6 +106,19 @@ class ViewPrefs {
     Engine.prefs.remove(_orderKey);
   }
 
+  /// the one-time copy from a linked device (device sync); a part left out stays as it is
+  static void copyLayout({List<String>? home, List<String>? live, List<String>? order}) {
+    if (home != null) {
+      homeHidden.value = home.toSet();
+      Engine.prefs.setStringList(_homeKey, home);
+    }
+    if (live != null) {
+      liveHidden.value = currentHidden(live);
+      Engine.prefs.setStringList(_liveKey, liveHidden.value.toList());
+    }
+    if (order != null) setHomeOrder(order);
+  }
+
   static bool showsHome(String id) => !homeHidden.value.contains(id);
   static bool showsLiveCat(String cat) => !liveHidden.value.contains(cat);
 
@@ -120,10 +134,11 @@ class ViewPrefs {
     Engine.prefs.setStringList(key, next.toList());
   }
 
-  /// channels without the categories the user hid
+  /// channels without the categories the user hid; a favourite (♥) stays
   static List<Channel> liveChannels(List<Channel> all) {
     final h = liveHidden.value;
     if (h.isEmpty) return all;
-    return all.where((c) => !h.contains(cleanLiveCategory(c.category, c.name))).toList();
+    final favs = Engine.liveFavs();
+    return all.where((c) => !isLiveHidden(liveInfo(c).cats, h) || favs.contains(liveKey(c))).toList();
   }
 }

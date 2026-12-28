@@ -122,6 +122,12 @@ class MatchNotifyReceiver : BroadcastReceiver() {{
     }}
 }}
 """)
+# automatic problem reports: what only Android knows (crash, not responding), same file as Normal Janala
+# (Java files are only compiled from src/main/java)
+java = app / 'android/app/src/main/java' / pkg.replace('.', '/')
+java.mkdir(parents=True, exist_ok=True)
+for f in ('ProblemLog.java', 'SoundFocus.java'):
+    (java / f).write_text((app / 'tool/android' / f).read_text().replace('__PKG__', pkg))
 kt.write_text(f"""package {pkg}
 
 import android.Manifest
@@ -269,8 +275,23 @@ class MainActivity : FlutterActivity() {{
         ch?.invokeMethod("pipChanged", isInPictureInPictureMode)
     }}
 
+    // a phone call pauses the video (lib/engine/sound_focus.dart)
+    private var sound: SoundFocus? = null
+    private var soundOn = false
+
+    override fun onStart() {{
+        super.onStart()
+        sound?.shown(true)
+    }}
+
+    override fun onDestroy() {{
+        sound?.leave()
+        super.onDestroy()
+    }}
+
     override fun onStop() {{
         super.onStop()
+        sound?.shown(false)
         if (pipAllowed) ch?.invokeMethod("pipClosed", null)
     }}
 
@@ -286,8 +307,21 @@ class MainActivity : FlutterActivity() {{
 
     override fun configureFlutterEngine(engine: FlutterEngine) {{
         super.configureFlutterEngine(engine)
+        ProblemLog.install(this)
         capturePairIntent(intent)
         captureVideoIntent(intent)
+        val focus = MethodChannel(engine.dartExecutor.binaryMessenger, "net.janala.next/focus")
+        val s = SoundFocus(this, object : SoundFocus.Player {{
+            override fun playing() = soundOn
+            override fun pause() {{ focus.invokeMethod("pause", null) }}
+            override fun play() {{ focus.invokeMethod("play", null) }}
+        }})
+        sound = s
+        focus.setMethodCallHandler {{ call, result ->
+            soundOn = call.arguments == true
+            s.playing(soundOn)
+            result.success(null)
+        }}
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "net.janala.next/update")
         ch = channel
         channel.setMethodCallHandler {{ call, result ->
@@ -302,6 +336,7 @@ class MainActivity : FlutterActivity() {{
                     pendingVideo = null
                     result.success(v)
                 }}
+                "problems" -> result.success(ProblemLog.take(this).toString())
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
                 "tv" -> result.success(isTv())
                 "lowRam" -> result.success(isLowRam())

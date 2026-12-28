@@ -45,7 +45,7 @@ class IspChannelProber {
     }
     final client = http.Client();
     try {
-      final url = await Engine.channelUrl(channel);
+      final url = await Engine.channelUrl(channel, maxAge: const Duration(seconds: 60));
       final uri = Uri.tryParse(url);
       if (uri == null || !uri.hasScheme) {
         _set(channel.id, false);
@@ -67,6 +67,9 @@ class IspChannelProber {
       client.close();
     }
   }
+
+  /// what was found while the line was down doesn't count
+  static void forget(Iterable<Channel> l) => l.forEach((c) => _cache.remove(c.id));
 
   static void _set(String id, bool ok) {
     _cache[id] = (ok: ok, at: DateTime.now().millisecondsSinceEpoch);

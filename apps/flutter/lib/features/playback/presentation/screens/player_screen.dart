@@ -16,14 +16,20 @@ import 'package:window_manager/window_manager.dart';
 import '../../../../core/parse.dart';
 import '../../../../core/types.dart';
 import '../../../../engine/bg_music.dart';
+import '../../../../engine/sound_focus.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/live_switch.dart';
+import '../../../../engine/live_track_buttons.dart';
+import '../../../../engine/problems.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
 import '../../../live_tv/presentation/widgets/live_guide.dart';
+import '../../../live_tv/presentation/widgets/tv_side_list.dart';
 import '../../../local/data/local_videos.dart';
 import '../../data/external_players.dart';
 import '../../domain/pip_shape.dart';
 import '../../domain/sub_position.dart';
+import '../../domain/spot_guard.dart';
 import '../../domain/lang_prefs.dart';
 import '../../domain/chapters.dart';
 import '../../domain/sub_fix.dart';
@@ -297,8 +303,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (save) LocalVideos.subLift = l;
   }
 
+  /// the place in the film survives the lock screen and other apps
+  final _spot = SpotGuard();
+  final _spotClock = Stopwatch()..start();
+  int get _spotNow => _spotClock.elapsedMilliseconds;
+  late final _spotLife = AppLifecycleListener(onHide: _spot.hidden, onShow: () => _spot.shown(_spotNow));
+
+  /// held anywhere but on the subtitles: 2× until let go, like YouTube
+  bool _fast = false;
+  void _fastStart() {
+    if (item.live || !playing) return;
+    HapticFeedback.selectionClick();
+    setState(() => _fast = true);
+    unawaited(player.setRate(2));
+  }
+
+  void _fastEnd() {
+    if (!_fast) return;
+    if (mounted) setState(() => _fast = false);
+    unawaited(player.setRate(rate));
+  }
+
   void _liftStart(Offset p, double h) {
-    if (!onSubtitles(p.dy, h, _subLift)) return;
+    if (!onSubtitles(p.dy, h, _subLift)) return _fastStart();
     hideT?.cancel();
     _liftFromY = p.dy;
     _liftFrom = _subLift;
@@ -312,6 +339,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _liftEnd() {
+    _fastEnd();
     if (_liftFromY == null) return;
     _liftFromY = null;
     LocalVideos.subLift = _subLift;
@@ -353,6 +381,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _pipOk = false;
   bool _inPip = false;
   Timer? unlockT;
+  VoidCallback _sound = () {}; // a phone call pauses the video
   double? _swipeStart; // brightness / volume when the swipe began
   double _swipeDy = 0;
   bool _brightTouched = false;
@@ -449,7 +478,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  double rate = 1;
+  double rate = AppState.defaultSpeed; // Settings → default speed (#148)
   String? flash;
   Timer? hideT, flashT, saveT, _orientT;
   double? drag; // seek bar while dragging
@@ -462,6 +491,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _topAudio = FocusNode(debugLabel: 'player-audio');
   final _topSubs = FocusNode(debugLabel: 'player-subs');
   final _topFit = FocusNode(debugLabel: 'player-fit');
+  final _topSpeed = FocusNode(debugLabel: 'player-speed');
   final _topChap = FocusNode(debugLabel: 'player-chapters');
   final _skipNode = FocusNode(debugLabel: 'player-skip-intro');
   final _guide = FocusNode(debugLabel: 'player-guide');
@@ -470,12 +500,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// right above the channels / seek bar, so the remote reaches them straight from the guide (↑)
   List<FocusNode> get _optNodes => [
         if (!isDesktop) _topVol,
+        if (!item.live && !isDesktop) _topSpeed,
         if (!item.live && !isDesktop) _topQual,
-        if (!isDesktop) _topAudio,
-        if (!isDesktop) _topSubs,
+        if (!isDesktop && _audioShown) _topAudio,
+        if (!isDesktop && _subsShown) _topSubs,
         if (!isDesktop && _chapters.length >= 2) _topChap,
         if (!isDesktop) _topFit,
       ].where((n) => n.context != null && n.canRequestFocus).toList();
+
+  /// live TV: Audio and Subtitles only when the channel has something to choose (#173); films always have both
+  late final _liveTracks = LiveTrackButtons(() {
+    if (!mounted) return;
+    // the remote stands on a button that goes away: on to Volume, the first of the row
+    final lost = (_topAudio.hasFocus && !_audioShown) || (_topSubs.hasFocus && !_subsShown);
+    setState(() {});
+    if (lost) _focusLater(_topVol);
+  });
+  bool get _audioShown => !item.live || _liveTracks.audio;
+  bool get _subsShown => !item.live || _liveTracks.subs;
 
   Future<void> _setMpv(String k, String v) => setMpvProperty(player, k, v);
 
@@ -534,9 +576,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _onTop = this;
     unawaited(_findOtherPlayer());
     BgMusic.setVideoActive(true);
-    Engine.setPlaybackActive(true);
+    Engine.setPlaybackActive(true, this);
     if (_vol > 0) _lastNonZeroVol = _vol;
     unawaited(_tuneMpv(live: widget.item.live));
+    _spotLife; // starts listening
     player.setVolume(_vol);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     // films: landscape; live TV: turn the phone either way (portrait shows the channels under the picture)
@@ -556,6 +599,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
         final tick = p.inSeconds != pos.inSeconds;
         pos = p;
         if (tick && mounted && ui) setState(() {});
+      }),
+      // a listener of its own: the private Duo build looks for the block above word for word
+      player.stream.position.listen((p) {
+        if (!item.live && _spot.jumped(p, _spotNow) && _spot.ask(_spotNow)) unawaited(player.seek(_spot.spot));
       }),
       player.stream.duration.listen((d) {
         if (mounted) setState(() => dur = d);
@@ -591,6 +638,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }),
       // blocked languages (#16): once per video, when its tracks are known
       player.stream.tracks.listen((tr) {
+        if (item.live) _liveTracks.see(tr);
         if (_langChecked || item.live || tr.audio.where((a) => a.id != 'auto' && a.id != 'no').isEmpty) return;
         _langChecked = true;
         unawaited(Future.delayed(const Duration(milliseconds: 400), _avoidBlockedLangs));
@@ -599,15 +647,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       // "Skip intro" follows the picture (plan 12)
       player.stream.position.map((p) => p.inSeconds).distinct().listen((_) => _updateSkip()),
       player.stream.error.listen((e) {
-        // a live channel that doesn't play here: leave it out of Live TV on this internet
-        final k = item.titleKey;
-        if (item.live && k.startsWith('live:')) unawaited(Engine.channelFailed(k.substring(5)));
-        if (!mounted) return;
-        _showError(item.live
-            ? t('This channel is not playing right now — try another one', 'এই চ্যানেলটা এখন চলছে না — অন্য চ্যানেল দেখুন')
-            : t('Could not play this copy — try another copy', 'এই কপিটা চালানো গেল না — অন্য কপি দেখুন'));
+        if (!mounted || item.live) return; // live TV: _watch decides
+        _showError(t('Could not play this copy — try another copy', 'এই কপিটা চালানো গেল না — অন্য কপি দেখুন'));
       }),
     ]);
+    _sound = SoundFocus.follow(player.stream.playing, play: () => mounted && _isTop ? player.play() : null, pause: player.pause);
     if (_touch) {
       _bindSys();
       _sys.invokeMethod<bool>('pipSupported').then((ok) {
@@ -675,7 +719,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final wasTop = _isTop;
     if (wasTop) _onTop = (_below != null && _below!.mounted) ? _below : null;
     BgMusic.setVideoActive(false);
-    Engine.setPlaybackActive(false);
+    _sound();
+    _watch.dispose();
+    _spotLife.dispose();
+    _problems.dispose();
+    Engine.setPlaybackActive(false, this);
     _save(flush: true);
     if (full) windowManager.setFullScreen(false);
     for (final s in subs) {
@@ -701,9 +749,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _top.dispose();
     _topVol.dispose();
     _topQual.dispose();
+    _liveTracks.dispose();
     _topAudio.dispose();
     _topSubs.dispose();
     _topFit.dispose();
+    _topSpeed.dispose();
     _topChap.dispose();
     _skipNode.dispose();
     _guide.dispose();
@@ -712,7 +762,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
     super.dispose();
   }
 
+  /// live TV: another server's copy of the same channel when this one doesn't open or keeps stalling.
+  /// The item keeps its key, so the guide still marks the picked channel.
+  late final LiveWatch _watch = LiveWatch(
+    player,
+    play: (c) async {
+      final key = item.titleKey;
+      final url = await Engine.channelUrl(c);
+      if (!mounted || !item.live || item.titleKey != key || !identical(_watch.current, c)) return;
+      _flash(t('Trying another server…', 'অন্য সার্ভারে চেষ্টা হচ্ছে…'));
+      item = item.withFile(MediaFile(url: url, name: item.file.name, format: 'hls'));
+      _bufferingVN.value = buffering = true;
+      await player.open(Media(url));
+    },
+    gaveUp: () {
+      if (mounted) _showError(t('This channel is not playing right now — try another one', 'এই চ্যানেলটা এখন চলছে না — অন্য চ্যানেল দেখুন'));
+    },
+  );
+
+  /// notices a film that doesn't start, stands still or has no picture (automatic problem reports)
+  late final _problems = VideoWatch(player);
+
   Future<void> _open(PlayItem it, {Duration? at}) async {
+    _problems.opened(it.file.url, live: it.live);
+    if (it.titleKey != item.titleKey) _liveTracks.reset();
+    _spot.reset();
     buffering = true;
     _bufferingVN.value = true;
     setState(() {
@@ -722,6 +796,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     it.onStart?.call();
     if (it.live) PlayerScreen.lastLiveKey = it.titleKey;
+    if (it.live && it.titleKey.startsWith('live:')) {
+      _watch.picked(Engine.liveChannel(it.titleKey.substring(5), it.title, it.file.url));
+    } else {
+      _watch.stop();
+    }
     _orientSet = false; // the next video decides again (tall or wide)
     await _tuneMpv(live: it.live);
     // the viewer's audio / subtitle language order (#16); empty = mpv's own choice, as before
@@ -733,6 +812,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _skipDone.clear();
     await _setMpv('alang', it.live ? '' : mpvLangList(AppState.audioLangs));
     await _setMpv('slang', it.live ? '' : mpvLangList(AppState.subLangs));
+    // live TV always plays at normal speed; a film keeps the speed picked last in this player (#148)
+    await player.setRate(it.live ? 1 : rate);
     await player.open(Media(it.file.url));
     // the viewer's own subtitle file (loaded earlier for this video) wins over one next to the file
     final mine = it.live ? null : LocalVideos.userSub(it.progressKey);
@@ -765,13 +846,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  bool get _hasNext => item.next?.call() != null;
+
   void _save({bool flush = false}) {
+    if (_spot.lost) return; // 0:00 after unlocking isn't where the viewer is
     if (!item.live && dur > Duration.zero && LocalVideos.isLocalKey(item.titleKey)) {
       LocalVideos.save(item.titleKey, pos.inSeconds, dur.inSeconds);
       return;
     }
     if (!item.live && dur > Duration.zero) {
-      Progress.save(item.titleKey, item.progressKey, pos.inSeconds, dur.inSeconds, legacyUrl: item.file.url, label: item.title, notifySync: false);
+      Progress.save(item.titleKey, item.progressKey, pos.inSeconds, dur.inSeconds, legacyUrl: item.file.url, label: item.title, more: _hasNext, notifySync: false);
       if (flush) unawaited(SyncEngine.pushNow());
     }
   }
@@ -780,7 +864,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (item.live) return;
     _save(flush: true);
     // played to the end: mark it watched (also when the stream never told its length)
-    if (!LocalVideos.isLocalKey(item.titleKey)) Progress.markWatched(item.titleKey, item.progressKey, legacyUrl: item.file.url, label: item.title);
+    if (!LocalVideos.isLocalKey(item.titleKey)) Progress.markWatched(item.titleKey, item.progressKey, legacyUrl: item.file.url, label: item.title, more: _hasNext);
     final n = item.next?.call();
     if (!mounted) return;
     if (n == null) {
@@ -1000,7 +1084,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _speed() async {
     hideT?.cancel();
-    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
     final pick = await showModalBottomSheet<double>(
       context: context,
       backgroundColor: const Color(0xF0141418),
@@ -1008,7 +1091,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       builder: (ctx) => SafeArea(
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(8, 0, 8, 12), children: [
           Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: Text(t('Speed', 'স্পিড'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
-          for (final s in speeds)
+          for (final s in AppState.speeds)
             ListTile(
               title: Text('${s == s.roundToDouble() ? s.round() : s}×'),
               trailing: rate == s ? const Icon(Icons.check, color: brand) : null,
@@ -1204,6 +1287,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         ]),
       ),
     );
+    // the button went away while its list was open: the remote needs a place to stand
+    if (Engine.tv && ((audioPart && !_audioShown) || (subsPart && !_subsShown))) _focusLater(_topVol);
     _poke();
   }
 
@@ -1235,14 +1320,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   /// live TV: switch to another channel without leaving the player
-  Future<void> _switch(Channel c) async {
+  Future<void> _switch(Channel c, {bool quiet = false}) async {
+    setState(() => _going = c); // the name and the mark move at once, so a quick second press goes on from here
+    if (!quiet) _poke(); // (quiet: picked in the TV's side list, the controls stay away)
     final url = await Engine.channelUrl(c);
-    if (!mounted) return;
-    _open(PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true));
-    _poke();
+    if (!mounted || !identical(_going, c)) return; // another one was picked meanwhile
+    _going = null;
+    _open(PlayItem(title: c.name, file: MediaFile(url: url, name: c.name, format: 'hls'), titleKey: 'live:${c.id}', live: true, liveGroup: item.liveGroup));
+    if (!quiet) _poke();
   }
 
-  String get _playingId => item.titleKey.startsWith('live:') ? item.titleKey.substring(5) : '';
+  /// live TV: the channel being opened
+  Channel? _going;
+
+  /// one guide for both ways of holding the phone, so its open list stays when the phone is turned
+  final _guideKey = GlobalKey<LiveGuideState>();
+  final _sideKey = GlobalKey<TvSideListState>();
+  bool _sideOpen = false;
+  void _step(int by) {
+    _poke();
+    _guideKey.currentState?.step(by);
+  }
+
+  String get _playingId => _going?.id ?? (item.titleKey.startsWith('live:') ? item.titleKey.substring(5) : '');
 
   @override
   Widget build(BuildContext context) {
@@ -1261,16 +1361,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
           child: Column(children: [
             AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: Colors.black, child: _stage(context, portrait: true))),
             const SizedBox(height: 8),
-            Expanded(child: IgnorePointer(ignoring: locked, child: AnimatedOpacity(opacity: locked ? 0.35 : 1, duration: const Duration(milliseconds: 200), child: LiveGuide(playingId: _playingId, onPick: _switch, playingFocus: _guide, initialGroup: item.liveGroup)))),
+            Expanded(child: IgnorePointer(ignoring: locked, child: AnimatedOpacity(opacity: locked ? 0.35 : 1, duration: const Duration(milliseconds: 200), child: LiveGuide(key: _guideKey, playingId: _playingId, onPick: _switch, playingFocus: _guide, initialGroup: item.liveGroup)))),
           ]),
         ),
       ),
       );
     }
     return PopScope(
-      canPop: !locked,
+      canPop: !locked && !_sideOpen,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && locked) _showUnlock();
+        if (didPop) return;
+        if (_sideOpen) return _sideKey.currentState?.close();
+        if (locked) _showUnlock();
       },
       child: Scaffold(backgroundColor: Colors.black, body: _keys(_stage(context))),
     );
@@ -1523,9 +1625,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  /// TV, live, controls hidden: ↑ ↓ (CH+ CH−) change the channel at once with the category's channels at the side,
+  /// ← → show that list and then change its category, OK opens the guide. True = the key was for this.
+  bool _sideKeys(LogicalKeyboardKey k, {required bool repeat}) {
+    final side = _sideKey.currentState;
+    if (side == null || (ui && !side.isOpen)) return false;
+    final up = k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.channelDown;
+    final down = k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.channelUp;
+    final left = k == LogicalKeyboardKey.arrowLeft, right = k == LogicalKeyboardKey.arrowRight;
+    final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
+    if (up || down || left || right || ok) _me.requestFocus(); // the controls had faded with a button in focus
+    if (up || down) {
+      side.move(down ? 1 : -1, repeat: repeat);
+    } else if (repeat && (left || right || ok)) {
+      return true; // one press, one category
+    } else if (left || right) {
+      side.tab(right ? 1 : -1);
+    } else if (ok && side.isOpen) {
+      side.ok();
+    } else if (ok) {
+      _poke();
+      _focusLater(_guide);
+    } else if (side.isOpen && k == LogicalKeyboardKey.escape) {
+      side.close();
+    } else {
+      return false;
+    }
+    return true;
+  }
+
   /// keyboard (PC) and TV remote: Space / Enter / OK play-pause, ← → 10 s, Esc back;
   /// PC: ↑ ↓ volume (films), + − / PgUp PgDn volume, M mute, mouse wheel volume, F full screen;
-  /// live TV (remote and keyboard alike): ↑ to the option row, ↓ ← → to the categories and channels
+  /// live TV while the controls show (remote and keyboard alike): ↑ to the option row, ↓ ← → to the categories and channels
   Widget _keys(Widget child) => Focus(
         focusNode: _me,
         autofocus: true,
@@ -1541,6 +1672,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
             return KeyEventResult.ignored;
           }
           final k = e.logicalKey;
+          if (_sideKeys(k, repeat: e is KeyRepeatEvent)) return KeyEventResult.handled;
+          // the remote's CH+ / CH−
+          if (item.live && (k == LogicalKeyboardKey.channelUp || k == LogicalKeyboardKey.channelDown)) {
+            _step(k == LogicalKeyboardKey.channelUp ? 1 : -1);
+            return KeyEventResult.handled;
+          }
           final arrow = k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown;
           final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
           final wasUp = ui;
@@ -1724,7 +1861,28 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// Volume · Quality · Audio/Subs · Picture size (· full screen): one row, bottom right.
   /// TV / phone use the remote-friendly buttons (focus ring), PC live TV the PC controls.
-  List<Widget> _optionButtons({required bool portrait}) {
+  /// live TV on a phone or tablet held sideways: small controls, so the picture stays free
+  bool _compactLive(bool portrait) => item.live && !portrait && _touch;
+
+  /// ♥ for the channel on screen
+  Widget _favButton() {
+    final c = Engine.channels.value.where((x) => x.id == _playingId).firstOrNull;
+    if (c == null) return const SizedBox.shrink();
+    final on = (Engine.prefs.getStringList('live:favs') ?? const []).contains(liveKey(c));
+    return _TvTopButton(
+      icon: on ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+      color: on ? const Color(0xFFF43F5E) : Colors.white,
+      tooltip: t('Favourite', 'পছন্দের'),
+      onTap: () {
+        _guideKey.currentState?.toggleFav(c);
+        _poke();
+        setState(() {});
+      },
+    );
+  }
+
+  /// [icons]: pictures only, no words next to them
+  List<Widget> _optionButtons({required bool portrait, bool icons = false}) {
     if (isDesktop) {
       return [
         _pcVolumeControl(compact: true),
@@ -1747,11 +1905,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _TvTopButton(
         focusNode: _topVol,
         icon: _volIcon,
-        label: '${_vol.round()}%',
+        label: icons ? null : '${_vol.round()}%',
         color: _vol <= 0 ? Colors.white54 : (_vol > 100 ? amber : Colors.white),
         tooltip: t('Volume', 'ভলিউম'),
         onTap: _volumeDialog,
       ),
+      if (!item.live)
+        _TvTopButton(
+          focusNode: _topSpeed,
+          icon: Icons.speed_rounded,
+          label: '${rate == rate.roundToDouble() ? rate.round() : rate}×',
+          tooltip: t('Speed', 'স্পিড'),
+          onTap: _speed,
+        ),
       if (!item.live)
         _TvTopButton(
           focusNode: _topQual,
@@ -1760,14 +1926,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
           tooltip: t('Quality', 'কোয়ালিটি'),
           onTap: _quality,
         ),
-      _TvTopButton(
+      if (_audioShown) _TvTopButton(
         focusNode: _topAudio,
         icon: Icons.audiotrack_rounded,
         label: Engine.tv ? t('Audio', 'অডিও') : null,
         tooltip: t('Audio', 'অডিও'),
         onTap: _audioTracks,
       ),
-      _TvTopButton(
+      if (_subsShown) _TvTopButton(
         focusNode: _topSubs,
         icon: Icons.subtitles_outlined,
         label: Engine.tv ? t('Subtitles', 'সাবটাইটেল') : null,
@@ -1785,7 +1951,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _TvTopButton(
         focusNode: _topFit,
         icon: fill ? Icons.fit_screen_rounded : Icons.aspect_ratio_rounded,
-        label: _modeNames[mode],
+        label: icons ? null : _modeNames[mode],
         tooltip: t('Picture size', 'ছবির মাপ'),
         onTap: _nextMode,
       ),
@@ -1813,6 +1979,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final hasNext = item.next != null;
     // the round Play / Pause button is on screen (it then also shows the loading ring)
     final centerShown = ui && !locked && (!isDesktop || item.live);
+    final compact = _compactLive(portrait);
     final stage = Stack(fit: StackFit.expand, children: [
         _video(),
         // gestures: tap = controls, double-tap a side = jump (PC: move the mouse = controls,
@@ -1832,6 +1999,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               onLongPressStart: (d) => _liftStart(d.localPosition, context.size?.height ?? 0),
               onLongPressMoveUpdate: (d) => _liftMove(d.localPosition, context.size?.height ?? 0),
               onLongPressEnd: (_) => _liftEnd(),
+              onLongPressCancel: _liftEnd,
             ),
           )
         else if (locked)
@@ -1849,9 +2017,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   onLongPressStart: (d) => _liftStart(d.localPosition, box.maxHeight),
                   onLongPressMoveUpdate: (d) => _liftMove(d.localPosition, box.maxHeight),
                   onLongPressEnd: (_) => _liftEnd(),
+                  onLongPressCancel: _liftEnd,
                 );
             return Row(children: [Expanded(child: side(true)), Expanded(child: side(false))]);
           }),
+        if (_fast)
+          const IgnorePointer(
+            child: Align(
+              alignment: Alignment(0, -0.94),
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.all(Radius.circular(20))),
+                child: Padding(padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4), child: Text('2× ▶▶', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
+              ),
+            ),
+          ),
         // loading ring: in the middle of the picture while the controls are hidden; while they show,
         // it takes the Play / Pause button's place (so the two never sit on top of each other)
         if (!centerShown)
@@ -1861,7 +2040,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ),
         if (flash != null)
           Align(
-            alignment: const Alignment(0, -0.45),
+            alignment: Alignment(0, compact ? -0.62 : -0.45), // above the buttons in the middle
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(20)),
@@ -1905,6 +2084,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
             ),
           ),
+        if (Engine.tv && item.live && !portrait && !locked)
+          TvSideList(
+            key: _sideKey,
+            tabs: () => _guideKey.currentState?.tabs ?? const [''],
+            tab: () => _guideKey.currentState?.openTab ?? '',
+            listOf: (g) => _guideKey.currentState?.channelsOf(g) ?? const [],
+            playingId: _playingId,
+            isFav: (c) => _guideKey.currentState?.isFav(c) ?? false,
+            onPick: (c, g) {
+              _guideKey.currentState?.openGroup(g); // the category it was picked in is the one the viewer is in now
+              _switch(c, quiet: true);
+            },
+            onOpen: (v) => setState(() => _sideOpen = v),
+          ),
         AnimatedOpacity(
           opacity: ui && !locked ? 1 : 0,
           duration: const Duration(milliseconds: 220),
@@ -1930,13 +2123,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           onTap: () => Navigator.pop(context),
                         ),
                         const SizedBox(width: 6),
-                        Expanded(child: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+                        Expanded(child: Text(_going?.name ?? item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
                         if (Engine.tv)
                           Padding(
                             padding: const EdgeInsets.only(right: 10),
                             child: Text(
                               item.live
-                                  ? t('↑ Options  ·  ↓ Channels  ·  OK Play/Pause', '↑ অপশন  ·  ↓ চ্যানেল  ·  OK প্লে/পজ')
+                                  ? t('While hidden: ↑ ↓ change channel  ·  OK menu', 'লুকানো থাকলে: ↑ ↓ চ্যানেল বদল  ·  OK মেনু')
                                   : t('↓ Options  ·  ← → 10 s  ·  OK Play/Pause', '↓ অপশন  ·  ← → ১০ সে.  ·  OK প্লে/পজ'),
                               style: const TextStyle(fontSize: 11.5, color: Colors.white60, fontWeight: FontWeight.w600),
                             ),
@@ -1947,6 +2140,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             decoration: BoxDecoration(color: brand, borderRadius: BorderRadius.circular(6)),
                             child: const Text('LIVE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
                           ),
+                        if (compact) ...[const SizedBox(width: 4), _favButton(), ..._optionButtons(portrait: false, icons: true)],
                         if (_pipOk)
                           _TvTopButton(
                             icon: Icons.picture_in_picture_alt_rounded,
@@ -1967,14 +2161,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             _Round(icon: Icons.replay_10_rounded, size: 34, onTap: () {
                               _jump(-10);
                               _poke();
-                            }),
+                            })
+                          else
+                            _Round(icon: Icons.skip_previous_rounded, size: compact ? 26 : 34, tooltip: t('Previous channel', 'আগের চ্যানেল'), onTap: () => _step(-1)),
                           const SizedBox(width: 36),
                           ValueListenableBuilder<bool>(
                             valueListenable: _bufferingVN,
                             builder: (_, isBuf, __) => isBuf
                                 // same footprint as the round button, so nothing jumps when it switches
-                                ? const SizedBox(width: 74, height: 74, child: Center(child: IgnorePointer(child: LoaderRing(size: 72))))
-                                : _Round(icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 54, onTap: () {
+                                ? SizedBox(width: compact ? 58 : 74, height: compact ? 58 : 74, child: Center(child: IgnorePointer(child: LoaderRing(size: compact ? 56 : 72))))
+                                : _Round(icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: compact ? 38 : 54, onTap: () {
                                     player.playOrPause();
                                     _poke();
                                   }),
@@ -1984,7 +2180,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             _Round(icon: Icons.forward_10_rounded, size: 34, onTap: () {
                               _jump(10);
                               _poke();
-                            }),
+                            })
+                          else
+                            _Round(icon: Icons.skip_next_rounded, size: compact ? 26 : 34, tooltip: t('Next channel', 'পরের চ্যানেল'), onTap: () => _step(1)),
                         ]),
                       const Spacer(),
                       // portrait live TV on phones: the options + one-tap rotate to landscape full screen
@@ -2003,19 +2201,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       // the options sit on the search-box row, right side
                       if (item.live && !portrait)
                         LiveGuide(
+                          key: _guideKey,
                           playingId: _playingId,
                           onPick: _switch,
                           strip: true,
+                          compact: compact,
                           onTouch: _poke,
                           playingFocus: _guide,
                           initialGroup: item.liveGroup,
-                          trailing: Row(mainAxisSize: MainAxisSize.min, children: _optionButtons(portrait: false)),
+                          trailing: compact ? null : Row(mainAxisSize: MainAxisSize.min, children: _optionButtons(portrait: false)),
                         ),
                       if (!item.live && isDesktop) _pcBar(p, hasNext),
                       if (!item.live && !isDesktop) ...[
                         Align(
                           alignment: Alignment.centerRight,
-                          child: Row(mainAxisSize: MainAxisSize.min, children: _optionButtons(portrait: false)),
+                          // a narrow (upright) phone: a second line, so Fit and the last buttons stay on screen (#120)
+                          child: Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, children: _optionButtons(portrait: false)),
                         ),
                         const SizedBox(height: 4),
                         Row(children: [
@@ -2224,7 +2425,8 @@ class _PcButton extends StatelessWidget {
 }
 
 class _Round extends StatelessWidget {
-  const _Round({required this.icon, required this.size, required this.onTap});
+  const _Round({required this.icon, required this.size, required this.onTap, this.tooltip});
+  final String? tooltip;
   final IconData icon;
   final double size;
   final VoidCallback onTap;
@@ -2236,7 +2438,7 @@ class _Round extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.black.withValues(alpha: 0.35)),
-          child: Icon(icon, size: size, color: Colors.white),
+          child: Icon(icon, size: size, color: Colors.white, semanticLabel: tooltip),
         ),
       );
 }

@@ -95,38 +95,61 @@ class SupporterNudgeCard extends StatelessWidget {
     if (!SyncEngine.shouldShowNudge()) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppTheme.surface900,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: amber.withValues(alpha: 0.28)),
-        ),
-        child: Row(children: [
-          const Icon(Icons.favorite_rounded, color: amber, size: 22),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(t('Enjoying Janala? 100% Free & Ad-Free.', 'জানালা ভালো লাগছে? ১০০% ফ্রি ও বিজ্ঞাপনমুক্ত।'),
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-              const SizedBox(height: 2),
-              Text(t('Voluntary support unlocks Supporter badge & 5 extra themes.', 'স্বেচ্ছায় সাপোর্ট করলে Supporter ব্যাজ ও ৫টি এক্সট্রা থিম আনলক হয়।'),
-                  style: const TextStyle(color: Colors.white60, fontSize: 12)),
-            ]),
+      child: LayoutBuilder(builder: (context, box) {
+        // a phone held upright: shorter words, so the button and the X don't squeeze them into a tall column
+        final narrow = box.maxWidth < 520;
+        return Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+          decoration: BoxDecoration(
+            color: AppTheme.surface900,
+            gradient: LinearGradient(colors: [Color.alphaBlend(amber.withValues(alpha: 0.13), AppTheme.surface900), AppTheme.surface900]),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: amber.withValues(alpha: 0.28)),
           ),
-          const SizedBox(width: 8),
-          FilledButton.tonal(
-            style: FilledButton.styleFrom(backgroundColor: amber.withValues(alpha: 0.16), foregroundColor: amber, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage())),
-            child: Text(t('Support', 'সাপোর্ট'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
-          ),
-          IconButton(
-            tooltip: t('Dismiss', 'বন্ধ করুন'),
-            icon: const Icon(Icons.close_rounded, size: 18, color: Colors.white54),
-            onPressed: SyncEngine.dismissNudge,
-          ),
-        ]),
-      ),
+          child: Row(children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: amber.withValues(alpha: 0.16)),
+              child: const Icon(Icons.favorite_rounded, color: amber, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                    narrow
+                        ? t('Enjoying Janala?', 'জানালা ভালো লাগছে?')
+                        : t('Enjoying Janala? 100% Free & Ad-Free.', 'জানালা ভালো লাগছে? ১০০% ফ্রি ও বিজ্ঞাপনমুক্ত।'),
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                const SizedBox(height: 2),
+                Text(
+                    narrow
+                        ? t('Support it, get a badge & 5 themes', 'সাপোর্ট করলে ব্যাজ ও ৫টি থিম')
+                        : t('Voluntary support unlocks Supporter badge & 5 extra themes.', 'স্বেচ্ছায় সাপোর্ট করলে Supporter ব্যাজ ও ৫টি এক্সট্রা থিম আনলক হয়।'),
+                    style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.3)),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: amber,
+                foregroundColor: Colors.black,
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SupportPage())),
+              child: Text(t('Support', 'সাপোর্ট'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+            ),
+            IconButton(
+              tooltip: t('Dismiss', 'বন্ধ করুন'),
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+              padding: EdgeInsets.zero,
+              icon: const Icon(Icons.close_rounded, size: 18, color: Colors.white54),
+              onPressed: SyncEngine.dismissNudge,
+            ),
+          ]),
+        );
+      }),
     );
   }
 }
@@ -964,6 +987,26 @@ Future<void> showSupportDecisionDialog(BuildContext context, String status, {int
   );
 }
 
+/// longer feedback is cut off by the server, which counts UTF-16 units (Flutter's own maxLength counts whole letters,
+/// and one Bangla letter can be several units)
+const _feedbackMax = 500;
+
+class CodeUnitLimit extends TextInputFormatter {
+  CodeUnitLimit(this.max);
+  final int max;
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    if (newValue.text.length <= max) return newValue;
+    if (oldValue.text.length >= max) return oldValue;
+    final cut = StringBuffer(); // a long paste: as many whole letters as fit
+    for (final c in newValue.text.characters) {
+      if (cut.length + c.length > max) break;
+      cut.write(c);
+    }
+    return TextEditingValue(text: '$cut', selection: TextSelection.collapsed(offset: cut.length));
+  }
+}
+
 class _QuickFeedbackBox extends StatefulWidget {
   const _QuickFeedbackBox();
   @override
@@ -1067,28 +1110,36 @@ class _QuickFeedbackBoxState extends State<_QuickFeedbackBox> {
             ),
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _ctrl,
-                  style: const TextStyle(fontSize: 12.5),
-                  decoration: InputDecoration(
-                    hintText: bn ? 'মতামত বা নতুন ফিচার লিখুন…' : 'Write feedback or feature request…',
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    filled: true,
-                    fillColor: AppTheme.surface800,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Colors.white12)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              FilledButton.tonal(
-                onPressed: _busy ? null : _send,
-                child: Text(_busy ? '…' : (bn ? 'পাঠান' : 'Send'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-              ),
-            ],
+          TextField(
+            controller: _ctrl,
+            keyboardType: TextInputType.multiline,
+            minLines: 6,
+            maxLines: 12,
+            inputFormatters: [CodeUnitLimit(_feedbackMax)],
+            style: const TextStyle(fontSize: 15, height: 1.45),
+            decoration: InputDecoration(
+              hintText: bn ? 'মতামত বা নতুন ফিচার লিখুন…' : 'Write feedback or feature request…',
+              contentPadding: const EdgeInsets.all(12),
+              filled: true,
+              fillColor: AppTheme.surface800,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Colors.white12)),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerRight,
+            child: ValueListenableBuilder(
+              valueListenable: _ctrl,
+              builder: (_, v, __) => Text('${v.text.length} / $_feedbackMax', style: const TextStyle(fontSize: 11, color: Colors.white54)),
+            ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonal(
+              onPressed: _busy ? null : _send,
+              child: Text(_busy ? '…' : (bn ? 'পাঠান' : 'Send'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+            ),
           ),
         ],
       ),
@@ -3021,7 +3072,7 @@ class FloatingSupportFeedbackDock extends StatelessWidget {
         onTap: () => SupportPopup.show(context),
         borderRadius: BorderRadius.circular(999),
         child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: const Color(0xE812121A),
             borderRadius: BorderRadius.circular(999),

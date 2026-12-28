@@ -13,12 +13,14 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../../../core/types.dart';
 import '../../../../engine/bg_music.dart';
+import '../../../../engine/sound_focus.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/live_switch.dart';
 import '../../../../ui/app.dart';
 import '../../../playback/presentation/screens/player_screen.dart';
 
 class InlineLivePlayer extends StatefulWidget {
-  const InlineLivePlayer({super.key, required this.channel, required this.onFullScreen, required this.onClose, this.logo, this.channelCount = 0});
+  const InlineLivePlayer({super.key, required this.channel, required this.onFullScreen, required this.onClose, this.onCopy, this.logo, this.channelCount = 0});
   final Channel channel;
 
   /// the channel's own logo (not a playlist stamp), shown beside the picture on wide screens
@@ -26,6 +28,9 @@ class InlineLivePlayer extends StatefulWidget {
   final int channelCount;
   final VoidCallback onFullScreen;
   final VoidCallback onClose;
+
+  /// which server's copy plays now (it changes by itself when one stalls)
+  final ValueChanged<Channel>? onCopy;
 
   @override
   State<InlineLivePlayer> createState() => _InlineLivePlayerState();
@@ -50,6 +55,13 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   final _box = FocusNode(debugLabel: 'live-inline');
   bool loading = true;
   bool failed = false;
+
+  /// ✕, sound and full screen: gone 5 s after the last touch / mouse move, back with one tap. A TV remote needs them always.
+  bool _buttons = true;
+  Timer? _hide;
+  bool switching = false; // on the way to another server's copy
+  late final LiveWatch _watch;
+  VoidCallback _sound = () {}; // a phone call pauses the picture
   bool muted = false;
   /// sound 0–100, remembered (Normal Janala's live player has the same bar)
   double vol = (Engine.prefs.getDouble('live-inline-vol') ?? 100).clamp(0, 100).toDouble();
@@ -62,27 +74,35 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   @override
   void initState() {
     super.initState();
-    Engine.setPlaybackActive(true);
+    _hold();
     subs.addAll([
       // the theme music stays quiet exactly while this small player plays (paused on another tab → music may return)
       player.stream.playing.listen((v) => BgMusic.hold(this, v)),
       player.stream.buffering.listen((v) {
-        if (mounted && v != loading && !failed) setState(() => loading = v);
+        if (!mounted || failed || (v == loading && (v || !switching))) return;
+        setState(() {
+          loading = v;
+          if (!v) switching = false; // same picture size as before → no new width event to clear it
+        });
       }),
       player.stream.width.listen((w) {
-        if (mounted && (w ?? 0) > 0 && loading) setState(() => loading = false);
-      }),
-      player.stream.error.listen((_) {
-        // same as the big player: a channel that doesn't play here is left out of Live TV on this internet
-        unawaited(Engine.channelFailed(widget.channel.id));
-        if (mounted) {
-          setState(() {
-            failed = true;
-            loading = false;
-          });
-        }
+        if (!mounted || (w ?? 0) <= 0) return;
+        final c = _watch.current;
+        if (c != null) Engine.channelPlayed(c);
+        if (loading || switching) setState(() => loading = switching = false);
       }),
     ]);
+    // same as the big player: another server's copy when this one doesn't open or keeps stalling
+    _watch = LiveWatch(
+      player,
+      play: (c) {
+        if (!mounted) return;
+        switching = true;
+        _open(c);
+      },
+      gaveUp: _fail,
+    );
+    _sound = SoundFocus.follow(player.stream.playing, play: () => mounted && _onLiveTab && !failed ? player.play() : null, pause: player.pause);
     // another tab, or the app in the background: no sound from a picture nobody sees
     AppState.tab.addListener(_onTab);
     PlayerScreen.open.addListener(_onTab);
@@ -92,10 +112,39 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
         if (_onLiveTab && !failed) player.play();
       },
     );
-    _open();
+    _pick();
+  }
+
+  /// background work (channel checks, scans) waits exactly while this picture is on screen
+  void _hold() => Engine.setPlaybackActive(_onLiveTab && !failed, this);
+
+  void _fail() {
+    if (!mounted) return;
+    setState(() {
+      failed = true;
+      loading = switching = false;
+    });
+    _hold();
+  }
+
+  void _showButtons() {
+    if (AppState.tv) return;
+    _hide?.cancel();
+    _hide = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _buttons = false);
+    });
+    if (!_buttons && mounted) setState(() => _buttons = true);
+  }
+
+  void _pick() {
+    _showButtons();
+    switching = false;
+    _watch.picked(widget.channel);
+    _open(widget.channel);
   }
 
   void _onTab() {
+    _hold();
     if (_onLiveTab) {
       if (!failed) player.play();
     } else {
@@ -106,28 +155,28 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   @override
   void didUpdateWidget(covariant InlineLivePlayer old) {
     super.didUpdateWidget(old);
-    if (old.channel.id != widget.channel.id) _open();
+    if (old.channel.id != widget.channel.id) _pick();
   }
 
-  Future<void> _open() async {
+  Future<void> _open(Channel c) async {
     final n = ++_seq;
     loading = true;
     failed = false;
+    _hold();
+    widget.onCopy?.call(c);
     if (n > 1) setState(() {}); // the first open runs from initState, before the first build
     try {
       // session tokens on live panels last minutes: always ask right before playing
-      final url = await Engine.channelUrl(widget.channel);
+      final url = await Engine.channelUrl(c);
       if (!mounted || n != _seq) return;
       await tuneMpvPlayer(player, live: true);
       if (!mounted || n != _seq) return;
       await player.open(Media(url), play: _onLiveTab);
       await player.setVolume(muted ? 0 : vol);
     } catch (_) {
-      if (mounted && n == _seq) {
-        setState(() {
-          failed = true;
-          loading = false;
-        });
+      if (n == _seq) {
+        _watch.stop();
+        _fail();
       }
     }
   }
@@ -183,6 +232,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
 
   @override
   void dispose() {
+    _hide?.cancel();
     AppState.tab.removeListener(_onTab);
     PlayerScreen.open.removeListener(_onTab);
     _life.dispose();
@@ -190,7 +240,9 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
       s.cancel();
     }
     BgMusic.hold(this, false);
-    Engine.setPlaybackActive(false);
+    _sound();
+    _watch.dispose();
+    Engine.setPlaybackActive(false, this);
     player.dispose();
     _box.dispose();
     super.dispose();
@@ -210,6 +262,11 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
         ),
       );
 
+  Widget _fading(Widget child) {
+    final on = _buttons || failed;
+    return IgnorePointer(ignoring: !on, child: AnimatedOpacity(opacity: on ? 1 : 0, duration: const Duration(milliseconds: 200), child: child));
+  }
+
   Widget _picture() {
     return FocusableActionDetector(
       focusNode: _box,
@@ -222,7 +279,12 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
       onShowFocusHighlight: (v) {
         if (mounted) setState(() => boxLit = v);
       },
-      child: GestureDetector(
+      onFocusChange: (_) => _showButtons(),
+      child: Listener(
+        onPointerDown: (_) => _showButtons(),
+        onPointerMove: (_) => _showButtons(),
+        onPointerHover: (_) => _showButtons(),
+        child: GestureDetector(
         onDoubleTap: widget.onFullScreen,
         child: Container(
           foregroundDecoration: BoxDecoration(
@@ -236,6 +298,11 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
               child: Stack(fit: StackFit.expand, children: [
                 Video(controller: vc, controls: NoVideoControls, fit: BoxFit.contain),
                 if (loading && !failed) const Center(child: SizedBox(width: 30, height: 30, child: CircularProgressIndicator(strokeWidth: 2.5, color: brand))),
+                if (switching && !failed)
+                  Align(
+                    alignment: const Alignment(0, 0.45),
+                    child: Text(t('Trying another server…', 'অন্য সার্ভারে চেষ্টা হচ্ছে…'), style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
+                  ),
                 if (failed)
                   Center(
                     child: Padding(
@@ -248,7 +315,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
                         ),
                         const SizedBox(height: 8),
                         FilledButton.icon(
-                          onPressed: _open,
+                          onPressed: _pick,
                           icon: const Icon(Icons.refresh_rounded, size: 18),
                           label: Text(t('Try again', 'আবার চেষ্টা করুন')),
                           style: FilledButton.styleFrom(backgroundColor: brand, foregroundColor: Colors.white),
@@ -256,39 +323,20 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
                       ]),
                     ),
                   ),
-                Positioned(
-                  left: 8,
-                  top: 8,
-                  right: 56,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Container(width: 7, height: 7, decoration: const BoxDecoration(color: brand, shape: BoxShape.circle)),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(widget.channel.name,
-                              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-                        ),
-                      ]),
-                    ),
-                  ),
-                ),
-                Positioned(top: 4, right: 4, child: _round(Icons.close_rounded, t('Close', 'বন্ধ করুন'), widget.onClose)),
+                Positioned(top: 4, right: 4, child: _fading(_round(Icons.close_rounded, t('Close', 'বন্ধ করুন'), widget.onClose))),
                 Positioned(
                   right: 6,
                   bottom: 6,
-                  child: Row(children: [
+                  child: _fading(Row(children: [
                     _soundBar(),
                     const SizedBox(width: 6),
                     _round(Icons.fullscreen_rounded, t('Full screen', 'ফুল স্ক্রিন'), widget.onFullScreen),
-                  ]),
+                  ])),
                 ),
               ]),
             ),
           ),
+        ),
         ),
       ),
     );

@@ -9,13 +9,14 @@ import 'package:flutter/material.dart' hide Title;
 import '../../../../core/types.dart';
 import '../../../../engine/bg_music.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/problems.dart';
 import '../../../../engine/sync.dart';
 import '../../../../engine/wifi_hub.dart';
 import '../../../../ui/app.dart';
+import '../../../sync/presentation/widgets/backup_tile.dart';
 import '../../../sync/presentation/widgets/sync_widgets.dart';
 import '../widgets/share_janala.dart';
 import '../../../../ui/whats_new.dart';
-import '../../../../ui/stats_consent.dart';
 import 'customize_screen.dart';
 import 'lang_prefs_screen.dart';
 import '../../../local/data/local_videos.dart';
@@ -53,6 +54,7 @@ class SettingsScreen extends StatelessWidget {
               trailing: const Row(mainAxisSize: MainAxisSize.min, children: [SyncStatusPill(), SizedBox(width: 4), Icon(Icons.chevron_right_rounded, color: Colors.white38)]),
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LinkDevicesPage())),
             ),
+            if (!Engine.tv) const BackupTile(), // TVs have no files to pick
             if (WifiHub.supported)
               ListTile(
                 leading: Icon(Icons.wifi_tethering_rounded, color: WifiHub.running.value ? bdGreen : amber),
@@ -105,10 +107,24 @@ class SettingsScreen extends StatelessWidget {
               builder: (context, set) => SwitchListTile(
                 secondary: const Icon(Icons.insights_rounded, color: Colors.white54),
                 title: Text(t('Anonymous statistics', 'নাম-পরিচয়হীন পরিসংখ্যান')),
-                subtitle: Text(t('Device model and watch time — only ever used as totals (privacy policy: janalabd.cv/privacy.html)', 'ডিভাইস মডেল আর দেখার সময় — শুধু মোট হিসাবে (গোপনীয়তা নীতি: janalabd.cv/privacy.html)'), style: const TextStyle(color: Colors.white60)),
+                subtitle: Text(t('Device model — only ever used as totals (privacy policy: janalabd.cv/privacy.html)', 'ডিভাইস মডেল — শুধু মোট হিসাবে (গোপনীয়তা নীতি: janalabd.cv/privacy.html)'), style: const TextStyle(color: Colors.white60)),
                 activeThumbColor: bdGreen,
-                value: StatsConsent.value == true,
-                onChanged: (v) => set(() => StatsConsent.value = v),
+                value: Engine.prefs.getBool('share-stats') != false,
+                onChanged: (v) => set(() => Engine.prefs.setBool('share-stats', v)),
+              ),
+            ),
+            StatefulBuilder(
+              builder: (context, set) => SwitchListTile(
+                secondary: const Icon(Icons.bug_report_rounded, color: Colors.white54),
+                title: Text(t('Automatic problem reports', 'সমস্যা হলে নিজে নিজে জানানো')),
+                subtitle: Text(
+                  t('When the app crashes, stays black, or a video or button doesn’t work, a small report goes out (what happened, device model, the last few steps) so it can be fixed. Never film names, searches, links or passwords.',
+                      'অ্যাপ ক্র্যাশ, কালো স্ক্রিন, ভিডিও বা বোতাম কাজ না করলে ছোট একটা রিপোর্ট যায় (কী হয়েছে, ডিভাইস মডেল, শেষ কয়েকটা ধাপ), যাতে ঠিক করা যায়। মুভির নাম, সার্চ, লিংক বা পাসওয়ার্ড কখনো না।'),
+                  style: const TextStyle(color: Colors.white60),
+                ),
+                activeThumbColor: bdGreen,
+                value: Problems.enabled,
+                onChanged: (v) => set(() => Problems.setEnabled(v)),
               ),
             ),
             StatefulBuilder(
@@ -181,8 +197,49 @@ class SettingsScreen extends StatelessWidget {
                 onPick: (v) => set(() => AppState.player = v),
               ),
             ),
+            // also under the player's Audio button, which live TV shows only when a channel has a choice of audio
+            if (isAndroidApp)
+              StatefulBuilder(
+              builder: (context, set) => SwitchListTile(
+                title: Text(t('Compatibility mode', 'কম্প্যাটিবিলিটি মোড')),
+                subtitle: Text(t('Turn on if the picture breaks up, flickers or shows coloured blocks', 'ছবি ভেঙে গেলে, ঝিরঝির করলে বা রঙিন ব্লক দেখালে চালু করুন'),
+                    style: const TextStyle(color: Colors.white60)),
+                activeThumbColor: bdGreen,
+                value: AppState.decoder == 'compat',
+                onChanged: (v) => set(() => AppState.decoder = v ? 'compat' : 'auto'),
+              ),
+            ),
             if (ExternalPlayers.supported) _Head(t('Player', 'প্লেয়ার')),
             if (ExternalPlayers.supported) const _PcPlayerPicker(),
+            _Head(t('Default speed', 'ডিফল্ট স্পিড')),
+            StatefulBuilder(
+              builder: (context, set) => _Choice(
+                options: [for (final s in AppState.speeds) ('$s', '${s == s.roundToDouble() ? s.round() : s}×')],
+                value: '${AppState.defaultSpeed}',
+                onPick: (v) => set(() => AppState.defaultSpeed = double.parse(v)),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                t('Every movie and episode starts at this speed (in Janala’s own player; not Live TV). Change it any time with the Speed button.',
+                    'প্রতিটা মুভি আর পর্ব এই স্পিডে শুরু হবে (জানালার নিজস্ব প্লেয়ারে; লাইভ টিভিতে নয়)। চলার সময় Speed বোতামে বদলানো যায়।'),
+                style: const TextStyle(color: Colors.white60, fontSize: 13),
+              ),
+            ),
+            StatefulBuilder(
+              builder: (context, set) => SwitchListTile(
+                secondary: Icon(Icons.videocam_off_outlined, color: Engine.hideCam ? amber : Colors.white54),
+                title: Text(t('Hide CAM prints', 'CAM print লুকান')),
+                subtitle: Text(
+                    t('Leaves out copies filmed in a cinema. A movie that only has a CAM copy stays hidden until a better one arrives.',
+                        'হলে ক্যামেরায় তোলা কপি দেখাবে না। যে মুভির শুধু CAM আছে, ভালো কপি না আসা পর্যন্ত সেটাও লুকানো থাকবে।'),
+                    style: const TextStyle(color: Colors.white60)),
+                activeThumbColor: bdGreen,
+                value: Engine.hideCam,
+                onChanged: (v) => set(() => Engine.hideCam = v),
+              ),
+            ),
             if (isAndroidApp)
               StatefulBuilder(
                 builder: (context, set) => SwitchListTile(
@@ -511,7 +568,7 @@ class _AddServerState extends State<_AddServer> {
       });
       return;
     }
-    final e = await Engine.addServer(_c.text, t: t);
+    final e = await Engine.addServer(_c.text, t: t, tested: check.server);
     if (!mounted) return;
     if (e == null) {
       setState(() {
@@ -523,7 +580,7 @@ class _AddServerState extends State<_AddServer> {
     } else {
       setState(() {
         _busy = false;
-        _check = check;
+        _check = ServerCheckResult(ok: false, statusCode: check.statusCode, latencyMs: check.latencyMs, error: e);
         _err = e;
       });
     }
@@ -565,7 +622,9 @@ class _AddServerState extends State<_AddServer> {
                       ? t('Added & active in your ISP!', 'সফলভাবে যোগ হয়েছে ও আপনার ISP-তে চালু আছে!')
                       : r.ok
                           ? t('Working in your ISP!', 'আপনার ISP থেকে চালু আছে!')
-                          : (isWarn ? t('Single stream, not a playlist', 'সিঙ্গেল স্ট্রিম — প্লেলিস্ট না') : t('Not working in your ISP', 'আপনার ISP থেকে কাজ করছে না')),
+                          : (isWarn ? t('Single stream, not a playlist', 'সিঙ্গেল স্ট্রিম — প্লেলিস্ট না') : r.statusCode >= 200 && r.statusCode < 300
+                              ? t('Can’t be added', 'যোগ করা যাচ্ছে না')
+                              : t('Not working in your ISP', 'আপনার ISP থেকে কাজ করছে না')),
                   style: TextStyle(color: accent, fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
               ),

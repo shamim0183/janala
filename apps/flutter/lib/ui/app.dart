@@ -182,6 +182,15 @@ class AppState {
   static bool get introSound => Engine.prefs.getBool(introSoundKey) ?? true;
   static set introSound(bool v) => Engine.prefs.setBool(introSoundKey, v);
 
+  /// #148: every movie / episode starts at this speed
+  static const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+  static double get defaultSpeed {
+    final v = Engine.prefs.getDouble('play:speed') ?? 1.0;
+    return speeds.contains(v) ? v : 1.0;
+  }
+
+  static set defaultSpeed(double v) => Engine.prefs.setDouble('play:speed', v);
+
   // ── #16: audio / subtitle language order, blocked languages, favourite servers (same as Normal Janala) ──
   /// bumps when any of these change, so Settings and title pages redraw
   static final langPrefs = ValueNotifier<int>(0);
@@ -205,9 +214,10 @@ class AppState {
   /// starred servers (server ids): their files are listed and played first
   static List<String> get favServers => _list('fav-servers');
   static bool isFavServer(String? id) => id != null && favServers.contains(id);
+  static void setFavServers(List<String> v) => _setList('fav-servers', v);
   static void toggleFavServer(String id) {
     final f = favServers;
-    _setList('fav-servers', f.contains(id) ? f.where((x) => x != id).toList() : [...f, id]);
+    setFavServers(f.contains(id) ? f.where((x) => x != id).toList() : [...f, id]);
   }
 }
 
@@ -367,7 +377,8 @@ class Progress {
   }
 
   /// The video played to its end: remember it as watched even if its length was never known.
-  static void markWatched(String titleKey, String progressKey, {String? legacyUrl, String? label}) {
+  /// [more]: another episode comes after it, so the series stays in "Continue watching".
+  static void markWatched(String titleKey, String progressKey, {String? legacyUrl, String? label, bool more = false}) {
     final now = DateTime.now().millisecondsSinceEpoch;
     Engine.prefs.setInt('pos:$progressKey', 0);
     if (legacyUrl != null && legacyUrl.isNotEmpty) Engine.prefs.setInt('pos:$legacyUrl', 0);
@@ -379,9 +390,9 @@ class Progress {
     sp[progressKey] = {'p': 0, 'd': d, 'u': now, 'w': 1, if (label != null && label.isNotEmpty) 'l': label};
     Engine.prefs.setString('sync:prog', jsonEncode(sp));
     final contMeta = _syncContMap();
-    contMeta[titleKey] = {'u': now, 'del': 1};
+    contMeta[titleKey] = {'u': now, if (!more) 'del': 1};
     Engine.prefs.setString('sync:continue', jsonEncode(contMeta));
-    Engine.prefs.setStringList('continue', [...continueKeys()]..remove(titleKey));
+    Engine.prefs.setStringList('continue', [if (more) titleKey, ...continueKeys().where((k) => k != titleKey)]);
     Engine.changed.value++;
     onChanged?.call();
   }
@@ -409,7 +420,8 @@ class Progress {
 
   static List<String> continueKeys() => Engine.prefs.getStringList('continue') ?? const [];
 
-  static void save(String titleKey, String progressKey, int pos, int dur, {String? legacyUrl, String? label, int? atMs, bool notifySync = true}) {
+  /// [more]: another episode comes after this one, so the series stays in "Continue watching" when it ends.
+  static void save(String titleKey, String progressKey, int pos, int dur, {String? legacyUrl, String? label, int? atMs, bool more = false, bool notifySync = true}) {
     if (dur <= 0) return;
     final now = atMs ?? DateTime.now().millisecondsSinceEpoch;
     // watched: 92 % or the last 3 minutes (the credits), also after skipping through it (#127)
@@ -436,8 +448,10 @@ class Progress {
     Engine.prefs.setString('sync:prog', jsonEncode(sp));
 
     final contMeta = _syncContMap();
-    final l = [...continueKeys()]..remove(titleKey);
-    if (!done && pos >= 60) {
+    final l = [...continueKeys()];
+    final had = l.remove(titleKey);
+    // the first minute doesn't put a title in, but it doesn't take one out either (the next episode was just opened)
+    if (done ? more : pos >= 60 || had) {
       l.insert(0, titleKey);
       contMeta[titleKey] = {'u': now};
     } else if (done) {
@@ -502,11 +516,17 @@ class Progress {
         final ru = (rv['u'] as num?)?.toInt() ?? 0;
         final lv = localProg[e.key];
         final lu = lv is Map ? ((lv['u'] as num?)?.toInt() ?? 0) : -1;
-        // only a NEWER entry wins: the same time is our own push coming back, and the server
-        // drops 'w', so taking it undid "watched" right after it was marked (#127)
+        // only a NEWER entry wins: the same time is our own push coming back, and an older
+        // server drops 'w', so taking it undid "watched" right after it was marked (#127)
         if (ru > lu) {
           localProg['${e.key}'] = rv;
           final p = (rv['p'] as num?)?.toInt() ?? 0;
+          // kept on its own too, for when the entry is trimmed from the synced list
+          if (rv['w'] == 1) {
+            Engine.prefs.setBool('w:${e.key}', true);
+          } else if (p > 0) {
+            Engine.prefs.setBool('w:${e.key}', false);
+          }
           final d = (rv['d'] as num?)?.toInt() ?? 0;
           final tk = '${e.key}'.split('|').first;
           Engine.prefs.setInt('pos:${e.key}', p);
@@ -514,6 +534,12 @@ class Progress {
             Engine.prefs.setInt('tpos:$tk', p);
             Engine.prefs.setInt('dur:$tk', d);
           }
+          dirty = true;
+        } else if (ru == lu && rv['w'] == 1 && (lv as Map)['w'] != 1) {
+          // the same play, but it reached this device before the server passed "watched" on
+          localProg['${e.key}'] = {...lv, 'p': 0, 'w': 1};
+          Engine.prefs.setInt('pos:${e.key}', 0);
+          Engine.prefs.setBool('w:${e.key}', true);
           dirty = true;
         }
       }

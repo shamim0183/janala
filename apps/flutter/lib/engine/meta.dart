@@ -12,7 +12,7 @@ import 'engine.dart' show dirUri;
 
 String cinemeta = 'https://v3-cinemeta.strem.io';
 
-Future<dynamic> _json(String url) async {
+Future<dynamic> metaJson(String url) async {
   try {
     final r = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 9));
     return r.statusCode == 200 ? jsonDecode(utf8.decode(r.bodyBytes)) : null;
@@ -59,7 +59,7 @@ Future<Meta?> fetchMeta(String q, int? year, String type) async {
   final a = await _cinemetaMeta(q, year, type);
   if (a != null && a.poster != null && a.overview != null) return a;
   Meta? b;
-  final j = await _json(dirUri('/v1/meta?q=${Uri.encodeComponent(q)}&t=${type == 'series' ? 'series' : 'movie'}${year != null ? '&y=$year' : ''}').toString());
+  final j = await metaJson(dirUri('/v1/meta?q=${Uri.encodeComponent(q)}&t=${type == 'series' ? 'series' : 'movie'}${year != null ? '&y=$year' : ''}').toString());
   if (j is Map && j['title'] != null) b = Meta.fromJson(Map<String, dynamic>.from(j));
   if (a == null) return b;
   if (b == null) return a;
@@ -81,10 +81,10 @@ Future<Meta?> fetchMeta(String q, int? year, String type) async {
 
 Future<Meta?> _cinemetaMeta(String q, int? year, String type) async {
   final kind = type == 'series' ? 'series' : 'movie';
-  final s = await _json('$cinemeta/catalog/$kind/top/search=${Uri.encodeComponent(q)}.json');
+  final s = await metaJson('$cinemeta/catalog/$kind/top/search=${Uri.encodeComponent(q)}.json');
   final hit = s is Map && s['metas'] is List ? pickCinemeta(s['metas'] as List, q, year) : null;
   if (hit == null) return null;
-  final fullJ = await _json('$cinemeta/meta/$kind/${hit['id']}.json');
+  final fullJ = await metaJson('$cinemeta/meta/$kind/${hit['id']}.json');
   final full = fullJ is Map && fullJ['meta'] is Map ? fullJ['meta'] as Map : hit;
   final rating = double.tryParse('${full['imdbRating'] ?? ''}') ?? 0;
   List<String> l(dynamic v) => v is List ? v.map((e) => '$e').toList() : (v is String && v.isNotEmpty ? [v] : const []);

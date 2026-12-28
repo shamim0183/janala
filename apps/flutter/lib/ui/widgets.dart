@@ -369,7 +369,7 @@ class ShelfView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 18),
+      padding: EdgeInsets.only(top: AppState.tv || onAll == null ? 18 : 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -379,14 +379,17 @@ class ShelfView extends StatelessWidget {
               Pressable(
                 onTap: onAll!,
                 radius: 8,
-                child: Row(children: [
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: AppState.tv ? 2 : 11), // phones: easy to tap
+                  child: Row(children: [
                   Text(t('See all', 'সব দেখুন'), style: const TextStyle(fontSize: 13, color: Colors.white60)),
                   const Icon(Icons.chevron_right, size: 18, color: Colors.white60),
-                ]),
+                  ]),
+                ),
               ),
           ]),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: AppState.tv || onAll == null ? 10 : 0),
         SizedBox(
           height: 118 * 1.5,
           child: ListView.separated(
@@ -493,6 +496,38 @@ class _StatusStripState extends State<StatusStrip> {
   }
 }
 
+/// The ♥ in a channel tile's corner: a small circle inside a bigger touch area, so a finger doesn't start the channel instead.
+class FavCorner extends StatelessWidget {
+  const FavCorner({super.key, required this.isFav, required this.onTap, this.area = 44, this.dot = 28, this.inset = 4});
+  final bool isFav;
+  final VoidCallback? onTap;
+
+  /// the touch area, the circle in it, and the circle's distance from the corner
+  final double area, dot, inset;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            width: area,
+            height: area,
+            alignment: Alignment.topRight,
+            padding: EdgeInsets.only(top: inset, right: inset),
+            child: Container(
+              width: dot,
+              height: dot,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: isFav ? const Color(0xFFE11D48) : Colors.black.withValues(alpha: 0.55), shape: BoxShape.circle),
+              child: Icon(isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded, size: dot * 0.56, color: Colors.white),
+            ),
+          ),
+        ),
+      );
+}
+
 /// A grid of posters (Movies / Series / Search / See all).
 class PosterGrid extends StatelessWidget {
   const PosterGrid({super.key, required this.items, this.controller, this.header});
@@ -523,43 +558,50 @@ class PosterGrid extends StatelessWidget {
   }
 }
 
-/// Shown when the phone hasn't found any working server yet.
+/// An empty Home / Movies / Series page: loading while the saved lists open or servers are checked; "no server"
+/// only once that has really ended with nothing.
 class EmptyHint extends StatelessWidget {
   const EmptyHint({super.key});
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<EngineStatus>(
-      valueListenable: Engine.status,
-      builder: (_, s, __) => Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (s.busy) const LoaderRing() else const Icon(Icons.wifi_find_rounded, size: 56, color: Colors.white38),
-          const SizedBox(height: 18),
-          Text(
-            s.busy
-                ? t('Finding the movie servers your internet can open…', 'আপনার ইন্টারনেটে কোন মুভি সার্ভার চলে, খোঁজা হচ্ছে…')
-                : t('No movie server answered on this internet. Janala works on BDIX internet (most home broadband in Bangladesh).',
-                    'এই ইন্টারনেটে কোনো মুভি সার্ভার পাওয়া যায়নি। জানালা BDIX ইন্টারনেটে চলে (বাংলাদেশের বেশিরভাগ বাসার ব্রডব্যান্ড)।'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white70, height: 1.5),
-          ),
-          if (!s.busy) ...[
-            const SizedBox(height: 16),
-            FilledButton.icon(onPressed: () => Engine.start(force: true), icon: const Icon(Icons.refresh), label: Text(t('Check again', 'আবার চেক করুন'))),
-            if (LocalVideos.canPick) ...[
-              const SizedBox(height: 22),
-              // abroad / no BDIX: Janala still plays the viewer's own movies
-              Text(t('Outside Bangladesh, or no BDIX here?', 'বাংলাদেশের বাইরে, বা এখানে BDIX নেই?'), style: const TextStyle(color: Colors.white54)),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => LocalVideosScreen.open(context),
-                icon: const Icon(Icons.video_file_rounded),
-                label: Text(t('Watch a video from this device', 'এই ডিভাইসের ভিডিও দেখুন')),
-              ),
+    return ListenableBuilder(
+      listenable: Engine.waiting,
+      builder: (_, __) {
+        final saved = Engine.opening.value || Engine.building.value;
+        final busy = saved || Engine.starting.value || Engine.status.value.busy;
+        return Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (busy) const LoaderRing() else const Icon(Icons.wifi_find_rounded, size: 56, color: Colors.white38),
+            const SizedBox(height: 18),
+            Text(
+              saved
+                  ? t('Opening your movies…', 'আপনার মুভির তালিকা খোলা হচ্ছে…')
+                  : busy
+                  ? t('Finding the movie servers your internet can open…', 'আপনার ইন্টারনেটে কোন মুভি সার্ভার চলে, খোঁজা হচ্ছে…')
+                  : t('No movie server answered on this internet. Janala works on BDIX internet (most home broadband in Bangladesh).',
+                      'এই ইন্টারনেটে কোনো মুভি সার্ভার পাওয়া যায়নি। জানালা BDIX ইন্টারনেটে চলে (বাংলাদেশের বেশিরভাগ বাসার ব্রডব্যান্ড)।'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70, height: 1.5),
+            ),
+            if (!busy) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(onPressed: () => Engine.start(force: true), icon: const Icon(Icons.refresh), label: Text(t('Check again', 'আবার চেক করুন'))),
+              if (LocalVideos.canPick) ...[
+                const SizedBox(height: 22),
+                // abroad / no BDIX: Janala still plays the viewer's own movies
+                Text(t('Outside Bangladesh, or no BDIX here?', 'বাংলাদেশের বাইরে, বা এখানে BDIX নেই?'), style: const TextStyle(color: Colors.white54)),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => LocalVideosScreen.open(context),
+                  icon: const Icon(Icons.video_file_rounded),
+                  label: Text(t('Watch a video from this device', 'এই ডিভাইসের ভিডিও দেখুন')),
+                ),
+              ],
             ],
-          ],
-        ]),
-      ),
+          ]),
+        );
+      },
     );
   }
 }

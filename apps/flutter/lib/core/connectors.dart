@@ -2,6 +2,7 @@
 /// (ports of connectors/media-server.ts and live.ts; folder servers are in dirwalk.dart)
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'dirwalk.dart';
@@ -51,15 +52,30 @@ Future<List<Channel>> channelsOf(Ctx ctx, ServerEntry s) async {
 }
 
 /// Live TV links often carry short-lived tokens — ask the panel again right before playing.
-Future<String> freshChannelUrl(Ctx ctx, ServerEntry s, Channel c) async {
+/// [maxAge]: background checks share one answer for a moment. The panel sends its WHOLE channel list each time;
+/// asking once per checked channel froze the app and took the bandwidth of the channel being watched.
+Future<String> freshChannelUrl(Ctx ctx, ServerEntry s, Channel c, {Duration maxAge = Duration.zero}) async {
   if (s.kind != 'livetv') return c.url;
   try {
-    final list = await _panelChannels(ctx, s);
-    return list.firstWhere((x) => x.id == c.id, orElse: () => c).url;
+    if (maxAge > Duration.zero) {
+      final hit = _panelUrls[s.url];
+      if (hit != null && DateTime.now().difference(hit.$1) < maxAge) return (await hit.$2)[c.id] ?? c.url;
+    }
+    final urls = _panelChannels(ctx, s).then((l) => {for (final x in l.reversed) x.id: x.url});
+    _panelUrls[s.url] = (DateTime.now(), urls);
+    // no list (line or panel down): don't share that, the next check asks again
+    void forget() {
+      if (identical(_panelUrls[s.url]?.$2, urls)) _panelUrls.remove(s.url);
+    }
+
+    unawaited(urls.then((u) => u.isEmpty ? forget() : null, onError: (_) => forget()));
+    return (await urls)[c.id] ?? c.url;
   } catch (_) {
     return c.url;
   }
 }
+
+final _panelUrls = <String, (DateTime, Future<Map<String, String>>)>{};
 
 // ── Live TV ─────────────────────────────────────────────────────────────────
 
@@ -206,4 +222,12 @@ Future<Resolved> _mbResolve(Ctx ctx, ServerEntry s, RawItem item) async {
     );
   }).toList();
   return Resolved(episodes: episodes);
+}
+
+/// Is this what a .m3u8 address should send: a list with some video in it (or the stream itself)? Panels also answer
+/// "200 OK" with an empty list or an error text for channels that are off.
+bool isPlaylist(String text) {
+  final s = text.replaceFirst('\uFEFF', '').trimLeft();
+  if (s.startsWith('G')) return true; // MPEG-TS itself
+  return s.startsWith('#EXTM3U') && (RegExp('#EXT(INF|-X-STREAM-INF|-X-PART|-X-MAP)').hasMatch(s) || s.length > 3000);
 }

@@ -398,7 +398,7 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
           padding: const EdgeInsets.only(top: 16, bottom: 4),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
               child: Row(children: [
                 const _LiveGlowDot(size: 9.5),
                 const SizedBox(width: 8),
@@ -408,7 +408,7 @@ class _HomeLiveMatchesState extends State<_HomeLiveMatches> {
                   borderRadius: BorderRadius.circular(8),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FootballPage())),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
                     child: Text(t('See all →', 'সব দেখুন →'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF34D399))),
                   ),
                 ),
