@@ -1,3 +1,6 @@
+// Start of Janala Next: opens the engine, then draws the frame around the pages (menu, remote and keyboard keys,
+// Back, the restricted-device screen).
+// মেনুর আইটেম আর কোন পেজ খুলবে তা এখানে। পেজের ভেতরের জিনিস features/ ফোল্ডারে।
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;

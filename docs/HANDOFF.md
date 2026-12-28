@@ -1,79 +1,54 @@
-# Janala — latest (17 Dec 2026)
+# Janala: start here
 
-Full, current guide: private repo `shamim0183/janala-server` → `docs/JANALA-PROJECT-GUIDE.md` and `docs/SESSION_HANDOFF.md`.
-Every feature ships in **Normal + Next + Together** (owner rule; skill `janala-feature-parity`), Samsung/LG TV included.
+For anyone (person or AI) who is about to change this repository. Read [`AGENTS.md`](../AGENTS.md) first: it has the working rules.
+Current versions are on the [Releases](https://github.com/shamim0183/janala/releases) page and in `NEWS_ID` / `kVersion`, not in this file,
+so it never goes stale.
 
-## Shipped 17 Dec, second release (Normal PR #102 → main, Next PR #101 → flutter, Next 0.5.56)
-- **My videos**: play ANY video file on the device (downloaded movies, camera clips, WhatsApp videos), no BDIX needed (abroad).
-  Entry: Settings → My videos, Downloads 📂, empty Home ("Watch a video from this device"), Android "Open with Janala" (Next/Together).
-  - Next: `lib/features/local/` (`LocalVideos`, `LocalVideosScreen`). Android picks without copying (`android_file_picker` `copyToCache:false`,
-    content:// + lasting grant; media_kit plays content://). VIEW video/* intent → `pendingVideo` on `net.janala.next/update` (tool/patch_android.py).
-  - Normal: `lib/localVideos.ts`, `features/local/presentation/MyVideosPage.tsx` (`/myvideos`). Android: `NativePlayer.pickVideo/pickSubtitle`
-    (ACTION_OPEN_DOCUMENT), VLC opens content:// via a ParcelFileDescriptor. PC/web: blob: (a Recent entry asks for the same file again, name+size checked);
-    browser can't play HEVC/AC3/DTS → message + "Get Janala Next for PC". Hidden on Samsung/LG (no file picker).
-  - Progress: Next `lpos:<local:id>` prefs; Normal key `file|local:<id>`. Never synced, never in Continue watching.
-- **Own subtitles**: Next player sheet "Load my subtitle file" on any non-live video (BDIX too) + timing ±0.5 s (per video) + size; Normal: 💬 per video in My videos (auto-on).
-- Rollback: `stable/2026-12-17b-normal` (b1b1f19), `stable/2026-12-17b-next` (86dc3bd).
-- Next phase (planned, not built): Together with ONE person's file streamed P2P (WebRTC data channel, STUN free; TURN relay 1,000 GB/month free, then $0.05/GB → cap + admin GB counter, Duo Pass only).
+## Two branches, two apps
 
-## Shipped 17 Dec (Normal PR #100 → main, Next PR #99 → flutter, Next 0.5.55)
-- Live TV shows only channels that play on the viewer's ISP (device checks in the background, per ASN; switch "also show channels that don't play" in Customize).
-- Customize Home & Live TV (Settings, ⚙ on Home): Home rows / Live TV categories on-off, **drag & drop row order**
-  (PC/phone: drag ⠿, phone long-press too; TV: OK on ⠿ → ↑ ↓ → OK/Back). Saved per device (`janala:home-order` / `home:order`).
-  Logic: `applyOrder` / `moveInList` (Normal `lib/viewPrefs.ts`, Next `lib/ui/view_prefs.dart`, tested).
-- Poster cards: year pill + IMDb ★ always visible. Search: count, Movies/Series chips, never "not found" while a search or the title list is still loading
-  (Next `Engine.building`). Normal: typo-tolerant core search added when the worker finds < 8.
-- Live TV search: channel names prepared once (≈7× faster, same results), debounced typing. TV Back on sub-pages (Customize, See all…) returns to the previous page.
-- Rollback snapshots of the state before this release: `stable/2026-12-17-normal`, `stable/2026-12-17-next`.
+| Branch | App | Code | CI |
+|---|---|---|---|
+| `main` | Normal Janala: Android, Android TV, PC hub, Samsung, LG, web, website | `apps/`, `packages/core`, `site/` | `.github/workflows/build.yml` |
+| `flutter` | Janala Next: Android, Android TV, Windows, iOS | `apps/flutter` | `.github/workflows/flutter.yml` |
 
-## Testing notes
-- Flutter SDK can't be downloaded in the AI workspace (Google storage blocked): Next relies on PR CI (analyze + test).
-- Normal Android test APKs share versionCode 25 with live: uninstall / clear storage before installing one, or the phone keeps the live web code.
+A feature or fix goes into **both** apps, with the same text and the same rules. Matching files keep matching names
+(`liveCats.ts` ↔ `live_cats.dart`, `backup.ts` ↔ `backup.dart`), and matching test cases.
 
----
+## Releases
 
-# Janala — where things stand (2 Dec 2026)
+- A push to `main` or `flutter` ships to every user within minutes. Work on `ai/<task>`, open a pull request, the owner merges.
+- `main` releases wait for each other. Merge one pull request, let its run finish, then the next.
+- New Android app version: raise `versionCode` in `apps/web/android/app/build.gradle` **and** `ANDROID_LEVEL` in `scripts/make-site.mjs`.
+  Changes only in the web part need neither, they arrive as a live update.
+- Every release adds a line to "What's new" (`apps/web/src/components/WhatsNew.tsx`, `NEWS_ID`; Next: `whats_new.dart`, `kVersion`).
+- `apps/web/android/` is committed and is the source of truth for native code. Never copy older files over it.
+- Undo: revert the pull request. Before a bigger merge, keep a `stable/<date>-…` branch.
 
-Read this first in a new Claude chat.
+## Rules that cost us a bug each
 
-## Live
-- Site + downloads + auto-update: https://janala.janala-bd.workers.dev (web 0.2.41, Android APK level 5 = 0.5.0, Windows exe, Mac zip)
-- Directory + online Stremio addon: https://janala-directory.janala-bd.workers.dev/stremio/manifest.json (v1.3.0)
-- D1 database `janala` (69e52423-7ce9-4bfc-a6f6-6e3650cb24f5): servers, reach, addon_titles/addon_streams (~370 Taltola titles), addon_channels (empty yet)
-- Addon submitted to stremio-addons.net (pending review). Official Stremio publish (stremio.github.io/stremio-publish-addon) said "too many addons published" — retry.
+- **Pages loaded on demand** go through `pageFile()` (`apps/web/src/lib/pageFile.ts`), or an open window breaks after an update.
+- **libVLC:** never stop, release or change the media of a playing player on the main thread, it can wait for a hanging stream and
+  freeze the app. Use `freshPlayer()` / `letGo()` in `JanalaVlcActivity`.
+- **Requests to unknown servers** need a total time limit and a size limit (`deadlineMs`, `maxBytes`). Some never stop answering.
+- **"No answer" may be our own line.** A channel or server is marked dead only while others still answer.
+- **Android closes an app** whose saved state passes 1 MB: take big data out of the plugin call before opening another screen.
+- **TV remote:** no bare `<button>` or `<input>`, use `F` / `FocusWrap`; popups use `<Zone trap className="jl-modal …">` and `guardBack()`.
+  Old Samsung sets run Chromium 56 to 63: no flex `gap`, no RegExp lookbehind.
+- **Statistics or reports:** anything new that is sent needs the privacy page and "What's new" changed in the same release.
 
-## Done today
-- Android: VLC-engine player (JanalaVlcActivity, libvlc-all 3.6.0, ARM only), ExoPlayer fallback; permanent signing key; APK served in 20 MiB parts by site/src/worker.js
-- Phones + PCs share catalog and live TV channels with the online addon (apps/web/src/lib/shelf.ts, apps/hub/src/shelf.ts)
-- Addon: IMDb (tt) stream lookup, live TV catalog (shown only once channels exist), video-only filter
-- Home: pin rows in Settings ("Home-এ সবার ওপরে"), learned row order
-- Stricter IMDb matching; site guides for Stremio, Mac, iPhone, Samsung/LG
+## Website (janalabd.cv)
 
-## Next
-1. Live TV on the home ISP — fixed in code, needs a real test on the home PC/phone:
-   - The panel (10.99.99.99) is fine: /api/channels works, streams are normal HLS (H.264/AAC, CORS *), session lasts ~3 h and is required (403 without it).
-   - Cause: Live page listed channels from every saved server, also ones unreachable on this network (other ISP), and "first server wins" picked them → off air. Now only enabled + reachable servers, fastest first; on error: fresh session once → same channel on next server → off air.
-   - Autoplay blocked by TV/phone browsers → starts muted with a "tap for sound" button. Bangla-only channel names no longer collapse into one.
-   - Channel sharing no longer sends session links to the directory (core `hasPersonalToken`).
-   - Stremio live TV still open: the online addon can't use session links. Idea: Hub endpoint /live/<server>/<channel> that 302s to a fresh session URL, used by the local (this PC) addon.
-2. Samsung TV app — installed and working on the user's TV (UA43RU7100, 2019, Tizen 5.0 ≈ Chrome 63, 2 GB RAM):
-   - Install: TV Developer Mode (Apps → 12345, Host PC IP) + Apps2Samsung (github.com/Apps2Samsung, win-x64.msi) → "Install a file…" → build/tizen zipped as Janala.wgt. USB (userwidget) works only for Samsung-store packages.
-   - CI now ships `Janala-Samsung.wgt` (contents at the top level, version = APP_VERSION) and `Janala-LG.ipk` (scripts/package-tv.mjs); the site offers both. A user-made .wgt from the old zip (nested tizen/ folder) opened to a blank screen. Apps2Samsung signs with the user's Samsung-account certificate on first install (that's how newer TVs accept it). config.xml required_version 4.0 → 2018+ TVs.
-   - Old-engine fixes (apps/web/postcss.config.js + styles.css `html.lite`): rgb()/inset/min()/max()/:where()/gap fallbacks, aspect-ratio padding fallback, button grid → flex, AbortController polyfill (main.tsx), XHR client on Tizen/webOS (lib/http.ts), Tizen media keys registered.
-   - Lite mode (isOldEngine): no background trailers/blur/animations, 6 parallel server checks, scan 1 server at a time, newest 2000 titles per server.
-   - TV UX: menu opens pages on focus (not Live/Search), text boxes reachable (FocusWrap), player ← → move between buttons when the bar is shown, seek bar with hold-to-jump-faster, subtitle/audio menu (active = red ✓, cursor = white).
-   - Live TV on TV: always full screen, ← → change channel, ↑ ↓ OK show a bottom bar (big categories + compact channel row), RETURN hides it, remembers last channel/category.
-   - Voice: 2019 Samsung gives apps no remote mic (VoiceInteraction API is 2021+). Only the Samsung keyboard's own mic (hold 🎤) works; the search page says so. User wants better Bangla/Hindi voice — Android TV stick is the real fix; phone-mic relay was declined (mom has no phone).
-   - Open: covers missing on TV (suspect old TLS roots; https→http fallback added + Settings → Connection check — get the user's result). TV app has no auto-update yet (reinstall .wgt each time).
-3. Retry official Stremio publish; watch stremio-addons.net review.
+- `site/wrangler.toml` serves `janalabd.cv` and `www.janalabd.cv`. The page is `site/static/index.html`; `englishPage()` in
+  `scripts/make-site.mjs` makes `/en` from it. Canonical addresses have no `.html`.
+- `janala.janala-bd.workers.dev` must stay live: installed apps read their updates from it.
+- The FAQ in the JSON-LD must match the visible FAQ word for word. Describe Janala as a player that finds servers on the user's own ISP,
+  never as a place to download films.
 
-## Next 0.5.57: broken / blocky picture on some TVs (17 Dec 2026)
+## Test
 
-- Report: a TV running Janala Next TV showed a broken, striped, blocky picture on Live TV (the whole video area garbled).
-- Cause (most likely): 0.5.54 (#86) set `hwdec=mediacodec,mediacodec-copy,auto-safe` + `hwdec-codecs=all` for every Android
-  device. Zero-copy MediaCodec through media_kit's `vo=gpu` and MediaCodec for every codec (incl. interlaced broadcast) is not
-  reliable on some TV chips.
-- Fix: TVs / low-RAM boxes (`Engine.constrained`) are back on media_kit's own default (`auto-safe`, usual codecs only); phones keep
-  zero-copy. New **Compatibility mode** (pref `play:decoder` = `compat` → `hwdec=no`, no lavc speed shortcuts) in Settings → Player
-  and in the player's Audio / Subs sheet (switches while playing).
-- 0.5.57 also: phones turn upright for a tall video (`_autoOrient()` on `player.stream.height`, once per video; films/wide stay landscape) + rotate button (`Icons.screen_rotation_rounded`) on phones; TV/PC unchanged. Includes #105 (My videos on Home). Customize never marks `my-videos` empty (it is a card, not a shelf).
+```bash
+npm ci && npm test && npm run typecheck && npm run build -w apps/web
+```
+
+Browser tests: [`qa/README.md`](../qa/README.md). Live TV player changes must also pass the `live-player` job in CI and
+`test/live_player_test.dart` in Janala Next. Say plainly what was not tested on a real device.
