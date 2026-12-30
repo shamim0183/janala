@@ -15,6 +15,7 @@ import 'engine/bg_music.dart';
 import 'engine/engine.dart';
 import 'engine/site_link.dart';
 import 'engine/hello.dart';
+import 'engine/live_presence.dart';
 import 'engine/new_episodes.dart';
 import 'engine/problems.dart';
 import 'engine/sync.dart';
@@ -437,6 +438,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         });
       }
       Hello.send(); // once a day: counted on the owner's admin page (random id + phone model)
+      LivePresence.start();
       // Start after splash intro chime disposes (~2s) so two libmpv players never overlap in RAM
       Future<void>.delayed(const Duration(milliseconds: 2400), () {
         if (mounted) BgMusic.start();
@@ -450,12 +452,16 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     NewEpisodes.away = state == AppLifecycleState.paused || state == AppLifecycleState.hidden;
     if (state == AppLifecycleState.resumed) {
       BgMusic.setAppBackgrounded(false);
+      LivePresence.setBackgrounded(false);
       Hello.send(); // left open since yesterday, or offline at the start
       SyncEngine.checkDeepLink();
       LocalVideos.checkIncoming();
       if (SyncEngine.paired.value) SyncEngine.pull();
     } else if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       BgMusic.setAppBackgrounded(true);
+      if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+        LivePresence.setBackgrounded(true);
+      }
       if (SyncEngine.paired.value) SyncEngine.pushNow();
     }
   }

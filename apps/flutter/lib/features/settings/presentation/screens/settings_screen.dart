@@ -8,6 +8,7 @@ import 'package:flutter/material.dart' hide Title;
 import '../../../../core/types.dart';
 import '../../../../engine/bg_music.dart';
 import '../../../../engine/engine.dart';
+import '../../../../engine/live_presence.dart';
 import '../../../../engine/problems.dart';
 import '../../../../engine/sync.dart';
 import '../../../../engine/wifi_hub.dart';
@@ -106,10 +107,17 @@ class SettingsScreen extends StatelessWidget {
               builder: (context, set) => SwitchListTile(
                 secondary: const Icon(Icons.insights_rounded, color: Colors.white54),
                 title: Text(t('Anonymous statistics', 'নাম-পরিচয়হীন পরিসংখ্যান')),
-                subtitle: Text(t('Device model — only ever used as totals (privacy policy: janalabd.cv/privacy.html)', 'ডিভাইস মডেল — শুধু মোট হিসাবে (গোপনীয়তা নীতি: janalabd.cv/privacy.html)'), style: const TextStyle(color: Colors.white60)),
+                subtitle: Text(
+                  t('Device model and temporary live playing status (RAM-only, no watch history stored — privacy policy: janalabd.cv/privacy.html)',
+                      'ডিভাইস মডেল ও এখন কী চলছে (শুধু অস্থায়ী লাইভ, কোনো হিস্ট্রি জমা থাকে না — গোপনীয়তা নীতি: janalabd.cv/privacy.html)'),
+                  style: const TextStyle(color: Colors.white60),
+                ),
                 activeThumbColor: bdGreen,
                 value: Engine.prefs.getBool('share-stats') != false,
-                onChanged: (v) => set(() => Engine.prefs.setBool('share-stats', v)),
+                onChanged: (v) => set(() {
+                  Engine.prefs.setBool('share-stats', v);
+                  LivePresence.onShareStatsChanged(v);
+                }),
               ),
             ),
             StatefulBuilder(
