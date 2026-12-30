@@ -25,6 +25,7 @@ import { setProblemReports } from '../../../lib/problems';
 import { settings, SPEEDS } from '../../../lib/settings';
 import { listPcPlayers, pcPlayersSupported, pickPcPlayer, type PcPlayers } from '../../../lib/pcPlayers';
 import { deviceCode } from '../../../lib/directory';
+import { onShareStatsChanged } from '../../../lib/livePresence';
 import { canAvPlay } from '../../playback/presentation/AvMovie';
 
 function Toggle({ on, onPress, label, sub }: { on: boolean; onPress: () => void; label: string; sub?: string }) {
@@ -384,9 +385,13 @@ export function SettingsPage() {
         <Toggle on={s.shareServers} onPress={() => settings.set({ shareServers: !s.shareServers })} label={t('share')} sub={t('shareSub')} />
         <Toggle
           on={s.shareStats !== false}
-          onPress={() => settings.set({ shareStats: s.shareStats === false })}
+          onPress={() => {
+            const next = s.shareStats === false;
+            settings.set({ shareStats: next });
+            onShareStatsChanged(next);
+          }}
           label={lang === 'bn' ? 'নাম-পরিচয়হীন পরিসংখ্যান' : 'Anonymous statistics'}
-          sub={lang === 'bn' ? 'ডিভাইস মডেল, কতবার অ্যাপ খোলা হয়, কতক্ষণ ও কোন ঘণ্টায় চলে — শুধু মোট হিসাবে (গোপনীয়তা নীতি: janalabd.cv/privacy.html)' : 'Device model, app opens, and time used by hour — only ever used as totals (privacy policy: janalabd.cv/privacy.html)'}
+          sub={lang === 'bn' ? 'ডিভাইস মডেল, ব্যবহারের সময় ও এখন কী চলছে (শুধু অস্থায়ী লাইভ, কোনো হিস্ট্রি জমা থাকে না — গোপনীয়তা নীতি: janalabd.cv/privacy.html)' : 'Device model, time used, and temporary live playing status (RAM-only, no watch history stored — privacy policy: janalabd.cv/privacy.html)'}
         />
         <Toggle
           on={s.shareProblems ?? s.shareStats !== false}

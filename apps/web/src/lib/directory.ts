@@ -217,3 +217,35 @@ export function sayHello() {
     /* private mode or no storage */
   }
 }
+
+/** Same privacy rule as sayHello(): on unless switched off in Settings, starting the day after first run. */
+export function statsAllowed(): boolean {
+  try {
+    if (isTestMachine()) return false;
+    const today = bdDay();
+    let from = localStorage.getItem('janala:stats-from') ?? '';
+    if (!from) localStorage.setItem('janala:stats-from', (from = today));
+    return statsOn(settings.get().shareStats, from, today);
+  } catch {
+    return false;
+  }
+}
+
+/** Send a lightweight live-presence ping to /v1/live (RAM-only on server, best-effort). */
+export async function sendLivePing(
+  body: Record<string, unknown>,
+  keepalive = false,
+): Promise<{ ok?: boolean; nextSec?: number } | null> {
+  try {
+    if (keepalive && typeof fetch === 'function') {
+      void fetch(base() + withKey('/v1/live'), {
+        ...post(body),
+        keepalive: true,
+      }).catch(() => {});
+      return null;
+    }
+    return await call<{ ok?: boolean; nextSec?: number }>('/v1/live', post(body), 6000);
+  } catch {
+    return null;
+  }
+}

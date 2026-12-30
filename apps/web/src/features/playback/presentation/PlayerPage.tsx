@@ -22,6 +22,7 @@ import { tEn as t, useLang } from '../../../lib/i18n';
 import { openExternal, playNative } from '../../../lib/native';
 import { onlineSubs, type OnlineSub } from '../../../lib/onlineSubs';
 import { isAndroid, isTV } from '../../../lib/platform';
+import { clearLiveActivity, setLiveActivity } from '../../../lib/livePresence';
 import { step, videoFailed } from '../../../lib/problems';
 import { settings, SPEEDS } from '../../../lib/settings';
 import { whenSleep } from '../../../lib/sleepTimer';
@@ -367,6 +368,20 @@ export function Player() {
 
   // sleep timer: leaving the player saves the place and lets the screen go dark (the Android player closes itself)
   useEffect(() => (native ? undefined : whenSleep(() => navRef.current(-1))), [native]);
+
+  // live online presence (RAM-only on server, off when Settings → Anonymous statistics is off)
+  useEffect(() => {
+    if (!pb) return;
+    const isSeries = pb.type === 'series' || pb.season !== undefined || pb.episode !== undefined;
+    const sub =
+      pb.season !== undefined && pb.episode !== undefined
+        ? `S${String(pb.season).padStart(2, '0')}E${String(pb.episode).padStart(2, '0')}`
+        : pb.label && pb.label !== pb.title
+          ? pb.label
+          : '';
+    setLiveActivity({ kind: isSeries ? 'series' : 'movie', title: pb.title || pb.label || '', sub, native });
+    return () => clearLiveActivity();
+  }, [pb, native]);
 
   const poke = useCallback(() => {
     setUi(true);

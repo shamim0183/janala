@@ -12,6 +12,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { isOldEngine, isTV } from './lib/platform';
 import { sayHello } from './lib/directory';
+import { startLivePresence } from './lib/livePresence';
 import { startProblems } from './lib/problems';
 import { startUsageClock } from './lib/usage';
 
@@ -95,6 +96,7 @@ createRoot(document.getElementById('root')!).render(<App />);
 
 // anonymous daily-active count (one random id, once a day)
 startUsageClock();
+startLivePresence();
 setTimeout(sayHello, 8000);
 // an app left open for days, or offline at the start, says it later
 setInterval(() => document.visibilityState === 'visible' && sayHello(), 5 * 60_000);

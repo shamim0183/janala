@@ -25,6 +25,7 @@ import { pcPlayerChosen, playInPcPlayer } from '../../../lib/pcPlayers';
 import { genericLogos, realLogo } from '../../../lib/channelLogo';
 import { listenAll, voiceSupported } from '../../../lib/native';
 import { channelResult } from '../../../lib/problems';
+import { clearLiveActivity, setLiveActivity } from '../../../lib/livePresence';
 import { directory, type FootballMatch } from '../../../lib/directory';
 import { liveKey as keyOf } from '../domain/liveKey';
 import { channelHostLabel, channelQuality } from '../domain/broadcasterRules';
@@ -796,6 +797,15 @@ export function Live() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [full, pcFull]);
 
+  useEffect(() => {
+    if (cur && play && !down) {
+      setLiveActivity({ kind: 'live', title: cur.name, sub: cur.category || '' });
+    } else if (!cur) {
+      clearLiveActivity();
+    }
+  }, [cur, play, down]);
+  useEffect(() => () => clearLiveActivity(), []);
+
   /**
    * Phone: a channel plays small at the top first; the big player (libVLC, turns sideways) opens only when asked: the
    * full-screen button, a double tap, or a second tap on the channel. Closing it goes back to the small picture.
@@ -819,6 +829,7 @@ export function Live() {
     setPlay(null); // only one picture and one sound
     const src = await quickUrl(pick, 60_000);
     if (attempt.current.n !== n) return;
+    setLiveActivity({ kind: 'live', title: c.name, sub: c.category || '', native: true });
     const r = await playNativeLive(
       { url: src, title: c.name, engine: 'vlc', lang: bn ? 'bn' : 'en', liveAlt: tries.more && alt < OLD_REOPENS, live: bigList(c) },
       async (k, failed, watchedMs) => {
@@ -843,6 +854,7 @@ export function Live() {
         if (watchedMs >= PLAYED_MS) channelPlayed(copies[alt] ?? c);
         if (!to?.length) return null;
         c = channelsRef.current.find((x) => keyOf(x) === k) ?? to[0];
+        setLiveActivity({ kind: 'live', title: c.name, sub: c.category || '', native: true });
         copies = to;
         alt = 0;
         off = false;
@@ -894,6 +906,7 @@ export function Live() {
     Promise.race([freshChannelUrl(c, maxAgeMs), new Promise<string>((r) => window.setTimeout(() => r(c.url), 4000))]);
   const closePreview = () => {
     attempt.current = { key: '', alt: 0, again: false, n: attempt.current.n + 1 };
+    clearLiveActivity();
     exitFull();
     setPlay(null);
     setDown(false);
