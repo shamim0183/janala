@@ -16,6 +16,7 @@ import '../../../../engine/bg_music.dart';
 import '../../../../engine/sound_focus.dart';
 import '../../../../engine/engine.dart';
 import '../../../../engine/live_switch.dart';
+import '../../../../engine/live_presence.dart';
 import '../../../../engine/sleep_timer.dart';
 import '../../../../ui/app.dart';
 import '../../../../ui/sleep_ui.dart';
@@ -119,7 +120,15 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   }
 
   /// background work (channel checks, scans) waits exactly while this picture is on screen
-  void _hold() => Engine.setPlaybackActive(_onLiveTab && !failed, this);
+  void _hold() {
+    final active = _onLiveTab && !failed;
+    Engine.setPlaybackActive(active, this);
+    if (active) {
+      LivePresence.setActivity(kind: 'live', title: widget.channel.name, sub: widget.channel.category ?? '');
+    } else if (PlayerScreen.open.value == 0) {
+      LivePresence.clearActivity();
+    }
+  }
 
   void _fail() {
     if (!mounted) return;
@@ -143,6 +152,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
     _showButtons();
     switching = false;
     _watch.picked(widget.channel);
+    _hold();
     _open(widget.channel);
   }
 
@@ -247,6 +257,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
     _sound();
     _watch.dispose();
     Engine.setPlaybackActive(false, this);
+    if (PlayerScreen.open.value == 0) LivePresence.clearActivity();
     player.dispose();
     _box.dispose();
     super.dispose();

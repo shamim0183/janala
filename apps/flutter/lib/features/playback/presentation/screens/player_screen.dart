@@ -21,6 +21,7 @@ import '../../../../engine/engine.dart';
 import '../../../../engine/live_switch.dart';
 import '../../../../engine/live_track_buttons.dart';
 import '../../../../engine/problems.dart';
+import '../../../../engine/live_presence.dart';
 import '../../../../engine/sleep_timer.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
@@ -728,6 +729,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _watch.dispose();
     _spotLife.dispose();
     _problems.dispose();
+    LivePresence.clearActivity();
     Engine.setPlaybackActive(false, this);
     _save(flush: true);
     if (full) windowManager.setFullScreen(false);
@@ -791,6 +793,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _open(PlayItem it, {Duration? at}) async {
     _problems.opened(it.file.url, live: it.live);
+    LivePresence.setActivity(
+      kind: it.live ? 'live' : (it.season != null || it.episode != null ? 'series' : 'movie'),
+      title: it.title,
+      sub: it.live ? (it.liveGroup ?? '') : LivePresence.episodeSub(it.season, it.episode),
+    );
     if (it.titleKey != item.titleKey) _liveTracks.reset();
     _spot.reset();
     buffering = true;
