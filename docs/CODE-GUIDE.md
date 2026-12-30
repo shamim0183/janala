@@ -46,6 +46,7 @@ Normal-এর পথ `apps/web/src/` থেকে, Next-এর পথ `apps/flut
 | আটকে গেলে কত সেকেন্ডে অন্য সার্ভার | `packages/core/src/stall.ts`: `STALL` | `engine/live_switch.dart` |
 | স্লিপ টাইমারের মিনিট (৩০, ৬০, ৯০) | `lib/sleepTimer.ts`: `SLEEP_CHOICES`, আর Android-এ `SleepTimer.java`: `CHOICES` | `engine/sleep_timer.dart`: `choices` |
 | নতুন পর্ব কতক্ষণ পরপর খোঁজে, কতদিন হোমে থাকে | `lib/newEpisodes.ts`: `LOOK_EVERY`, `KEEP` | `engine/new_episodes.dart`: `_every`, `_keep` |
+| লাইভ অনলাইন ও এখন কী চলছে পিং | `lib/livePresence.ts`: `DEFAULT_NEXT_SEC` | `engine/live_presence.dart`: `_defaultNextSec` |
 | নতুন ইউজারের শুরুর সেটিংস | `lib/settings.ts`: `DEFAULTS` | `engine/engine.dart` ও `ui/app.dart` |
 | ওয়েবসাইটের লেখা | `site/static/index.html`: বাংলা HTML-এ, English `EN_MAP` তালিকায় (`/en` page এ থেকেই তৈরি হয়) | |
 | ওয়েবসাইটের install গাইড (বাংলা + English) | `scripts/site-guides.mjs` | লেখা বদলালে `UPDATED` তারিখও বদলান। Samsung-এর বাংলা গাইড `site/static/tv.html` |
