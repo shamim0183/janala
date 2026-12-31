@@ -1,11 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../ui/app.dart';
+import '../ui/whats_new.dart' show kVersion;
 import 'engine.dart';
 
 /// Once a day: tells the directory "one Janala Next device was used today" with a random id and the
@@ -68,5 +72,108 @@ class Hello {
     } catch (_) {
       // offline or the directory is down: try again next time the app opens
     }
+  }
+
+  // ── Live online presence (3-minute foreground heartbeat, 5-minute RAM TTL on server) ──
+  static const _pingEvery = Duration(minutes: 3);
+  static const _pingMinGap = Duration(seconds: 20);
+  static bool _presenceStarted = false;
+  static bool _foreground = true;
+  static bool _pingSentEver = false;
+  static DateTime? _lastPingAt;
+  static String _lastAct = '';
+  static String? _cachedModel;
+  static Timer? _pingTimer;
+
+  static String _currentAct() {
+    final tab = AppState.tab.value;
+    if (tab == 3) return 'live';
+    if (Engine.playing) return 'play';
+    return switch (tab) {
+      0 => 'home',
+      1 => 'movies',
+      2 => 'series',
+      4 => 'search',
+      5 => 'settings',
+      _ => 'other',
+    };
+  }
+
+  /// Start foreground heartbeat for the owner's live online counter (off when statistics are off).
+  static void startPresence() {
+    if (_presenceStarted) return;
+    _presenceStarted = true;
+    AppState.tab.addListener(() => pingNow());
+    Future<void>.delayed(const Duration(seconds: 10), () => pingNow(force: true));
+    _pingTimer = Timer.periodic(const Duration(minutes: 1), (_) => pingNow());
+  }
+
+  static void onLifecycle(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _foreground = true;
+      Future<void>.delayed(const Duration(seconds: 2), () => pingNow());
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden || state == AppLifecycleState.detached) {
+      _foreground = false;
+      bye();
+    }
+  }
+
+  static Future<void> pingNow({bool force = false}) async {
+    if (!_presenceStarted || !_foreground) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final day = DateTime.now().toUtc().add(const Duration(hours: 6)).toIso8601String().substring(0, 10);
+      final from = prefs.getString('stats-from') ?? day;
+      if (!statsOn(prefs.getBool('share-stats'), from, day)) return;
+      var dev = prefs.getString('dev-id');
+      if (dev == null) {
+        final r = Random.secure();
+        dev = List.generate(12, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+        await prefs.setString('dev-id', dev);
+      }
+      final act = _currentAct();
+      final now = DateTime.now();
+      final last = _lastPingAt;
+      if (!force && last != null) {
+        final gap = act == _lastAct ? _pingEvery : _pingMinGap;
+        if (now.difference(last).abs() < gap) return;
+      }
+      _lastPingAt = now;
+      _lastAct = act;
+      _pingSentEver = true;
+      _cachedModel ??= await deviceModel();
+      await http
+          .post(
+            dirUri('/v1/ping'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'dev': dev, 'plat': 'next', 'model': _cachedModel ?? '', 'ver': kVersion, 'act': act}),
+          )
+          .timeout(const Duration(seconds: 6));
+    } catch (_) {
+      // best-effort: never block playback or UI
+    }
+  }
+
+  static Future<void> bye() async {
+    if (!_pingSentEver) return;
+    _pingSentEver = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final dev = prefs.getString('dev-id');
+      if (dev == null || dev.isEmpty) return;
+      await http
+          .post(
+            dirUri('/v1/bye'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'dev': dev}),
+          )
+          .timeout(const Duration(seconds: 4));
+    } catch (_) {}
+  }
+
+  static void stopPresence() {
+    _pingTimer?.cancel();
+    _pingTimer = null;
+    _presenceStarted = false;
   }
 }

@@ -441,6 +441,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         });
       }
       Hello.send(); // once a day: counted on the owner's admin page (random id + phone model)
+      Hello.startPresence(); // 3-minute foreground heartbeat while statistics are on
       // Start after splash intro chime disposes (~2s) so two libmpv players never overlap in RAM
       Future<void>.delayed(const Duration(milliseconds: 2400), () {
         if (mounted) BgMusic.start();
@@ -452,6 +453,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     NewEpisodes.away = state == AppLifecycleState.paused || state == AppLifecycleState.hidden;
+    Hello.onLifecycle(state);
     if (state == AppLifecycleState.resumed) {
       BgMusic.setAppBackgrounded(false);
       Hello.send(); // left open since yesterday, or offline at the start
