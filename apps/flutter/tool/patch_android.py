@@ -74,8 +74,7 @@ shutil.copy(web_res / 'drawable-xhdpi/banner.png', res / 'drawable/banner.png')
 s = man.read_text()
 if 'REQUEST_INSTALL_PACKAGES' not in s:
     s = s.replace('<application', '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application', 1)
-    s = s.replace('</application>', """    <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false"/>
-    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider"
+    s = s.replace('</application>', """    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider"
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths"/>
         </provider>
@@ -148,6 +147,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterShellArgs
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
@@ -221,6 +221,14 @@ class MainActivity : FlutterActivity() {{
             packageManager.hasSystemFeature("android.hardware.type.television") ||
             !hasTouch ||
             (resources.configuration.navigation == Configuration.NAVIGATION_DPAD && !hasPhone)
+    }}
+
+    override fun getFlutterShellArgs(): FlutterShellArgs {{
+        val args = super.getFlutterShellArgs()
+        // Only budget / 32-bit low-RAM TVs (e.g. Pentanik Mali-G31) switch off Vulkan Impeller;
+        // good phones and modern 64-bit devices keep full Impeller untouched.
+        if (isTv() && isLowRam()) args.add("--enable-impeller=false")
+        return args
     }}
 
     private fun isLowRam(): Boolean {{
