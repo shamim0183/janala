@@ -42,7 +42,11 @@ Future<void> main() async {
   Engine.lowRam = AppState.lowRam;
   // TV: always show where the remote is (some boxes start in "touch" mode and hide focus until a key is pressed)
   if (AppState.tv) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
-  if (AppState.tv || AppState.lowRam) {
+  if (AppState.tv && AppState.lowRam) {
+    // Budget 32-bit / 1-2 GB AOSP TVs (e.g. Pentanik Mali-G31) freeze if decoded posters fill RAM
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 16 << 20;
+    PaintingBinding.instance.imageCache.maximumSize = 60;
+  } else if (AppState.tv || AppState.lowRam) {
     PaintingBinding.instance.imageCache.maximumSizeBytes = 36 << 20; // 36 MB cap for 2 GB RAM TV boxes & projectors
     PaintingBinding.instance.imageCache.maximumSize = 120;
   } else {

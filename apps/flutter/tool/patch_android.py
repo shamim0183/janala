@@ -74,7 +74,8 @@ shutil.copy(web_res / 'drawable-xhdpi/banner.png', res / 'drawable/banner.png')
 s = man.read_text()
 if 'REQUEST_INSTALL_PACKAGES' not in s:
     s = s.replace('<application', '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application', 1)
-    s = s.replace('</application>', """    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider"
+    s = s.replace('</application>', """    <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false"/>
+    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider"
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths"/>
         </provider>
@@ -227,7 +228,9 @@ class MainActivity : FlutterActivity() {{
             val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
             val mi = android.app.ActivityManager.MemoryInfo()
             am.getMemoryInfo(mi)
-            am.isLowRamDevice || (mi.totalMem in 1L..(2650L * 1024L * 1024L))
+            // 32-bit-only (armeabi-v7a) AOSP TVs often spoof totalMem / Android version in firmware
+            val is32BitOnly = Build.SUPPORTED_64_BIT_ABIS.isEmpty()
+            am.isLowRamDevice || is32BitOnly || (mi.totalMem in 1L..(2650L * 1024L * 1024L))
         }} catch (_: Exception) {{
             false
         }}

@@ -36,14 +36,14 @@ class BgMusic {
         _ => 48.0,
       };
 
-  /// Reads saved mute/unmute & volume level preferences (defaults to ON / Medium).
+  /// Reads saved mute/unmute & volume level preferences (defaults to OFF on low-RAM / TV devices to save a libmpv instance).
   static void load() {
     try {
-      enabled.value = Engine.prefs.getBool(_prefKey) ?? true;
+      enabled.value = Engine.prefs.getBool(_prefKey) ?? !Engine.constrained;
       final savedLv = Engine.prefs.getString(_volPrefKey) ?? 'med';
       level.value = (savedLv == 'low' || savedLv == 'med' || savedLv == 'high') ? savedLv : 'med';
     } catch (_) {
-      enabled.value = true;
+      enabled.value = !Engine.constrained;
       level.value = 'med';
     }
   }

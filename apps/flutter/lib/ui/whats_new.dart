@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.94';
+const kNewsId = 'next-0.5.95-tv';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.94';
+const kVersion = '0.5.95';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Budget Android TVs (32-bit / low-RAM, e.g. Pentanik): uses the safer OpenGL renderer, cuts RAM and background scan load, and turns off background menu music by default so the TV no longer freezes', 'বাজেট Android TV (কম RAM / 32-bit, যেমন Pentanik): নিরাপদ OpenGL রেন্ডারার, কম RAM ও হালকা সার্ভার স্ক্যান, আর ব্যাকগ্রাউন্ড মিউজিক ডিফল্ট অফ করা হয়েছে যাতে টিভি আর হ্যাং বা ফ্রিজ না হয়'),
       ('Sleep timer: the moon button in the player stops films and live TV by itself after 30, 60 or 90 minutes. A minute before the end you can press “Keep playing”', 'স্লিপ টাইমার: প্লেয়ারের চাঁদ বোতামে চাপলে ৩০, ৬০ বা ৯০ মিনিট পর মুভি বা লাইভ টিভি নিজে বন্ধ হয়। বন্ধ হওয়ার এক মিনিট আগে “চালু রাখুন” চাপলে চলতে থাকে'),
       ('New episodes: when a series in your ♥ Favourites gets a new episode, Home shows it in its own row', 'নতুন পর্ব: ♥ পছন্দের সিরিজে নতুন পর্ব এলে হোমে আলাদা সারিতে দেখা যায়'),
       ('Android: a phone, WhatsApp or Messenger call pauses the video, and it goes on after the call', 'Android: ফোন, WhatsApp বা Messenger-এ কল এলে ভিডিও থেমে যায়, কল শেষে নিজে থেকেই আবার চলে'),
