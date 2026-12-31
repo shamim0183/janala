@@ -30,6 +30,7 @@ import 'store.dart';
 import '../features/live_tv/domain/live_cats.dart' show liveCatRank, liveInfo;
 import 'channel_health.dart';
 import 'channel_video.dart';
+import 'hello.dart';
 import 'live_switch.dart';
 
 String directoryUrl = 'https://janala-directory.janala-bd.workers.dev';
@@ -243,7 +244,10 @@ class Engine {
   static void setPlaybackActive(bool active, Object owner) {
     active ? _players.add(owner) : _players.remove(owner);
     // after this frame's work: players start and end inside a build, and Live TV's strip listens to this
-    scheduleMicrotask(() => ChannelHealth.paused.value = _playbackActive);
+    scheduleMicrotask(() {
+      ChannelHealth.paused.value = _playbackActive;
+      Hello.pingNow();
+    });
     if (_playbackActive) {
       _cancel = true;
     } else {
