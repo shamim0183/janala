@@ -147,6 +147,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterShellArgs
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
@@ -222,12 +223,22 @@ class MainActivity : FlutterActivity() {{
             (resources.configuration.navigation == Configuration.NAVIGATION_DPAD && !hasPhone)
     }}
 
+    override fun getFlutterShellArgs(): FlutterShellArgs {{
+        val args = super.getFlutterShellArgs()
+        // Only budget / 32-bit low-RAM TVs (e.g. Pentanik Mali-G31) switch off Vulkan Impeller;
+        // good phones and modern 64-bit devices keep full Impeller untouched.
+        if (isTv() && isLowRam()) args.add("--enable-impeller=false")
+        return args
+    }}
+
     private fun isLowRam(): Boolean {{
         return try {{
             val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
             val mi = android.app.ActivityManager.MemoryInfo()
             am.getMemoryInfo(mi)
-            am.isLowRamDevice || (mi.totalMem in 1L..(2650L * 1024L * 1024L))
+            // 32-bit-only (armeabi-v7a) AOSP TVs often spoof totalMem / Android version in firmware
+            val is32BitOnly = Build.SUPPORTED_64_BIT_ABIS.isEmpty()
+            am.isLowRamDevice || is32BitOnly || (mi.totalMem in 1L..(2650L * 1024L * 1024L))
         }} catch (_: Exception) {{
             false
         }}

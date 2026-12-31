@@ -251,7 +251,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   final player = Player(
     configuration: PlayerConfiguration(
-      bufferSize: (Engine.constrained ? 32 : (isDesktop ? 64 : 32)) * 1024 * 1024,
+      // Budget 32-bit / low-RAM Android TVs freeze when mpv reserves 32 MB on top of Flutter + video surfaces
+      bufferSize: ((Engine.tv && Engine.lowRam) ? 12 : (Engine.constrained ? 24 : (isDesktop ? 64 : 32))) * 1024 * 1024,
       title: 'Janala',
     ),
   );

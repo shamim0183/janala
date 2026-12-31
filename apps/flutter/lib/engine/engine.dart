@@ -440,10 +440,11 @@ class Engine {
     var done = 0;
     final found = <ServerEntry>[];
     status.value = EngineStatus('checking', total: todo.length);
+    final probeConc = constrained ? 4 : 16;
     // in chunks of 100, saving how far it got after each
     for (var c = 0; c < todo.length; c += 100) {
     final chunk = todo.sublist(c, c + 100 > todo.length ? todo.length : c + 100);
-    await pool<(String, String)>(chunk, 16, (k, _) async {
+    await pool<(String, String)>(chunk, probeConc, (k, _) async {
       final r = await probe(_ctx, k.$1, timeout: const Duration(seconds: 3));
       if (r.ok) {
         final sv = await detectServer(_ctx, k.$1, name: k.$2);
@@ -453,7 +454,10 @@ class Engine {
           found.add(sv);
         }
       }
-      status.value = EngineStatus('checking', done: ++done, total: todo.length);
+      done++;
+      if (!constrained || done == todo.length || done % 10 == 0) {
+        status.value = EngineStatus('checking', done: done, total: todo.length);
+      }
     });
     if (found.isNotEmpty) {
       servers.value = [...servers.value.where((x) => !found.any((f) => f.id == x.id)), ...found];
@@ -471,12 +475,12 @@ class Engine {
 
   static String _probeUrl(ServerEntry s) => s.roots.isNotEmpty ? resolveUrl(s.url, encodeUri(s.roots.first)) : s.url;
 
-  /// check servers 6 at a time (never all at once: phones on weak Wi-Fi choke)
+  /// check servers 6 at a time (3 on low-RAM / budget TVs so weak Wi-Fi and CPU never freeze)
   static Future<void> _check(List<ServerEntry> list) async {
     if (list.isEmpty) return;
     var done = 0;
     status.value = EngineStatus('checking', total: list.length);
-    await pool<ServerEntry>(list, 6, (sv, _) async {
+    await pool<ServerEntry>(list, constrained ? 3 : 6, (sv, _) async {
       final r = await probe(_ctx, _probeUrl(sv), timeout: Duration(seconds: sv.isLive ? 7 : 4));
       sv.reachable = r.ok;
       sv.latencyMs = r.ok ? r.ms : null;
