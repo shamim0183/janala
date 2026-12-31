@@ -191,6 +191,58 @@ class AppState {
 
   static set defaultSpeed(double v) => Engine.prefs.setDouble('play:speed', v);
 
+  /// #220: Android/iOS player starting brightness ('system' = device default, 'max' = 100%)
+  static String get defaultBrightness => Engine.prefs.getString('play:bright') == 'max' ? 'max' : 'system';
+  static set defaultBrightness(String v) => Engine.prefs.setString('play:bright', v == 'max' ? 'max' : 'system');
+
+  /// #220: remembered brightness per movie/series (capped at 200 entries)
+  static const _brightMapKey = 'play:title-bright';
+  static Map<String, double> _brightMap() {
+    try {
+      final raw = Engine.prefs.getString(_brightMapKey);
+      if (raw == null || raw.isEmpty) return {};
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return {};
+      final out = <String, double>{};
+      for (final e in decoded.entries) {
+        final v = (e.value as num?)?.toDouble();
+        if (v != null && v >= 0.02 && v <= 1.0) out['${e.key}'] = v;
+      }
+      return out;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static double? titleBrightness(String titleKey) {
+    final k = titleKey.trim();
+    if (k.isEmpty) return null;
+    return _brightMap()[k];
+  }
+
+  static void saveTitleBrightness(String titleKey, double level) {
+    final k = titleKey.trim();
+    if (k.isEmpty || level < 0.02 || level > 1.0) return;
+    final m = _brightMap();
+    m.remove(k);
+    m[k] = double.parse(level.toStringAsFixed(3));
+    while (m.length > 200) {
+      m.remove(m.keys.first);
+    }
+    try {
+      Engine.prefs.setString(_brightMapKey, jsonEncode(m));
+    } catch (_) {}
+  }
+
+  /// #220: jump to Search pre-filled with an actor / director name from TitleScreen
+  static final searchRequest = ValueNotifier<String?>(null);
+  static void openSearch(BuildContext context, String query) {
+    final q = query.trim();
+    if (q.isEmpty) return;
+    searchRequest.value = q;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
   // ── #16: audio / subtitle language order, blocked languages, favourite servers (same as Normal Janala) ──
   /// bumps when any of these change, so Settings and title pages redraw
   static final langPrefs = ValueNotifier<int>(0);

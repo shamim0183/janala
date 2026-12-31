@@ -317,9 +317,49 @@ class _TitlePageState extends State<TitlePage> {
                     const SizedBox(height: 10),
                     Text(m!.genres.join(' · '), style: const TextStyle(color: Colors.white54, fontSize: 13)),
                   ],
+                  if (m?.director.isNotEmpty ?? false) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text('${t('Director', 'পরিচালক')}:', style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                        for (final name in m!.director)
+                          Pressable(
+                            onTap: () => AppState.openSearch(context, name),
+                            radius: 16,
+                            ringInside: true,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(16)),
+                              child: Text(name, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
                   if (m?.cast.isNotEmpty ?? false) ...[
-                    const SizedBox(height: 6),
-                    Text('${t('Cast', 'অভিনয়ে')}: ${m!.cast.join(', ')}', style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text('${t('Cast', 'অভিনয়ে')}:', style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                        for (final name in m!.cast)
+                          Pressable(
+                            onTap: () => AppState.openSearch(context, name),
+                            radius: 16,
+                            ringInside: true,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(16)),
+                              child: Text(name, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
                 ]),
               ))),
