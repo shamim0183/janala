@@ -25,6 +25,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
   String cat = 'all';
   int? year;
   bool older = false;
+  String sort = 'new'; // new | rating | popular | year
 
   List<Title>? _srcCatalog;
   List<Title> _all = const [];
@@ -34,6 +35,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
   String? _cachedCat;
   int? _cachedYear;
   bool? _cachedOlder;
+  String? _cachedSort;
   List<Title> _items = const [];
 
   void _ensureMemo(List<Title> raw) {
@@ -51,11 +53,31 @@ class _BrowseScreenState extends State<BrowseScreen> {
       _hasImdbTop = imdb;
       _cachedCat = null;
     }
-    if (_cachedCat != cat || _cachedYear != year || _cachedOlder != older) {
+    if (_cachedCat != cat || _cachedYear != year || _cachedOlder != older || _cachedSort != sort) {
       _cachedCat = cat;
       _cachedYear = year;
       _cachedOlder = older;
-      _items = byCategory(_all, cat, year: year, older: older);
+      _cachedSort = sort;
+      final base = byCategory(_all, cat, year: year, older: older);
+      if (sort == 'new') {
+        _items = base;
+      } else {
+        _items = List<Title>.of(base)
+          ..sort((a, b) {
+            if (sort == 'rating') {
+              final r = (b.meta?.rating ?? -1).compareTo(a.meta?.rating ?? -1);
+              return r != 0 ? r : freshness(b).compareTo(freshness(a));
+            }
+            if (sort == 'popular') {
+              final h = b.hits.compareTo(a.hits);
+              if (h != 0) return h;
+              final s = b.sources.length.compareTo(a.sources.length);
+              return s != 0 ? s : freshness(b).compareTo(freshness(a));
+            }
+            final y = (b.year ?? 0).compareTo(a.year ?? 0);
+            return y != 0 ? y : freshness(b).compareTo(freshness(a));
+          });
+      }
     }
   }
 
@@ -79,7 +101,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
                 : PosterGrid(
                     items: items,
                     header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      _Head(heading, items.length),
+                      _Head(heading, items.length, sort: sort),
                       const StatusStrip(),
                       _Chips(
                         // "IMDb Top 250" only when a server here has such a folder (DhakaFlix…)
@@ -98,6 +120,16 @@ class _BrowseScreenState extends State<BrowseScreen> {
                           year = v == 'any' ? null : (older ? shown.last : int.parse(v));
                         }),
                       ),
+                      _Chips(
+                        options: [
+                          ('new', t('Newest', 'নতুন আগে')),
+                          ('rating', t('IMDb ★', 'IMDb রেটিং')),
+                          ('popular', t('Popular', 'জনপ্রিয়')),
+                          ('year', t('Release year', 'রিলিজ সাল')),
+                        ],
+                        selected: sort,
+                        onPick: (v) => setState(() => sort = v),
+                      ),
                       if (items.isEmpty)
                         Padding(
                           padding: const EdgeInsets.all(32),
@@ -113,17 +145,26 @@ class _BrowseScreenState extends State<BrowseScreen> {
 }
 
 class _Head extends StatelessWidget {
-  const _Head(this.text, this.count);
+  const _Head(this.text, this.count, {this.sort = 'new'});
   final String text;
   final int count;
+  final String sort;
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(text, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
-          if (count > 0) Text(t('${bnNum(count)} titles · newest first', '${bnNum(count)}টি · নতুনগুলো আগে'), style: const TextStyle(color: Colors.white54, fontSize: 13)),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final sortLabel = switch (sort) {
+      'rating' => t('by IMDb rating', 'IMDb রেটিং অনুযায়ী'),
+      'popular' => t('most popular', 'জনপ্রিয়গুলো আগে'),
+      'year' => t('by release year', 'রিলিজ সাল অনুযায়ী'),
+      _ => t('newest first', 'নতুনগুলো আগে'),
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(text, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+        if (count > 0) Text(t('${bnNum(count)} titles · $sortLabel', '${bnNum(count)}টি · $sortLabel'), style: const TextStyle(color: Colors.white54, fontSize: 13)),
+      ]),
+    );
+  }
 }
 
 class _Chips extends StatelessWidget {
@@ -206,10 +247,26 @@ class _SearchScreenState extends State<SearchScreen> {
     if (q.trim().isNotEmpty) _runSearch(q, immediate: true);
   }
 
+  void _onSearchRequest() {
+    final req = AppState.searchRequest.value;
+    if (req == null || req.isEmpty || !mounted) return;
+    AppState.searchRequest.value = null;
+    ctrl.text = req;
+    setState(() {
+      q = req;
+      _kind = 'all';
+    });
+    _runSearch(req, immediate: true);
+  }
+
   @override
   void initState() {
     super.initState();
     Engine.catalog.addListener(_onCatalogChanged);
+    AppState.searchRequest.addListener(_onSearchRequest);
+    if (AppState.searchRequest.value != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onSearchRequest());
+    }
   }
 
   void _runSearch(String query, {bool immediate = false}) {
@@ -271,6 +328,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _debounce?.cancel();
     _peopleT?.cancel();
     Engine.catalog.removeListener(_onCatalogChanged);
+    AppState.searchRequest.removeListener(_onSearchRequest);
     ctrl.dispose();
     super.dispose();
   }

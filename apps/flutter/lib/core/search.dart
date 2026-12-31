@@ -139,11 +139,10 @@ double _scoreText(_Query Q, String nt, String st) {
 double _score(_Query Q, Title t) {
   final p = _prep(t);
   // year-only search (e.g. "2026") matches titles from that year
-  if (Q.q.isEmpty && Q.year != null) return t.year == Q.year ? 60.0 + math.min(5, t.sources.length) : 0;
+  if (Q.q.isEmpty && Q.year != null) return t.year == Q.year ? 60.0 : 0;
   var s = _scoreText(Q, p.n, p.sk);
   if (p.mn != null && p.msk != null) s = math.max(s, _scoreText(Q, p.mn!, p.msk!));
   if (s > 0 && Q.year != null && t.year == Q.year) s += 15;
-  if (s > 0) s += math.min(5, t.sources.length);
   return s;
 }
 
@@ -157,7 +156,12 @@ List<Title> search(List<Title> catalog, String q, {int limit = 60}) {
   }
   out.sort((a, b) {
     final c = b.$2.compareTo(a.$2);
-    return c != 0 ? c : (b.$1.year ?? 0).compareTo(a.$1.year ?? 0);
+    if (c != 0) return c;
+    final y = (b.$1.year ?? 0).compareTo(a.$1.year ?? 0);
+    if (y != 0) return y;
+    final add = (b.$1.addedAt ?? 0).compareTo(a.$1.addedAt ?? 0);
+    if (add != 0) return add;
+    return b.$1.sources.length.compareTo(a.$1.sources.length);
   });
   return out.take(limit).map((e) => e.$1).toList();
 }

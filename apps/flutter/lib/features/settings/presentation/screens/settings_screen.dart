@@ -216,6 +216,24 @@ class SettingsScreen extends StatelessWidget {
                 style: const TextStyle(color: Colors.white60, fontSize: 13),
               ),
             ),
+            if (isAndroidApp && !Engine.tv) ...[
+              _Head(t('Default player brightness', 'প্লেয়ারের ডিফল্ট ব্রাইটনেস')),
+              StatefulBuilder(
+                builder: (context, set) => _Choice(
+                  options: [('system', t('System', 'সিস্টেম')), ('max', t('100%', '১০০%'))],
+                  value: AppState.defaultBrightness,
+                  onPick: (v) => set(() => AppState.defaultBrightness = v),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  t('Remembers brightness separately for each movie/series. Used when a title has no saved brightness yet.',
+                      'প্রতিটা মুভি বা সিরিজের ব্রাইটনেস আলাদা করে মনে রাখে। আগে সেট না করা থাকলে এখান থেকে শুরু হবে।'),
+                  style: const TextStyle(color: Colors.white60, fontSize: 13),
+                ),
+              ),
+            ],
             StatefulBuilder(
               builder: (context, set) => SwitchListTile(
                 secondary: Icon(Icons.videocam_off_outlined, color: Engine.hideCam ? amber : Colors.white54),

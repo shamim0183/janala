@@ -388,6 +388,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   double? _swipeStart; // brightness / volume when the swipe began
   double _swipeDy = 0;
   bool _brightTouched = false;
+  double? _lastBright;
 
   Future<double?> _sysGet(String what) async {
     try {
@@ -412,8 +413,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _swipeDy += d.delta.dy;
     final v = (start - _swipeDy / (height * 0.7)).clamp(left ? 0.02 : 0.0, 1.0);
     _sysSet(left ? 'brightness' : 'volume', v);
-    if (left) _brightTouched = true;
+    if (left) {
+      _brightTouched = true;
+      _lastBright = v;
+    }
     _flash('${left ? '☀' : (v == 0 ? '🔇' : '🔊')}  ${(v * 100).round()}%');
+  }
+
+  void _swipeEnd(bool left) {
+    _swipeStart = null;
+    if (left && _lastBright != null && !item.live) {
+      AppState.saveTitleBrightness(item.titleKey, _lastBright!);
+    }
   }
 
   void _lock() {
@@ -663,6 +674,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (mounted && ok == true) setState(() => _pipOk = true);
       }).catchError((_) {});
     }
+    if (_touch && !widget.item.live) {
+      final initial = AppState.titleBrightness(widget.item.titleKey) ?? (AppState.defaultBrightness == 'max' ? 1.0 : null);
+      if (initial != null) {
+        _brightTouched = true;
+        _sysSet('brightness', initial);
+      }
+    }
     _open(item);
     var ticks = 0;
     saveT = Timer.periodic(const Duration(seconds: 10), (_) {
@@ -742,6 +760,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _sys.setMethodCallHandler(null);
         _onTop?._bindSys(); // the paused player underneath gets the PiP news again
       }
+    }
+    if (_lastBright != null && !item.live) {
+      AppState.saveTitleBrightness(item.titleKey, _lastBright!);
     }
     if (_brightTouched) _sysSet('brightness', -1); // back to the phone's own brightness
     hideT?.cancel();
@@ -2042,7 +2063,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   onDoubleTap: () => _jump(left ? -10 : 10),
                   onVerticalDragStart: _touch ? (_) => _swipeBegin(left) : null,
                   onVerticalDragUpdate: _touch ? (d) => _swipeMove(left, d, box.maxHeight) : null,
-                  onVerticalDragEnd: _touch ? (_) => _swipeStart = null : null,
+                  onVerticalDragEnd: _touch ? (_) => _swipeEnd(left) : null,
+                  onVerticalDragCancel: _touch ? () => _swipeEnd(left) : null,
                   // press and hold the subtitles, then drag them up or down (#120)
                   onLongPressStart: (d) => _liftStart(d.localPosition, box.maxHeight),
                   onLongPressMoveUpdate: (d) => _liftMove(d.localPosition, box.maxHeight),

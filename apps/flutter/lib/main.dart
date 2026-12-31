@@ -420,6 +420,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     // Android "Open with Janala" from a file manager / gallery / WhatsApp: play that video
     LocalVideos.incoming.addListener(_onIncomingVideo);
     LocalVideos.checkIncoming();
+    AppState.searchRequest.addListener(_onSearchRequest);
     // what's new in this update (once), then a quiet check for a newer version
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -491,7 +492,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     SyncEngine.adminNotice.removeListener(_onAdminNotice);
     SyncEngine.feedbackReply.removeListener(_onFeedbackReply);
     LocalVideos.incoming.removeListener(_onIncomingVideo);
+    AppState.searchRequest.removeListener(_onSearchRequest);
     super.dispose();
+  }
+
+  void _onSearchRequest() {
+    if (AppState.searchRequest.value != null && mounted && tab != 4) {
+      setState(() => tab = 4);
+    }
   }
 
   bool _decDialogOpen = false;
