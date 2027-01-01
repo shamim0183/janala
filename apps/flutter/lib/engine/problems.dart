@@ -57,6 +57,12 @@ class Problems {
     };
     final oldP = PlatformDispatcher.instance.onError;
     PlatformDispatcher.instance.onError = (e, st) {
+      // Upstream media_kit_video race: AndroidVideoController.widListener can fire NativePlayer.seek
+      // a frame after player.dispose() when switching Live TV <-> fullscreen player on Android TV.
+      final stText = st.toString();
+      if (e is AssertionError && stText.contains('AndroidVideoController.widListener') && stText.contains('NativePlayer.seek')) {
+        return true;
+      }
       _error(e, st);
       return oldP?.call(e, st) ?? false;
     };

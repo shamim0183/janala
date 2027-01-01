@@ -80,6 +80,8 @@ class Engine {
 
   /// one-shot "scan finished" signal for the little done card
   static final scanDone = ValueNotifier<int>(0);
+  /// 2-letter country code when connecting from outside Bangladesh (one-time helpful notice)
+  static final outsideBdCountry = ValueNotifier<String?>(null);
 
   static final _items = <String, List<RawItem>>{};
   static final _metas = <String, Meta?>{};
@@ -91,6 +93,35 @@ class Engine {
     } finally {
       opening.value = false; // a big list is still being put together after this: [building]
     }
+  }
+
+  static Future<void> _loadSavedCatalog() async {
+    // Only hydrate enabled servers that aren't known unreachable; load in parallel batches (3 at a time)
+    // instead of sequentially so Android TVs don't stall for >8 s on startup.
+    final activeServers = servers.value.where((sv) => sv.enabled && sv.reachable != false).toList();
+    final cap = tv ? _tvMaxPerServer : null;
+    final metasFuture = Store.read('metas').then((m) {
+      if (m is Map) {
+        for (final e in m.entries) {
+          if (e.value is Map) {
+            try {
+              _metas['${e.key}'] = Meta.fromJson(Map<String, dynamic>.from(e.value as Map));
+            } catch (_) {}
+          }
+        }
+      }
+    }).catchError((_) {});
+    for (var i = 0; i < activeServers.length; i += 3) {
+      final batch = activeServers.sublist(i, math.min(i + 3, activeServers.length));
+      await Future.wait(batch.map((sv) async {
+        try {
+          final parsed = await Store.readParsed<List<RawItem>>('items-${sv.id}', (items) => _parseItems(items, cap));
+          if (parsed != null) _items[sv.id] = parsed;
+        } catch (_) {}
+      }));
+    }
+    await metasFuture;
+    _rebuild();
   }
 
   static Future<void> _init() async {
@@ -108,56 +139,42 @@ class Engine {
     try {
       await Store.init();
     } catch (_) {}
-    try {
-      final sv = await Store.read('servers');
-      if (sv is List) {
-        final list = <ServerEntry>[];
-        for (final m in sv.whereType<Map>()) {
-          try {
-            list.add(ServerEntry.fromJson(Map<String, dynamic>.from(m)));
-          } catch (_) {}
-        }
-        servers.value = list;
-      }
-    } catch (_) {}
-    for (final sv in servers.value) {
-      try {
-        // read + parse in the background for big servers (#120: the screen froze while Next loaded its lists)
-        final cap = tv ? _tvMaxPerServer : null;
-        final parsed = await Store.readParsed<List<RawItem>>('items-${sv.id}', (items) => _parseItems(items, cap));
-        if (parsed != null) _items[sv.id] = parsed;
-      } catch (_) {}
-    }
-    try {
-      final m = await Store.read('metas');
-      if (m is Map) {
-        for (final e in m.entries) {
-          if (e.value is Map) {
-            try {
-              _metas['${e.key}'] = Meta.fromJson(Map<String, dynamic>.from(e.value as Map));
-            } catch (_) {}
-          }
-        }
-      }
-    } catch (_) {}
-    try {
-      final ch = await Store.read('channels');
-      if (ch is List) {
-        final list = <Channel>[];
-        for (final c in ch.whereType<Map>()) {
-          try {
-            list.add(Channel.fromJson(Map<String, dynamic>.from(c)));
-          } catch (_) {}
-        }
-        _copies = list;
-      }
-    } catch (_) {}
     _asn = prefs.getInt('asn') ?? 0;
     isp.value = prefs.getString('isp');
-    await ChannelHealth.load(_asn);
+    await Future.wait([
+      Store.read('servers').then((sv) {
+        if (sv is List) {
+          final list = <ServerEntry>[];
+          for (final m in sv.whereType<Map>()) {
+            try {
+              list.add(ServerEntry.fromJson(Map<String, dynamic>.from(m)));
+            } catch (_) {}
+          }
+          servers.value = list;
+        }
+      }).catchError((_) {}),
+      Store.read('channels').then((ch) {
+        if (ch is List) {
+          final list = <Channel>[];
+          for (final c in ch.whereType<Map>()) {
+            try {
+              list.add(Channel.fromJson(Map<String, dynamic>.from(c)));
+            } catch (_) {}
+          }
+          _copies = list;
+        }
+      }).catchError((_) {}),
+      ChannelHealth.load(_asn).catchError((_) {}),
+    ]);
     _applyHealth();
     if (_copies.isNotEmpty) _scheduleHealth();
-    _rebuild();
+    if (constrained && servers.value.isNotEmpty) {
+      // Android TV / low-RAM: finish init immediately so Home opens in <1 s, while saved catalogs hydrate in background
+      building.value = true;
+      unawaited(_loadSavedCatalog());
+    } else {
+      await _loadSavedCatalog();
+    }
   }
 
   // ── catalog ───────────────────────────────────────────────────────────────
@@ -529,12 +546,27 @@ class Engine {
     return ok.any((x) => x);
   }
 
+  static const _outsideBdKey = 'outside-bd-seen';
+  static void _noteCountry(dynamic raw) {
+    final cc = '${raw ?? ''}'.trim().toUpperCase();
+    if (!RegExp(r'^[A-Z]{2}$').hasMatch(cc) || cc == 'BD') return;
+    if (prefs.getBool(_outsideBdKey) == true) return;
+    outsideBdCountry.value = cc;
+  }
+
+  static void dismissOutsideBd() {
+    outsideBdCountry.value = null;
+    unawaited(prefs.setBool(_outsideBdKey, true));
+  }
+
   static Future<bool> _confirmIsp() async {
     if (_asn == 0) return false;
     try {
       final r = await http.get(dirUri('/v1/whoami')).timeout(const Duration(seconds: 6));
       if (r.statusCode != 200) return false;
-      final asn = ((jsonDecode(r.body) as Map)['asn'] as num?)?.toInt() ?? 0;
+      final j = jsonDecode(r.body) as Map;
+      _noteCountry(j['country']);
+      final asn = (j['asn'] as num?)?.toInt() ?? 0;
       if (asn != 0 && asn != _asn) return await _networkChanged();
     } catch (_) {}
     return false;
@@ -552,6 +584,7 @@ class Engine {
       final r = await http.get(dirUri('/v1/whoami')).timeout(const Duration(seconds: 8));
       if (r.statusCode == 200) {
         final j = jsonDecode(r.body) as Map;
+        _noteCountry(j['country']);
         _asn = (j['asn'] as num?)?.toInt() ?? 0;
         isp.value = j['isp'] as String?;
         if (_asn != 0) unawaited(ChannelHealth.switchAsn(_asn).then((_) => _applyHealth()));

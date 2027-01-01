@@ -20,10 +20,10 @@ import 'app.dart';
 import '../features/settings/presentation/screens/settings_screen.dart' show telegram;
 import '../features/sync/presentation/widgets/sync_widgets.dart';
 
-const kNewsId = 'next-0.5.97';
+const kNewsId = 'next-0.5.98';
 
 /// shown in Settings (keep in step with pubspec.yaml)
-const kVersion = '0.5.97';
+const kVersion = '0.5.98';
 
 /// this build's number (CI passes the GitHub run number with --dart-define=BUILD=…)
 const kBuild = int.fromEnvironment('BUILD');
@@ -32,6 +32,7 @@ const kBuild = int.fromEnvironment('BUILD');
 const _latestUrl = 'https://github.com/shamim0183/janala/releases/download/next-beta/next.json';
 
 List<(String, String)> get _points => const [
+      ('Faster startup on Android TV, smoother Live TV <-> player switching, and a helpful notice for users outside Bangladesh explaining how to play local files (My Videos) or add custom servers', 'Android TV-তে অ্যাপ এখন আরও দ্রুত চালু হবে, লাইভ টিভি ও প্লেয়ার সুইচ আরও স্মুথ হয়েছে, এবং বাংলাদেশের বাইরে থেকে সংযুক্ত হলে নিজের ফাইল (আমার ভিডিও) বা নিজস্ব সার্ভার ব্যবহারের নির্দেশনা দেখাবে'),
       ('Search always shows latest releases first, plus player brightness & sorting (#220): remembers brightness per movie/series, Settings option for 100% default brightness, clickable actor/director names, and sorting Movies & Series by IMDb rating, popularity or release year', 'সার্চে এখন সবসময় নতুন মুভি/সিরিজ আগে দেখাবে, সাথে প্লেয়ারের ব্রাইটনেস ও সর্টিং (#220): প্রতিটা মুভি/সিরিজের ব্রাইটনেস মনে রাখা, Settings-এ ১০০% ডিফল্ট ব্রাইটনেস, অভিনেতা/পরিচালকের নামে ক্লিক করলে ওনার সব মুভি, আর IMDb রেটিং/জনপ্রিয়/সাল অনুযায়ী সাজানো'),
       ('Budget Android TVs (32-bit / low-RAM, e.g. Pentanik): uses the safer OpenGL renderer, cuts RAM and background scan load, and turns off background menu music by default so the TV no longer freezes', 'বাজেট Android TV (কম RAM / 32-bit, যেমন Pentanik): নিরাপদ OpenGL রেন্ডারার, কম RAM ও হালকা সার্ভার স্ক্যান, আর ব্যাকগ্রাউন্ড মিউজিক ডিফল্ট অফ করা হয়েছে যাতে টিভি আর হ্যাং বা ফ্রিজ না হয়'),
       ('Live online count: while Anonymous statistics are on, the app sends a tiny 3-minute heartbeat (general section only, never film or channel names) kept in memory for 5 minutes. Switch it off any time in Settings → Anonymous statistics', 'অনলাইন ডিভাইস গণনা: নাম-পরিচয়হীন পরিসংখ্যান চালু থাকলে অ্যাপ খোলা থাকা অবস্থায় প্রতি ৩ মিনিটে ছোট একটি সিগন্যাল (শুধু সাধারণ অংশ, কখনোই মুভি বা চ্যানেলের নাম নয়) ৫ মিনিটের জন্য মেমোরিতে থাকে। Settings → নাম-পরিচয়হীন পরিসংখ্যান থেকে যেকোনো সময় বন্ধ করতে পারবেন'),
