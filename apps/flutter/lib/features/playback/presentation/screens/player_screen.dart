@@ -110,6 +110,21 @@ List<(MediaFile, String?, String)> versionsOf(PlayItem it) {
   return l;
 }
 
+/// Picks the next untried copy when mpv fails to open a movie/episode (parity with Normal Janala's
+/// automatic copy fallback). Prefers a different server host first so a dead BDIX server doesn't fail
+/// twice in a row; returns null if every copy has already been tried.
+MediaFile? pickFallbackCopy(PlayItem it, Set<String> tried) {
+  final failedHost = (Uri.tryParse(it.file.url)?.host ?? '').toLowerCase();
+  final untried = versionsOf(it).map((v) => v.$1).where((f) => !tried.contains(f.url)).toList();
+  if (untried.isEmpty) return null;
+  if (failedHost.isNotEmpty) {
+    for (final f in untried) {
+      if ((Uri.tryParse(f.url)?.host ?? '').toLowerCase() != failedHost) return f;
+    }
+  }
+  return untried.first;
+}
+
 const _external = {
   'mx': ['com.mxtech.videoplayer.pro', 'com.mxtech.videoplayer.ad'],
   'vlc': ['org.videolan.vlc'],
@@ -664,7 +679,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       player.stream.position.map((p) => p.inSeconds).distinct().listen((_) => _updateSkip()),
       player.stream.error.listen((e) {
         if (!mounted || item.live) return; // live TV: _watch decides
-        _showError(t('Could not play this copy — try another copy', 'এই কপিটা চালানো গেল না — অন্য কপি দেখুন'));
+        _handlePlaybackError(e);
       }),
     ]);
     _sound = SoundFocus.follow(player.stream.playing, play: () => mounted && _isTop ? player.play() : null, pause: player.pause);
@@ -807,6 +822,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (mounted) _showError(t('This channel is not playing right now — try another one', 'এই চ্যানেলটা এখন চলছে না — অন্য চ্যানেল দেখুন'));
     },
   );
+
+  final _triedCopies = <String>{};
+  String _triedKey = '';
+  bool _switchingCopy = false;
+
+  /// Movie/episode auto-fallback: when one BDIX server fails to open or drops mid-stream,
+  /// try another untried server/copy automatically (parity with Normal Janala) before showing an error.
+  void _handlePlaybackError(String e) {
+    if (_triedKey != item.progressKey) {
+      _triedKey = item.progressKey;
+      _triedCopies.clear();
+      _switchingCopy = false;
+    }
+    if (_switchingCopy) return;
+    _triedCopies.add(item.file.url);
+    final next = pickFallbackCopy(item, _triedCopies);
+    if (next != null) {
+      _switchingCopy = true;
+      Problems.step('copy failed');
+      _flash(t('Trying another copy…', 'অন্য কপি চালানোর চেষ্টা হচ্ছে…'));
+      final resumePos = pos > const Duration(seconds: 3) ? pos : null;
+      unawaited(_open(item.withFile(next), at: resumePos).whenComplete(() => _switchingCopy = false));
+      return;
+    }
+    _showError(t('Could not play this copy — try another copy', 'এই কপিটা চালানো গেল না — অন্য কপি দেখুন'));
+  }
 
   /// notices a film that doesn't start, stands still or has no picture (automatic problem reports)
   late final _problems = VideoWatch(player);
