@@ -26,10 +26,18 @@ void main() {
     // the app to "open again": a harmless Windows program
     await ps1.writeAsString(winUpdateScript(zip: zip, dir: app.path, exe: r'C:\Windows\System32\whoami.exe', waitPid: 999999, log: log.path));
     await winUpdateLaunch(ps1.path);
-    for (var i = 0; i < 120 && !(log.existsSync() && log.readAsStringSync().contains('starting the app')); i++) {
+    String text = '(no log)';
+    for (var i = 0; i < 120; i++) {
+      try {
+        if (log.existsSync()) {
+          text = log.readAsStringSync();
+          if (text.contains('starting the app')) break;
+        }
+      } on FileSystemException {
+        // Windows locks the log briefly while PowerShell appends to it — retry on next tick
+      }
       await Future<void>.delayed(const Duration(milliseconds: 500));
     }
-    final text = log.existsSync() ? log.readAsStringSync() : '(no log)';
     expect(text, contains('done: starting the app'), reason: text);
     expect(File('${app.path}\\JanalaNext.exe').readAsStringSync(), 'v2');
     expect(File('${app.path}\\data\\flutter_assets\\new.txt').existsSync(), isTrue);

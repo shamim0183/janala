@@ -189,6 +189,31 @@ jobs:
           $src = "build/windows/x64/runner/Release"
           New-Item -ItemType Directory -Force -Path "pkg/Janala Next" | Out-Null
           Copy-Item -Recurse -Force "$src/*" "pkg/Janala Next/"
+          # Guarantee matching MSVC x64 CRT DLLs sit next to JanalaNext.exe so any Windows 10/11 PC
+          # opens the app even without Visual C++ Redistributable installed (or with an older copy)
+          $need = @("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+          $extra = @("msvcp140_1.dll", "msvcp140_2.dll", "concrt140.dll")
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = if (Test-Path $vswhere) { (& $vswhere -latest -products * -property installationPath | Select-Object -First 1) } else { "" }
+          $crtDirs = @()
+          if ($vsPath -and (Test-Path "$vsPath\VC\Redist\MSVC")) {
+            $crtDirs += Get-ChildItem -Path "$vsPath\VC\Redist\MSVC" -Directory -Recurse -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match "\\x64\\" } |
+              Sort-Object FullName -Descending |
+              Select-Object -ExpandProperty FullName
+          }
+          $crtDirs += "$env:WINDIR\System32"
+          foreach ($dll in ($need + $extra)) {
+            if (-not (Test-Path "pkg/Janala Next/$dll")) {
+              foreach ($d in $crtDirs) {
+                $hit = Join-Path $d $dll
+                if (Test-Path $hit) { Copy-Item -Force $hit "pkg/Janala Next/$dll"; break }
+              }
+            }
+          }
+          foreach ($dll in $need) {
+            if (-not (Test-Path "pkg/Janala Next/$dll")) { throw "Missing required Visual C++ runtime DLL in bundle: $dll" }
+          }
           Get-ChildItem "pkg/Janala Next" | Select-Object Name, Length
           Compress-Archive -Path "pkg/Janala Next" -DestinationPath "Janala-Next-Windows.zip" -Force
           Get-Item Janala-Next-Windows.zip | Select-Object Name, Length
