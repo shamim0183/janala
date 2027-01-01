@@ -884,6 +884,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // live TV always plays at normal speed; a film keeps the speed picked last in this player (#148)
     await player.setRate(it.live ? 1 : rate);
     await player.open(Media(it.file.url));
+    if (!mounted) return;
+    // Silent-hang guard (Sig 177a0613f4be92a4): if a dead BDIX server hangs for 15 s with zero
+    // progress and another copy exists, try the next server automatically instead of stalling 35 s.
+    if (!it.live && it.alternatives.isNotEmpty) {
+      final openedUrl = it.file.url;
+      unawaited(Future<void>.delayed(const Duration(seconds: 15), () {
+        if (!mounted || item.live || item.file.url != openedUrl || _switchingCopy) return;
+        if (pos == Duration.zero && dur == Duration.zero) _handlePlaybackError('start timeout');
+      }));
+    }
     // the viewer's own subtitle file (loaded earlier for this video) wins over one next to the file
     final mine = it.live ? null : LocalVideos.userSub(it.progressKey);
     if (mine != null) {
@@ -906,7 +916,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (p <= 5) return;
     var d = player.state.duration;
     if (d <= Duration.zero) {
-      d = await player.stream.duration.firstWhere((x) => x > Duration.zero).timeout(const Duration(seconds: 25), onTimeout: () => Duration.zero);
+      // orElse prevents StateError("Bad state: No element") (Sig 4b6a7320d56fad2c) when the viewer
+      // leaves the player before mpv emits duration and dispose() closes the stream.
+      d = await player.stream.duration
+          .firstWhere((x) => x > Duration.zero, orElse: () => Duration.zero)
+          .timeout(const Duration(seconds: 25), onTimeout: () => Duration.zero);
     }
     if (d > Duration.zero && mounted) {
       final safePos = d.inSeconds > 20 ? p.clamp(0, d.inSeconds - 15) : p;

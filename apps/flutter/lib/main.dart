@@ -49,9 +49,15 @@ Future<void> main() async {
   } else if (AppState.tv || AppState.lowRam) {
     PaintingBinding.instance.imageCache.maximumSizeBytes = 36 << 20; // 36 MB cap for 2 GB RAM TV boxes & projectors
     PaintingBinding.instance.imageCache.maximumSize = 120;
-  } else {
-    PaintingBinding.instance.imageCache.maximumSizeBytes = 220 << 20; // keep ~1500 decoded posters in RAM for instant up/down scroll
+  } else if (isDesktop) {
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 220 << 20; // Desktop PCs (8-32 GB RAM): keep ~1500 decoded posters
     PaintingBinding.instance.imageCache.maximumSize = 1500;
+  } else {
+    // Budget 4 GB Android phones (e.g. HyperOS/MIUI) are not flagged lowRam by Android OS,
+    // so a 220 MB bitmap cache on top of libmpv triggers LMK kills ("closed on screen, memory full").
+    // 80 MB / 350 posters keeps scrolling silky smooth while cutting peak RAM by ~140 MB.
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 80 << 20;
+    PaintingBinding.instance.imageCache.maximumSize = 350;
   }
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, systemNavigationBarColor: bg));
   runApp(const ProviderScope(child: JanalaApp()));
