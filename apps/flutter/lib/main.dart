@@ -413,6 +413,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     HardwareKeyboard.instance.addHandler(_onKeyActivity);
     Engine.scanDone.addListener(_done);
     Engine.ispChangePrompt.addListener(_onIspChangePrompt);
+    Engine.outsideBdCountry.addListener(_onOutsideBd);
     SyncEngine.pairNotice.addListener(_onPairNotice);
     SyncEngine.supportDecision.addListener(_onSupportDecision);
     SyncEngine.adminNotice.addListener(_onAdminNotice);
@@ -426,6 +427,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       if (mounted) {
         if (SyncEngine.pairNotice.value != null) _onPairNotice();
         if (Engine.ispChangePrompt.value != null) _onIspChangePrompt();
+        if (Engine.outsideBdCountry.value != null) _onOutsideBd();
         if (SyncEngine.supportDecision.value != null) _onSupportDecision();
         if (SyncEngine.adminNotice.value != null) _onAdminNotice();
         // the pass's last 3 days: a gentle "renew" once a day (after the start-up popups)
@@ -487,6 +489,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     Engine.scanDone.removeListener(_done);
     Engine.ispChangePrompt.removeListener(_onIspChangePrompt);
+    Engine.outsideBdCountry.removeListener(_onOutsideBd);
     SyncEngine.pairNotice.removeListener(_onPairNotice);
     SyncEngine.supportDecision.removeListener(_onSupportDecision);
     SyncEngine.adminNotice.removeListener(_onAdminNotice);
@@ -612,6 +615,108 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       unawaited(Engine.confirmIspRefresh());
     } else {
       Engine.dismissIspPrompt();
+    }
+  }
+
+  bool _outsideBdOpen = false;
+  Future<void> _onOutsideBd() async {
+    final cc = Engine.outsideBdCountry.value;
+    if (!mounted || cc == null || _outsideBdOpen) return;
+    _outsideBdOpen = true;
+    final openLocal = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => ListenableBuilder(
+        listenable: AppState.lang,
+        builder: (_, __) => AlertDialog(
+          backgroundColor: const Color(0xFF14141C),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: const Color(0xFF10B981).withValues(alpha: 0.45)),
+          ),
+          title: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF10B981).withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.4)),
+                ),
+                child: const Text('🇧🇩', style: TextStyle(fontSize: 18)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(t('Connecting from Outside Bangladesh', 'বাংলাদেশের বাইরে থেকে সংযুক্ত'), style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+                    Text(t('Detected region: $cc', 'শনাক্তকৃত অঞ্চল: $cc'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF34D399))),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: () => AppState.setLang(AppState.lang.value == 'bn' ? 'en' : 'bn'),
+                child: Text(AppState.lang.value == 'bn' ? 'EN' : 'বাংলা', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t(
+                    "Janala's automatic BDIX/FTP movie & series servers only work on Bangladeshi ISP networks, so those FTP servers won't load from outside Bangladesh.",
+                    'জানালার অটোমেটিক BDIX/FTP মুভি ও সিরিজ সার্ভারগুলো শুধু বাংলাদেশের ইন্টারনেট (ISP) নেটওয়ার্কে চলে। তাই দেশের বাইরে থেকে এই FTP সার্ভারগুলো লোড হবে না।',
+                  ),
+                  style: const TextStyle(fontSize: 13.5, height: 1.5, color: Colors.white70),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                  ),
+                  child: Text(
+                    t(
+                      'What you can still use outside Bangladesh:\n• 📁 My Videos — play movies & series stored on your device with subtitles.\n• 🌐 Own Server / M3U — add your own Emby, Jellyfin, FTP or IPTV playlist in Servers.',
+                      'দেশের বাইরে যেভাবে জানালা ব্যবহার করবেন:\n• 📁 আমার ভিডিও — আপনার ডিভাইসে রাখা নিজের মুভি/সিরিজ ফাইল (সাবটাইটেলসহ) জানালার প্লেয়ারে দেখতে পারবেন।\n• 🌐 নিজস্ব সার্ভার / M3U — Servers থেকে আপনার নিজের Emby, Jellyfin, FTP বা IPTV লিংক যোগ করে চালাতে পারবেন।',
+                    ),
+                    style: const TextStyle(fontSize: 12.5, height: 1.5, color: Colors.white70),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            if (!AppState.tv)
+              FilledButton.icon(
+                autofocus: true,
+                style: FilledButton.styleFrom(backgroundColor: AppTheme.accent, foregroundColor: Colors.white),
+                onPressed: () => Navigator.pop(ctx, true),
+                icon: const Icon(Icons.video_library_rounded, size: 18),
+                label: Text(t('Open My Videos', 'আমার ভিডিও খুলুন'), style: const TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            TextButton(
+              autofocus: AppState.tv,
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(t('Got it', 'ঠিক আছে'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+            ),
+          ],
+        ),
+      ),
+    );
+    _outsideBdOpen = false;
+    Engine.dismissOutsideBd();
+    if (openLocal == true && mounted) {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LocalVideosScreen()));
     }
   }
 
