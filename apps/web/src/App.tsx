@@ -3,6 +3,7 @@
  * (update card, new internet, restricted device).
  * নতুন পেজ যোগ: নিচের `lazy(...)` তালিকা আর `<Route>` তালিকা, দুই জায়গায়। পেজের ভেতরের জিনিস features/ ফোল্ডারে।
  */
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { refreshSiteLink, siteHost } from './lib/siteLink';
 import { mediaFileOf, niceName, progressKeyOf, takeIncomingVideo } from './lib/localVideos';
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -374,8 +375,16 @@ function IspChangeModal({ hidden = false }: { hidden?: boolean }) {
 type ApkUpdate = {
   download(o: { url: string }): Promise<{ path: string }>;
   install(): Promise<{ needsPermission: boolean }>;
-  addListener(e: 'progress', f: (p: { percent: number }) => void): Promise<{ remove(): void }>;
+  addListener(e: 'progress', f: (p: { percent: number }) => void): Promise<{ remove(): Promise<void> | void }>;
 };
+// Registered once at module scope and returned synchronously — never return a Capacitor Proxy from an `async`
+// function, because JS reads `.then` during Promise resolution and triggers `"ApkUpdate.then()" is not implemented`
+// while hanging `await` forever.
+const ApkUpdater = registerPlugin<ApkUpdate>('ApkUpdate');
+function getApkUpdater(): ApkUpdate | null {
+  if (!isAndroid() || !Capacitor.isPluginAvailable('ApkUpdate')) return null; // APKs before 0.16 don't have it
+  return ApkUpdater;
+}
 function UpdateBar() {
   const bn = useLang() === 'bn';
   const L = (en: string, b: string) => (bn ? b : en);
@@ -398,17 +407,16 @@ function UpdateBar() {
   if (hidden || (!ui && !nat)) return null;
   // both waiting: first the quick one (the new version is already downloaded); the APK card after
 
-  async function apk(): Promise<ApkUpdate | null> {
-    if (!isAndroid()) return null;
-    const { Capacitor, registerPlugin } = await import('@capacitor/core');
-    if (!Capacitor.isPluginAvailable('ApkUpdate')) return null; // APKs before 0.16 don't have it
-    return registerPlugin<ApkUpdate>('ApkUpdate');
-  }
   async function install() {
-    const p = await apk();
-    if (!p) return;
-    const r = await p.install();
-    setPerm(r.needsPermission); // first time: Android asks to allow installs from Janala, then tap again
+    const p = getApkUpdater();
+    if (!p) return viaBrowser();
+    try {
+      const r = await p.install();
+      setPerm(r.needsPermission); // first time: Android asks to allow installs from Janala, then tap again
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e).slice(0, 120));
+      viaBrowser();
+    }
   }
   function viaBrowser() {
     setPct(null);
@@ -443,8 +451,8 @@ function UpdateBar() {
     if (!nat) return applyUpdateNow();
     setErr(null);
     // decided right away, inside the tap: Android only opens a link straight from a tap
-    const cap = (window as unknown as { Capacitor?: { isPluginAvailable?: (n: string) => boolean } }).Capacitor;
-    if (nat.kind !== 'android' || !cap?.isPluginAvailable?.('ApkUpdate')) return viaBrowser();
+    const p = nat.kind === 'android' ? getApkUpdater() : null;
+    if (!p) return viaBrowser();
     setPct(-1); // the card answers the tap at once ("downloading…")
     let moved = false;
     // nothing at all after 20 s (blocked download, no internet): use the browser instead
@@ -454,15 +462,13 @@ function UpdateBar() {
       viaBrowser();
     }, 20000);
     try {
-      const p = await apk();
-      if (!p) throw new Error('no updater in this app');
       const h = await p.addListener('progress', (e) => {
         moved = true;
         setPct(e.percent);
       });
       await p.download({ url: nat.url });
       moved = true;
-      h.remove();
+      void h.remove();
       setPct(100);
       setReady(true);
       await install();
