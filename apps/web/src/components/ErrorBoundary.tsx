@@ -34,7 +34,8 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    problem('crash', `${error?.name ?? 'Error'}: ${error?.message ?? error}`, error?.stack);
+    // Offline / closed PC hub window (PageLost): already shown gracefully, not an app crash
+    if (!(error as PageLost)?.lost) problem('crash', `${error?.name ?? 'Error'}: ${error?.message ?? error}`, error?.stack);
     console.error('[Janala] runtime error:', error, info?.componentStack);
   }
 

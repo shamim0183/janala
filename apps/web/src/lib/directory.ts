@@ -84,7 +84,7 @@ export const directory = {
   postEvent: (id: number, ev: 'seen' | 'click' | 'like' | 'love' | 'meh' | 'dislike') => void call('/v1/posts/ev', post({ id, ev })),
   postImage: (id: number) => `${base()}/v1/posts/img/${id}`,
   problems: (body: unknown) => call<{ ok: boolean; wait?: number }>('/v1/problem', post(body), 12000),
-  whoami: () => call<{ asn: number; isp: string; city?: string }>('/v1/whoami'),
+  whoami: () => call<{ asn: number; isp: string; city?: string; country?: string }>('/v1/whoami'),
   /** the community server list: free static snapshot first + tiny daily delta; owner's trusted devices always get fresh data */
   async servers(): Promise<DirServer[]> {
     const file = await call<{ rows: DirServer[]; at?: number; updatedAt?: number }>('/v1/servers.json', undefined, 10000, CATALOG);

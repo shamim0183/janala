@@ -32,6 +32,8 @@ interface State {
   isp?: string;
   /** shown when user switches to a new ISP whose previous servers do not answer */
   ispChangePrompt?: { isp: string; asn: number };
+  /** 2-letter country code when connecting from outside Bangladesh (shows one-time notice) */
+  outsideBdCountry?: string;
   discovery?: { active: boolean; done: number; total: number; found: number };
   nativeUpdate?: { url: string; kind: 'android' | 'pc'; to?: string };
   uiUpdateReady?: boolean;

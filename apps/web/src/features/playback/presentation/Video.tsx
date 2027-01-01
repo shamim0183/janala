@@ -9,6 +9,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { httpClient } from '../../../lib/http';
 import { chooseTrack, normLang } from '@janala/core';
 import { repairSubText } from './subFix';
+import { isAndroid } from '../../../lib/platform';
 import { settings } from '../../../lib/settings';
 
 export interface Track {
@@ -305,9 +306,10 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
         h.on(HlsCtor.Events.ERROR, (_e, d) => {
           if (!d.fatal) return;
           const media = d.type === HlsCtor.ErrorTypes.MEDIA_ERROR;
+          const canNativeHls = isAndroid() || Boolean(v.canPlayType('application/vnd.apple.mpegurl'));
           if (media && !(viaApp && ++mediaErrors > 1)) h?.recoverMediaError();
-          else if (!nativeFallback && (media || d.type === HlsCtor.ErrorTypes.NETWORK_ERROR)) {
-            // CORS / XHR blocked on external IPTV in Android WebView → try native <video src> directly
+          else if (!nativeFallback && canNativeHls && (media || d.type === HlsCtor.ErrorTypes.NETWORK_ERROR)) {
+            // CORS / XHR blocked on external IPTV in Android WebView or Safari → try native <video src> directly
             nativeFallback = true;
             h?.destroy();
             h = null;

@@ -409,16 +409,22 @@ export function Live() {
       if (list) list.push(c);
       else g.set(k, [c]);
     }
-    for (const list of g.values()) {
-      list.sort(
-        (a, b) =>
-          // a copy that plays here and isn't slow, then the best picture (Full HD before HD before SD), then the quickest
-          (copyStep(a) - copyStep(b)) ||
-          (channelQuality(b.name) - channelQuality(a.name)) ||
-          (speedHere(a) - speedHere(b)) ||
-          ((rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)) ||
-          (Number(hasLeadingNum(a.name)) - Number(hasLeadingNum(b.name))) ||
-          (Number(!a.logo) - Number(!b.logo)),
+    for (const [k, list] of g) {
+      if (list.length < 2) continue;
+      // Precompute sort fields once per copy to avoid O(N log N) regex work on slow TVs (LG webOS / Android TV)
+      const scored = list.map((c) => ({
+        c,
+        step: copyStep(c),
+        q: channelQuality(c.name),
+        sp: speedHere(c),
+        rk: rank.get(c.serverId) ?? 9999,
+        num: Number(hasLeadingNum(c.name)),
+        noLogo: Number(!c.logo),
+      }));
+      scored.sort((a, b) => a.step - b.step || b.q - a.q || a.sp - b.sp || a.rk - b.rk || a.num - b.num || a.noLogo - b.noLogo);
+      g.set(
+        k,
+        scored.map((x) => x.c),
       );
     }
     return g;
@@ -427,7 +433,14 @@ export function Live() {
   const stamps = useMemo(() => genericLogos(all), [all]);
   const best = useMemo(() => {
     const m = new Map<string, number>();
-    for (const [k, l] of groups) m.set(k, Math.max(...l.map((x) => channelQuality(x.name))));
+    for (const [k, l] of groups) {
+      let mx = 0;
+      for (const x of l) {
+        const q = channelQuality(x.name);
+        if (q > mx) mx = q;
+      }
+      m.set(k, mx);
+    }
     return m;
   }, [groups]);
   // where each channel belongs (all its copies together): Bangladesh first in every list, then India Bangla
@@ -439,29 +452,38 @@ export function Live() {
   const catsOf = (c: Channel) => info.get(keyOf(c))?.cats ?? liveInfo(c).cats;
   // the same tile object as long as nothing on it changed, so it isn't drawn again
   const shown = useRef(new Map<string, { from: Channel; c: Channel }>());
-  const channels = useMemo(
-    () =>
-      [...groups.entries()]
-        .filter(([k]) => !deadKeys.has(k) || favSet.has(k))
-        .map(([k, l]) => {
-          const picked = livePick[k] ?? l[0];
-          // Use the cleanest display name & logo from the group while keeping the verified working URL
-          const cleanNamed = l.find((x) => !hasLeadingNum(x.name)) ?? picked;
-          // a playlist's stamp ("IPTV NETWORK" on every channel) is no logo: another copy's own logo, else the name
-          const own = realLogo(picked, stamps) ?? l.map((x) => realLogo(x, stamps)).find(Boolean);
-          if (cleanNamed.name === picked.name && own === picked.logo) return picked;
-          const had = shown.current.get(k);
-          if (had?.from === picked && had.c.name === cleanNamed.name && had.c.logo === own) return had.c;
-          const c = { ...picked, name: cleanNamed.name, logo: own };
+  const channels = useMemo(() => {
+    const scored: { c: Channel; reg: number; sp: number; q: number; rk: number }[] = [];
+    for (const [k, l] of groups) {
+      if (deadKeys.has(k) && !favSet.has(k)) continue;
+      const picked = livePick[k] ?? l[0];
+      // Use the cleanest display name & logo from the group while keeping the verified working URL
+      const cleanNamed = l.find((x) => !hasLeadingNum(x.name)) ?? picked;
+      // a playlist's stamp ("IPTV NETWORK" on every channel) is no logo: another copy's own logo, else the name
+      const own = realLogo(picked, stamps) ?? l.map((x) => realLogo(x, stamps)).find(Boolean);
+      let c: Channel;
+      if (cleanNamed.name === picked.name && own === picked.logo) c = picked;
+      else {
+        const had = shown.current.get(k);
+        if (had?.from === picked && had.c.name === cleanNamed.name && had.c.logo === own) c = had.c;
+        else {
+          c = { ...picked, name: cleanNamed.name, logo: own };
           shown.current.set(k, { from: picked, c });
-          return c;
-        })
-        // every list (each category, All): Bangladesh, India Bangla, the rest; inside each what answers quickest here (in steps),
-        // then the best picture: 4K, Full HD, HD, then SD
-        // (a channel counts as its best copy's quality, even when shown under a cleaner name)
-        .sort((a, b) => (info.get(keyOf(b))?.region ?? 0) - (info.get(keyOf(a))?.region ?? 0) || (speed.get(keyOf(a)) ?? 3) - (speed.get(keyOf(b)) ?? 3) || (best.get(keyOf(b)) ?? 2) - (best.get(keyOf(a)) ?? 2) || (rank.get(a.serverId) ?? 9999) - (rank.get(b.serverId) ?? 9999)),
-    [groups, rank, deadKeys, favSet, livePick, stamps, best, info, speed],
-  );
+        }
+      }
+      scored.push({
+        c,
+        reg: info.get(k)?.region ?? 0,
+        sp: speed.get(k) ?? 3,
+        q: best.get(k) ?? 2,
+        rk: rank.get(c.serverId) ?? 9999,
+      });
+    }
+    // every list (each category, All): Bangladesh, India Bangla, the rest; inside each what answers quickest here (in steps),
+    // then the best picture: 4K, Full HD, HD, then SD
+    scored.sort((a, b) => b.reg - a.reg || a.sp - b.sp || b.q - a.q || a.rk - b.rk);
+    return scored.map((x) => x.c);
+  }, [groups, rank, deadKeys, favSet, livePick, stamps, best, info, speed]);
   // the channels that were checked and play here: only these are counted, the rest are shown dimmed until their check
   const works = useMemo(() => {
     const s = new Set<string>();

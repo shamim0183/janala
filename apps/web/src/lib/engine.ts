@@ -609,6 +609,7 @@ async function startupRefresh() {
     else
       directory.whoami().then(
         (w) => {
+          noteCountry(w?.country);
           if (w?.asn && currentAsn && w.asn !== currentAsn) void onNetwork(w, currentAsn);
         },
         () => {},
@@ -639,8 +640,28 @@ export function dismissIspPrompt() {
   useStore.setState({ ispChangePrompt: undefined });
 }
 
+const OUTSIDE_BD_KEY = 'janala:outside-bd-seen';
+function noteCountry(country?: string) {
+  const cc = String(country || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(cc) || cc === 'BD') return;
+  try {
+    if (localStorage.getItem(OUTSIDE_BD_KEY) === '1') return;
+  } catch {
+    /* no storage */
+  }
+  useStore.setState({ outsideBdCountry: cc });
+}
+export function dismissOutsideBd() {
+  useStore.setState({ outsideBdCountry: undefined });
+  try {
+    localStorage.setItem(OUTSIDE_BD_KEY, '1');
+  } catch {
+    /* no storage */
+  }
+}
+
 /** the app is on network `w` (null = Cloudflare didn't say): use what's known about it, else prompt or check once on first install */
-async function onNetwork(w: { asn: number; isp: string } | null, prevAsn: number) {
+async function onNetwork(w: { asn: number; isp: string; country?: string } | null, prevAsn: number) {
   if (w?.asn && w.asn !== prevAsn) {
     try {
       localStorage.removeItem('janala:asn');
@@ -674,7 +695,8 @@ async function onNetwork(w: { asn: number; isp: string } | null, prevAsn: number
   await refresh();
   discover(localStorage.getItem('janala:dev') !== '1');
 }
-function noteAsn(w: { asn: number; isp: string } | null | undefined) {
+function noteAsn(w: { asn: number; isp: string; country?: string } | null | undefined) {
+  noteCountry(w?.country);
   if (!w?.asn) return;
   currentAsn = w.asn;
   useStore.setState({ isp: w.isp });
