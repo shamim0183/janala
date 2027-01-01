@@ -403,6 +403,8 @@ export function Player() {
       // Android phone / TV: Janala's own ExoPlayer — plays MKV/HEVC and switches embedded audio & subtitles
       setNative(true);
       const withOnline = pb.imdbId ? Promise.race([onlineSubs(pb.imdbId, pb.type ?? 'movie', pb.season, pb.episode), new Promise<OnlineSub[]>((ok) => setTimeout(() => ok([]), 4000))]) : Promise.resolve([] as OnlineSub[]);
+      const triedNative = new Set<string>();
+      const hostOf = (u: string) => { try { return new URL(u).host.toLowerCase(); } catch { return ''; } };
       const run = (p: Playback, extra: OnlineSub[], from: number, engine = settings.get().playerEngine): Promise<void> =>
         playNative({
           url: p.file.url,
@@ -449,19 +451,35 @@ export function Player() {
           // "Next Ep." button or the episode ended → straight into the next one
           const n = r.reason === 'next' ? p.next?.() : null;
           if (n) {
+            triedNative.clear();
             setPlayback(n);
             return (n.imdbId ? onlineSubs(n.imdbId, n.type ?? 'series', n.season, n.episode).catch(() => [] as OnlineSub[]) : Promise.resolve([] as OnlineSub[])).then((x) => run(n, x, 0));
           }
-          return done(r);
+          // BDIX server error (e.g. ERROR_CODE_IO_BAD_HTTP_STATUS): auto-try another server/copy before failing
+          if (r.reason.startsWith('error')) {
+            triedNative.add(p.file.url);
+            const all = versions(p.file, p.alternatives);
+            const untried = all.filter((x) => !triedNative.has(x.file.url));
+            const failedHost = hostOf(p.file.url);
+            const nextCopy = untried.find((x) => failedHost && hostOf(x.file.url) !== failedHost) ?? untried[0];
+            if (nextCopy) {
+              step('copy failed');
+              toast(settings.get().lang === 'en' ? 'Trying another copy…' : 'অন্য কপি চালানোর চেষ্টা হচ্ছে…');
+              const np: Playback = { ...p, file: nextCopy.file, alternatives: all.filter((x) => x.file.url !== nextCopy.file.url).map((x) => x.file) };
+              setPlayback(np);
+              return run(np, extra, r.position > 3 ? r.position : from, engine);
+            }
+          }
+          return done(r, p.file.url);
         });
-      const done = (r: { position: number; duration: number; reason: string }) => {
+      const done = (r: { position: number; duration: number; reason: string }, failedUrl: string) => {
         if (r.reason === 'unseekable') {
           // ExoPlayer can't seek this file — continue in the web player at the same spot
           startAt.current = r.position;
           return setNative(false);
         }
         if (r.reason.startsWith('error')) {
-          videoFailed(r.reason, pb.file.url, 'android ' + settings.get().playerEngine, r.position > 3);
+          videoFailed(r.reason, failedUrl, 'android ' + settings.get().playerEngine, r.position > 3);
           setError(true);
         }
         else nav(-1);
