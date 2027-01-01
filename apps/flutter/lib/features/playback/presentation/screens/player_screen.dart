@@ -110,6 +110,21 @@ List<(MediaFile, String?, String)> versionsOf(PlayItem it) {
   return l;
 }
 
+/// Picks the next untried copy when mpv fails to open a movie/episode (parity with Normal Janala's
+/// automatic copy fallback). Prefers a different server host first so a dead BDIX server doesn't fail
+/// twice in a row; returns null if every copy has already been tried.
+MediaFile? pickFallbackCopy(PlayItem it, Set<String> tried) {
+  final failedHost = (Uri.tryParse(it.file.url)?.host ?? '').toLowerCase();
+  final untried = versionsOf(it).map((v) => v.$1).where((f) => !tried.contains(f.url)).toList();
+  if (untried.isEmpty) return null;
+  if (failedHost.isNotEmpty) {
+    for (final f in untried) {
+      if ((Uri.tryParse(f.url)?.host ?? '').toLowerCase() != failedHost) return f;
+    }
+  }
+  return untried.first;
+}
+
 const _external = {
   'mx': ['com.mxtech.videoplayer.pro', 'com.mxtech.videoplayer.ad'],
   'vlc': ['org.videolan.vlc'],
@@ -664,7 +679,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       player.stream.position.map((p) => p.inSeconds).distinct().listen((_) => _updateSkip()),
       player.stream.error.listen((e) {
         if (!mounted || item.live) return; // live TV: _watch decides
-        _showError(t('Could not play this copy — try another copy', 'এই কপিটা চালানো গেল না — অন্য কপি দেখুন'));
+        _handlePlaybackError(e);
       }),
     ]);
     _sound = SoundFocus.follow(player.stream.playing, play: () => mounted && _isTop ? player.play() : null, pause: player.pause);
@@ -808,6 +823,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
     },
   );
 
+  final _triedCopies = <String>{};
+  String _triedKey = '';
+  bool _switchingCopy = false;
+
+  /// Movie/episode auto-fallback: when one BDIX server fails to open or drops mid-stream,
+  /// try another untried server/copy automatically (parity with Normal Janala) before showing an error.
+  void _handlePlaybackError(String e) {
+    if (_triedKey != item.progressKey) {
+      _triedKey = item.progressKey;
+      _triedCopies.clear();
+      _switchingCopy = false;
+    }
+    if (_switchingCopy) return;
+    _triedCopies.add(item.file.url);
+    final next = pickFallbackCopy(item, _triedCopies);
+    if (next != null) {
+      _switchingCopy = true;
+      Problems.step('copy failed');
+      _flash(t('Trying another copy…', 'অন্য কপি চালানোর চেষ্টা হচ্ছে…'));
+      final resumePos = pos > const Duration(seconds: 3) ? pos : null;
+      unawaited(_open(item.withFile(next), at: resumePos).whenComplete(() => _switchingCopy = false));
+      return;
+    }
+    _showError(t('Could not play this copy — try another copy', 'এই কপিটা চালানো গেল না — অন্য কপি দেখুন'));
+  }
+
   /// notices a film that doesn't start, stands still or has no picture (automatic problem reports)
   late final _problems = VideoWatch(player);
 
@@ -843,6 +884,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // live TV always plays at normal speed; a film keeps the speed picked last in this player (#148)
     await player.setRate(it.live ? 1 : rate);
     await player.open(Media(it.file.url));
+    if (!mounted) return;
+    // Silent-hang guard (Sig 177a0613f4be92a4): if a dead BDIX server hangs for 15 s with zero
+    // progress and another copy exists, try the next server automatically instead of stalling 35 s.
+    if (!it.live && it.alternatives.isNotEmpty) {
+      final openedUrl = it.file.url;
+      unawaited(Future<void>.delayed(const Duration(seconds: 15), () {
+        if (!mounted || item.live || item.file.url != openedUrl || _switchingCopy) return;
+        if (pos == Duration.zero && dur == Duration.zero) _handlePlaybackError('start timeout');
+      }));
+    }
     // the viewer's own subtitle file (loaded earlier for this video) wins over one next to the file
     final mine = it.live ? null : LocalVideos.userSub(it.progressKey);
     if (mine != null) {
@@ -865,7 +916,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (p <= 5) return;
     var d = player.state.duration;
     if (d <= Duration.zero) {
-      d = await player.stream.duration.firstWhere((x) => x > Duration.zero).timeout(const Duration(seconds: 25), onTimeout: () => Duration.zero);
+      // orElse prevents StateError("Bad state: No element") (Sig 4b6a7320d56fad2c) when the viewer
+      // leaves the player before mpv emits duration and dispose() closes the stream.
+      d = await player.stream.duration
+          .firstWhere((x) => x > Duration.zero, orElse: () => Duration.zero)
+          .timeout(const Duration(seconds: 25), onTimeout: () => Duration.zero);
     }
     if (d > Duration.zero && mounted) {
       final safePos = d.inSeconds > 20 ? p.clamp(0, d.inSeconds - 15) : p;
