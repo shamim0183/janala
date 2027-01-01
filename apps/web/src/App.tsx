@@ -5,7 +5,7 @@
  */
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { refreshSiteLink, siteHost } from './lib/siteLink';
-import { mediaFileOf, niceName, progressKeyOf, takeIncomingVideo } from './lib/localVideos';
+import { canPickFiles, mediaFileOf, niceName, progressKeyOf, takeIncomingVideo } from './lib/localVideos';
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Splash } from './components/AnimatedLogo';
@@ -18,7 +18,7 @@ import { WhatsNew } from './components/WhatsNew';
 import { PostPopup } from './components/PostPopup';
 import { FeedbackReplyModal, FloatingSupportFeedbackDock, SupportDecisionModal, SupporterThankYouModal, SupportPopupModal, ThemePreviewBar } from './features/sync/presentation/SyncPanels';
 import { Button, PageLoader, Zone } from './components/ui';
-import { confirmIspRefresh, dismissIspPrompt, init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
+import { confirmIspRefresh, dismissIspPrompt, dismissOutsideBd, init, registerProgressSyncHook, triggerRebuildFromSync } from './lib/engine';
 import { checkDeviceBan, getDeviceId, initSync, pushSyncNow, registerSyncRebuild, useSyncState } from './lib/sync';
 import { applyUpdateNow, initUpdater } from './lib/updater';
 import { useKeepPlace } from './lib/keepPlace';
@@ -195,6 +195,7 @@ function Shell() {
       <WhatsNew hidden={fullscreen} />
       <PostPopup hidden={fullscreen} />
       <IspChangeModal hidden={fullscreen} />
+      <OutsideBdModal hidden={fullscreen} />
       <SupportPopupModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
       <SupporterThankYouModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
       <SupportDecisionModal hidden={fullscreen || loc.pathname.startsWith('/live')} />
@@ -360,6 +361,87 @@ function IspChangeModal({ hidden = false }: { hidden?: boolean }) {
               </Button>
               <Button variant="glass" className="text-sm text-white/70" onPress={dismissIspPrompt}>
                 {bn ? 'পরে' : 'Later'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Zone>
+    </div>
+  );
+}
+
+/** One-time friendly notice when connecting from outside Bangladesh:
+ *  explains that BDIX/FTP servers only work on Bangladeshi ISPs, while My Videos & custom servers still work anywhere. */
+function OutsideBdModal({ hidden = false }: { hidden?: boolean }) {
+  const bn = useLang() === 'bn';
+  const nav = useNavigate();
+  const country = useStore((s) => s.outsideBdCountry);
+  useEffect(() => {
+    if (!country || hidden) return;
+    return guardBack(() => (dismissOutsideBd(), true));
+  }, [country, hidden]);
+  if (!country || hidden) return null;
+  const localOk = canPickFiles();
+  return (
+    <div className="fixed inset-0 z-[96] flex items-center justify-center bg-black/80 p-4" onClick={dismissOutsideBd}>
+      <Zone trap className="jl-modal w-full max-w-md overflow-hidden rounded-3xl bg-ink-900 shadow-2xl ring-1 ring-emerald-400/40">
+        <div onClick={(e) => e.stopPropagation()}>
+          <div className="h-1.5 w-full" style={{ background: 'linear-gradient(90deg,#10b981,#f59e0b,#e50914)' }} />
+          <div className="space-y-4 p-5">
+            <div className="flex items-start gap-3">
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-500/15 text-xl ring-1 ring-emerald-400/35">
+                🇧🇩
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-extrabold text-white">
+                  {bn ? 'বাংলাদেশের বাইরে থেকে সংযুক্ত' : 'Connecting from Outside Bangladesh'}
+                </h3>
+                <p className="mt-0.5 text-xs font-semibold text-emerald-300">
+                  {bn ? `শনাক্তকৃত অঞ্চল: ${country}` : `Detected region: ${country}`}
+                </p>
+              </div>
+              <Button variant="glass" className="px-2.5 py-1 text-xs" onPress={() => settings.set({ lang: bn ? 'en' : 'bn' })}>
+                {bn ? 'EN' : 'বাংলা'}
+              </Button>
+            </div>
+            <p className="text-sm leading-relaxed text-white/80">
+              {bn
+                ? 'জানালার অটোমেটিক BDIX/FTP মুভি ও সিরিজ সার্ভারগুলো শুধু বাংলাদেশের ইন্টারনেট (ISP) নেটওয়ার্কে চলে। তাই দেশের বাইরে থেকে এই FTP সার্ভারগুলো লোড হবে না।'
+                : "Janala's automatic BDIX/FTP movie & series servers only work on Bangladeshi ISP networks, so those FTP servers won't load from outside Bangladesh."}
+            </p>
+            <div className="rounded-2xl bg-white/5 p-3.5 text-xs leading-relaxed text-white/75 ring-1 ring-white/10">
+              <div className="font-bold text-white">
+                {bn ? 'দেশের বাইরে যেভাবে জানালা ব্যবহার করবেন:' : 'What you can still use outside Bangladesh:'}
+              </div>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                <li>
+                  {bn
+                    ? '📁 আমার ভিডিও — আপনার ফোন বা পিসির নিজের মুভি/সিরিজ ফাইল (সাবটাইটেলসহ) জানালার প্লেয়ারে দেখতে পারবেন।'
+                    : '📁 My Videos — play movies & series stored on your device with subtitles in Janala’s player.'}
+                </li>
+                <li>
+                  {bn
+                    ? '🌐 নিজস্ব সার্ভার / M3U — Servers থেকে আপনার নিজের Emby, Jellyfin, FTP বা IPTV লিংক যোগ করে চালাতে পারবেন।'
+                    : '🌐 Own Server / M3U — add your own Emby, Jellyfin, FTP or IPTV playlist in Servers.'}
+                </li>
+              </ul>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              {localOk && (
+                <Button
+                  autoFocus
+                  variant="primary"
+                  className="flex-1 text-sm"
+                  onPress={() => {
+                    dismissOutsideBd();
+                    nav('/myvideos');
+                  }}
+                >
+                  📁 {bn ? 'আমার ভিডিও খুলুন' : 'Open My Videos'}
+                </Button>
+              )}
+              <Button autoFocus={!localOk} variant={localOk ? 'glass' : 'primary'} className={localOk ? 'text-sm text-white/80' : 'flex-1 text-sm'} onPress={dismissOutsideBd}>
+                {bn ? 'ঠিক আছে' : 'Got it'}
               </Button>
             </div>
           </div>

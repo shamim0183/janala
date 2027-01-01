@@ -8,6 +8,7 @@ import { probe, type Ctx } from '@janala/core';
 import { isAndroid, isOldEngine, isTV, platform } from './platform';
 import { settings } from './settings';
 import { asksMany } from './http';
+import { pageFile } from './pageFile';
 
 export interface Known {
   u: string;
@@ -17,7 +18,12 @@ export interface Known {
 
 let cache: Promise<Known[]> | null = null;
 export function knownServers(): Promise<Known[]> {
-  cache ??= import('./known-servers.json').then((m) => (m.default ?? m) as Known[]);
+  cache ??= pageFile(() => import('./known-servers.json'))
+    .then((m) => (m.default ?? m) as Known[])
+    .catch(() => {
+      cache = null;
+      return [];
+    });
   return cache;
 }
 
