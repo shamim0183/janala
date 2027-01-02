@@ -110,8 +110,8 @@ export async function lastSpot(): Promise<LastSpot | null> {
 }
 
 /** Android: play in Janala's built-in ExoPlayer (all codecs, audio & subtitle tracks). null = not available. */
-export async function playNative(o: { url: string; speed?: number; brightness?: 'system' | 'max'; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string; qualities?: string[]; qualityCur?: number; liveAlt?: boolean; live?: LiveList }) {
-  if (!isAndroid() || settings.get().nativePlayer === false) return null;
+export async function playNative(o: { url: string; force?: boolean; speed?: number; brightness?: 'system' | 'max'; key?: string; audioLangs?: string; audioBlock?: string; subLangs?: string; subBlock?: string; title?: string; startSec?: number; engine?: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask'; subs?: { url: string; label: string }[]; hasNext?: boolean; lang?: string; qualities?: string[]; qualityCur?: number; liveAlt?: boolean; live?: LiveList }) {
+  if (!isAndroid() || (!o.force && settings.get().nativePlayer === false)) return null;
   const release = holdHealth(); // background checks wait until the player closes
   const closed = nativeTime();
   const timer = { sleepMin: sleepNow().minutes, sleepLeftS: sleepLeftS() };
