@@ -560,12 +560,38 @@ export function Player() {
   if (!pb || !file) return null;
   if (native && !error) return <div className="fixed inset-0 z-50 bg-black" />;
 
-  const next = pb.alternatives.find((f) => f.url !== file.url && !tried.includes(f.url));
+  const webHostOf = (u: string) => {
+    try {
+      return new URL(u).host.toLowerCase();
+    } catch {
+      return '';
+    }
+  };
+  const isBrowserFriendly = (f: MediaFile) => f.format === 'hls' || /\.(mp4|m4v|webm|m3u8)(?:[?#]|$)/i.test(f.url);
+  const pickWebNext = (why: string) => {
+    const untried = pb.alternatives.filter((f) => f.url !== file.url && !tried.includes(f.url));
+    if (!untried.length) return undefined;
+    const failedHost = webHostOf(file.url);
+    const preferMp4 = /format|demuxer|pipeline|codec|decode/i.test(why) || /\.(mkv|avi|ts)(?:[?#]|$)/i.test(file.url);
+    // Avoid failing 10+ times on incompatible MKVs on the same server: prefer MP4/HLS and another server first.
+    if (preferMp4) {
+      return (
+        untried.find((f) => isBrowserFriendly(f) && failedHost && webHostOf(f.url) !== failedHost) ??
+        untried.find((f) => isBrowserFriendly(f)) ??
+        untried.find((f) => failedHost && webHostOf(f.url) !== failedHost) ??
+        untried[0]
+      );
+    }
+    return untried.find((f) => failedHost && webHostOf(f.url) !== failedHost) ?? untried[0];
+  };
+  const next = pickWebNext('');
   const failover = (why = '') => {
     step('copy failed');
-    if (next) {
+    const chosen = why ? pickWebNext(why) : next;
+    if (chosen) {
+      if ((last.current?.pos ?? 0) > 3) startAt.current = last.current!.pos;
       setTried([...tried, file.url]);
-      setFile(next);
+      setFile(chosen);
       setError(false);
     } else {
       if (!error) videoFailed(why, file.url, isTV() && canAvPlay() ? 'samsung' : 'web', (last.current?.pos ?? 0) > startAt.current + 3);
@@ -676,7 +702,7 @@ export function Player() {
             <h2 className="mt-4 text-2xl font-bold">{t('playError')}</h2>
             <p className="mt-2 text-white/60">HEVC / MKV / AC3 — {t('openExternal')}</p>
             <div className="mt-6 flex flex-col gap-3">
-              <OpenInPlayer autoFocus url={file.url} title={pb.label || pb.title} startSec={startAt.current} onOpened={() => nav(-1)} />
+              <OpenInPlayer autoFocus url={file.url} title={pb.label || pb.title} startSec={last.current?.pos || startAt.current} onOpened={() => nav(-1)} />
               <Button variant="glass" onPress={() => nav(-1)}>
                 {t('back')}
               </Button>

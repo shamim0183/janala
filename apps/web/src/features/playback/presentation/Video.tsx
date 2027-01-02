@@ -325,16 +325,56 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
       v.src = src;
     }
 
+    let recoverTries = 0;
+    let resumeAt = startAt ?? 0;
+    let lastTime = -1;
+    let stallTicks = 0;
+    // BDIX FTP servers often drop HTTP range sockets after rapid seeking or backgrounding;
+    // silently reconnect once or twice at the exact timestamp before failing over to another copy.
+    const reconnect = (pos: number): boolean => {
+      if (isHls || recoverTries >= 2 || !(pos > 3)) return false;
+      recoverTries++;
+      resumeAt = pos;
+      started = false;
+      stallTicks = 0;
+      v.src = src;
+      v.load();
+      if (autoPlay) start();
+      return true;
+    };
+
     const onMeta = () => {
-      if (!started && startAt && startAt > 5 && v.duration && startAt < v.duration - 10) v.currentTime = startAt;
+      if (!started && resumeAt > 5 && v.duration && resumeAt < v.duration - 10) v.currentTime = resumeAt;
       started = true;
       publish();
     };
-    const onErr = () => onError?.(v.error?.message || 'media error ' + (v.error?.code ?? ''));
+    const onErr = () => {
+      const pos = v.currentTime || 0;
+      // Only auto-retry when the video had already played (dropped socket / tab resume), never on 0s codec errors
+      if (reconnect(pos)) return;
+      onError?.(v.error?.message || 'media error ' + (v.error?.code ?? ''));
+    };
     // a file that never starts (unsupported codec) → treat as error after 20s
     const stall = window.setTimeout(() => {
       if (!v.currentTime && v.readyState < 2) onError?.('timeout');
     }, isHls ? 10000 : 20000);
+    // Mid-playback stall guard for plain HTTP files (readyState < 3 for 10s → reconnect, else failover)
+    const midStall = !isHls
+      ? window.setInterval(() => {
+          if (cancelled || document.hidden || v.paused || v.ended || v.currentTime <= 3) {
+            stallTicks = 0;
+            return;
+          }
+          if (Math.abs(v.currentTime - lastTime) < 0.05) {
+            if (v.readyState < 3 && ++stallTicks >= 4) {
+              if (!reconnect(v.currentTime)) onError?.('stalled');
+            }
+          } else {
+            lastTime = v.currentTime;
+            stallTicks = 0;
+          }
+        }, 2500)
+      : 0;
     v.addEventListener('loadedmetadata', onMeta);
     v.addEventListener('error', onErr);
     const onTT = () => {
@@ -350,6 +390,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
     return () => {
       cancelled = true;
       clearTimeout(stall);
+      if (midStall) clearInterval(midStall);
       v.removeEventListener('loadedmetadata', onMeta);
       v.removeEventListener('error', onErr);
       v.textTracks.removeEventListener?.('addtrack', onTT);
