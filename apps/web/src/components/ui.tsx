@@ -102,6 +102,18 @@ export function F({
   long.current = onLongPress;
   const okDown = useRef(0);
   const okAt = useRef(0); // OK from the remote just ran onPress: the browser's own click for that key is a duplicate
+  // Touch long-press timer (#238): Android WebView sometimes drops native contextmenu right after a toast/re-render
+  const touchT = useRef<number>(0);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const longFiredAt = useRef(0);
+  const clearTouch = () => {
+    if (touchT.current) {
+      window.clearTimeout(touchT.current);
+      touchT.current = 0;
+    }
+    touchStart.current = null;
+  };
+  useEffect(() => clearTouch, []);
   const { ref, focused, focusSelf } = useFocusable({
     focusKey,
     focusable: !disabled,
@@ -146,12 +158,48 @@ export function F({
       disabled={disabled}
       data-focused={focused || undefined}
       style={style}
+      onPointerDown={
+        onLongPress
+          ? (e) => {
+              if (e.pointerType !== 'touch') return;
+              clearTouch();
+              touchStart.current = { x: e.clientX, y: e.clientY };
+              touchT.current = window.setTimeout(() => {
+                touchT.current = 0;
+                touchStart.current = null;
+                longFiredAt.current = Date.now();
+                long.current?.();
+              }, 500);
+            }
+          : undefined
+      }
+      onPointerMove={
+        onLongPress
+          ? (e) => {
+              if (!touchStart.current) return;
+              if (Math.hypot(e.clientX - touchStart.current.x, e.clientY - touchStart.current.y) > 10) clearTouch();
+            }
+          : undefined
+      }
+      onPointerUp={onLongPress ? clearTouch : undefined}
+      onPointerCancel={onLongPress ? clearTouch : undefined}
       onClick={() => {
         // some TV engines send both the remote's OK and a click: run once (a toggle pressed twice did nothing)
-        if (Date.now() - okAt.current < 450) return;
+        if (Date.now() - okAt.current < 450 || Date.now() - longFiredAt.current < 600) return;
         onPress?.();
       }}
-      onContextMenu={onLongPress ? (e) => { e.preventDefault(); onLongPress(); } : undefined}
+      onContextMenu={
+        onLongPress
+          ? (e) => {
+              e.preventDefault();
+              // touch pointer timer already fired onLongPress: suppress duplicate browser contextmenu
+              if (Date.now() - longFiredAt.current < 800) return;
+              clearTouch();
+              longFiredAt.current = Date.now();
+              onLongPress();
+            }
+          : undefined
+      }
       className={`cursor-pointer outline-none transition duration-200 disabled:cursor-default ${focused ? 'is-focused' : ''} ${className}`}
     >
       {children}

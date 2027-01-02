@@ -233,7 +233,7 @@ function Shell() {
       {toast && (
         <div
           key={toast.id}
-          className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 z-[100] max-w-[88vw] -translate-x-1/2 truncate rounded-full px-4 py-2 text-xs font-semibold shadow-2xl ring-1 ring-white/15 backdrop-blur-xl md:bottom-6 ${
+          className={`pointer-events-none fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 z-[100] max-w-[88vw] -translate-x-1/2 select-none truncate rounded-full px-4 py-2 text-xs font-semibold shadow-2xl ring-1 ring-white/15 backdrop-blur-xl md:bottom-6 ${
             toast.kind === 'err' ? 'bg-red-600/95 text-white' : 'bg-zinc-900/95 text-zinc-100'
           }`}
         >
