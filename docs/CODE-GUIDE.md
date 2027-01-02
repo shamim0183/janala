@@ -41,6 +41,7 @@ Normal-এর পথ `apps/web/src/` থেকে, Next-এর পথ `apps/flut
 | হোমের সারি (বাংলা, হিন্দি…) | `packages/core/src/catalog.ts`: `ROWS` | `core/catalog.dart` |
 | মুভি পেজের ক্যাটাগরি বাটন | `features/catalog/presentation/BrowsePage.tsx`: `CATS` | `features/catalog/presentation/screens/browse_screen.dart` |
 | সার্চের নিচের শব্দগুলো | `features/catalog/presentation/SearchPage.tsx`: `QUICK_QUERIES` | `browse_screen.dart` |
+| TV সার্চ কিবোর্ড (রিমোট D-pad) | — | `ui/tv_keyboard.dart` |
 | লাইভ টিভির ট্যাব | `features/live_tv/domain/liveCats.ts`: `LIVE_CATS` | `features/live_tv/domain/live_cats.dart` |
 | কোনো চ্যানেল বাংলাদেশ ট্যাবে আনা | একই ফাইলে `BD_NAMES` | একই ফাইলে `_bdNames` |
 | আটকে গেলে কত সেকেন্ডে অন্য সার্ভার | `packages/core/src/stall.ts`: `STALL` | `engine/live_switch.dart` |
