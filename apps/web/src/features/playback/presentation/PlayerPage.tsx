@@ -399,8 +399,10 @@ export function Player() {
           setNative(false);
         }
       });
-    } else if (isAndroid() && settings.get().nativePlayer !== false) {
-      // Android phone / TV: Janala's own ExoPlayer — plays MKV/HEVC and switches embedded audio & subtitles
+    } else if (isAndroid() && (settings.get().nativePlayer !== false || /^(?:content|file):\/\//i.test(pb.file.url))) {
+      // Android phone / TV: Janala's own ExoPlayer — plays MKV/HEVC, audio/subtitles, and content:// offline files
+      // (WebView rejects content:// / file:// with "Media load rejected by URL safety check")
+      const isAndroidLocalUri = (u: string) => /^(?:content|file):\/\//i.test(u);
       setNative(true);
       const withOnline = pb.imdbId ? Promise.race([onlineSubs(pb.imdbId, pb.type ?? 'movie', pb.season, pb.episode), new Promise<OnlineSub[]>((ok) => setTimeout(() => ok([]), 4000))]) : Promise.resolve([] as OnlineSub[]);
       const triedNative = new Set<string>();
@@ -408,6 +410,7 @@ export function Player() {
       const run = (p: Playback, extra: OnlineSub[], from: number, engine = settings.get().playerEngine): Promise<void> =>
         playNative({
           url: p.file.url,
+          force: isAndroidLocalUri(p.file.url),
           key: p.progressKey,
           title: p.label || p.title,
           // language order / blocked languages (#16); subtitles only when they aren't switched off
@@ -426,7 +429,13 @@ export function Player() {
           qualities: versions(p.file, p.alternatives).map((x) => x.label),
           qualityCur: Math.max(0, versions(p.file, p.alternatives).findIndex((x) => x.file.url === p.file.url)),
         }).then((r) => {
-          if (!r) return setNative(false); // plugin missing (old APK) → web player
+          if (!r) {
+            if (isAndroidLocalUri(p.file.url)) {
+              setError(true);
+              return;
+            }
+            return setNative(false); // plugin missing (old APK) → web player
+          }
           if (r.reason === 'missing') {
             // the chosen player app isn't on this device → Janala's own player this time
             toast('MX Player / VLC is not installed — playing in Janala', 'err');
@@ -470,16 +479,22 @@ export function Player() {
               return run(np, extra, r.position > 3 ? r.position : from, engine);
             }
           }
-          return done(r, p.file.url);
+          return done(r, p, extra, engine);
         });
-      const done = (r: { position: number; duration: number; reason: string }, failedUrl: string) => {
+      const done = (r: { position: number; duration: number; reason: string }, p: Playback, extra: OnlineSub[], engine: 'vlc' | 'exo' | 'mx' | 'vlcapp' | 'ask') => {
         if (r.reason === 'unseekable') {
+          if (isAndroidLocalUri(p.file.url)) {
+            // Android WebView blocks content:// / file:// URLs; retry with libVLC instead of web player
+            if (engine !== 'vlc') return run(p, extra, r.position, 'vlc');
+            setError(true);
+            return;
+          }
           // ExoPlayer can't seek this file — continue in the web player at the same spot
           startAt.current = r.position;
           return setNative(false);
         }
         if (r.reason.startsWith('error')) {
-          videoFailed(r.reason, failedUrl, 'android ' + settings.get().playerEngine, r.position > 3);
+          videoFailed(r.reason, p.file.url, 'android ' + settings.get().playerEngine, r.position > 3);
           setError(true);
         }
         else nav(-1);

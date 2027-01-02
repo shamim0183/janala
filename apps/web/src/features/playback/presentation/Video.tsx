@@ -3,6 +3,7 @@
  * subtitle tracks and picks the viewer's language. It has no buttons; those are in PlayerPage.tsx and LivePage.tsx.
  * অডিও/সাবটাইটেল মেনুতে ভাষার নাম: LANG_NAMES।
  */
+import { Capacitor } from '@capacitor/core';
 import type Hls from 'hls.js';
 import type React from 'react';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
@@ -291,7 +292,8 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
         onMuted?.();
         v.play().catch(() => {});
       });
-    const isHls = hls || /\.m3u8(\?|$)/i.test(src);
+    const safeSrc = isAndroid() && /^file:\/\//i.test(src) ? Capacitor.convertFileSrc(src) : src;
+    const isHls = hls || /\.m3u8(\?|$)/i.test(safeSrc);
     if (isHls && (viaApp || !v.canPlayType('application/vnd.apple.mpegurl'))) {
       // hls.js (~400 KB) is downloaded only the first time someone plays a stream
       Promise.all([import('hls.js'), viaApp ? import('../../live_tv/data/appPlaylistLoader') : null]).then(([{ default: HlsCtor }, app]) => {
@@ -299,7 +301,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
         if (!HlsCtor.isSupported()) return onError?.('HLS not supported');
         h = new HlsCtor({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 30, renderTextTracksNatively: true, startFragPrefetch: true, ...(app && { pLoader: app.AppPlaylistLoader }) });
         hlsRef.current = h;
-        h.loadSource(src);
+        h.loadSource(safeSrc);
         h.attachMedia(v);
         let nativeFallback = false;
         let mediaErrors = 0;
@@ -314,7 +316,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
             h?.destroy();
             h = null;
             hlsRef.current = null;
-            v.src = src;
+            v.src = safeSrc;
             if (autoPlay) start();
           } else onError?.(d.details);
         });
@@ -322,7 +324,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
         if (autoPlay) start();
       });
     } else {
-      v.src = src;
+      v.src = safeSrc;
     }
 
     let recoverTries = 0;
@@ -337,7 +339,7 @@ export const Video = forwardRef<HTMLVideoElement | null, VideoProps>(function Vi
       resumeAt = pos;
       started = false;
       stallTicks = 0;
-      v.src = src;
+      v.src = safeSrc;
       v.load();
       if (autoPlay) start();
       return true;

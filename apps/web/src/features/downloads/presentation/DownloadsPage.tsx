@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLang } from '../../../lib/i18n';
 import { canPickFiles } from '../../../lib/localVideos';
+import { toast } from '../../../lib/store';
 import { setPlayback } from '../../playback/presentation/PlayerPage';
 import {
   deleteHubDownload,
@@ -83,6 +84,11 @@ export function DownloadsPage() {
 
   const playOffline = (d: HubDownloadItem) => {
     const url = phone ? d.filePath : hubStreamUrl(d.id);
+    if (!url) {
+      toast(lang === 'bn' ? 'ফাইলটি ফোনে পাওয়া যাচ্ছে না' : 'Downloaded file not found on device', 'err');
+      if (phone) void refreshHubDownloads();
+      return;
+    }
     setPlayback({
       title: d.title,
       label: d.subtitle || (lang === 'bn' ? 'অফলাইন' : 'Offline'),
