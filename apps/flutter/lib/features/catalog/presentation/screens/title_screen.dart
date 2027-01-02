@@ -421,10 +421,13 @@ class _TitlePageState extends State<TitlePage> {
                         Progress.markWatched(s.key, pkey, legacyUrl: e.files.first.url, label: lb, more: Progress.continueKeys().contains(s.key) && e != eps.last);
                       }
                       setState(() {});
-                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-                        duration: const Duration(seconds: 2),
-                        content: Text(seen ? t('Marked as not watched', 'দেখা হয়নি করে দেওয়া হলো') : t('Marked as watched ✓', 'দেখা হয়েছে চিহ্ন দেওয়া হলো ✓')),
-                      ));
+                      ScaffoldMessenger.maybeOf(context)
+                        ?..clearSnackBars()
+                        ..showSnackBar(SnackBar(
+                          behavior: SnackBarBehavior.floating,
+                          duration: const Duration(milliseconds: 1400),
+                          content: Text(seen ? t('Marked as not watched', 'দেখা হয়নি করে দেওয়া হলো') : t('Marked as watched ✓', 'দেখা হয়েছে চিহ্ন দেওয়া হলো ✓')),
+                        ));
                     },
                     progress: part,
                     leading: Container(

@@ -86,21 +86,68 @@ class _Query {
   final int? year;
   final List<String> words;
   final String sk;
-  const _Query(this.q, this.year, this.words, this.sk);
+  /// True when the query explicitly asked for a season ("Signal season 2", "Signal S02").
+  final bool wantSeries;
+  /// Fallback base title when the user typed a trailing 1-2 digit number ("signal 2" -> "signal").
+  final String? baseQ;
+  final List<String> baseWords;
+  final String baseSk;
+  const _Query(
+    this.q,
+    this.year,
+    this.words,
+    this.sk, {
+    this.wantSeries = false,
+    this.baseQ,
+    this.baseWords = const [],
+    this.baseSk = '',
+  });
 }
+
+final _reSeasonMarker = RegExp(r'\b(?:season\s*\d{1,2}|s0?\d{1,2})\b');
+final _reTrailingNum = RegExp(r'^(.+?)\s+(\d{1,2})$');
 
 _Query? _prepare(String raw) {
   final nq = norm(raw);
   if (nq.isEmpty) return null;
   final y = RegExp(r'\b(19|20)\d{2}\b').firstMatch(nq)?[0];
-  final q = y != null ? nq.replaceFirst(y, '').trim() : nq;
-  return _Query(q, y != null ? int.parse(y) : null, q.split(' ').where((w) => w.length > 1).toList(), skeleton(q));
+  var q = y != null ? nq.replaceFirst(y, '').replaceAll(RegExp(r'\s+'), ' ').trim() : nq;
+  // Series live as one title per show with all seasons inside; strip explicit season markers
+  // ("Signal season 2", "Signal S02") so the show ranks #1 instead of missing the cutoff (#220).
+  var wantSeries = false;
+  if (_reSeasonMarker.hasMatch(q)) {
+    final stripped = q.replaceAll(_reSeasonMarker, ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (stripped.isNotEmpty) {
+      q = stripped;
+      wantSeries = true;
+    }
+  }
+  String? baseQ;
+  var baseWords = const <String>[];
+  var baseSk = '';
+  if (!wantSeries) {
+    final m = _reTrailingNum.firstMatch(q);
+    if (m != null && m.group(1)!.length >= 2) {
+      baseQ = m.group(1)!.trim();
+      baseWords = baseQ.split(' ').where((w) => w.length > 1).toList();
+      baseSk = skeleton(baseQ);
+    }
+  }
+  return _Query(
+    q,
+    y != null ? int.parse(y) : null,
+    q.split(' ').where((w) => w.length > 1).toList(),
+    skeleton(q),
+    wantSeries: wantSeries,
+    baseQ: baseQ,
+    baseWords: baseWords,
+    baseSk: baseSk,
+  );
 }
 
 String _head(String s, int n) => s.length <= n ? s : s.substring(0, n);
 
-double _scoreText(_Query Q, String nt, String st) {
-  final q = Q.q;
+double _scoreText(String q, List<String> words, String sq, String nt, String st) {
   if (q.isEmpty) return 0;
   double s = 0;
   if (nt == q) {
@@ -110,13 +157,12 @@ double _scoreText(_Query Q, String nt, String st) {
   } else if (q.length >= 2 && nt.contains(q)) {
     s = 60;
   } else {
-    final hit = Q.words.where((w) => nt.contains(w)).length;
-    if (Q.words.isNotEmpty && hit == Q.words.length) {
+    final hit = words.where((w) => nt.contains(w)).length;
+    if (words.isNotEmpty && hit == words.length) {
       s = 55;
     } else if (hit > 0) {
-      s = 20 + (25 * hit) / Q.words.length;
+      s = 20 + (25 * hit) / words.length;
     }
-    final sq = Q.sk;
     // typo-tolerant matching is the expensive part: only for titles that start alike
     if (sq.length >= 2 && st.isNotEmpty && st[0] == sq[0]) {
       if (st == sq) {
@@ -140,8 +186,16 @@ double _score(_Query Q, Title t) {
   final p = _prep(t);
   // year-only search (e.g. "2026") matches titles from that year
   if (Q.q.isEmpty && Q.year != null) return t.year == Q.year ? 60.0 : 0;
-  var s = _scoreText(Q, p.n, p.sk);
-  if (p.mn != null && p.msk != null) s = math.max(s, _scoreText(Q, p.mn!, p.msk!));
+  var s = _scoreText(Q.q, Q.words, Q.sk, p.n, p.sk);
+  if (p.mn != null && p.msk != null) s = math.max(s, _scoreText(Q.q, Q.words, Q.sk, p.mn!, p.msk!));
+  // "signal 2": still prefer an exact "Pushpa 2" sequel (100), while letting series "Signal"
+  // surface cleanly (90) when Season 2 is stored inside the single "Signal" series entry (#220).
+  if (Q.baseQ != null && t.type == 'series') {
+    var bs = _scoreText(Q.baseQ!, Q.baseWords, Q.baseSk, p.n, p.sk);
+    if (p.mn != null && p.msk != null) bs = math.max(bs, _scoreText(Q.baseQ!, Q.baseWords, Q.baseSk, p.mn!, p.msk!));
+    if (bs >= 55) s = math.max(s, (bs * 0.9).roundToDouble());
+  }
+  if (s > 0 && Q.wantSeries && t.type == 'series') s += 8;
   if (s > 0 && Q.year != null && t.year == Q.year) s += 15;
   return s;
 }
