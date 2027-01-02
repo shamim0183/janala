@@ -12,7 +12,9 @@ import '../../../../engine/problems.dart';
 import '../../../../engine/people.dart';
 import '../../../../engine/sync.dart';
 import '../../../../ui/app.dart';
+import '../../../../ui/tv_keyboard.dart';
 import '../../../../ui/widgets.dart';
+import '../../../live_tv/presentation/widgets/channel_search.dart' show listenForNames, voiceAvailable;
 
 class BrowseScreen extends StatefulWidget {
   const BrowseScreen({super.key, required this.type});
@@ -318,9 +320,25 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  void _setQuery(String v, {bool immediate = false}) {
-    setState(() => q = v);
+  bool _tvKeysOpen = true;
+  bool _listening = false;
+
+  void _setQuery(String v, {bool immediate = false, bool hideTvKeys = false}) {
+    setState(() {
+      q = v;
+      if (hideTvKeys && AppState.tv) _tvKeysOpen = false;
+    });
     _runSearch(v, immediate: immediate);
+  }
+
+  Future<void> _voiceSearch() async {
+    setState(() => _listening = true);
+    final alts = await listenForNames();
+    if (!mounted) return;
+    setState(() => _listening = false);
+    if (alts.isEmpty) return;
+    ctrl.text = alts.first;
+    _setQuery(alts.first, immediate: true, hideTvKeys: true);
   }
 
   @override
@@ -333,53 +351,162 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
+  Widget _tvSearchHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Pressable(
+                radius: 14,
+                ringInside: true,
+                onTap: () => setState(() => _tvKeysOpen = !_tvKeysOpen),
+                child: Container(
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface800,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _tvKeysOpen ? Colors.white24 : Colors.white12),
+                  ),
+                  child: Row(children: [
+                    const Icon(Icons.search_rounded, size: 22, color: Colors.white70),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        q.isNotEmpty
+                            ? q
+                            : (_listening
+                                ? t('Listening… say a movie or series', 'শুনছি… মুভি বা সিরিজের নাম বলুন')
+                                : t('Movie, series, actor or year…', 'মুভি, সিরিজ, অভিনেতা বা সাল লিখুন…')),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 16, color: q.isNotEmpty ? Colors.white : Colors.white54, fontWeight: q.isNotEmpty ? FontWeight.w600 : FontWeight.w400),
+                      ),
+                    ),
+                    Icon(_tvKeysOpen ? Icons.keyboard_hide_rounded : Icons.keyboard_rounded, size: 20, color: Colors.white60),
+                  ]),
+                ),
+              ),
+            ),
+            if (voiceAvailable) ...[
+              const SizedBox(width: 8),
+              Pressable(
+                radius: 14,
+                ringInside: true,
+                onTap: _voiceSearch,
+                child: Container(
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: _listening ? AppTheme.accent : AppTheme.surface800,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.white12),
+                  ),
+                  child: Row(children: [
+                    const Icon(Icons.mic_rounded, size: 20, color: Colors.white),
+                    const SizedBox(width: 6),
+                    Text(t('Voice', 'ভয়েস'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
+                  ]),
+                ),
+              ),
+            ],
+            if (q.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Pressable(
+                radius: 14,
+                ringInside: true,
+                onTap: () {
+                  ctrl.clear();
+                  setState(() => _tvKeysOpen = true);
+                  _setQuery('', immediate: true);
+                },
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface800,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.white12),
+                  ),
+                  child: const Icon(Icons.close_rounded, size: 20, color: Colors.white),
+                ),
+              ),
+            ],
+          ]),
+          if (_tvKeysOpen) ...[
+            const SizedBox(height: 8),
+            TvKeyboard(
+              controller: ctrl,
+              onChanged: (v) => _setQuery(v),
+              onDone: () => setState(() => _tvKeysOpen = false),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final content = Column(children: [
+      if (AppState.tv)
+        _tvSearchHeader()
+      else
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+          child: TextField(
+            controller: ctrl,
+            autofocus: false,
+            textInputAction: TextInputAction.search,
+            onChanged: (v) => _setQuery(v),
+            style: const TextStyle(fontSize: 16),
+            decoration: InputDecoration(
+              hintText: t('Movie, series, actor or year…', 'মুভি, সিরিজ, অভিনেতা বা সাল লিখুন…'),
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: q.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => _setQuery((ctrl..clear()).text, immediate: true)),
+              filled: true,
+              fillColor: AppTheme.surface800,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+            ),
+          ),
+        ),
+      Expanded(
+        child: q.trim().isEmpty
+            ? _Suggest(onPick: (v) => _setQuery((ctrl..text = v).text, immediate: true, hideTvKeys: true))
+            : ValueListenableBuilder<bool>(
+                valueListenable: Engine.building,
+                builder: (_, building, __) {
+                  // still searching, or the title list is still loading: show that, not "not found"
+                  final working = _pending || building;
+                  if (_results.isEmpty) {
+                    return _NoResults(query: q.trim(), working: working, onPick: (v) => _setQuery((ctrl..text = v).text, immediate: true, hideTvKeys: true));
+                  }
+                  return Column(children: [
+                    SizedBox(
+                      height: 2,
+                      child: working ? LinearProgressIndicator(minHeight: 2, color: AppTheme.accent, backgroundColor: Colors.transparent) : null,
+                    ),
+                    Expanded(child: _resultsView()),
+                  ]);
+                },
+              ),
+      ),
+    ]);
     return Scaffold(
       backgroundColor: AppTheme.surfaceBg,
       body: SafeArea(
         bottom: false,
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-            child: TextField(
-              controller: ctrl,
-              autofocus: false,
-              textInputAction: TextInputAction.search,
-              onChanged: (v) => _setQuery(v),
-              style: const TextStyle(fontSize: 16),
-              decoration: InputDecoration(
-                hintText: t('Movie, series, actor or year…', 'মুভি, সিরিজ, অভিনেতা বা সাল লিখুন…'),
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: q.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => _setQuery((ctrl..clear()).text, immediate: true)),
-                filled: true,
-                fillColor: AppTheme.surface800,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-              ),
-            ),
-          ),
-          Expanded(
-            child: q.trim().isEmpty
-                ? _Suggest(onPick: (v) => _setQuery((ctrl..text = v).text, immediate: true))
-                : ValueListenableBuilder<bool>(
-                    valueListenable: Engine.building,
-                    builder: (_, building, __) {
-                      // still searching, or the title list is still loading: show that, not "not found"
-                      final working = _pending || building;
-                      if (_results.isEmpty) {
-                        return _NoResults(query: q.trim(), working: working, onPick: (v) => _setQuery((ctrl..text = v).text, immediate: true));
-                      }
-                      return Column(children: [
-                        SizedBox(
-                          height: 2,
-                          child: working ? LinearProgressIndicator(minHeight: 2, color: AppTheme.accent, backgroundColor: Colors.transparent) : null,
-                        ),
-                        Expanded(child: _resultsView()),
-                      ]);
-                    },
-                  ),
-          ),
-        ]),
+        child: AppState.tv
+            ? Focus(
+                // Also support physical USB / Bluetooth keyboards plugged into a TV
+                onKeyEvent: (_, e) => tvKeyboardHandleHardwareKey(e, ctrl, (v) => _setQuery(v)),
+                child: content,
+              )
+            : content,
       ),
     );
   }
