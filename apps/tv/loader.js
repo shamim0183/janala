@@ -234,10 +234,44 @@
     }, 22000);
   }
 
+  var givingUp = false;
   function giveUp() {
-    // the website's version didn't come up: never try it again, start the TV's own copy fresh
-    if (use && use.v) set(BAD, use.v);
-    location.reload();
+    if (givingUp || isMounted()) return;
+    givingUp = true;
+    // If a newer release replaced this version's hashed files on the server, switch straight to
+    // the fresh manifest instead of falsely marking use.v bad and falling back to an old local copy.
+    var done = false;
+    function fallback() {
+      if (done) return;
+      done = true;
+      if (use && use.v) set(BAD, use.v);
+      location.reload();
+    }
+    try {
+      var x = new XMLHttpRequest();
+      x.open('GET', BASE + 'tv.json?t=' + Date.now(), true);
+      x.timeout = 6000;
+      x.onload = function () {
+        if (done) return;
+        if (x.status === 200) {
+          var m = null;
+          try { m = JSON.parse(x.responseText); } catch (e) {}
+          if (m && m.v && m.poly && m.entry && m.css && m.v !== (use && use.v) && m.v !== get(BAD) && newer(m.v, LOCAL.v)) {
+            done = true;
+            set(KEY, JSON.stringify(m));
+            location.reload();
+            return;
+          }
+        }
+        fallback();
+      };
+      x.onerror = fallback;
+      x.ontimeout = fallback;
+      x.send();
+      setTimeout(fallback, 6500);
+    } catch (e) {
+      fallback();
+    }
   }
 
   if (use) {

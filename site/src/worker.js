@@ -70,6 +70,30 @@ export default {
         return new Response(readable, { headers });
       }
     }
+    // Existing Samsung Tizen / LG webOS TVs save tv.json from an earlier launch; when a newer
+    // Normal release deploys, the old hashed entry/css filename is removed from ASSETS. Serving
+    // the current tv.json target with no-store lets every existing TV boot cleanly without 404ing
+    // or falsely marking the update bad and falling back to an ancient local copy (Sig 46e04058a04022a8).
+    const tvAsset = url.pathname.match(/^\/tv\/(tizen|webos)\/assets\/(index-legacy|polyfills-legacy|index)-[^/]+\.(js|css)$/);
+    if (tvAsset) {
+      const plat = tvAsset[1];
+      const kind = tvAsset[2];
+      const manifestRes = await env.ASSETS.fetch(new URL(`/tv/${plat}/tv.json`, url));
+      if (manifestRes.ok) {
+        const manifest = await manifestRes.json().catch(() => null);
+        const target = manifest && (kind === 'index-legacy' ? manifest.entry : kind === 'polyfills-legacy' ? manifest.poly : manifest.css);
+        if (target) {
+          const clean = String(target).replace(/^\.\//, '');
+          const assetRes = await env.ASSETS.fetch(new URL(`/tv/${plat}/${clean}`, url));
+          if (assetRes.ok) {
+            const headers = new Headers(assetRes.headers);
+            headers.set('access-control-allow-origin', '*');
+            headers.set('cache-control', 'no-store');
+            return new Response(assetRes.body, { status: 200, headers });
+          }
+        }
+      }
+    }
     return env.ASSETS.fetch(request);
   },
 };
