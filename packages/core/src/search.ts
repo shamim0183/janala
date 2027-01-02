@@ -96,8 +96,12 @@ function prep(t: Title): Prepared {
 }
 
 interface Query {
-  q: string; // normalised, without year
+  q: string; // normalised, without year or explicit season word
   year?: number;
+  wantSeries?: boolean;
+  /** base query without trailing 1-2 digit season/part number (e.g. "signal 2" -> "signal") */
+  baseQ?: string;
+  baseSk?: string;
   words: string[];
   sk: string;
 }
@@ -105,8 +109,31 @@ function prepareQuery(raw: string): Query | null {
   const nq = norm(raw);
   if (!nq) return null;
   const year = nq.match(/\b(19|20)\d{2}\b/)?.[0];
-  const q = year ? nq.replace(year, '').trim() : nq;
-  return { q, year: year ? +year : undefined, words: q.split(' ').filter((w) => w.length > 1), sk: skeleton(q) };
+  let q = year ? nq.replace(year, '').replace(/\s+/g, ' ').trim() : nq;
+  // "Signal season 2" / "Signal S02" -> match the series "Signal" and prefer series (#220)
+  const seasonRe = /\b(?:season\s*\d{1,2}|s0?\d{1,2})\b/g;
+  const wantSeries = seasonRe.test(q);
+  if (wantSeries) {
+    const stripped = q.replace(seasonRe, '').replace(/\s+/g, ' ').trim();
+    if (stripped) q = stripped;
+  }
+  // "Signal 2" -> still prefer exact "Signal 2" (e.g. Pushpa 2), but also match series "Signal" strongly
+  let baseQ: string | undefined;
+  let baseSk: string | undefined;
+  const trail = !wantSeries ? /^(.+?)\s+(\d{1,2})$/.exec(q) : null;
+  if (trail && trail[1].length >= 2) {
+    baseQ = trail[1].trim();
+    baseSk = skeleton(baseQ);
+  }
+  return {
+    q,
+    year: year ? +year : undefined,
+    wantSeries,
+    baseQ,
+    baseSk,
+    words: q.split(' ').filter((w) => w.length > 1),
+    sk: skeleton(q),
+  };
 }
 
 function scoreText(Q: Query, nt: string, st: string): number {
@@ -144,6 +171,14 @@ function scorePrepared(Q: Query, t: Title): number {
   if (!Q.q && Q.year) return t.year === Q.year ? 60 : 0;
   let s = scoreText(Q, nt, st);
   if (mn && msk) s = Math.max(s, scoreText(Q, mn, msk));
+  // "signal 2" matching series "Signal" when "Signal 2" isn't a separate title (#220)
+  if (Q.baseQ && t.type === 'series') {
+    const bq: Query = { q: Q.baseQ, words: Q.baseQ.split(' ').filter((w) => w.length > 1), sk: Q.baseSk ?? '' };
+    let bs = scoreText(bq, nt, st);
+    if (mn && msk) bs = Math.max(bs, scoreText(bq, mn, msk));
+    if (bs >= 60) s = Math.max(s, Math.round(bs * 0.9));
+  }
+  if (s && Q.wantSeries && t.type === 'series') s += 8;
   if (s && Q.year && t.year === Q.year) s += 15;
   return s;
 }

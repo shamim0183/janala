@@ -21,6 +21,24 @@ import { toast, useStore } from '../../../lib/store';
 
 const LITE = isOldEngine();
 const QUICK_QUERIES = ['2026', '2025', 'Bangla', 'Hindi', 'South', 'Korean', 'Anime', 'Marvel'];
+const SEARCH_SORTS: ['relevance' | 'new' | 'rating' | 'popular', string, string][] = [
+  ['relevance', 'Relevance', 'সঠিক মিল'],
+  ['new', 'Newest', 'নতুন আগে'],
+  ['rating', 'IMDb ★', 'IMDb রেটিং'],
+  ['popular', 'Popular', 'জনপ্রিয়'],
+];
+const SEARCH_CAT_LABELS: Record<string, [string, string]> = {
+  Bangla: ['Bangla', 'বাংলা'],
+  Hindi: ['Hindi', 'হিন্দি'],
+  English: ['English', 'ইংরেজি'],
+  'South Indian': ['South', 'সাউথ'],
+  Korean: ['Korean', 'কোরিয়ান'],
+  Anime: ['Anime', 'অ্যানিমে'],
+  Animation: ['Animation', 'অ্যানিমেশন'],
+  'Dual Audio': ['Dual Audio', 'ডুয়াল অডিও'],
+  Documentary: ['Documentary', 'ডকুমেন্টারি'],
+  Foreign: ['World / Other', 'বিশ্ব / অন্যান্য'],
+};
 const chanKey = (name: string, serverId: string, id: string) => name.toLowerCase().replace(/[^a-z0-9ঀ-৿]/g, '') || `${serverId}|${id}`;
 
 export function Search() {
@@ -35,6 +53,8 @@ export function Search() {
   const [debouncedQ, setDebouncedQ] = useState(q);
   const [listening, setListening] = useState(false);
   const [kind, setKind] = useKept<'all' | 'movie' | 'series' | 'person'>('kind', 'all');
+  const [sort, setSort] = useKept<'relevance' | 'new' | 'rating' | 'popular'>('sort', 'relevance');
+  const [region, setRegion] = useKept<string>('region', 'all');
   const [vlang, setVlang] = useState<VoiceLang>(voiceLang());
   const input = useRef<HTMLInputElement>(null);
 
@@ -212,7 +232,27 @@ export function Search() {
   const both = nMovies > 0 && nSeries > 0;
   const byPerson = people.titles.length > 0;
   const shownKind = kind === 'person' ? (byPerson ? kind : 'all') : both ? kind : 'all';
-  const shown = shownKind === 'person' ? people.titles : shownKind === 'all' ? results : results.filter((x) => (x.type === 'series') === (shownKind === 'series'));
+  const kindList = shownKind === 'person' ? people.titles : shownKind === 'all' ? results : results.filter((x) => (x.type === 'series') === (shownKind === 'series'));
+  // Language / region filter chips derived only from categories present in these search results (#220)
+  const regionCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const item of kindList) {
+      for (const c of item.categories) {
+        if (SEARCH_CAT_LABELS[c]) m.set(c, (m.get(c) ?? 0) + 1);
+      }
+    }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [kindList]);
+  const activeRegion = region !== 'all' && regionCounts.some(([c]) => c === region) ? region : 'all';
+  const shown = useMemo(() => {
+    const base = activeRegion === 'all' ? kindList : kindList.filter((x) => x.categories.includes(activeRegion));
+    if (sort === 'relevance') return base;
+    const copy = [...base];
+    if (sort === 'new') copy.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || (b.addedAt ?? 0) - (a.addedAt ?? 0));
+    else if (sort === 'rating') copy.sort((a, b) => (b.meta?.rating ?? 0) - (a.meta?.rating ?? 0) || (b.year ?? 0) - (a.year ?? 0));
+    else if (sort === 'popular') copy.sort((a, b) => b.sources.length - a.sources.length || (b.meta?.rating ?? 0) - (a.meta?.rating ?? 0));
+    return copy;
+  }, [kindList, activeRegion, sort]);
   const bnUi = t('myList') === 'আমার তালিকা';
   const L = (en: string, bn: string) => (bnUi ? bn : en);
 
@@ -264,6 +304,8 @@ export function Search() {
             onPress={() => {
               setQ('');
               setDebouncedQ('');
+              setRegion('all');
+              setSort('relevance');
               input.current?.focus();
             }}
             title={t('close')}
@@ -316,34 +358,73 @@ export function Search() {
       )}
 
       {debouncedQ.trim() && totalFound > 0 && (
-        <div className="mt-4 flex items-center justify-between text-xs font-medium text-white/50">
-          <span className="flex flex-wrap items-center gap-2">
-            <span>
-              {totalFound} {t('items')}
+        <div className="mt-4 space-y-2.5 text-xs font-medium text-white/50">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex flex-wrap items-center gap-2">
+              <span>
+                {shown.length + chans.length} {t('items')}
+              </span>
+              {(both || byPerson) &&
+                (
+                  [
+                    ['all', L('All', 'সব'), results.length],
+                    ['person', `👤 ${people.name}`, people.titles.length],
+                    ['movie', L('Movies', 'মুভি'), nMovies],
+                    ['series', L('Series', 'সিরিজ'), nSeries],
+                  ] as const
+                ).filter(([id]) => (id === 'person' ? byPerson : id === 'all' || both)).map(([id, label, c]) => (
+                  <F
+                    key={id}
+                    onPress={() => setKind(id)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold max-md:px-4 max-md:py-2.5 [&.is-focused]:ring-2 [&.is-focused]:ring-white ${shownKind === id ? 'bg-brand text-white' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}
+                  >
+                    {label} {c}
+                  </F>
+                ))}
             </span>
-            {(both || byPerson) &&
-              (
-                [
-                  ['all', L('All', 'সব'), results.length],
-                  ['person', `👤 ${people.name}`, people.titles.length],
-                  ['movie', L('Movies', 'মুভি'), nMovies],
-                  ['series', L('Series', 'সিরিজ'), nSeries],
-                ] as const
-              ).filter(([id]) => (id === 'person' ? byPerson : id === 'all' || both)).map(([id, label, c]) => (
+            {busy && (
+              <span className="flex items-center gap-1.5 text-emerald-400">
+                <span className="ip-signal-dot h-2 w-2 rounded-full bg-emerald-400" />
+                {t('checkingIps')}
+              </span>
+            )}
+          </div>
+          {results.length > 1 && (
+            <Zone className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <span className="mr-1 shrink-0 text-[11px] text-white/40">{L('Sort:', 'সাজান:')}</span>
+              {SEARCH_SORTS.map(([id, en, bn]) => (
                 <F
                   key={id}
-                  onPress={() => setKind(id)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold max-md:px-4 max-md:py-3 [&.is-focused]:ring-2 [&.is-focused]:ring-white ${shownKind === id ? 'bg-brand text-white' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}
+                  onPress={() => setSort(id)}
+                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold [&.is-focused]:ring-2 [&.is-focused]:ring-white ${sort === id ? 'bg-white text-black' : 'bg-white/10 text-white/75 hover:bg-white/20'}`}
                 >
-                  {label} {c}
+                  {L(en, bn)}
                 </F>
               ))}
-          </span>
-          {busy && (
-            <span className="flex items-center gap-1.5 text-emerald-400">
-              <span className="ip-signal-dot h-2 w-2 rounded-full bg-emerald-400" />
-              {t('checkingIps')}
-            </span>
+              {regionCounts.length > 1 && (
+                <>
+                  <span className="mx-1 shrink-0 text-white/20">|</span>
+                  <F
+                    onPress={() => setRegion('all')}
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold [&.is-focused]:ring-2 [&.is-focused]:ring-white ${activeRegion === 'all' ? 'bg-emerald-500 text-black' : 'bg-white/10 text-white/75 hover:bg-white/20'}`}
+                  >
+                    {L('All languages', 'সব ভাষা')}
+                  </F>
+                  {regionCounts.map(([cat, count]) => {
+                    const [en, bn] = SEARCH_CAT_LABELS[cat] ?? [cat, cat];
+                    return (
+                      <F
+                        key={cat}
+                        onPress={() => setRegion(activeRegion === cat ? 'all' : cat)}
+                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold [&.is-focused]:ring-2 [&.is-focused]:ring-white ${activeRegion === cat ? 'bg-emerald-500 text-black' : 'bg-white/10 text-white/75 hover:bg-white/20'}`}
+                      >
+                        {L(en, bn)} {count}
+                      </F>
+                    );
+                  })}
+                </>
+              )}
+            </Zone>
           )}
         </div>
       )}

@@ -14,6 +14,7 @@ interface SlimDoc {
   a: number;
   sc: number;
   g: string;
+  tp: string;
 }
 
 const WORKER_CODE = `
@@ -35,8 +36,19 @@ self.onmessage = function(e) {
     }
     const ym = raw.match(/\\b(19|20)\\d{2}\\b/);
     const qYear = ym ? ym[0] : '';
-    const qRaw = qYear ? raw.replace(qYear, '').trim() : raw;
-    const qNorm = qYear ? norm.replace(qYear, '').trim() : norm;
+    let qRaw = qYear ? raw.replace(qYear, '').replace(/\\s+/g, ' ').trim() : raw;
+    let qNorm = qYear ? norm.replace(qYear, '').replace(/\\s+/g, ' ').trim() : norm;
+    // "Signal season 2" / "Signal S02" -> match "Signal" and prefer series (#220)
+    const seasonRe = /\\b(?:season\\s*\\d{1,2}|s0?\\d{1,2})\\b/g;
+    const wantSeries = seasonRe.test(qRaw) || seasonRe.test(qNorm);
+    if (wantSeries) {
+      const sr = qRaw.replace(seasonRe, '').replace(/\\s+/g, ' ').trim();
+      const sn = qNorm.replace(seasonRe, '').replace(/\\s+/g, ' ').trim();
+      if (sr) qRaw = sr;
+      if (sn) qNorm = sn;
+    }
+    const trail = !wantSeries ? /^(.+?)\\s+(\\d{1,2})$/.exec(qNorm || qRaw) : null;
+    const baseQ = trail && trail[1].length >= 2 ? trail[1].trim() : '';
     const tokens = (qNorm || qRaw).split(/\\s+/).filter(Boolean);
     const scored = [];
     for (let i = 0; i < docs.length; i++) {
@@ -60,6 +72,14 @@ self.onmessage = function(e) {
           }
           if (all) score = 240;
         }
+        // "signal 2" matching series "Signal" when "Signal 2" isn't a separate title (#220)
+        if (baseQ && d.tp === 'series') {
+          let bs = 0;
+          if (d.t === baseQ || d.tn === baseQ) bs = 900;
+          else if (d.t.startsWith(baseQ) || d.tn.startsWith(baseQ)) bs = 540;
+          if (bs > score) score = bs;
+        }
+        if (score > 0 && wantSeries && d.tp === 'series') score += 80;
         if (score > 0 && qYear && d.y === qYear) score += 150;
       }
       if (score > 0) scored.push([score, d.yn, d.a, d.sc, d.k]);
@@ -133,6 +153,7 @@ function syncIndex(catalog: Title[], w: Worker) {
       a: it.addedAt ?? 0,
       sc: it.sources.length,
       g: it.tags.join(' ').toLowerCase(),
+      tp: it.type,
     };
   }
   w.postMessage({ type: 'index', docs });
