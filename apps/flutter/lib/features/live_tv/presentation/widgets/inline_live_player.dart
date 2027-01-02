@@ -110,9 +110,15 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
     AppState.tab.addListener(_onTab);
     PlayerScreen.open.addListener(_onTab);
     _life = AppLifecycleListener(
-      onHide: () => player.pause(),
+      onHide: () {
+        _watch.idle();
+        player.pause();
+      },
       onShow: () {
-        if (_onLiveTab && !failed) player.play();
+        if (_onLiveTab && !failed) {
+          _watch.resume();
+          player.play();
+        }
       },
     );
     _pick();
@@ -149,8 +155,12 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
   void _onTab() {
     _hold();
     if (_onLiveTab) {
-      if (!failed) player.play();
+      if (!failed) {
+        _watch.resume();
+        player.play();
+      }
     } else {
+      _watch.idle();
       player.pause();
     }
   }
@@ -166,6 +176,7 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
     loading = true;
     failed = false;
     _hold();
+    _watch.opening();
     widget.onCopy?.call(c);
     if (n > 1) setState(() {}); // the first open runs from initState, before the first build
     try {
@@ -174,13 +185,11 @@ class _InlineLivePlayerState extends State<InlineLivePlayer> {
       if (!mounted || n != _seq) return;
       await tuneMpvPlayer(player, live: true);
       if (!mounted || n != _seq) return;
+      _watch.openedStream();
       await player.open(Media(url), play: _onLiveTab);
       await player.setVolume(muted ? 0 : vol);
     } catch (_) {
-      if (n == _seq) {
-        _watch.stop();
-        _fail();
-      }
+      if (n == _seq) _watch.openFailed();
     }
   }
 
