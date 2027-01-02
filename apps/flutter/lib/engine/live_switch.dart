@@ -149,12 +149,13 @@ class LiveWatch {
       player.stream.position.listen((p) {
         if (p <= Duration.zero || p == _pos) return;
         _pos = p;
-        if (_on && _movedAt == 0) {
-          Problems.channelResult(true);
-          if (current case final c?) Engine.channelPlayed(c);
-        }
-        _movedAt = _now;
-        _guard.moved(_now);
+        _markPlaying();
+      }),
+      // Some BDIX live TS/HLS streams render frames (width > 0) before mpv advances position;
+      // count first rendered frame while actively playing so working streams are not killed.
+      player.stream.width.listen((w) {
+        if ((w ?? 0) <= 0 || !_on || !player.state.playing) return;
+        _markPlaying();
       }),
       // mpv also reports small, harmless errors here: only when the picture isn't moving 2 s later it counts
       player.stream.error.listen((_) => _suspect()),
@@ -163,7 +164,7 @@ class LiveWatch {
       }),
     ];
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!_on) return;
+      if (!_on || _resolving) return;
       if (!player.state.playing) return _guard.idle(_now);
       // a picture that stands still counts even when the player doesn't call it buffering (a server that cuts every piece)
       if (_movedAt != 0 && _now - _movedAt >= 2000) _buffering(true);
@@ -196,6 +197,8 @@ class LiveWatch {
   final _guard = StallGuard();
   CopyTries? _q;
   bool _on = false;
+  bool _resolving = false;
+  bool _paused = false;
 
   /// nothing better than this stuttering copy: stay on it
   bool _slowOk = false;
@@ -204,6 +207,15 @@ class LiveWatch {
   int _movedAt = 0;
   static final _clock = Stopwatch()..start();
   int get _now => _clock.elapsedMilliseconds;
+
+  void _markPlaying() {
+    if (_on && _movedAt == 0) {
+      Problems.channelResult(true);
+      if (current case final c?) Engine.channelPlayed(c);
+    }
+    _movedAt = _now;
+    _guard.moved(_now);
+  }
 
   void _buffering(bool on) {
     _guard.buffering(on, _now);
@@ -217,12 +229,52 @@ class LiveWatch {
   void picked(Channel c) {
     _q = CopyTries(c, copiesOf(c));
     _on = true;
+    _resolving = false;
+    _paused = false;
     ChannelHealth.calm();
     _opened();
   }
 
+  /// URL/token resolution is in flight: don't burn the stream startup timeout or treat prior stream errors as broken.
+  void opening() {
+    if (!_on) return;
+    _resolving = true;
+    _errT?.cancel();
+    _errT = null;
+  }
+
+  /// Stream URL is ready and handed to mpv: start the fresh startup window now.
+  void openedStream() {
+    if (!_on) return;
+    _resolving = false;
+    _paused = false;
+    _opened();
+  }
+
+  /// URL/token fetch or player.open() threw: try the next server copy instead of immediately giving up.
+  void openFailed() {
+    _resolving = false;
+    if (_on && !_paused) _fail(LiveFail.broken);
+  }
+
+  /// Inline player hidden or paused (e.g. fullscreen player opened): ignore errors and stall ticks until resume().
+  void idle() {
+    _paused = true;
+    _errT?.cancel();
+    _errT = null;
+    _guard.idle(_now);
+  }
+
+  /// Inline player visible again: resume stall & error watching cleanly.
+  void resume() {
+    _paused = false;
+    _guard.idle(_now);
+  }
+
   void stop() {
     _on = false;
+    _resolving = false;
+    _paused = false;
     _errT?.cancel();
     _errT = null;
   }
@@ -238,9 +290,10 @@ class LiveWatch {
   }
 
   void _suspect() {
-    if (!_on) return;
+    if (!_on || _resolving || _paused) return;
     _errT ??= Timer(const Duration(seconds: 2), () {
       _errT = null;
+      if (!_on || _resolving || _paused) return;
       if (_movedAt == 0 || _now - _movedAt > 1500) _fail(LiveFail.broken);
     });
   }
