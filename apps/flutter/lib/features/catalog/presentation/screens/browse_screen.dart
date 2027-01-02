@@ -7,6 +7,7 @@ import 'package:flutter/material.dart' hide Title;
 
 import '../../../../core/catalog.dart';
 import '../../../../core/people.dart';
+import '../../../../core/search.dart' show suggestTitles;
 import '../../../../engine/engine.dart';
 import '../../../../engine/problems.dart';
 import '../../../../engine/people.dart';
@@ -305,7 +306,12 @@ class _SearchScreenState extends State<SearchScreen> {
   int _seq = 0;
 
   void _onCatalogChanged() {
-    if (q.trim().isNotEmpty) _runSearch(q, immediate: true);
+    if (q.trim().isEmpty) return;
+    if (AppState.tv && _tvKeysOpen) {
+      _onTvTyping(q);
+    } else {
+      _runSearch(q, immediate: true);
+    }
   }
 
   void _onSearchRequest() {
@@ -383,11 +389,43 @@ class _SearchScreenState extends State<SearchScreen> {
 
   bool _tvKeysOpen = true;
   bool _listening = false;
+  final _firstKeyNode = FocusNode();
+  List<String> _suggestions = const [];
+
+  /// Zero-lag TV typing: update text and show instant (<2 ms) in-memory name suggestions
+  /// without copying 30k titles into compute() or decoding poster images on every letter.
+  void _onTvTyping(String v) {
+    final trimmed = v.trim();
+    final nextSuggestions = trimmed.isEmpty ? const <String>[] : suggestTitles(Engine.catalog.value, trimmed, limit: 8);
+    setState(() {
+      q = v;
+      _suggestions = nextSuggestions;
+      if (trimmed.isEmpty) {
+        _results = _found = const [];
+        _people = noPeople;
+        _region = 'all';
+        _pending = false;
+      }
+    });
+  }
+
+  void _commitTvSearch(String v) {
+    ctrl.value = TextEditingValue(text: v, selection: TextSelection.collapsed(offset: v.length));
+    setState(() {
+      q = v;
+      _suggestions = const [];
+      _tvKeysOpen = false;
+    });
+    _runSearch(v, immediate: true);
+  }
 
   void _setQuery(String v, {bool immediate = false, bool hideTvKeys = false}) {
     setState(() {
       q = v;
-      if (hideTvKeys && AppState.tv) _tvKeysOpen = false;
+      if (hideTvKeys && AppState.tv) {
+        _tvKeysOpen = false;
+        _suggestions = const [];
+      }
     });
     _runSearch(v, immediate: immediate);
   }
@@ -398,14 +436,14 @@ class _SearchScreenState extends State<SearchScreen> {
     if (!mounted) return;
     setState(() => _listening = false);
     if (alts.isEmpty) return;
-    ctrl.text = alts.first;
-    _setQuery(alts.first, immediate: true, hideTvKeys: true);
+    _commitTvSearch(alts.first);
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
     _peopleT?.cancel();
+    _firstKeyNode.dispose();
     Engine.catalog.removeListener(_onCatalogChanged);
     AppState.searchRequest.removeListener(_onSearchRequest);
     ctrl.dispose();
@@ -423,7 +461,17 @@ class _SearchScreenState extends State<SearchScreen> {
               child: Pressable(
                 radius: 14,
                 ringInside: true,
-                onTap: () => setState(() => _tvKeysOpen = !_tvKeysOpen),
+                onTap: () {
+                  if (!_tvKeysOpen) {
+                    setState(() {
+                      _tvKeysOpen = true;
+                      _suggestions = q.trim().isEmpty ? const [] : suggestTitles(Engine.catalog.value, q.trim(), limit: 8);
+                    });
+                  }
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _firstKeyNode.requestFocus();
+                  });
+                },
                 child: Container(
                   height: 48,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -438,7 +486,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     Expanded(
                       child: Text(
                         q.isNotEmpty
-                            ? q
+                            ? (_tvKeysOpen ? '$q|' : q)
                             : (_listening
                                 ? t('Listening… say a movie or series', 'শুনছি… মুভি বা সিরিজের নাম বলুন')
                                 : t('Movie, series, actor or year…', 'মুভি, সিরিজ, অভিনেতা বা সাল লিখুন…')),
@@ -447,7 +495,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         style: TextStyle(fontSize: 16, color: q.isNotEmpty ? Colors.white : Colors.white54, fontWeight: q.isNotEmpty ? FontWeight.w600 : FontWeight.w400),
                       ),
                     ),
-                    Icon(_tvKeysOpen ? Icons.keyboard_hide_rounded : Icons.keyboard_rounded, size: 20, color: Colors.white60),
+                    Icon(_tvKeysOpen ? Icons.keyboard_rounded : Icons.edit_rounded, size: 20, color: Colors.white60),
                   ]),
                 ),
               ),
@@ -481,7 +529,13 @@ class _SearchScreenState extends State<SearchScreen> {
                 ringInside: true,
                 onTap: () {
                   ctrl.clear();
-                  setState(() => _tvKeysOpen = true);
+                  setState(() {
+                    _tvKeysOpen = true;
+                    _suggestions = const [];
+                    _kind = 'all';
+                    _region = 'all';
+                    _sort = 'relevance';
+                  });
                   _setQuery('', immediate: true);
                 },
                 child: Container(
@@ -502,10 +556,74 @@ class _SearchScreenState extends State<SearchScreen> {
             const SizedBox(height: 8),
             TvKeyboard(
               controller: ctrl,
-              onChanged: (v) => _setQuery(v),
-              onDone: () => setState(() => _tvKeysOpen = false),
+              firstKeyNode: _firstKeyNode,
+              onChanged: _onTvTyping,
+              onDone: () {
+                if (q.trim().isNotEmpty) {
+                  _commitTvSearch(q.trim());
+                } else {
+                  setState(() => _tvKeysOpen = false);
+                }
+              },
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// Instant text-only title suggestions shown while typing on TV (zero poster decoding / zero lag).
+  Widget _tvSuggestionsView() {
+    if (_suggestions.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            t('Press Done (Search) to search “${q.trim()}”', '“${q.trim()}” খুঁজতে খুঁজুন বাটন চাপুন'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white54, fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+        ),
+      );
+    }
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            t('Instant suggestions — press OK to open', 'তাৎক্ষণিক সাজেশন — দেখতে OK চাপুন'),
+            style: const TextStyle(color: Colors.white54, fontSize: 12.5, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final name in _suggestions)
+                Pressable(
+                  radius: 20,
+                  ringInside: true,
+                  onTap: () => _commitTvSearch(name),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface800,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: Colors.white12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.search_rounded, size: 16, color: Colors.white60),
+                        const SizedBox(width: 6),
+                        Text(name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -537,24 +655,26 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       Expanded(
         child: q.trim().isEmpty
-            ? _Suggest(onPick: (v) => _setQuery((ctrl..text = v).text, immediate: true, hideTvKeys: true))
-            : ValueListenableBuilder<bool>(
-                valueListenable: Engine.building,
-                builder: (_, building, __) {
-                  // still searching, or the title list is still loading: show that, not "not found"
-                  final working = _pending || building;
-                  if (_results.isEmpty) {
-                    return _NoResults(query: q.trim(), working: working, onPick: (v) => _setQuery((ctrl..text = v).text, immediate: true, hideTvKeys: true));
-                  }
-                  return Column(children: [
-                    SizedBox(
-                      height: 2,
-                      child: working ? LinearProgressIndicator(minHeight: 2, color: AppTheme.accent, backgroundColor: Colors.transparent) : null,
-                    ),
-                    Expanded(child: _resultsView()),
-                  ]);
-                },
-              ),
+            ? _Suggest(onPick: (v) => AppState.tv ? _commitTvSearch(v) : _setQuery((ctrl..text = v).text, immediate: true, hideTvKeys: true))
+            : (AppState.tv && _tvKeysOpen)
+                ? _tvSuggestionsView()
+                : ValueListenableBuilder<bool>(
+                    valueListenable: Engine.building,
+                    builder: (_, building, __) {
+                      // still searching, or the title list is still loading: show that, not "not found"
+                      final working = _pending || building;
+                      if (_results.isEmpty) {
+                        return _NoResults(query: q.trim(), working: working, onPick: (v) => AppState.tv ? _commitTvSearch(v) : _setQuery((ctrl..text = v).text, immediate: true, hideTvKeys: true));
+                      }
+                      return Column(children: [
+                        SizedBox(
+                          height: 2,
+                          child: working ? LinearProgressIndicator(minHeight: 2, color: AppTheme.accent, backgroundColor: Colors.transparent) : null,
+                        ),
+                        Expanded(child: _resultsView()),
+                      ]);
+                    },
+                  ),
       ),
     ]);
     return Scaffold(
@@ -563,8 +683,10 @@ class _SearchScreenState extends State<SearchScreen> {
         bottom: false,
         child: AppState.tv
             ? Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
                 // Also support physical USB / Bluetooth keyboards plugged into a TV
-                onKeyEvent: (_, e) => tvKeyboardHandleHardwareKey(e, ctrl, (v) => _setQuery(v)),
+                onKeyEvent: (_, e) => tvKeyboardHandleHardwareKey(e, ctrl, _tvKeysOpen ? _onTvTyping : (v) => _setQuery(v)),
                 child: content,
               )
             : content,
