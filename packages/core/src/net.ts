@@ -27,6 +27,41 @@ export function hasPersonalToken(raw: string): boolean {
   }
 }
 
+/** query settings of a playlist link that say nothing about a person */
+const PLAIN_PARAMS = new Set(['type', 'output', 'format', 'country', 'lang', 'language', 'category', 'group', 'raw', 'dl', 'v']);
+/** public files: a long code in the path is a version, not somebody's */
+const PUBLIC_HOSTS = /^(raw|gist)\.githubusercontent\.com$|\.github\.io$/i;
+
+/**
+ * Does this playlist link look like one person's own? (a login or code in the query or in the path)
+ * Anything not clearly plain counts as personal: such a link is only used on this device.
+ */
+export function isPersonalLink(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    if (u.username || u.password) return true;
+    for (const [k, v] of u.searchParams) if (!PLAIN_PARAMS.has(k.toLowerCase()) || v.length > 24) return true;
+    if (PUBLIC_HOSTS.test(u.hostname)) return false;
+    const seg = u.pathname.split('/').filter(Boolean).map(decodeName);
+    if (seg.some((s) => /^(get|player_api|xmltv)\.php$/i.test(s))) return true;
+    // /live/<name>/<password>/22.m3u8 · /playlist/<name>/<password>/m3u_plus · /<name>/<password>/22
+    if (seg.length >= 4 && /^(live|playlist|movie|series|hls|get)$/i.test(seg[seg.length - 4])) return true;
+    if (seg.length === 3 && /^\d+(\.\w+)?$/.test(seg[2])) return true;
+    return seg.some((s) => {
+      const code = s.replace(/\.(m3u8?|txt|php)$/i, '');
+      return code.includes('@') || /^[0-9a-f-]{12,}$/i.test(code) || (/^[\w-]{10,}$/.test(code) && /\d/.test(code) && /[a-z]/i.test(code) && !/[-_]/.test(code)) || /^[\w-]{24,}$/.test(code);
+    });
+  } catch {
+    return true;
+  }
+}
+
+/** May this server's address leave the device? A playlist only after its owner said yes, and never a personal link. */
+export function mayShare(s: { url: string; kind: string; source?: string; shared?: boolean }): boolean {
+  if (s.kind !== 'm3u' || s.source === 'directory') return true;
+  return s.shared === true && !isPersonalLink(s.url);
+}
+
 /** Read a personal session token out of a pasted URL (ICC style ?session=...). */
 export function extractSession(raw: string): string | undefined {
   try {

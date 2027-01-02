@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { connectorFor, hasPersonalToken, titleKey, type HttpClient, type RawItem, type ServerEntry, type StreamSource, type Title } from '../../../packages/core/src/index';
+import { connectorFor, hasPersonalToken, mayShare, titleKey, type HttpClient, type RawItem, type ServerEntry, type StreamSource, type Title } from '../../../packages/core/src/index';
 import { loadLibrary } from './library';
 import { APP_KEY } from './appkey';
 
@@ -63,7 +63,7 @@ export async function shareShelf(libDir: string, http: HttpClient, log: (s: stri
       }
     };
     for (const s of lib.servers) {
-      if (s.secret || !connectorFor(s.kind)) continue; // personal logins stay private
+      if (s.secret || !mayShare(s) || !connectorFor(s.kind)) continue; // personal logins stay private
       const newest = items(s)
         .filter((it) => !it.tags?.includes('CAM'))
         .sort((a, b) => (b.addedAt ?? (b.year ? Date.UTC(b.year, 0) : 0)) - (a.addedAt ?? (a.year ? Date.UTC(a.year, 0) : 0)))

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { categorize, isGroupingFolder, parseName, titleKey } from '../src/parse';
 import { banglaToLatin, search } from '../src/search';
 import { buildCatalog, buildRows } from '../src/catalog';
-import { isAllowedServerUrl, stripSecrets, extractSession, isForbiddenHost } from '../src/net';
+import { isAllowedServerUrl, isPersonalLink, mayShare, stripSecrets, extractSession, isForbiddenHost } from '../src/net';
 import { parseCards, relativeTime } from '../src/connectors/cms';
 import { parseAutoindex } from '../src/connectors/autoindex';
 import { childrenOf } from '../src/connectors/h5ai';
@@ -56,6 +56,33 @@ describe('parseName (real BDIX names)', () => {
 });
 
 describe('security helpers', () => {
+  it('keeps personal playlist links on the device', () => {
+    const personal = [
+      'http://x.example.com/get.php?username=ali&password=pw1&type=m3u_plus',
+      'http://x.example.com/live/ali/pw1/22.m3u8',
+      'http://x.example.com/ali/pw1/22',
+      'http://x.example.com/playlist/ali/pw1/m3u_plus',
+      'http://x.example.com/pl.m3u?u=ali&p=pw1',
+      'http://x.example.com/list/8f3c9a77d0e14b/tv.m3u',
+      'http://ali:pw1@x.example.com/a.m3u',
+      'https://raw.githubusercontent.com/a/b/main/tv.m3u?token=ABC',
+      'not a link',
+    ];
+    const plain = [
+      'http://10.16.100.244/list.m3u',
+      'http://tv.example.com/bangla/channels.m3u8',
+      'https://raw.githubusercontent.com/a/b/0123456789abcdef0123456789abcdef01234567/tv.m3u',
+      'https://iptv-org.github.io/iptv/countries/bd.m3u',
+      'http://tv.example.com/list.php?type=m3u',
+    ];
+    for (const u of personal) expect(isPersonalLink(u), u).toBe(true);
+    for (const u of plain) expect(isPersonalLink(u), u).toBe(false);
+    expect(mayShare({ url: plain[0], kind: 'm3u', source: 'user' })).toBe(false);
+    expect(mayShare({ url: plain[0], kind: 'm3u', source: 'user', shared: true })).toBe(true);
+    expect(mayShare({ url: personal[1], kind: 'm3u', source: 'user', shared: true })).toBe(false);
+    expect(mayShare({ url: plain[0], kind: 'm3u', source: 'directory' })).toBe(true);
+    expect(mayShare({ url: 'http://172.16.50.4/', kind: 'h5ai', source: 'user' })).toBe(true);
+  });
   it('strips personal sessions before sharing', () => {
     expect(stripSecrets('http://10.16.100.244/dashboard.php?session=3b4e766aee&category=19')).toBe('http://10.16.100.244/dashboard.php?category=19');
     expect(extractSession('http://10.16.100.244/dashboard.php?session=3b4e766aeeca5891')).toBe('3b4e766aeeca5891');

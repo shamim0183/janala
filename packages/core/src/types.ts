@@ -31,6 +31,8 @@ export interface ServerEntry {
   /** when a title scan last started (a scan cut short by closing the app isn't retried for 6 hours) */
   lastTry?: number;
   source?: 'user' | 'directory' | 'discovered';
+  /** a playlist (m3u) the viewer chose to share with everyone; anything else = stays on this device */
+  shared?: boolean;
   enabled?: boolean;
 }
 
