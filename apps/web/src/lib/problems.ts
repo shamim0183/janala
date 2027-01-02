@@ -287,10 +287,14 @@ export function startProblems() {
       const now = Date.now();
       const gap = now - tick - 2500;
       tick = now;
-      if (gap > 8000 && gap < 60_000 && document.visibilityState === 'visible' && now - shownAt > gap + 5000) {
-        // coming back from the background looks the same, and that news may arrive a moment later
+      const focused = !document.hasFocus || document.hasFocus();
+      if (gap > 8000 && gap < 60_000 && document.visibilityState === 'visible' && focused && now - shownAt > gap + 5000) {
+        // coming back from the background or an OS overlay looks the same, and that news may arrive a moment later
         const seen = shownAt;
-        window.setTimeout(() => seen === shownAt && problem('freeze', 'screen frozen for ' + (gap < 20_000 ? '8-20 s' : '20-60 s')), 1500);
+        window.setTimeout(() => {
+          const stillFocused = document.visibilityState === 'visible' && (!document.hasFocus || document.hasFocus());
+          if (seen === shownAt && stillFocused) problem('freeze', 'screen frozen for ' + (gap < 20_000 ? '8-20 s' : '20-60 s'));
+        }, 1500);
       }
       if (++n % 2 === 0) watchVideo();
       if (n % 720 === 0) flush(); // every half hour
