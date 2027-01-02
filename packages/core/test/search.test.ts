@@ -9,7 +9,9 @@ function title(key: string, name: string, type: 'movie' | 'series', year: number
     year,
     tags: [],
     categories,
-    sources: [{ serverId: 's1', serverName: 'Circle', files: [] }],
+    posterCandidates: [],
+    hits: 0,
+    sources: [{ serverId: 's1', ref: key, title: name, type, categories }],
   };
 }
 
