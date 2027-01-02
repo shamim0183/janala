@@ -61,25 +61,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
       _cachedOlder = older;
       _cachedSort = sort;
       final base = byCategory(_all, cat, year: year, older: older);
-      if (sort == 'new') {
-        _items = base;
-      } else {
-        _items = List<Title>.of(base)
-          ..sort((a, b) {
-            if (sort == 'rating') {
-              final r = (b.meta?.rating ?? -1).compareTo(a.meta?.rating ?? -1);
-              return r != 0 ? r : freshness(b).compareTo(freshness(a));
-            }
-            if (sort == 'popular') {
-              final h = b.hits.compareTo(a.hits);
-              if (h != 0) return h;
-              final s = b.sources.length.compareTo(a.sources.length);
-              return s != 0 ? s : freshness(b).compareTo(freshness(a));
-            }
-            final y = (b.year ?? 0).compareTo(a.year ?? 0);
-            return y != 0 ? y : freshness(b).compareTo(freshness(a));
-          });
-      }
+      _items = sort == 'new' ? base : _sortCatalogItems(base, sort);
     }
   }
 
@@ -205,22 +187,78 @@ class _Chips extends StatelessWidget {
   }
 }
 
-/// "See all" from a Home row
-class SeeAll extends StatelessWidget {
+/// "See all" from a Home row — uses the same Sort bar and header as Movies / Series Browse
+class SeeAll extends StatefulWidget {
   const SeeAll({super.key, required this.title, required this.category, this.type});
   final String title, category;
   final String? type;
   @override
+  State<SeeAll> createState() => _SeeAllState();
+}
+
+class _SeeAllState extends State<SeeAll> {
+  String _sort = 'new';
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.surfaceBg,
-      appBar: AppBar(backgroundColor: AppTheme.surfaceBg, surfaceTintColor: Colors.transparent, title: Text(title)),
+      appBar: AppBar(backgroundColor: AppTheme.surfaceBg, surfaceTintColor: Colors.transparent, title: Text(widget.title)),
       body: ListenableBuilder(
-        listenable: Engine.catalog,
-        builder: (_, __) => PosterGrid(items: byCategory(Engine.catalog.value, category, type: type)),
+        listenable: Listenable.merge([Engine.catalog, AppState.lang]),
+        builder: (_, __) {
+          final base = byCategory(Engine.catalog.value, widget.category, type: widget.type);
+          final items = _sort == 'new' ? base : _sortCatalogItems(base, _sort);
+          return PosterGrid(
+            key: ValueKey('seeall-${widget.category}-$_sort'),
+            items: items,
+            header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (items.length > 1)
+                _Chips(
+                  options: [
+                    ('new', t('Newest', 'নতুন আগে')),
+                    ('rating', t('IMDb ★', 'IMDb রেটিং')),
+                    ('popular', t('Popular', 'জনপ্রিয়')),
+                    ('year', t('Release year', 'রিলিজ সাল')),
+                  ],
+                  selected: _sort,
+                  onPick: (v) => setState(() => _sort = v),
+                ),
+            ]),
+          );
+        },
       ),
     );
   }
+}
+
+List<Title> _sortCatalogItems(List<Title> base, String sort) {
+  final out = List<Title>.of(base);
+  if (sort == 'rating') {
+    out.sort((a, b) {
+      final r = (b.meta?.rating ?? -1).compareTo(a.meta?.rating ?? -1);
+      if (r != 0) return r;
+      final y = (b.year ?? 0).compareTo(a.year ?? 0);
+      return y != 0 ? y : freshness(b).compareTo(freshness(a));
+    });
+  } else if (sort == 'popular') {
+    out.sort((a, b) {
+      final h = b.hits.compareTo(a.hits);
+      if (h != 0) return h;
+      final s = b.sources.length.compareTo(a.sources.length);
+      if (s != 0) return s;
+      final r = (b.meta?.rating ?? -1).compareTo(a.meta?.rating ?? -1);
+      return r != 0 ? r : freshness(b).compareTo(freshness(a));
+    });
+  } else if (sort == 'year' || sort == 'newest') {
+    out.sort((a, b) {
+      final y = (b.year ?? 0).compareTo(a.year ?? 0);
+      if (y != 0) return y;
+      final f = freshness(b).compareTo(freshness(a));
+      return f != 0 ? f : b.sources.length.compareTo(a.sources.length);
+    });
+  }
+  return out;
 }
 
 /// Search: type (or speak) in Bangla or English; a year alone works too ("2025").
@@ -241,12 +279,12 @@ class _SearchScreenState extends State<SearchScreen> {
     ('Animation', 'Animation', 'অ্যানিমেশন'),
     ('Dual Audio', 'Dual Audio', 'ডুয়াল অডিও'),
     ('Documentary', 'Documentary', 'ডকুমেন্টারি'),
-    ('Foreign', 'World', 'বিদেশি'),
+    ('Foreign', 'World', 'বিশ্ব'),
   ];
   static const _sorts = [
-    ('relevance', 'Relevance', 'প্রাসঙ্গিক'),
-    ('newest', 'Newest', 'নতুন'),
-    ('rating', 'IMDb ★', 'IMDb ★'),
+    ('relevance', 'Relevance', 'সঠিক মিল'),
+    ('newest', 'Newest', 'নতুন আগে'),
+    ('rating', 'IMDb ★', 'IMDb রেটিং'),
     ('popular', 'Popular', 'জনপ্রিয়'),
   ];
 
@@ -534,7 +572,7 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  /// poster grid with result count, Movies / Series chips, Sort chips and dynamic Language/Region filter chips (#220)
+  /// poster grid with result count, 1-tap Reset, and sleek Browse-unified horizontal _Chips for Kind, Sort & Language/Region (#220)
   Widget _resultsView() {
     final movies = _results.where((x) => x.type != 'series').length;
     final series = _results.length - movies;
@@ -543,121 +581,84 @@ class _SearchScreenState extends State<SearchScreen> {
     final kind = _kind == 'person' ? (byPerson ? 'person' : 'all') : (both ? _kind : 'all');
     final base = kind == 'person' ? _people.titles : kind == 'all' ? _results : _results.where((x) => (x.type == 'series') == (kind == 'series')).toList();
 
-    // Only show language/region chips that actually have matches in the current results.
+    // Only show language/region chips present in current results, ordered by match count descending.
     final regionChips = <(String, String, String, int)>[];
     for (final (cat, en, bn) in _regions) {
       final cnt = base.where((x) => x.categories.contains(cat)).length;
       if (cnt > 0) regionChips.add((cat, en, bn, cnt));
     }
+    regionChips.sort((a, b) => b.$4.compareTo(a.$4));
     final activeRegion = _region != 'all' && regionChips.any((r) => r.$1 == _region) ? _region : 'all';
     final filtered = activeRegion == 'all' ? base : base.where((x) => x.categories.contains(activeRegion)).toList();
-
-    final shown = List<Title>.from(filtered);
-    if (_sort == 'newest') {
-      shown.sort((a, b) {
-        final y = (b.year ?? 0).compareTo(a.year ?? 0);
-        if (y != 0) return y;
-        final add = (b.addedAt ?? 0).compareTo(a.addedAt ?? 0);
-        if (add != 0) return add;
-        return b.sources.length.compareTo(a.sources.length);
-      });
-    } else if (_sort == 'rating') {
-      shown.sort((a, b) {
-        final r = (b.meta?.rating ?? 0).compareTo(a.meta?.rating ?? 0);
-        if (r != 0) return r;
-        return (b.year ?? 0).compareTo(a.year ?? 0);
-      });
-    } else if (_sort == 'popular') {
-      shown.sort((a, b) {
-        final h = b.hits.compareTo(a.hits);
-        if (h != 0) return h;
-        final s = b.sources.length.compareTo(a.sources.length);
-        if (s != 0) return s;
-        return (b.meta?.rating ?? 0).compareTo(a.meta?.rating ?? 0);
-      });
-    }
+    final shown = _sort == 'relevance' ? filtered : _sortCatalogItems(filtered, _sort);
 
     final n = _results.length;
     final shownN = shown.length;
+    final hasFilters = kind != 'all' || activeRegion != 'all' || _sort != 'relevance';
     return PosterGrid(
       key: ValueKey('results-$kind-$activeRegion-$_sort'),
       items: shown,
-      header: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 6, children: [
-              Text(
-                activeRegion != 'all'
-                    ? t('$shownN of $n', '${bnNum(shownN)} / ${bnNum(n)}')
-                    : n >= 60
-                        ? t('Best 60 matches', 'সেরা ৬০টা মিল')
-                        : t('$n ${n == 1 ? 'result' : 'results'}', '${bnNum(n)}টা পাওয়া গেছে'),
-                style: const TextStyle(color: Colors.white60, fontSize: 13, fontWeight: FontWeight.w600),
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+            child: Row(children: [
+              Expanded(
+                child: Text(
+                  activeRegion != 'all' || kind != 'all'
+                      ? t('$shownN of $n results', '${bnNum(shownN)} / ${bnNum(n)}টা')
+                      : n >= 200
+                          ? t('Best 200 matches', 'সেরা ২০০টা মিল')
+                          : t('$n ${n == 1 ? 'result' : 'results'}', '${bnNum(n)}টা পাওয়া গেছে'),
+                  style: const TextStyle(color: Colors.white60, fontSize: 13, fontWeight: FontWeight.w600),
+                ),
               ),
-              if (both || byPerson)
-                for (final (id, en, bn, c) in [('all', 'All', 'সব', n), if (byPerson) ('person', '👤 ${_people.name}', '👤 ${_people.name}', _people.titles.length), if (both) ('movie', 'Movies', 'মুভি', movies), if (both) ('series', 'Series', 'সিরিজ', series)])
-                  ChoiceChip(
-                    label: Text('${t(en, bn)} ${bnNum(c)}'),
-                    selected: kind == id,
-                    onSelected: (_) => setState(() => _kind = id),
-                    visualDensity: VisualDensity.compact,
-                    showCheckmark: false,
-                    side: BorderSide.none,
-                    backgroundColor: ink700,
-                    selectedColor: AppTheme.accent,
+              if (hasFilters)
+                Pressable(
+                  radius: 16,
+                  ringInside: true,
+                  onTap: () => setState(() {
+                    _kind = 'all';
+                    _region = 'all';
+                    _sort = 'relevance';
+                  }),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(color: AppTheme.surface700, borderRadius: BorderRadius.circular(16)),
+                    child: Text('↺ ${t('Reset', 'রিসেট')}', style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
                   ),
+                ),
             ]),
-            if (shownN > 1) ...[
-              const SizedBox(height: 6),
-              Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, runSpacing: 6, children: [
-                Text(t('Sort:', 'সাজান:'), style: const TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w600)),
-                for (final (id, en, bn) in _sorts)
-                  ChoiceChip(
-                    label: Text(t(en, bn), style: const TextStyle(fontSize: 12)),
-                    selected: _sort == id,
-                    onSelected: (_) => setState(() => _sort = id),
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    showCheckmark: false,
-                    side: BorderSide.none,
-                    backgroundColor: ink700,
-                    selectedColor: AppTheme.accent,
-                  ),
-              ]),
-            ],
-            if (regionChips.length > 1 || activeRegion != 'all') ...[
-              const SizedBox(height: 6),
-              Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, runSpacing: 6, children: [
-                if (activeRegion != 'all')
-                  ChoiceChip(
-                    label: Text(t('All regions', 'সব ভাষা'), style: const TextStyle(fontSize: 12)),
-                    selected: false,
-                    onSelected: (_) => setState(() => _region = 'all'),
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    showCheckmark: false,
-                    side: BorderSide.none,
-                    backgroundColor: ink700,
-                  ),
-                for (final (cat, en, bn, c) in regionChips)
-                  ChoiceChip(
-                    label: Text('${t(en, bn)} ${bnNum(c)}', style: const TextStyle(fontSize: 12)),
-                    selected: activeRegion == cat,
-                    onSelected: (_) => setState(() => _region = activeRegion == cat ? 'all' : cat),
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    showCheckmark: false,
-                    side: BorderSide.none,
-                    backgroundColor: ink700,
-                    selectedColor: AppTheme.accent,
-                  ),
-              ]),
-            ],
-          ],
-        ),
+          ),
+          if (both || byPerson)
+            _Chips(
+              options: [
+                ('all', '${t('All', 'সব')} ${bnNum(n)}'),
+                if (byPerson) ('person', '👤 ${_people.name} ${bnNum(_people.titles.length)}'),
+                if (both) ('movie', '${t('Movies', 'মুভি')} ${bnNum(movies)}'),
+                if (both) ('series', '${t('Series', 'সিরিজ')} ${bnNum(series)}'),
+              ],
+              selected: kind,
+              onPick: (v) => setState(() => _kind = v),
+            ),
+          if (shownN > 1)
+            _Chips(
+              options: [for (final (id, en, bn) in _sorts) (id, t(en, bn))],
+              selected: _sort,
+              onPick: (v) => setState(() => _sort = v),
+            ),
+          if (regionChips.length > 1 || activeRegion != 'all')
+            _Chips(
+              options: [
+                ('all', t('All languages', 'সব ভাষা')),
+                for (final (cat, en, bn, c) in regionChips) (cat, '${t(en, bn)} ${bnNum(c)}'),
+              ],
+              selected: activeRegion,
+              onPick: (v) => setState(() => _region = activeRegion == v ? 'all' : v),
+            ),
+        ],
       ),
     );
   }
