@@ -225,23 +225,23 @@ class Engine {
 
   static Title? byKey(String key) => _byKey[key];
   /// title search; a category word ("Bangla", "হিন্দি", "Anime") shows that whole category
-  static List<Title> find(String q) {
+  static List<Title> find(String q, {int limit = 200}) {
     final w = q.trim().toLowerCase();
     for (final (id, en, bn) in browseCats) {
       if (id != 'all' && (w == en.toLowerCase() || w == bn || w == id.toLowerCase())) return byCategory(catalog.value, id);
     }
-    return s.search(catalog.value, q);
+    return s.search(catalog.value, q, limit: limit);
   }
 
   /// Off-main-thread search via background Isolate on large libraries (instant fallback for small lists).
-  static Future<List<Title>> findAsync(String q) async {
+  static Future<List<Title>> findAsync(String q, {int limit = 200}) async {
     final list = catalog.value;
     if (q.trim().isEmpty) return const [];
-    if (kIsWeb || list.length <= 1500) return find(q);
+    if (kIsWeb || list.length <= 1500) return find(q, limit: limit);
     try {
-      return await compute(_findCatalogIsolate, (list, q));
+      return await compute(_findCatalogIsolate, (list, q, limit));
     } catch (_) {
-      return find(q);
+      return find(q, limit: limit);
     }
   }
   static ServerEntry? server(String id) => servers.value.where((x) => x.id == id).firstOrNull;
@@ -1254,11 +1254,11 @@ List<RawItem> _parseItems(dynamic items, int? cap) {
   return parsed;
 }
 
-List<Title> _findCatalogIsolate((List<Title>, String) args) {
-  final (list, q) = args;
+List<Title> _findCatalogIsolate((List<Title>, String, int) args) {
+  final (list, q, limit) = args;
   final w = q.trim().toLowerCase();
   for (final (id, en, bn) in browseCats) {
     if (id != 'all' && (w == en.toLowerCase() || w == bn || w == id.toLowerCase())) return byCategory(list, id);
   }
-  return s.search(list, q);
+  return s.search(list, q, limit: limit);
 }
