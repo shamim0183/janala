@@ -11,7 +11,7 @@ import { Mic, Radio, Search as SearchIcon, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { TitleCard } from './TitleCard';
-import { F, FocusWrap, Zone } from '../../../components/ui';
+import { Chip, F, FocusWrap, Zone } from '../../../components/ui';
 import { t, useLang } from '../../../lib/i18n';
 import { useKept } from '../../../lib/keepPlace';
 import { listen, setVoiceLang, voiceLang, voiceSupported, VOICE_LANGS, type VoiceLang } from '../../../lib/native';
@@ -20,6 +20,8 @@ import { problem } from '../../../lib/problems';
 import { toast, useStore } from '../../../lib/store';
 
 const LITE = isOldEngine();
+const SEARCH_POOL = LITE ? 80 : 200;
+const PAGE_SIZE = LITE ? 40 : 60;
 const QUICK_QUERIES = ['2026', '2025', 'Bangla', 'Hindi', 'South', 'Korean', 'Anime', 'Marvel'];
 const SEARCH_SORTS: ['relevance' | 'new' | 'rating' | 'popular', string, string][] = [
   ['relevance', 'Relevance', 'সঠিক মিল'],
@@ -37,7 +39,7 @@ const SEARCH_CAT_LABELS: Record<string, [string, string]> = {
   Animation: ['Animation', 'অ্যানিমেশন'],
   'Dual Audio': ['Dual Audio', 'ডুয়াল অডিও'],
   Documentary: ['Documentary', 'ডকুমেন্টারি'],
-  Foreign: ['World / Other', 'বিশ্ব / অন্যান্য'],
+  Foreign: ['World', 'বিশ্ব'],
 };
 const chanKey = (name: string, serverId: string, id: string) => name.toLowerCase().replace(/[^a-z0-9ঀ-৿]/g, '') || `${serverId}|${id}`;
 
@@ -55,6 +57,7 @@ export function Search() {
   const [kind, setKind] = useKept<'all' | 'movie' | 'series' | 'person'>('kind', 'all');
   const [sort, setSort] = useKept<'relevance' | 'new' | 'rating' | 'popular'>('sort', 'relevance');
   const [region, setRegion] = useKept<string>('region', 'all');
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
   const [vlang, setVlang] = useState<VoiceLang>(voiceLang());
   const input = useRef<HTMLInputElement>(null);
 
@@ -64,6 +67,8 @@ export function Search() {
       setQ(urlQ);
       setDebouncedQ(urlQ);
       setKind('all');
+      setRegion('all');
+      setVisibleLimit(PAGE_SIZE);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlQ]);
@@ -94,7 +99,7 @@ export function Search() {
       return;
     }
     const slow = window.setTimeout(() => problem('search', 'no answer after 12 s'), 12_000);
-    searchCatalogAsync(catalog, debouncedQ, LITE ? 40 : 80)
+    searchCatalogAsync(catalog, debouncedQ, SEARCH_POOL)
       .then((r) => {
         if (!alive) return;
         setFound(r);
@@ -248,11 +253,16 @@ export function Search() {
     const base = activeRegion === 'all' ? kindList : kindList.filter((x) => x.categories.includes(activeRegion));
     if (sort === 'relevance') return base;
     const copy = [...base];
-    if (sort === 'new') copy.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || (b.addedAt ?? 0) - (a.addedAt ?? 0));
-    else if (sort === 'rating') copy.sort((a, b) => (b.meta?.rating ?? 0) - (a.meta?.rating ?? 0) || (b.year ?? 0) - (a.year ?? 0));
-    else if (sort === 'popular') copy.sort((a, b) => b.sources.length - a.sources.length || (b.meta?.rating ?? 0) - (a.meta?.rating ?? 0));
+    if (sort === 'new') copy.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || (b.addedAt ?? 0) - (a.addedAt ?? 0) || b.sources.length - a.sources.length);
+    else if (sort === 'rating') copy.sort((a, b) => (b.meta?.rating ?? -1) - (a.meta?.rating ?? -1) || (b.year ?? 0) - (a.year ?? 0));
+    else if (sort === 'popular') copy.sort((a, b) => (b.hits ?? 0) - (a.hits ?? 0) || b.sources.length - a.sources.length || (b.meta?.rating ?? -1) - (a.meta?.rating ?? -1));
     return copy;
   }, [kindList, activeRegion, sort]);
+  const hasFilters = shownKind !== 'all' || activeRegion !== 'all' || sort !== 'relevance';
+  useEffect(() => {
+    setVisibleLimit(PAGE_SIZE);
+  }, [debouncedQ, shownKind, activeRegion, sort]);
+  const visibleShown = shown.slice(0, visibleLimit);
   const bnUi = t('myList') === 'আমার তালিকা';
   const L = (en: string, bn: string) => (bnUi ? bn : en);
 
@@ -304,8 +314,10 @@ export function Search() {
             onPress={() => {
               setQ('');
               setDebouncedQ('');
+              setKind('all');
               setRegion('all');
               setSort('relevance');
+              setVisibleLimit(PAGE_SIZE);
               input.current?.focus();
             }}
             title={t('close')}
@@ -358,11 +370,13 @@ export function Search() {
       )}
 
       {debouncedQ.trim() && totalFound > 0 && (
-        <div className="mt-4 space-y-2.5 text-xs font-medium text-white/50">
+        <div className="mt-4 space-y-2 text-xs font-medium text-white/50">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex flex-wrap items-center gap-2">
               <span>
-                {shown.length + chans.length} {t('items')}
+                {activeRegion !== 'all' || shownKind !== 'all'
+                  ? `${shown.length + chans.length} / ${totalFound} ${t('items')}`
+                  : `${shown.length + chans.length} ${t('items')}`}
               </span>
               {(both || byPerson) &&
                 (
@@ -376,11 +390,23 @@ export function Search() {
                   <F
                     key={id}
                     onPress={() => setKind(id)}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold max-md:px-4 max-md:py-2.5 [&.is-focused]:ring-2 [&.is-focused]:ring-white ${shownKind === id ? 'bg-brand text-white' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold max-md:px-4 max-md:py-2 [&.is-focused]:ring-2 [&.is-focused]:ring-white ${shownKind === id ? 'bg-brand text-white' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}
                   >
                     {label} {c}
                   </F>
                 ))}
+              {hasFilters && (
+                <F
+                  onPress={() => {
+                    setKind('all');
+                    setRegion('all');
+                    setSort('relevance');
+                  }}
+                  className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white/75 max-md:px-3.5 max-md:py-2 hover:bg-white/20 [&.is-focused]:ring-2 [&.is-focused]:ring-white"
+                >
+                  ↺ {L('Reset', 'রিসেট')}
+                </F>
+              )}
             </span>
             {busy && (
               <span className="flex items-center gap-1.5 text-emerald-400">
@@ -390,13 +416,13 @@ export function Search() {
             )}
           </div>
           {results.length > 1 && (
-            <Zone className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <Zone className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 py-0.5 md:mx-0 md:px-0">
               <span className="mr-1 shrink-0 text-[11px] text-white/40">{L('Sort:', 'সাজান:')}</span>
               {SEARCH_SORTS.map(([id, en, bn]) => (
                 <F
                   key={id}
                   onPress={() => setSort(id)}
-                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold [&.is-focused]:ring-2 [&.is-focused]:ring-white ${sort === id ? 'bg-white text-black' : 'bg-white/10 text-white/75 hover:bg-white/20'}`}
+                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold max-md:px-3.5 max-md:py-2 [&.is-focused]:ring-2 [&.is-focused]:ring-white ${sort === id ? 'bg-white text-black' : 'bg-white/10 text-white/75 hover:bg-white/20'}`}
                 >
                   {L(en, bn)}
                 </F>
@@ -406,7 +432,7 @@ export function Search() {
                   <span className="mx-1 shrink-0 text-white/20">|</span>
                   <F
                     onPress={() => setRegion('all')}
-                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold [&.is-focused]:ring-2 [&.is-focused]:ring-white ${activeRegion === 'all' ? 'bg-emerald-500 text-black' : 'bg-white/10 text-white/75 hover:bg-white/20'}`}
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold max-md:px-3.5 max-md:py-2 [&.is-focused]:ring-2 [&.is-focused]:ring-white ${activeRegion === 'all' ? 'bg-emerald-500 text-black' : 'bg-white/10 text-white/75 hover:bg-white/20'}`}
                   >
                     {L('All languages', 'সব ভাষা')}
                   </F>
@@ -416,7 +442,7 @@ export function Search() {
                       <F
                         key={cat}
                         onPress={() => setRegion(activeRegion === cat ? 'all' : cat)}
-                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold [&.is-focused]:ring-2 [&.is-focused]:ring-white ${activeRegion === cat ? 'bg-emerald-500 text-black' : 'bg-white/10 text-white/75 hover:bg-white/20'}`}
+                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold max-md:px-3.5 max-md:py-2 [&.is-focused]:ring-2 [&.is-focused]:ring-white ${activeRegion === cat ? 'bg-emerald-500 text-black' : 'bg-white/10 text-white/75 hover:bg-white/20'}`}
                       >
                         {L(en, bn)} {count}
                       </F>
@@ -465,10 +491,17 @@ export function Search() {
         </div>
       )}
       <Zone className="mt-5 grid grid-cols-3 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(9.4rem,1fr))] sm:gap-3 md:gap-4">
-        {shown.map((tt, i) => (
+        {visibleShown.map((tt, i) => (
           <TitleCard key={tt.key} title={tt} index={i} focusKey={i === 0 && !chans.length ? 'SEARCH_FIRST' : undefined} fill />
         ))}
       </Zone>
+      {shown.length > visibleLimit && (
+        <div className="mt-8 flex justify-center">
+          <Chip onPress={() => setVisibleLimit((n) => n + PAGE_SIZE)}>
+            {L(`Show more (${visibleShown.length} / ${shown.length})`, `আরও দেখুন (${visibleShown.length} / ${shown.length})`)}
+          </Chip>
+        </div>
+      )}
     </div>
   );
 }
