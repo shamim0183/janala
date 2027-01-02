@@ -76,4 +76,21 @@ void main() {
     expect(AppState.titleBrightness('title:5'), 0.5);
     expect(AppState.titleBrightness('title:204'), 0.5);
   });
+
+  test('finds series when searching with season markers or trailing season number (#220)', () {
+    final cat = buildCatalog([
+      RawItem(serverId: 's1', ref: 'sig', title: 'Signal', year: 2016, type: 'series', categories: ['Korean']),
+      RawItem(serverId: 's1', ref: 'sig-m', title: 'The Signal', year: 2014, type: 'movie', categories: ['English']),
+      RawItem(serverId: 's1', ref: 'p1', title: 'Pushpa', year: 2021, type: 'movie', categories: ['South Indian']),
+      RawItem(serverId: 's1', ref: 'p2', title: 'Pushpa 2', year: 2024, type: 'movie', categories: ['South Indian']),
+      RawItem(serverId: 's1', ref: 'lc', title: 'Link Click', year: 2021, type: 'series', categories: ['Anime']),
+      RawItem(serverId: 's1', ref: 'clk', title: 'Click', year: 2006, type: 'movie', categories: ['English']),
+    ]);
+
+    expect(search(cat, 'Signal season 2').first.title, 'Signal');
+    expect(search(cat, 'Signal S02').first.title, 'Signal');
+    expect(search(cat, 'signal 2').first.title, 'Signal');
+    expect(search(cat, 'Pushpa 2').first.title, 'Pushpa 2');
+    expect(search(cat, 'Link Click').first.title, 'Link Click');
+  });
 }
