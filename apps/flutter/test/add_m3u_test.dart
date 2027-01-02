@@ -24,7 +24,7 @@ void main() {
   final net = MockClient((q) async {
     final u = q.url;
     if (u.host != '10.0.0.5') {
-      sent.add(u); // the list goes to the owner's queue as before
+      sent.add(u); // a list the viewer chose to share
       return http.Response('{}', 200);
     }
     asked.add('$u');
@@ -101,7 +101,15 @@ void main() {
     expect(await http.runWithClient(() => Engine.addServer('http://10.0.0.5/tv.m3u', t: en, tested: r.server), () => net), isNull);
     expect(shown(), contains('T Sports'), reason: 'at once, before the slow server answers');
     expect(shown(), isNot(contains('Slow TV')));
+    // the address leaves the device only after the viewer's yes
+    await pumpEventQueue();
+    expect(sent, isEmpty);
+    final ask = Engine.askToShare();
+    expect(ask?.url, 'http://10.0.0.5/tv.m3u');
+    await http.runWithClient(() => Engine.sharePlaylist(ask!), () => net);
+    await pumpEventQueue();
     expect(sent.single.path, '/v1/servers');
+    expect(Engine.askToShare(), isNull);
     await round;
     expect(shown(), containsAll(['T Sports', 'Quick TV', 'Slow TV']));
   });
