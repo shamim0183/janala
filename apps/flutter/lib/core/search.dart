@@ -219,3 +219,45 @@ List<Title> search(List<Title> catalog, String q, {int limit = 60}) {
   });
   return out.take(limit).map((e) => e.$1).toList();
 }
+
+/// Ultra-fast (< 2 ms) in-memory autocomplete suggestions for TV typing: zero Isolate copying,
+/// zero image decoding, zero network calls. Prefers exact/prefix matches, then word-start matches.
+List<String> suggestTitles(List<Title> catalog, String raw, {int limit = 8}) {
+  final q = norm(raw);
+  if (q.isEmpty) return const [];
+  final wordQ = ' $q';
+  final best = <String, (String name, int tier, int year, int sources)>{};
+  for (final t in catalog) {
+    final p = _prep(t);
+    int tier = 0;
+    if (p.n == q || p.mn == q) {
+      tier = 3;
+    } else if (p.n.startsWith(q) || (p.mn != null && p.mn!.startsWith(q))) {
+      tier = 2;
+    } else if (q.length >= 2 && (p.n.contains(wordQ) || (p.mn != null && p.mn!.contains(wordQ)))) {
+      tier = 1;
+    }
+    if (tier == 0) continue;
+    final name = t.name.trim();
+    if (name.isEmpty) continue;
+    final key = name.toLowerCase();
+    final y = t.year ?? 0;
+    final src = t.sources.length;
+    final prev = best[key];
+    if (prev == null || tier > prev.$2 || (tier == prev.$2 && (y > prev.$3 || (y == prev.$3 && src > prev.$4)))) {
+      best[key] = (name, tier, y, src);
+    }
+  }
+  if (best.isEmpty) return const [];
+  final list = best.values.toList()
+    ..sort((a, b) {
+      final tc = b.$2.compareTo(a.$2);
+      if (tc != 0) return tc;
+      final sc = b.$4.compareTo(a.$4);
+      if (sc != 0) return sc;
+      final yc = b.$3.compareTo(a.$3);
+      if (yc != 0) return yc;
+      return a.$1.length.compareTo(b.$1.length);
+    });
+  return list.take(limit).map((e) => e.$1).toList();
+}

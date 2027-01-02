@@ -42,7 +42,12 @@ class _PressableState extends State<Pressable> {
       autofocus: widget.autofocus,
       focusNode: widget.focusNode,
       mouseCursor: SystemMouseCursors.click,
-      shortcuts: const {SingleActivator(LogicalKeyboardKey.select): ActivateIntent()},
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.gameButtonA): ActivateIntent(),
+      },
       actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap())},
       onShowFocusHighlight: (v) {
         if (!mounted) return;

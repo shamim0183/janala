@@ -11,7 +11,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app.dart';
-import 'widgets.dart';
 
 const _kRowNumbers = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 const _kRowTop = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'];
@@ -56,7 +55,7 @@ KeyEventResult tvKeyboardHandleHardwareKey(KeyEvent event, TextEditingController
   return KeyEventResult.ignored;
 }
 
-/// Compact 4-row QWERTY + digits D-pad keyboard built from [Pressable] tiles.
+/// Compact 4-row QWERTY + digits D-pad keyboard built from high-contrast focusable key tiles.
 class TvKeyboard extends StatelessWidget {
   const TvKeyboard({
     super.key,
@@ -65,6 +64,7 @@ class TvKeyboard extends StatelessWidget {
     this.onDone,
     this.doneLabel,
     this.autofocusFirst = false,
+    this.firstKeyNode,
   });
 
   final TextEditingController controller;
@@ -72,6 +72,8 @@ class TvKeyboard extends StatelessWidget {
   final VoidCallback? onDone;
   final String? doneLabel;
   final bool autofocusFirst;
+  /// Optional FocusNode placed on the 'q' key so pressing OK on the search box jumps straight into typing.
+  final FocusNode? firstKeyNode;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +91,7 @@ class TvKeyboard extends StatelessWidget {
           const SizedBox(height: 4),
           _keyRow([
             for (var i = 0; i < _kRowTop.length; i++)
-              _charKey(_kRowTop[i], autofocus: autofocusFirst && i == 0),
+              _charKey(_kRowTop[i], autofocus: autofocusFirst && i == 0, focusNode: i == 0 ? firstKeyNode : null),
           ]),
           const SizedBox(height: 4),
           _keyRow([
@@ -148,20 +150,14 @@ class TvKeyboard extends StatelessWidget {
         ],
       );
 
-  Widget _charKey(String ch, {bool autofocus = false}) => Expanded(
-        child: Pressable(
+  Widget _charKey(String ch, {bool autofocus = false, FocusNode? focusNode}) => Expanded(
+        child: _TvKeyTile(
           autofocus: autofocus,
-          radius: 8,
-          ringInside: true,
+          focusNode: focusNode,
           onTap: () => tvKeyboardInsert(controller, ch, onChanged),
-          child: Container(
-            height: 36,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppTheme.surface800,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(ch, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),
+          builder: (focused) => Text(
+            ch,
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: focused ? Colors.black : Colors.white),
           ),
         ),
       );
@@ -176,23 +172,17 @@ class TvKeyboard extends StatelessWidget {
       Semantics(
         label: semantics,
         button: true,
-        child: Pressable(
-          radius: 8,
-          ringInside: true,
+        child: _TvKeyTile(
+          accent: accent,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
           onTap: onTap,
-          child: Container(
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: accent ? AppTheme.accent : Colors.white.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
+          builder: (focused) {
+            final fg = focused ? Colors.black : Colors.white;
+            return Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 17, color: Colors.white),
+                Icon(icon, size: 17, color: fg),
                 if (label != null) ...[
                   const SizedBox(width: 4),
                   Flexible(
@@ -200,15 +190,80 @@ class TvKeyboard extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.white),
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: fg),
                     ),
                   ),
                 ],
               ],
-            ),
-          ),
+            );
+          },
         ),
       );
+}
+
+/// High-contrast YouTube TV-style key tile: turns solid white with black text/icon when focused,
+/// and accepts all 4 Android TV OK keys (select, enter, numpadEnter, gameButtonA) + touch/mouse click.
+class _TvKeyTile extends StatefulWidget {
+  const _TvKeyTile({
+    required this.onTap,
+    required this.builder,
+    this.autofocus = false,
+    this.focusNode,
+    this.accent = false,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final VoidCallback onTap;
+  final Widget Function(bool focused) builder;
+  final bool autofocus;
+  final FocusNode? focusNode;
+  final bool accent;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  State<_TvKeyTile> createState() => _TvKeyTileState();
+}
+
+class _TvKeyTileState extends State<_TvKeyTile> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = _focused
+        ? Colors.white
+        : widget.accent
+            ? AppTheme.accent
+            : AppTheme.surface800;
+    return FocusableActionDetector(
+      autofocus: widget.autofocus,
+      focusNode: widget.focusNode,
+      mouseCursor: SystemMouseCursors.click,
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.gameButtonA): ActivateIntent(),
+      },
+      actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap())},
+      onShowFocusHighlight: (v) {
+        if (mounted && _focused != v) setState(() => _focused = v);
+      },
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: Container(
+          height: 36,
+          padding: widget.padding,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: _focused ? Colors.white : Colors.white12, width: _focused ? 2 : 1),
+          ),
+          child: widget.builder(_focused),
+        ),
+      ),
+    );
+  }
 }
 
 /// Modal TV D-pad keyboard dialog for secondary TV inputs (e.g. Live TV channel search).
@@ -227,6 +282,8 @@ Future<void> showTvKeyboardDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Colors.white12)),
         insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
         child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
           onKeyEvent: (_, e) => tvKeyboardHandleHardwareKey(e, controller, (v) {
             onChanged(v);
             setModalState(() {});
